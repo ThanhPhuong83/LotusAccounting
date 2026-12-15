@@ -170,8 +170,9 @@ if step == "run":
     cm = call("GET", "/tax/calendar?year=2026&period=M")
     cq = call("GET", "/tax/calendar?year=2026&period=Q")
     check(len(cm) == 17 and len(cq) == 9, "theo tháng 17 hạn, theo quý 9 hạn (2026 bỏ lệ phí môn bài)")
-    q4 = [x for x in cm if "TNDN quý 4" in x["title"]][0]
-    check(q4["due_date"].startswith("2027-02-01"), "tạm nộp TNDN quý 4 hạn 30/01/2027 (thứ Bảy) → 01/02/2027")
+    q4 = [x for x in call("GET", "/tax/calendar?year=2027&period=M") if "TNDN quý 4/2026" in x["title"]][0]
+    check(q4["due_date"].startswith("2027-02-01"), "tạm nộp TNDN quý 4/2026 (lịch năm 2027) hạn 30/01/2027 (thứ Bảy) → 01/02/2027")
+    check(not [x for x in cm if "quý 4/2026" in x["title"]] and [x for x in cm if "quý 4/2025" in x["title"]], "lịch 2026: có hạn quý 4/2025, không có quý 4/2026")
     check([x for x in cm if "tháng 01/2026" in x["title"]][0]["due_date"].startswith("2026-02-20"), "GTGT tháng 1 hạn 20/02")
 
 elif step == "clean":

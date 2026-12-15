@@ -1018,7 +1018,8 @@ type VatList = { rows: VatRow[]; groups: { vat_rate: number | null; net: number;
 const rateLabel = (r: VatRow) => (r.manual ? (r.vat_rate === null ? 'Ghi tay' : `${r.vat_rate}% · tay`) : r.vat_rate === null ? 'KCT' : `${r.vat_rate}%`);
 
 export function VatListScreen({ side }: { side: 'out' | 'in' }) {
-  const [params, setParams] = useState<Range>(presetRange('month'));
+  // Mở từ tờ khai 01/GTGT: lấy đúng kỳ của tờ khai.
+  const [params, setParams] = useState<Range>(() => takeDrill<Range>(side === 'out' ? 'tax/vat-out' : 'tax/vat-in') ?? presetRange('month'));
   const { data, loading, ranAt, run } = useReport(() => get<VatList>('/tax/vat-list', { side, from: params.from, to: params.to }));
   useEffect(() => {
     run();
@@ -1113,8 +1114,8 @@ export function VatReturnScreen() {
   return (
     <ReportFrame screenKey="tax/vat-return" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
       actions={<>
-        <button className="btn" onClick={() => drillTo('tax/vat-out', {})}><FileText size={14} /> Bảng kê bán ra</button>
-        <button className="btn" onClick={() => drillTo('tax/vat-in', {})}><FileText size={14} /> Bảng kê mua vào</button>
+        <button className="btn" onClick={() => drillTo('tax/vat-out', { from: params.from, to: params.to })}><FileText size={14} /> Bảng kê bán ra</button>
+        <button className="btn" onClick={() => drillTo('tax/vat-in', { from: params.from, to: params.to })}><FileText size={14} /> Bảng kê mua vào</button>
         <button className="btn" onClick={() => drillTo('tax/vat-reduction', { from: params.from, to: params.to })} title="Hàng hoá, dịch vụ thuế suất 8% (giảm từ 10%) — gửi kèm tờ khai">
           <FileText size={14} /> Phụ lục giảm thuế</button>
         <ExportOnly><button className="btn" disabled={!data} title="Tệp XML để nhập vào phần mềm hỗ trợ kê khai; chỉ cho đúng một tháng hoặc một quý"

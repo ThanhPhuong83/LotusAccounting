@@ -14,7 +14,7 @@ public static class TaxExtraEndpoints
 {
     private sealed record GlVat(long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? Description, decimal Vat);
     private sealed record Purchase(long Id, string VoucherNo, DateTime VoucherDate, string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName,
-        string? TaxCode, string? HeaderAccount, decimal Total, decimal Vat);
+        string? TaxCode, string? HeaderAccount, decimal Total, decimal Vat, string VoucherType, DateTime PostingDate);
     private sealed record Paid(long InvoiceId, string PayType, string? PayNo, decimal Amount);
 
     /// <summary>
@@ -198,21 +198,50 @@ public static class TaxExtraEndpoints
     }
 
     internal sealed record NoncashRow(long VoucherId, string VoucherNo, DateTime VoucherDate, string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName,
-        string? TaxCode, decimal Total, decimal Vat, decimal PaidBank, decimal PaidCash, decimal PaidOther, decimal Unpaid, string Status, string Payments, decimal VatAtRisk);
+        string? TaxCode, decimal Total, decimal Vat, decimal PaidBank, decimal PaidCash, decimal PaidOther, decimal Unpaid, string Status, string Payments, decimal VatAtRisk,
+        string VoucherType, decimal SameDayTotal);
 
-    /// <summary>Hoá đơn mua có thuế, tổng từ ngưỡng: phần đã trả chuyển khoản / tiền mặt / khác, còn nợ (theo đối trừ đích danh và TK đầu chứng từ).</summary>
+    /// <summary>
+    /// Hoá đơn mua có thuế, tổng từ ngưỡng: phần đã trả chuyển khoản / tiền mặt / khác, còn nợ (theo đối trừ đích danh và TK đầu chứng từ).
+    /// Gồm hoá đơn mua hàng (MH) và dòng thuế Nợ 133 ghi trên phiếu chi (tiền mặt) / báo nợ (chuyển khoản) — theo hoá đơn riêng của dòng nếu có.
+    /// Hoá đơn dưới ngưỡng vẫn kê khi tổng các hoá đơn cùng ngày hoá đơn, cùng người bán (MST, không có thì tên) từ ngưỡng (SameDayTotal).
+    /// </summary>
     internal static async Task<List<NoncashRow>> NoncashAsync(System.Data.IDbConnection conn, int companyId, DateTime from, DateTime to, decimal min)
     {
         var invoices = (await conn.QueryAsync<Purchase>("""
             select v.id as "Id", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate", v.invoice_no as "InvoiceNo",
                    v.invoice_date::timestamp as "InvoiceDate", coalesce(v.partner_name, p.name) as "PartnerName", p.tax_code as "TaxCode",
-                   v.header_account as "HeaderAccount", v.total_amount_vnd as "Total", v.total_vat as "Vat"
+                   v.header_account as "HeaderAccount", v.total_amount_vnd as "Total", v.total_vat as "Vat", 'MH' as "VoucherType",
+                   v.posting_date::timestamp as "PostingDate"
             from vouchers v left join partners p on p.id = v.partner_id
             where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and v.total_vat > 0
-              and v.posting_date between @from::date and @to::date and v.total_amount_vnd >= @min
-            order by v.posting_date, v.voucher_no
-            """, new { companyId, from, to, min })).ToList();
-        var ids = invoices.Select(x => x.Id).ToArray();
+              and v.posting_date between @from::date and @to::date
+            """, new { companyId, from, to })).ToList();
+        var costs = await conn.QueryAsync<Purchase>("""
+            select v.id as "Id", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
+                   case when i.own then l.invoice_no else v.invoice_no end as "InvoiceNo",
+                   (case when i.own then coalesce(l.invoice_date, v.invoice_date) else v.invoice_date end)::timestamp as "InvoiceDate",
+                   case when i.own and l.invoice_partner_name is not null then l.invoice_partner_name else coalesce(v.partner_name, p.name) end as "PartnerName",
+                   case when i.own and l.invoice_partner_name is not null then l.invoice_tax_code else p.tax_code end as "TaxCode",
+                   case when v.voucher_type = 'PC' then '111' else '112' end as "HeaderAccount",
+                   sum(coalesce(l.vat_base, 0) + l.amount_vnd) as "Total", sum(l.amount_vnd) as "Vat", v.voucher_type as "VoucherType",
+                   v.posting_date::timestamp as "PostingDate"
+            from vouchers v join voucher_lines l on l.voucher_id = v.id
+            cross join lateral (select num_nonnulls(l.invoice_series, l.invoice_no, l.invoice_date, l.invoice_partner_name, l.invoice_tax_code) > 0 as own) i
+            left join partners p on p.id = coalesce(l.partner_id, v.partner_id)
+            where v.company_id = @companyId and v.voucher_type in ('PC', 'BN') and v.status = 'posted' and v.reversal_of is null
+              and not exists (select 1 from vouchers r where r.reversal_of = v.id and r.status = 'posted')
+              and l.debit_account like '133%' and l.credit_account not like '133%'
+              and v.posting_date between @from::date and @to::date
+            group by v.id, p.name, p.tax_code, i.own, l.invoice_no, l.invoice_date, l.invoice_partner_name, l.invoice_tax_code
+            having sum(l.amount_vnd) > 0
+            """, new { companyId, from, to });
+        var all = invoices.Concat(costs).ToList();
+        string Seller(Purchase x) => !string.IsNullOrWhiteSpace(x.TaxCode) ? "t:" + x.TaxCode!.Trim() : "n:" + (x.PartnerName ?? "").Trim().ToLowerInvariant();
+        var sameDay = all.GroupBy(x => (Seller(x), (x.InvoiceDate ?? x.VoucherDate).Date)).ToDictionary(g => g.Key, g => g.Sum(x => x.Total));
+        decimal Day(Purchase x) => sameDay[(Seller(x), (x.InvoiceDate ?? x.VoucherDate).Date)];
+        invoices = all.Where(x => x.Total >= min || Day(x) >= min).OrderBy(x => x.PostingDate).ThenBy(x => x.VoucherNo).ToList();
+        var ids = invoices.Where(x => x.VoucherType == "MH").Select(x => x.Id).ToArray();
         var paid = (await conn.QueryAsync<Paid>("""
             select s.invoice_voucher_id as "InvoiceId", pv.voucher_type as "PayType", pv.voucher_no as "PayNo", sum(s.amount) as "Amount"
             from debt_settlements s join vouchers pv on pv.id = s.payment_voucher_id
@@ -223,14 +252,15 @@ public static class TaxExtraEndpoints
             var direct = v.HeaderAccount ?? "";
             var cashDirect = direct.StartsWith("111") ? v.Total : 0;
             var bankDirect = direct.StartsWith("112") ? v.Total : 0;
-            var cash = cashDirect + paid[v.Id].Where(p => p.PayType == "PC").Sum(p => p.Amount);
-            var bank = bankDirect + paid[v.Id].Where(p => p.PayType is "BN").Sum(p => p.Amount);
-            var other = paid[v.Id].Where(p => p.PayType is not ("PC" or "BN")).Sum(p => p.Amount);
+            var pays = v.VoucherType == "MH" ? paid[v.Id].ToList() : [];
+            var cash = cashDirect + pays.Where(p => p.PayType == "PC").Sum(p => p.Amount);
+            var bank = bankDirect + pays.Where(p => p.PayType is "BN").Sum(p => p.Amount);
+            var other = pays.Where(p => p.PayType is not ("PC" or "BN")).Sum(p => p.Amount);
             var unpaid = direct.StartsWith("11") ? 0 : Math.Max(v.Total - cash - bank - other, 0);
             var status = cash > 0 ? "cash" : unpaid > 0 ? "unpaid" : "ok";
             return new NoncashRow(v.Id, v.VoucherNo, v.VoucherDate, v.InvoiceNo, v.InvoiceDate, v.PartnerName, v.TaxCode, v.Total, v.Vat,
-                bank, cash, other, unpaid, status, string.Join(", ", paid[v.Id].Select(p => p.PayNo)),
-                cash > 0 ? decimal.Round(v.Vat * Math.Min(cash / v.Total, 1), 0) : 0);
+                bank, cash, other, unpaid, status, string.Join(", ", pays.Select(p => p.PayNo)),
+                cash > 0 ? decimal.Round(v.Vat * Math.Min(cash / v.Total, 1), 0) : 0, v.VoucherType, v.Total >= min ? 0 : Day(v));
         }).ToList();
         return rows;
     }
@@ -301,8 +331,18 @@ public static class TaxExtraEndpoints
 
     /// <summary>Hạn nộp tờ khai / tiền thuế trong năm (hạn rơi thứ Bảy, Chủ nhật, ngày lễ của đơn vị lùi sang ngày làm việc kế tiếp).</summary>
     /// <param name="monthlyReturns">Tờ khai khác khai theo tháng (hạn ngày 20 tháng sau), vd "thuế TTĐB", "thuế tài nguyên".</param>
+    /// <summary>
+    /// Các hạn nộp rơi vào năm <paramref name="y"/> (theo ngày hạn, sau khi lùi ngày nghỉ): gồm cả hạn tháng 1 của kỳ tháng 12 / quý 4 năm trước,
+    /// không gồm hạn của kỳ cuối năm <paramref name="y"/> (rơi vào năm sau).
+    /// </summary>
     internal static List<(DateTime Due, string Kind, string Title)> Calendar(int y, bool quarterly, IReadOnlyCollection<DateTime>? holidays = null,
         IReadOnlyCollection<string>? monthlyReturns = null)
+        => PeriodCalendar(y - 1, quarterly, holidays, monthlyReturns).Concat(PeriodCalendar(y, quarterly, holidays, monthlyReturns))
+            .Where(x => x.Due.Year == y).OrderBy(x => x.Due).ToList();
+
+    /// <summary>Hạn nộp của các kỳ thuộc năm <paramref name="y"/> (kỳ tháng 12 / quý 4 có hạn sang năm sau).</summary>
+    private static List<(DateTime Due, string Kind, string Title)> PeriodCalendar(int y, bool quarterly, IReadOnlyCollection<DateTime>? holidays,
+        IReadOnlyCollection<string>? monthlyReturns)
     {
         var items = new List<(DateTime Due, string Kind, string Title)>();
         var off = (holidays ?? []).Select(d => d.Date).ToHashSet();

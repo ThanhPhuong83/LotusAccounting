@@ -181,14 +181,15 @@ public static class TaxCitEndpoints
                 });
             }
             var settings = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
-            foreach (var r in (await TaxExtraEndpoints.NoncashAsync(conn, companyId, from, to, settings.NoncashThreshold)).Where(x => x.PaidCash > 0))
+            foreach (var r in (await TaxExtraEndpoints.NoncashAsync(conn, companyId, from, to, settings.NoncashThreshold)).Where(x => x.PaidCash > 0 && x.SameDayTotal == 0))
             {
-                var source = $"cash_purchase:{r.VoucherId}";
+                // Chi phí: xét từng hoá đơn từ ngưỡng (không cộng hoá đơn cùng ngày). Dòng thuế trên phiếu chi có thể nhiều hoá đơn — khoá theo số hoá đơn.
+                var source = r.VoucherType == "MH" ? $"cash_purchase:{r.VoucherId}" : $"cash_purchase:{r.VoucherId}:{r.InvoiceNo}";
                 if (taken.Contains(source)) continue;
                 var cost = decimal.Round((r.Total - r.Vat) * Math.Min(r.PaidCash / r.Total, 1), 0);
                 list.Add(new
                 {
-                    source, kind = "nondeductible", account = (string?)null, amount = cost, voucher_id = r.VoucherId, voucher_type = "MH", voucher_no = r.VoucherNo, voucher_date = r.VoucherDate,
+                    source, kind = "nondeductible", account = (string?)null, amount = cost, voucher_id = r.VoucherId, voucher_type = r.VoucherType, voucher_no = r.VoucherNo, voucher_date = r.VoucherDate,
                     description = $"Hoá đơn mua {r.InvoiceNo ?? r.VoucherNo} — {r.PartnerName}: phần trả tiền mặt",
                     reason = $"Hoá đơn từ {DebtSettlementEndpoints.Vnd(settings.NoncashThreshold)} đ trả tiền mặt: phần chi phí tương ứng không được trừ (chỉ nhận khi đã tính vào chi phí trong kỳ).",
                 });

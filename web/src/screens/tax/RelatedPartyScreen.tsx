@@ -576,10 +576,10 @@ function PartyDialog({ meta, row, onClose, onDone }: { meta: Meta; row: Party | 
         <button className="btn btn-primary" onClick={() => void save()} data-testid="rpt-party-save">Lưu</button></>}>
       <div className="form-grid">
         <label className="fld"><span>Mã<i className="req">*</i></span><input className="inp" value={f.code} maxLength={30} onChange={(e) => setF({ ...f, code: e.target.value })} data-testid="rpt-party-code" /></label>
-        <label className="fld span2"><span>Tên<i className="req">*</i></span><input className="inp" value={f.name} maxLength={300} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="rpt-party-name" /></label>
+        <label className="fld span2"><span>Tên<i className="req">*</i></span><input className="inp" value={f.name} maxLength={250} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="rpt-party-name" /></label>
         <label className="fld"><span>Quốc gia / vùng lãnh thổ</span><input className="inp" value={f.country} maxLength={100} onChange={(e) => setF({ ...f, country: e.target.value })} /></label>
         <label className="fld"><span>MST / mã định danh</span><input className="inp" value={f.tax_code} maxLength={50} onChange={(e) => setF({ ...f, tax_code: e.target.value })} /></label>
-        <label className="fld"><span>Lý do không có MST</span><input className="inp" value={f.no_tax_code_reason} maxLength={300} disabled={!!f.tax_code.trim()} onChange={(e) => setF({ ...f, no_tax_code_reason: e.target.value })} /></label>
+        <label className="fld"><span>Lý do không có MST</span><input className="inp" value={f.no_tax_code_reason} maxLength={250} disabled={!!f.tax_code.trim()} onChange={(e) => setF({ ...f, no_tax_code_reason: e.target.value })} /></label>
         <label className="fld"><span>Thuế suất TNDN của bên liên kết (%)</span><MoneyInput value={f.cit_rate} decimals={2} onChange={(v) => setF({ ...f, cit_rate: v })} /></label>
         <label className="fld"><span>Hiệu lực từ</span><DateInput value={f.valid_from} onChange={(v) => setF({ ...f, valid_from: v })} /></label>
         <label className="fld"><span>Đến</span><DateInput value={f.valid_to} onChange={(v) => setF({ ...f, valid_to: v })} /></label>
@@ -603,7 +603,7 @@ function PartyDialog({ meta, row, onClose, onDone }: { meta: Meta; row: Party | 
             ))}
           </div>
         </div>
-        <label className="fld span3"><span>Ghi chú</span><input className="inp" value={f.note} maxLength={1000} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+        <label className="fld span3"><span>Ghi chú</span><input className="inp" value={f.note} maxLength={500} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
       </div>
     </Dialog>
   );
@@ -705,7 +705,7 @@ function SettingsTab({ meta }: { meta: Meta }) {
               <tr key={i}>
                 <td><MoneyInput value={o.origin_year} decimals={0} onChange={(v) => updOpen(i, { origin_year: v ?? 0 })} /></td>
                 <td><MoneyInput value={o.amount} onChange={(v) => updOpen(i, { amount: v ?? 0 })} /></td>
-                <td><input className="inp" value={o.note ?? ''} maxLength={300} onChange={(e) => updOpen(i, { note: e.target.value || null })} /></td>
+                <td><input className="inp" value={o.note ?? ''} maxLength={250} onChange={(e) => updOpen(i, { note: e.target.value || null })} /></td>
                 <td>{editable && <button className="icon-btn" title="Xoá" onClick={() => setOpening(opening.filter((_, k) => k !== i))}><Trash2 size={14} /></button>}</td>
               </tr>
             ))}

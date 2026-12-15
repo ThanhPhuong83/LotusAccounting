@@ -86,12 +86,17 @@ public static class TaxCitAnnualEndpoints
             "select kind, sum(amount) from cit_adjustments where company_id = @companyId and year = @year group by kind", new { companyId, year }))
             .ToDictionary(x => x.Kind, x => x.Amount);
         decimal K(string k) => byKind.GetValueOrDefault(k);
-        // Thuế đã tạm nộp cho năm: nộp từ 31/01 năm đó đến hạn quý 4 (30/01 năm sau) — tiền nộp trước 31/01 thuộc quý 4 năm trước.
+        // Thuế đã tạm nộp cho năm: nộp sau hạn quý 4 năm trước đến hạn quý 4 năm này (30/01 năm sau; trùng thứ bảy, chủ nhật,
+        // ngày nghỉ khai ở tuỳ chọn thì lùi sang ngày làm việc kế tiếp) — tiền nộp tới hạn quý 4 năm trước thuộc năm trước.
+        var settings = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
+        var off = settings.Holidays.Select(x => x.Date).ToHashSet();
+        var prevQ4Due = TaxExtraEndpoints.NextWorkingDay(new DateTime(year, 1, 30), off);
+        var q4Due = TaxExtraEndpoints.NextWorkingDay(new DateTime(year + 1, 1, 30), off);
         var prepaid = await conn.ExecuteScalarAsync<decimal>("""
             select coalesce(sum(l.amount_vnd), 0) from voucher_lines l join vouchers v on v.id = l.voucher_id
             where v.company_id = @companyId and v.status = 'posted' and l.debit_account like '3334%' and l.credit_account like '11%'
               and v.posting_date between @from and @to
-            """, new { companyId, from = new DateTime(year, 1, 31), to = new DateTime(year + 1, 1, 30) });
+            """, new { companyId, from = prevQ4Due.AddDays(1), to = q4Due });
         var (losses, usages) = await TaxCitEndpoints.LossDataAsync(conn, companyId);
         var schedule = CitRules.LossSchedule(losses, usages, year);
 
@@ -122,10 +127,13 @@ public static class TaxCitAnnualEndpoints
         decimal d2 = 0, d3 = 0;
         var d = d1 + d2 + d3;
         var e1 = prepaid;
-        var e = e1;
+        decimal e2 = 0, e3 = 0;
+        var e = e1 + e2 + e3;
         var g1 = d1 - e1;
-        var g = g1;
-        var minPct = (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).CitPrepayMinPercent;
+        var g2 = d2 - e2;
+        var g3 = d3 - e3;
+        var g = g1 + g2 + g3;
+        var minPct = settings.CitPrepayMinPercent;
         var h = decimal.Round(d * (100 - minPct) / 100, 0, MidpointRounding.AwayFromZero);
         var i = g - h;
 
@@ -173,8 +181,12 @@ public static class TaxCitAnnualEndpoints
             new("D3", "Thuế thu nhập doanh nghiệp phải nộp khác (nếu có)", d3, 1),
             new("E", "Số thuế thu nhập doanh nghiệp đã tạm nộp trong năm", e, 0, true, "E1+E2+E3"),
             new("E1", "Thuế thu nhập doanh nghiệp của hoạt động sản xuất, kinh doanh", e1, 1),
+            new("E2", "Thuế thu nhập doanh nghiệp từ hoạt động chuyển nhượng bất động sản", e2, 1),
+            new("E3", "Thuế thu nhập doanh nghiệp phải nộp khác (nếu có)", e3, 1),
             new("G", "Tổng số thuế thu nhập doanh nghiệp còn phải nộp", g, 0, true, "G1+G2+G3"),
             new("G1", "Thuế thu nhập doanh nghiệp của hoạt động sản xuất, kinh doanh", g1, 1, false, "D1−E1"),
+            new("G2", "Thuế thu nhập doanh nghiệp từ hoạt động chuyển nhượng bất động sản", g2, 1, false, "D2−E2"),
+            new("G3", "Thuế thu nhập doanh nghiệp phải nộp khác (nếu có)", g3, 1, false, "D3−E3"),
             new("H", $"{100 - minPct:0.##}% số thuế thu nhập doanh nghiệp phải nộp", h, 0, true, $"D×{100 - minPct:0.##}%"),
             new("I", $"Chênh lệch giữa số thuế còn phải nộp với {100 - minPct:0.##}% số thuế phải nộp", i, 0, true, "G−H"),
         };

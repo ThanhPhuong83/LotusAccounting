@@ -122,7 +122,7 @@ if step == "run":
     cal = call("GET", "/tax/calendar?year=2026")
     check(len(cal) == 9, "lịch theo quý (mặc định theo tuỳ chọn) — từ 2026 không còn lệ phí môn bài")
     vat_q1 = [x for x in cal if "GTGT, TNCN quý 1" in x["title"]][0]
-    cit_q4 = [x for x in cal if "TNDN quý 4" in x["title"]][0]
+    cit_q4 = [x for x in call("GET", "/tax/calendar?year=2027") if "TNDN quý 4/2026" in x["title"]][0]
     check(vat_q1["due_date"].startswith("2026-05-04") and cit_q4["due_date"].startswith("2027-02-02"),
           "hạn 30/4 (lễ) → 1/5 (lễ) → 2–3/5 (cuối tuần) → 04/05; 30/01/2027 thứ Bảy → 01/02 lễ → 02/02")
     check(len(call("GET", "/tax/calendar?year=2026&period=M")) == 17, "chọn tay theo tháng vẫn được")

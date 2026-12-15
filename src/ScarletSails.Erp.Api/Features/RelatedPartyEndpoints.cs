@@ -190,6 +190,7 @@ public static class RelatedPartyEndpoints
             if (lines.Any(l => l.OriginYear is < 2000 or > 2100)) throw new ErpException("Năm phát sinh không hợp lệ.");
             if (lines.Any(l => l.Amount <= 0 || decimal.Round(l.Amount, 0) != l.Amount)) throw new ErpException("Số lãi vay không được trừ phải lớn hơn 0, không có số lẻ.");
             if (lines.Select(l => l.OriginYear).Distinct().Count() != lines.Count) throw new ErpException("Mỗi năm phát sinh chỉ một dòng.");
+            if (lines.Any(l => l.Note?.Trim().Length > 250)) throw new ErpException("Ghi chú tối đa 250 ký tự.");
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();

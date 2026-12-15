@@ -128,7 +128,7 @@ if step == "run":
           "2025: LN −30 + 5 = −25 → lỗ, thuế 0; tạm nộp 20/01/2026 thuộc năm 2025 → nộp thừa 3tr")
     check(a["loss_this_year"] == 25e6 and any("lỗ" in w and "2026–2030" in w for w in a["warnings"]), "cảnh báo lỗ 25tr chuyển cho 2026–2030")
     check(a["company"]["tax_code"] == "0109999999" and "nháp" in a["note"], "kèm MST + ghi chú bản nháp")
-    check([l["code"] for l in a["lines"]][:3] == ["A", "A1", "B"] and [l["code"] for l in a["lines"]][-3:] == ["G1", "H", "I"], "đủ chỉ tiêu A → I theo thứ tự")
+    check([l["code"] for l in a["lines"]][:3] == ["A", "A1", "B"] and [l["code"] for l in a["lines"]][-5:] == ["G1", "G2", "G3", "H", "I"], "đủ chỉ tiêu A → I theo thứ tự")
     # Khai chuyển lỗ trong năm lỗ: không trừ được → cảnh báo
     tmp = adj(2025, 4, "loss", 10_000_000, "Chuyen lo nham")["id"]
     a = call("GET", "/tax/cit-annual?year=2025")
@@ -148,7 +148,7 @@ if step == "run":
     adj(2026, 3, "exempt", 6_000_000, "Co tuc duoc chia")
     adj(2026, 4, "loss", 96_000_000, "Chuyen lo qua so con", expect=400)
     adj(2026, 4, "loss", 50_000_000, "Chuyen lo cac nam truoc")
-    for d, amt in (("2026-04-28", 10_000_000), ("2026-07-29", 10_000_000), ("2027-01-30", 2_000_000), ("2027-01-31", 5_000_000)):
+    for d, amt in (("2026-04-28", 10_000_000), ("2026-07-29", 10_000_000), ("2027-01-30", 2_000_000), ("2027-02-02", 5_000_000)):
         call("POST", "/vouchers", pk(d, "3334", "1111", amt, f"Nop thue TNDN {d}"))
     a = call("GET", "/tax/cit-annual?year=2026")
     v = vals(a)
@@ -156,7 +156,7 @@ if step == "run":
     check((v["A1"], v["B1"], v["B4"], v["B8"], v["B11"], v["B12"], v["B13"], v["C1"], v["C2"], v["C3"], v["C3a"], v["C4"], v["C6"], v["C7"], v["C8"])
           == (200e6, 10e6, 10e6, 4e6, 4e6, 206e6, 206e6, 206e6, 6e6, 50e6, 50e6, 150e6, 150e6, 150e6, 0), "A1 200 + B1 10 − B8 4 = 206; − miễn 6 − lỗ 50 = 150 (thuế suất 20%)")
     check((v["C10"], v["C16"], v["D"], v["D1"], v["E"], v["E1"], v["G"], v["H"], v["I"]) == (30e6, 30e6, 30e6, 30e6, 22e6, 22e6, 8e6, 6e6, 2e6),
-          "D 30tr; E = 10 + 10 + 2 (30/01/2027 tính, 20/01/2026 và 31/01/2027 không); G 8; H 6; I 2")
+          "D 30tr; E = 10 + 10 + 2 (30/01/2027 tính, 20/01/2026 và 02/02/2027 không — hạn 30/01/2027 thứ bảy lùi sang 01/02); G 8; H 6; I 2")
     check(v["C8a"] is None and next(l for l in a["lines"] if l["code"] == "C8a")["is_rate"], "C8a là thuế suất, để trống khi 20%")
     sched = [(x["loss_year"], x["amount"], x["used_before"], x["used_this_year"], x["remaining"], x["last_year"]) for x in a["losses"]]
     print("   03-2A:", sched)

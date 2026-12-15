@@ -42,6 +42,10 @@ public class ResourceTaxTests
         var res = cal.Where(x => x.Kind == "other").ToList();
         Assert.Equal(12, res.Count);
         Assert.Contains(res, x => x.Due == new DateTime(2026, 4, 20) && x.Title == "Tờ khai, nộp thuế tài nguyên tháng 03/2026");
-        Assert.Contains(res, x => x.Due == new DateTime(2027, 1, 20) && x.Title.EndsWith("tháng 12/2026"));
+        // Theo năm của ngày hạn: hạn 20/01/2026 của kỳ tháng 12/2025 thuộc lịch 2026; kỳ tháng 12/2026 hạn 20/01/2027 thuộc lịch 2027.
+        Assert.Contains(res, x => x.Due == new DateTime(2026, 1, 20) && x.Title.EndsWith("tháng 12/2025"));
+        Assert.DoesNotContain(res, x => x.Title.EndsWith("tháng 12/2026"));
+        Assert.Contains(TaxExtraEndpoints.Calendar(2027, true, null, ["thuế tài nguyên"]), x => x.Due == new DateTime(2027, 1, 20) && x.Title.EndsWith("tháng 12/2026"));
+        Assert.All(TaxExtraEndpoints.Calendar(2026, true), x => Assert.Equal(2026, x.Due.Year));
     }
 }

@@ -14,7 +14,8 @@ public static class TaxVatReductionEndpoints
 {
     internal static async Task<List<Sale>> SalesAsync(IDbConnection conn, int companyId, DateTime from, DateTime to)
     {
-        // Hoá đơn bán (HD) / hàng bán trả lại (TL) theo mặt hàng; dòng thuế 3331 ghi tay trên chứng từ khác theo nội dung dòng.
+        // Hoá đơn bán (HD) / hàng bán trả lại (TL) theo mặt hàng; dòng thuế 3331 ghi tay trên chứng từ khác theo nội dung dòng —
+        // như bảng kê bán ra: dòng ghi giảm có thuế suất (Nợ 33311) kê âm, bút toán huỷ trừ lại dòng của chứng từ gốc ở kỳ huỷ.
         var trade = await conn.QueryAsync<Sale>("""
             select 'i:' || l.item_id as "Key", i.code as "Code", i.name as "Name", i.unit as "Unit", l.vat_rate as "Rate",
                    sum(l.net_vnd) * case when v.voucher_type = 'TL' then -1 else 1 end as "Net",
@@ -28,12 +29,18 @@ public static class TaxVatReductionEndpoints
         var manual = await conn.QueryAsync<Sale>("""
             select 'm:' || coalesce(l.description, v.description, '') as "Key", null::text as "Code",
                    coalesce(nullif(l.description, ''), nullif(v.description, ''), 'Dòng thuế ghi tay') as "Name", null::text as "Unit", l.vat_rate as "Rate",
-                   coalesce(sum(l.vat_base), 0) as "Net", sum(l.amount_vnd) as "Vat", v.id::bigint as "VoucherId", v.posting_date::timestamp as "Date"
-            from vouchers v join voucher_lines l on l.voucher_id = v.id
-            where v.company_id = @companyId and v.status = 'posted' and v.voucher_type not in ('HD', 'TL', 'MH', 'TM', 'KT', 'KC', 'NT')
-              and l.credit_account like '33311%' and l.debit_account not like '33311%'
-              and v.posting_date between @from::date and @to::date
-            group by v.id, l.description, v.description, l.vat_rate
+                   coalesce(sum(l.vat_base * s.dir), 0) * s.sign as "Net", sum(l.amount_vnd * s.dir) * s.sign as "Vat",
+                   d.id::bigint as "VoucherId", d.posting_date::timestamp as "Date"
+            from vouchers d
+            join vouchers v on v.id = coalesce(d.reversal_of, d.id)
+            join voucher_lines l on l.voucher_id = v.id
+            cross join lateral (select case when l.credit_account like '33311%' then 1 else -1 end as dir,
+                                       case when d.reversal_of is null then 1 else -1 end as sign) s
+            where d.company_id = @companyId and d.status = 'posted' and v.voucher_type not in ('HD', 'TL', 'MH', 'TM', 'KT', 'KC', 'NT')
+              and ((l.credit_account like '33311%' and l.debit_account not like '33311%')
+                   or (l.vat_rate is not null and l.debit_account like '33311%' and l.credit_account not like '33311%'))
+              and d.posting_date between @from::date and @to::date
+            group by d.id, l.description, v.description, l.vat_rate, s.sign
             """, new { companyId, from, to });
         return trade.Concat(manual).ToList();
     }

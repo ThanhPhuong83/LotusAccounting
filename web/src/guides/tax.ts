@@ -257,7 +257,7 @@ Tính các chỉ tiêu chính của tờ khai thuế GTGT theo phương pháp kh
 # Các bước thực hiện
 1. Chọn kỳ (mặc định tháng này), bấm Xem. Tờ khai quý thì chọn đủ ba tháng.
 2. Xử lý các dòng cảnh báo đỏ: thuế ghi tay thiếu thuế suất, thiếu giá trị chưa thuế, sổ khác tờ khai.
-3. Bấm Bảng kê bán ra, Bảng kê mua vào để đối chiếu chi tiết; chọn lại kỳ ở màn đó vì kỳ không tự chuyển theo.
+3. Bấm Bảng kê bán ra, Bảng kê mua vào để đối chiếu chi tiết; bảng kê mở đúng kỳ đang xem.
 4. Bấm Phụ lục giảm thuế khi có hàng thuế suất 8%.
 5. Bấm Xuất XML để lấy tệp, hoặc sang [[tax/filings]] để lưu tờ khai.
 
@@ -304,6 +304,7 @@ Lập bản nháp phụ lục giảm thuế GTGT gửi kèm tờ khai 01/GTGT: c
 - Thuế 8% đã ghi: thuế thực tế trên chứng từ.
 - Số CT: số chứng từ có mặt hàng đó.
 - Nguồn (Theo chứng từ): Hoá đơn bán, Hàng trả lại (ghi âm), Dòng thuế ghi tay.
+- Dòng thuế ghi tay: Có 33311 cộng; dòng ghi giảm có thuế suất (Nợ 33311) trừ; bút toán huỷ trừ lại dòng của chứng từ gốc ở kỳ huỷ.
 
 # Phần mềm tự kiểm tra
 - Một mặt hàng trong kỳ bán cả 8% và 10%: nhắc kiểm tra có thuộc diện được giảm không.
@@ -315,7 +316,7 @@ Lập bản nháp phụ lục giảm thuế GTGT gửi kèm tờ khai 01/GTGT: c
 # Lưu ý
 ! Phần mềm không tự biết mặt hàng có được giảm thuế hay không, chỉ theo thuế suất ghi trên hoá đơn. Kế toán tự đối chiếu danh mục không được giảm.
 ! Ngày cuối chính sách và mức 10% → 8% nằm trong phần mềm, không sửa được trên màn. Xem giá trị đang dùng ở [[sys/legal-params]]; có văn bản gia hạn thì báo người quản trị cập nhật phần mềm.
-- Nếu kỳ có bút toán huỷ hoặc ghi giảm thuế 8% bằng phiếu kế toán, so tổng hai cách xem. Bảng Theo mặt hàng chưa trừ các khoản này, bảng Theo chứng từ có trừ.
+- Bảng Theo mặt hàng và Theo chứng từ đều đã trừ bút toán huỷ và dòng ghi giảm thuế 8%, nên tổng hai cách xem bằng nhau.
 - Phụ lục là bản nháp; xuất bảng ra Excel bằng nút xuất của lưới.
 
 # Liên quan
@@ -354,7 +355,7 @@ So tiền thuế GTGT trên sổ cái với bảng kê, theo từng tháng và t
 - [[tax/vat-return]], [[tax/noncash]], [[tax/period-end]], [[gl/account-ledger]].`;
 
 g['tax/noncash'] = `# Màn này dùng để làm gì
-Tìm hoá đơn mua hàng có thuế GTGT, tổng thanh toán từ ngưỡng trở lên, đã trả bằng tiền mặt hoặc chưa trả hết. Phần mềm ước tính phần thuế GTGT có thể không được khấu trừ để kế toán xử lý trước khi kê khai. Màn không ghi sổ.
+Tìm hoá đơn mua có thuế GTGT (hoá đơn mua hàng và dòng thuế Nợ 133 trên phiếu chi, giấy báo nợ), tổng thanh toán từ ngưỡng trở lên, đã trả bằng tiền mặt hoặc chưa trả hết. Phần mềm ước tính phần thuế GTGT có thể không được khấu trừ để kế toán xử lý trước khi kê khai. Màn không ghi sổ.
 
 # Trước khi bắt đầu
 - Ngưỡng mặc định: ô Hoá đơn mua phải thanh toán không dùng tiền mặt từ (đ) ở [[sys/settings]], đã gồm thuế.
@@ -365,7 +366,7 @@ Tìm hoá đơn mua hàng có thuế GTGT, tổng thanh toán từ ngưỡng tr�
 1. Chọn kỳ (mặc định quý này, theo ngày hạch toán của hoá đơn).
 2. Sửa ô Từ … đồng nếu muốn thử ngưỡng khác; để trống thì theo Tuỳ chọn đơn vị. Bấm Xem.
 3. Bỏ tích Chỉ hoá đơn cần lưu ý để xem cả hoá đơn đã chuyển khoản đủ.
-4. Nhấp đúp để mở hoá đơn; xem cột Chứng từ thanh toán để biết phiếu đã trả.
+4. Nhấp đúp để mở hoá đơn hoặc phiếu chi, giấy báo nợ; xem cột Chứng từ thanh toán để biết phiếu đã trả.
 
 # Các ô / cột chính
 - Chuyển khoản: giấy báo nợ đã đối trừ, hoặc hoá đơn ghi thẳng Có TK 112.
@@ -374,11 +375,13 @@ Tìm hoá đơn mua hàng có thuế GTGT, tổng thanh toán từ ngưỡng tr�
 - Chưa trả = tổng thanh toán trừ các phần trên.
 - Thuế có thể không được khấu trừ = Thuế GTGT × tỷ lệ phần trả tiền mặt trên tổng thanh toán.
 - Tình trạng: Có trả tiền mặt (tô màu), Chưa thanh toán hết, Đã chuyển khoản / bù trừ.
+- Cùng ngày, cùng người bán: chỉ có số khi hoá đơn dưới ngưỡng nhưng tổng các hoá đơn cùng ngày hoá đơn, cùng người bán (theo MST, không có MST thì theo tên) từ ngưỡng trở lên.
+- Dòng thuế trên phiếu chi tính là trả tiền mặt, trên giấy báo nợ là chuyển khoản; có hoá đơn riêng trên dòng thì kê theo hoá đơn đó.
 
 # Lưu ý
 ! Phần mềm không tự giảm thuế đầu vào trên [[tax/vat-return]]. Phần không đủ điều kiện phải do kế toán điều chỉnh.
-! Chỉ xét hoá đơn mua hàng. Chi phí hạch toán thẳng trên phiếu chi, giấy báo nợ có dòng thuế không hiện ở đây; soát riêng ở [[tax/vat-in]].
-- Xét từng hoá đơn, không cộng các hoá đơn cùng ngày của cùng người bán.
+! Chi phí ghi Nợ 133 / Có 331 trên phiếu kế toán rồi trả sau không hiện ở đây; soát riêng ở [[tax/vat-in]].
+- Hoá đơn cộng cùng ngày chỉ để nhắc xem xét thuế GTGT; gợi ý loại chi phí khi tính thuế TNDN vẫn xét từng hoá đơn từ ngưỡng.
 - Hoá đơn chưa trả chưa tính là rủi ro; khi đến hạn phải trả không dùng tiền mặt.
 - Phần chi phí trả tiền mặt tương ứng được gợi ý loại khi tính thuế TNDN ở [[tax/cit]], nút Gợi ý từ sổ sách.
 
@@ -480,7 +483,8 @@ Lập bản nháp hồ sơ quyết toán thuế TNDN năm: Tờ khai 03/TNDN, ph
 # Các chỉ tiêu chính
 - A1: lợi nhuận kế toán trước thuế. B2, B4, B6, B7: các khoản tăng; B11: các khoản giảm, lấy từ điều chỉnh đã khai.
 - C2: thu nhập miễn thuế. C3a: lỗ được chuyển. D: thuế TNDN phải nộp theo quyết toán.
-- E: số đã tạm nộp, lấy chứng từ Nợ 3334 / Có 111, 112 từ 31/01 năm quyết toán đến 30/01 năm sau.
+- E: số đã tạm nộp, lấy chứng từ Nợ 3334 / Có 111, 112 từ sau hạn quý 4 năm trước đến hạn quý 4 năm quyết toán (30/01 năm sau). Hạn trùng thứ bảy, chủ nhật hoặc ngày nghỉ khai ở tuỳ chọn thì lùi sang ngày làm việc kế tiếp.
+- E2, E3, G2, G3: dòng chuyển nhượng bất động sản và thuế khác, hiện để 0; G = G1 + G2 + G3.
 - G = D − E: còn phải nộp hoặc nộp thừa.
 - I: phần tạm nộp thiếu so với tỷ lệ tối thiểu; lớn hơn 0 là thiếu.
 
@@ -493,7 +497,6 @@ Lập bản nháp hồ sơ quyết toán thuế TNDN năm: Tờ khai 03/TNDN, ph
 
 # Lưu ý
 ! E gom mọi lần nộp TK 3334 trong khoảng ngày trên, gồm cả tiền nộp quyết toán năm trước và thuế TNDN nộp thay nhà thầu. Có các khoản này thì phải tự loại ra khi khai chính thức.
-! Kỳ tạm nộp quý 4 được nộp sau ngày 30/01 do lùi ngày nghỉ sẽ không nằm trong E; kiểm tra lại ở [[tax/payments]].
 - Các chỉ tiêu phần mềm chưa theo dõi hiện bằng 0, ví dụ B3, B5, B9, B10, C9, C11, C15. Có phát sinh thì nhập tay khi khai chính thức.
 - Ghi nhận lỗ năm nay ghi đè số lỗ đã khai của cùng năm.
 
@@ -601,7 +604,7 @@ Lập tờ khai thuế tài nguyên từng tháng: loại tài nguyên khai thá
 
 # Các bước thực hiện
 1. Bấm Lập tờ khai tháng, chọn tháng, năm.
-2. Thêm từng loại tài nguyên: ĐVT, Sản lượng, Giá tính thuế, Thuế suất %.
+2. Thêm từng loại tài nguyên: ĐVT, Sản lượng, Giá tính thuế, Thuế suất %, Vụ việc nếu cần theo dõi.
 3. Kiểm tra cột Thuế phải nộp. Để trống thì phần mềm tự tính; có thể gõ số khác.
 4. Nhập TK chi phí nếu khác 6278, rồi lưu. Phiếu kế toán ngày cuối tháng được ghi sổ: Nợ TK chi phí / Có 3336.
 5. Bấm chuột phải vào tờ khai để Sửa, Xoá hoặc Xuất XML 01/TAIN.
@@ -610,7 +613,8 @@ Lập tờ khai thuế tài nguyên từng tháng: loại tài nguyên khai thá
 # Các ô / cột chính
 - Thuế phải nộp = Sản lượng × Giá tính thuế × Thuế suất.
 - TK chi phí: để trống là 6278.
-- Hạn nộp: ngày 20 tháng sau.
+- Hạn nộp: ngày 20 tháng sau; trùng thứ bảy, chủ nhật hoặc ngày nghỉ khai ở [[sys/settings]] thì lùi sang ngày làm việc kế tiếp.
+- Vụ việc: ghi vào dòng chi phí của phiếu kế toán, giữ nguyên khi sửa tờ khai.
 - Phiếu kế toán: số chứng từ đã ghi sổ của tờ khai.
 
 # Phần mềm tự kiểm tra
@@ -622,7 +626,6 @@ Lập tờ khai thuế tài nguyên từng tháng: loại tài nguyên khai thá
 # Lưu ý
 ! Sửa tờ khai là thay luôn phiếu kế toán cũ. Phiếu này không sửa, xoá ở [[gl/journal-vouchers]].
 ! Thuế suất và giá tính thuế do kế toán nhập; phần mềm không có sẵn biểu thuế. Soát lại khi bảng giá hoặc thuế suất đổi.
-- Hạn nộp ở màn này chưa lùi theo ngày nghỉ. Hạn đã lùi xem ở [[tax/payments]] và [[tax/calendar]].
 - Tháng không khai thác thì màn này không tạo tờ khai.
 - Tệp XML là bản nháp, cần thử nhập trước khi nộp.
 
@@ -738,7 +741,7 @@ Lịch hạn nộp tờ khai và tiền thuế trong năm: thuế GTGT, TNCN, t�
 - Còn: số ngày còn lại so với hôm nay.
 
 # Lưu ý
-! Lịch xếp theo năm của kỳ tính thuế. Hạn của kỳ tháng 12, quý 4 rơi vào tháng 1 năm sau vẫn nằm ở lịch năm cũ. Đầu năm hãy xem cả năm trước.
+! Lịch xếp theo năm của hạn nộp: hạn của kỳ tháng 12, quý 4 năm trước (rơi vào tháng 1) nằm ở lịch năm nay; hạn tháng 1 năm sau không hiện ở lịch năm nay.
 ! Chưa khai ngày nghỉ lễ thì hạn chỉ lùi theo thứ bảy, chủ nhật.
 - Lịch không có hạn của thuế nhà thầu nước ngoài, thuế nhập khẩu và lệ phí khác; tự theo dõi.
 - Hạn theo cách tính của phần mềm. Khi có thông báo gia hạn của cơ quan thuế, làm theo thông báo.

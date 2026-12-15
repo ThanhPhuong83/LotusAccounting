@@ -11,6 +11,9 @@ public sealed record ResourceTaxInput(DateTime Period, string? Description, List
 /// Thuế tài nguyên theo tháng: tờ khai (bản nháp 01/TAIN) gồm các loại tài nguyên khai thác; lưu là lập phiếu kế toán Nợ TK chi phí / Có 3336 ghi sổ ngay
 /// (phiếu chỉ sửa / xoá qua tờ khai). Nộp thuế ở màn Nộp thuế (loại "Thuế tài nguyên", hạn ngày 20 tháng sau).
 /// </summary>
+internal sealed record ResourceReturnListRow(int Id, DateTime PeriodStart, string? Description, long? VoucherId, string? VoucherNo, string? VoucherStatus,
+    decimal TotalTax, int LineCount, string? Resources);
+
 public static class ResourceTaxEndpoints
 {
     private sealed record Head(int Id, DateTime PeriodStart, string? Description, long? VoucherId);
@@ -23,15 +26,24 @@ public static class ResourceTaxEndpoints
         {
             var y = year ?? DateTime.Today.Year;
             await using var conn = await db.OpenAsync();
-            return Results.Ok(await conn.QueryAsync("""
-                select r.id, r.period_start, r.description, r.voucher_id, v.voucher_no, v.status as voucher_status,
-                       (select coalesce(sum(l.tax), 0) from resource_tax_lines l where l.return_id = r.id) as total_tax,
-                       (select count(*) from resource_tax_lines l where l.return_id = r.id) as line_count,
-                       (select string_agg(l.resource, ', ' order by l.line_no) from resource_tax_lines l where l.return_id = r.id) as resources
+            // Hạn nộp: ngày 20 tháng sau, trùng ngày nghỉ (thứ bảy, chủ nhật, ngày nghỉ khai ở tuỳ chọn) thì lùi sang ngày làm việc kế tiếp.
+            var off = (await SystemExtraEndpoints.SettingsAsync(conn, ctx.CompanyId())).Holidays.Select(d => d.Date).ToHashSet();
+            var rows = await conn.QueryAsync<ResourceReturnListRow>("""
+                select r.id as "Id", r.period_start::timestamp as "PeriodStart", r.description as "Description", r.voucher_id as "VoucherId", v.voucher_no as "VoucherNo",
+                       v.status as "VoucherStatus",
+                       (select coalesce(sum(l.tax), 0) from resource_tax_lines l where l.return_id = r.id) as "TotalTax",
+                       (select count(*) from resource_tax_lines l where l.return_id = r.id)::int as "LineCount",
+                       (select string_agg(l.resource, ', ' order by l.line_no) from resource_tax_lines l where l.return_id = r.id) as "Resources"
                 from resource_tax_returns r left join vouchers v on v.id = r.voucher_id
                 where r.company_id = @companyId and extract(year from r.period_start) = @y
                 order by r.period_start
-                """, new { companyId = ctx.CompanyId(), y }));
+                """, new { companyId = ctx.CompanyId(), y });
+            return Results.Ok(rows.Select(r => new
+            {
+                id = r.Id, period_start = r.PeriodStart, description = r.Description, voucher_id = r.VoucherId, voucher_no = r.VoucherNo, voucher_status = r.VoucherStatus,
+                total_tax = r.TotalTax, line_count = r.LineCount, resources = r.Resources,
+                due_date = TaxExtraEndpoints.NextWorkingDay(new DateTime(r.PeriodStart.Year, r.PeriodStart.Month, 20).AddMonths(1), off),
+            }));
         }).RequirePerm(Perm.VoucherView);
 
         g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id) =>

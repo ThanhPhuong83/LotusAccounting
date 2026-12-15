@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 15/12/2026 — Sửa lỗi TODO đợt 7 (thuế)
+- Lịch nộp thuế xếp theo năm của hạn nộp: hạn tháng 12 / quý 4 năm trước nằm ở lịch năm nay (TaxExtraEndpoints.Calendar).
+- Tờ khai 01/GTGT: nút Bảng kê bán ra / mua vào mở đúng kỳ đang xem.
+- Thuế tài nguyên: sửa tờ khai giữ vụ việc (cột Vụ việc), hạn nộp lùi theo thứ bảy, chủ nhật, ngày nghỉ (máy chủ trả due_date).
+- Giao dịch liên kết: độ dài ô khớp CSDL (tên 250, lý do 250, ghi chú 500, ghi chú đầu kỳ 250 — máy chủ kiểm thêm ghi chú đầu kỳ).
+- Quyết toán TNDN: thêm dòng E2, E3, G2, G3 cho khớp công thức E1+E2+E3, G1+G2+G3; E lấy tiền nộp từ sau hạn quý 4 năm trước đến hạn quý 4 năm nay đã lùi ngày nghỉ.
+- Phụ lục giảm thuế GTGT: dòng thuế ghi tay trừ dòng ghi giảm có thuế suất (Nợ 33311) và bút toán huỷ — Theo mặt hàng bằng Theo chứng từ.
+- Hoá đơn phải thanh toán không dùng tiền mặt: thêm dòng thuế Nợ 133 trên phiếu chi (tiền mặt) / báo nợ (chuyển khoản); kê cả hoá đơn dưới ngưỡng khi cộng cùng ngày, cùng người bán từ ngưỡng (cột riêng); gợi ý loại chi phí TNDN vẫn xét từng hoá đơn.
+- Kiểm thử: tests/live/t293.py (40 OK), tests/live/ui/erp-300-shot.js; 30 kịch bản live liên quan 0 BAD (t034, t039, t041 cập nhật theo lịch / chỉ tiêu mới); dotnet test 1604/1604, tsc, guides-check.
+
 ## 15/12/2026 — Sửa lỗi TODO đợt 6 (mua hàng)
 - Hộp hoá đơn đầu vào: chỉ chứng từ đã ghi sổ mới là "đã hạch toán" (khớp tab Chứng từ chưa có hoá đơn).
 - Quyết toán chiết khấu mua: số hoá đơn tối đa 30 ký tự; mẫu thư xem được với quyền xem chứng từ (sửa mẫu vẫn cần quản trị).

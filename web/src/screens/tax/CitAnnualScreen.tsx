@@ -144,7 +144,7 @@ export function CitAnnualScreen() {
         {data && (
           <div className="kpis" style={{ maxWidth: 1100, marginBottom: 8 }}>
             {kpi('Thuế TNDN phải nộp (D)', data.payable)}
-            {kpi('Đã tạm nộp trong năm (E)', data.prepaid, 'Nợ 3334 / Có 111, 112 từ 31/01 đến 30/01 năm sau')}
+            {kpi('Đã tạm nộp trong năm (E)', data.prepaid, 'Nợ 3334 / Có 111, 112 sau hạn quý 4 năm trước đến hạn quý 4 năm này (30/01 năm sau, lùi ngày nghỉ)')}
             {kpi(remaining >= 0 ? 'Còn phải nộp (G)' : 'Nộp thừa (G âm)', Math.abs(remaining), undefined, remaining > 0)}
             {kpi('Chênh lệch so với 80% (I)', Math.max(gap, 0), gap > 0 ? 'bị tính tiền chậm nộp' : 'tạm nộp đủ 80%', gap > 0)}
           </div>

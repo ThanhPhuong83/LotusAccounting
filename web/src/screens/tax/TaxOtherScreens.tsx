@@ -194,16 +194,13 @@ export function ExciseScreen() {
 type ResReturn = {
   id: number; period_start: string; description: string | null; voucher_id: number | null; voucher_no: string | null; voucher_status: string | null;
   total_tax: number; line_count: number; resources: string | null;
+  /** Hạn nộp (ngày 20 tháng sau, đã lùi ngày nghỉ) — máy chủ tính. */
+  due_date: string;
 };
-type ResLine = { resource: string; unit: string; quantity: number | null; price: number | null; rate: number | null; tax: number | null; account: string | null };
+type ResLine = { resource: string; unit: string; quantity: number | null; price: number | null; rate: number | null; tax: number | null; account: string | null; job_id: number | null };
 
-const emptyResLine = (): ResLine => ({ resource: '', unit: '', quantity: null, price: null, rate: null, tax: null, account: null });
+const emptyResLine = (): ResLine => ({ resource: '', unit: '', quantity: null, price: null, rate: null, tax: null, account: null, job_id: null });
 const resAuto = (l: ResLine) => Math.round(((l.quantity ?? 0) * (l.price ?? 0) * (l.rate ?? 0)) / 100 + 1e-9);
-/** Hạn nộp: ngày 20 tháng sau. */
-const resDue = (periodStart: string) => {
-  const [y, m] = periodStart.slice(0, 10).split('-').map(Number);
-  return `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-20`;
-};
 
 export function ResourceTaxScreen() {
   const [year, setYear] = useState(new Date().getFullYear());
@@ -240,7 +237,7 @@ export function ResourceTaxScreen() {
     { key: 'resources', title: 'Loại tài nguyên', width: 340 },
     { key: 'line_count', title: 'Số dòng', type: 'number', decimals: 0, width: 80 },
     { key: 'total_tax', title: 'Thuế tài nguyên phải nộp', type: 'money', width: 170, total: true },
-    { key: 'due', title: 'Hạn nộp', type: 'date', width: 100, value: (r) => resDue(r.period_start) },
+    { key: 'due', title: 'Hạn nộp', type: 'date', width: 100, value: (r) => r.due_date },
     {
       key: 'voucher_no', title: 'Phiếu kế toán', width: 130,
       render: (r) => (r.voucher_id ? <button type="button" className="link-btn" onClick={() => printVoucher(r.voucher_id!)}>{r.voucher_no}</button> : ''),
@@ -256,7 +253,7 @@ export function ResourceTaxScreen() {
         <button className="btn" disabled={loading} onClick={load}><RefreshCw size={14} /> Xem</button>
         <span className="toolbar-sep" />
         <button className="btn btn-primary" disabled={!canPost} onClick={() => setEdit('new')}><FilePlus2 size={14} /> Lập tờ khai tháng</button>
-        <span className="muted small">Lưu tờ khai là lập phiếu kế toán Nợ chi phí / Có 3336 (ghi sổ). Nộp tiền ở màn Nộp thuế, loại "Thuế tài nguyên", hạn ngày 20 tháng sau.</span>
+        <span className="muted small">Lưu tờ khai là lập phiếu kế toán Nợ chi phí / Có 3336 (ghi sổ). Nộp tiền ở màn Nộp thuế, loại "Thuế tài nguyên", hạn ngày 20 tháng sau (trùng ngày nghỉ thì lùi sang ngày làm việc kế tiếp).</span>
       </div>
       <div className="split-fill">
         <DataGrid rows={rows} columns={cols} rowKey={(r) => String(r.id)} totalsOnTop loading={loading} storageKey="tax/resource"
@@ -277,6 +274,8 @@ export function ResourceTaxScreen() {
 
 function ResourceTaxDialog({ id, year, onClose, onSaved }: { id: number | null; year: number; onClose: () => void; onSaved: () => void }) {
   const accounts = useCatalog('accounts');
+  const jobs = useCatalog('jobs');
+  const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
   const now = new Date();
   const [month, setMonth] = useState(year === now.getFullYear() ? now.getMonth() + 1 : 12);
   const [yy, setYy] = useState(year);
@@ -307,7 +306,7 @@ function ResourceTaxDialog({ id, year, onClose, onSaved }: { id: number | null; 
     if (clean.length === 0) return setErr('Chưa nhập loại tài nguyên.');
     const body = {
       period: `${yy}-${String(month).padStart(2, '0')}-01`, description: desc.trim() || null,
-      lines: clean.map((l) => ({ resource: l.resource, unit: l.unit, quantity: l.quantity ?? 0, price: l.price ?? 0, rate: l.rate ?? 0, tax: l.tax, account: l.account })),
+      lines: clean.map((l) => ({ resource: l.resource, unit: l.unit, quantity: l.quantity ?? 0, price: l.price ?? 0, rate: l.rate ?? 0, tax: l.tax, account: l.account, job_id: l.job_id ?? null })),
     };
     setBusy(true);
     try {
@@ -349,6 +348,7 @@ function ResourceTaxDialog({ id, year, onClose, onSaved }: { id: number | null; 
             <th style={{ width: 80 }} className="num">Thuế suất %</th>
             <th style={{ width: 130 }} className="num">Thuế phải nộp</th>
             <th style={{ width: 130 }}>TK chi phí</th>
+            <th style={{ width: 130 }}>Vụ việc</th>
             <th style={{ width: 32 }} />
           </tr>
         </thead>
@@ -363,13 +363,14 @@ function ResourceTaxDialog({ id, year, onClose, onSaved }: { id: number | null; 
               <td><MoneyInput value={l.rate} decimals={2} onChange={(v) => set(i, { rate: v })} /></td>
               <td><MoneyInput value={l.tax} placeholder={fmtMoney(resAuto(l))} onChange={(v) => set(i, { tax: v })} /></td>
               <td><Combo value={l.account} options={accOpts} placeholder="6278" onChange={(v) => set(i, { account: v })} showValue allowClear dropdownWidth={360} /></td>
+              <td><Combo value={l.job_id ? String(l.job_id) : null} options={jobOpts} onChange={(v) => set(i, { job_id: v ? Number(v) : null })} showValue allowClear dropdownWidth={360} /></td>
               <td><button className="icon-btn" title="Xoá dòng" onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}><Trash2 size={15} /></button></td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr><td /><td colSpan={5}><button className="btn btn-sm" onClick={() => setLines((ls) => [...ls, emptyResLine()])}><Plus size={14} /> Thêm dòng</button></td>
-            <td className="num"><b>{fmtMoney(total)}</b></td><td colSpan={2} /></tr>
+            <td className="num"><b>{fmtMoney(total)}</b></td><td colSpan={3} /></tr>
         </tfoot>
       </table>
       <p className="muted small">Thuế = sản lượng × giá tính thuế đơn vị (theo bảng giá tính thuế tài nguyên của UBND tỉnh) × thuế suất. Ô thuế để trống = tự tính (số mờ),

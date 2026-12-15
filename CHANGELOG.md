@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 15/12/2026 — Sửa lỗi thuế (TODO đợt 7)
+- Lịch nộp thuế theo năm của hạn nộp; tờ khai GTGT mở bảng kê đúng kỳ.
+- Thuế tài nguyên giữ vụ việc khi sửa, hạn nộp lùi ngày nghỉ; giao dịch liên kết giới hạn độ dài ô đúng.
+- Quyết toán TNDN: đủ dòng E2, E3, G2, G3; thuế đã tạm nộp tính theo hạn quý 4 đã lùi ngày nghỉ.
+- Phụ lục giảm thuế GTGT trừ dòng ghi giảm, bút toán huỷ; hoá đơn phải thanh toán không dùng tiền mặt gồm phiếu chi / báo nợ có thuế và cộng hoá đơn cùng ngày cùng người bán.
+
 ## 15/12/2026 — Sửa lỗi mua hàng (TODO đợt 6)
 - Hộp hoá đơn đầu vào, quyết toán chiết khấu mua, mẫu thư đề nghị hoá đơn.
 - Lập đơn mua từ so sánh báo giá hỏi lý do vượt ngân sách; chi phí mua không còn ô TK Nợ thừa.

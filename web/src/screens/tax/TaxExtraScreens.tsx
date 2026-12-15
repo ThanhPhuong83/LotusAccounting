@@ -340,6 +340,7 @@ export function CitScreen() {
 type NcRow = {
   voucher_id: number; voucher_no: string; voucher_date: string; invoice_no: string | null; invoice_date: string | null; partner_name: string | null; tax_code: string | null;
   total: number; vat: number; paid_bank: number; paid_cash: number; paid_other: number; unpaid: number; status: 'ok' | 'cash' | 'unpaid'; payments: string; vat_at_risk: number;
+  voucher_type: string; same_day_total: number;
 };
 type NcParams = Range & { threshold: number | null; onlyIssues: boolean };
 const NC_STATUS = { ok: 'Đã chuyển khoản / bù trừ', cash: 'Có trả tiền mặt', unpaid: 'Chưa thanh toán hết' };
@@ -351,8 +352,9 @@ export function NonCashPaymentScreen() {
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const rows = (data?.rows ?? []).filter((r) => !params.onlyIssues || r.status !== 'ok');
-  const cols = useMemo<Column<NcRow>[]>(() => [
+  const rows = useMemo(() => (data?.rows ?? []).filter((r) => !params.onlyIssues || r.status !== 'ok').map((r, i) => ({ ...r, key: `${r.voucher_id}:${i}` })),
+    [data, params.onlyIssues]);
+  const cols = useMemo<Column<NcRow & { key: string }>[]>(() => [
     { key: 'voucher_date', title: 'Ngày', type: 'date', width: 90 },
     { key: 'voucher_no', title: 'Số CT', width: 112, render: (r) => <span className="link">{r.voucher_no}</span> },
     { key: 'invoice_no', title: 'Số HĐ', width: 90 },
@@ -367,6 +369,8 @@ export function NonCashPaymentScreen() {
     { key: 'unpaid', title: 'Chưa trả', type: 'money', width: 110, total: true },
     { key: 'status', title: 'Tình trạng', width: 170, value: (r) => NC_STATUS[r.status] },
     { key: 'payments', title: 'Chứng từ thanh toán', width: 180 },
+    { key: 'same_day_total', title: 'Cùng ngày, cùng người bán', type: 'money', width: 130,
+      value: (r) => r.same_day_total || null },
   ], []);
   return (
     <ReportFrame screenKey="tax/noncash" params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
@@ -377,11 +381,12 @@ export function NonCashPaymentScreen() {
       <div className="report-head">
         <h2>HOÁ ĐƠN MUA VÀO PHẢI THANH TOÁN KHÔNG DÙNG TIỀN MẶT</h2>
         <div className="muted">
-          Hoá đơn mua có thuế GTGT, tổng thanh toán từ {fmtMoney(data?.threshold ?? params.threshold ?? 0)} đồng · phần trả tiền mặt không đủ điều kiện khấu trừ thuế đầu vào;
+          Hoá đơn mua có thuế GTGT (hoá đơn mua hàng, dòng thuế trên phiếu chi / báo nợ), tổng thanh toán từ {fmtMoney(data?.threshold ?? params.threshold ?? 0)} đồng,
+          hoặc dưới mức đó nhưng cộng các hoá đơn cùng ngày, cùng người bán từ mức đó · phần trả tiền mặt không đủ điều kiện khấu trừ thuế đầu vào;
           hoá đơn trả chậm phải thanh toán không dùng tiền mặt khi đến hạn.
         </div>
       </div>
-      <DataGrid rows={rows} columns={cols} rowKey={(r) => r.voucher_id} totalsOnTop loading={loading} onOpen={(r) => openTradeVoucher('MH', r.voucher_id)}
+      <DataGrid rows={rows} columns={cols} rowKey={(r) => r.key} totalsOnTop loading={loading} onOpen={(r) => openAny(r.voucher_type, r.voucher_id)}
         rowClass={(r) => (r.status === 'cash' ? 'row-overdue' : undefined)}
         storageKey="tax/noncash" exportName={`Hoa don mua khong dung tien mat ${params.from}_${params.to}`} emptyText="Không có hoá đơn cần lưu ý" />
     </ReportFrame>
