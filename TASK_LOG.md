@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa kịch bản thử t073 (lô lắp ráp / tháo dỡ)
+- Kịch bản nhập lô đầu kỳ số "L-DK" nhưng chờ nhãn "Tồn đầu kỳ". Phần mềm đúng: có số lô thì hiện số lô, không có mới hiện "Tồn đầu kỳ". Sửa kỳ vọng ở 2 chỗ, không đổi mã phần mềm.
+- Kiểm trên API tạm 5191: t073 chạy hết, 51 OK, 0 BAD. Đã dọn dữ liệu thử, dừng API tạm.
+
 ## 2026-12-15 — Claude — Nhập hoá đơn XML mua / bán: vị trí kho
 - Lỗi cũ: `/sales-xml/create`, `/purchase-xml/create` không nhận vị trí và không gọi lưu với `enforceBins`, nên hàng vào / ra kho bắt buộc ghi vị trí mà không có vị trí.
 - Dòng ghép nhận `bin_id`; `BinEndpoints.EnsureFileLineBinAsync` kiểm trước khi chia lô để báo đúng số dòng hoá đơn; lưu với `enforceBins: true` như màn hoá đơn. Dòng chia nhiều lô giữ vị trí; dịch vụ bỏ qua vị trí.

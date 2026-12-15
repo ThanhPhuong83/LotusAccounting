@@ -143,7 +143,7 @@ if step == "run":
     a = call("POST", "/assembly-orders", order("assemble", "2026-03-10", I["MT01"], 6, W["K1"], [], [ln_(I["LK1"], 6, W["K2"]), ln_(I["LK2"], 12, W["K2"])]))["id"]
     x = call("POST", f"/assembly-orders/{a}/execute", {"date": None, "post": True})
     got = lots_of(a)
-    check(got == [("LK1", 2.0, "Tồn đầu kỳ"), ("LK1", 4.0, no1), ("LK2", 12.0, None)], f"tự chọn lô nhập trước, tách dòng: {got}")
+    check(got == [("LK1", 2.0, "L-DK"), ("LK1", 4.0, no1), ("LK2", 12.0, None)], f"tự chọn lô nhập trước, tách dòng: {got}")
     out = sql(f"select string_agg(coalesce(source_line_id::text, 'O'||source_opening_id::text, '-')||':'||quantity::numeric(9,0)||':'||cost_amount::bigint, ';' order by line_no) from trade_lines where voucher_id = {x['out_voucher_id']}")
     check(out == f"O{dk}:2:5600000;{l1}:4:12000000;-:12:12000000", f"phiếu xuất theo lô: {out}")
     check(x["value"] == 29_600_000 and bal(cid, "154") == "0", "giá trị 29.600.000 (2×2,8tr + 4×3tr + 12×1tr), 154 = 0")
@@ -183,7 +183,7 @@ if step == "run":
     for o in (t3, t1, b, a):
         call("POST", f"/assembly-orders/{o}/undo", {})
     check(sql(f"select count(*) from vouchers where company_id = {cid} and voucher_type in ('XK') ") == "0", "huỷ hết: không còn phiếu xuất")
-    check(lots_of(a)[:2] == [("LK1", 2.0, "Tồn đầu kỳ"), ("LK1", 4.0, no1)], "lệnh 1 giữ lô đã chọn sau khi huỷ")
+    check(lots_of(a)[:2] == [("LK1", 2.0, "L-DK"), ("LK1", 4.0, no1)], "lệnh 1 giữ lô đã chọn sau khi huỷ")
     x2 = call("POST", f"/assembly-orders/{a}/execute", {"date": None, "post": True})
     check(x2["value"] == 29_600_000, "thực hiện lại lệnh 1 đúng lô cũ")
     print("DONE")
