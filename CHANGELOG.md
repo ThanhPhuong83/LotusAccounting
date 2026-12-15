@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Trạng thái dự án thống nhất "Kế hoạch"
+- Các báo cáo dự án nay ghi trạng thái "Kế hoạch" như danh mục Dự án, vụ việc (trước đây ghi "Chuẩn bị").
+
 ## 2026-12-15 — Hướng dẫn theo màn hình: Hệ thống — mọi màn đã có hướng dẫn
 - Nút "?" có hướng dẫn chi tiết cho 25 màn Hệ thống: đơn vị, người dùng, vai trò, bảo mật đăng nhập, phạm vi dữ liệu, nhập Excel, quy trình phê duyệt, thư / tin nhắn, tích hợp, nhật ký, vận hành, sao lưu…
 - Toàn bộ 363 màn đã có hướng dẫn chuẩn; quản trị vẫn soạn được bản riêng thay bản chuẩn.

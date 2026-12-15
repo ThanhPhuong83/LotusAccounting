@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Thống nhất nhãn trạng thái dự án "Kế hoạch"
+- Người dùng chọn "Kế hoạch": `web/src/screens/project/ProjectScreens.tsx` PROJECT_STATUS planned → "Kế hoạch"; `ProjectExtraScreens.tsx` dùng chung PROJECT_STATUS (bỏ bảng nhãn trùng ghi "Chuẩn bị"); `web/src/guides/project.ts` bỏ ghi chú lệch nhãn. Máy chủ không có nhãn riêng.
+- Kiểm: tsc OK; `node tests/guides-check.mjs` OK.
+
 ## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ Hệ thống (25 màn) — đủ 363 / 363
 - `web/src/guides/sys.ts` — đơn vị, văn bản pháp luật, soát tham số theo quy định, người dùng, phiên đăng nhập (12 thẻ: phiên, khoá, 2 lớp, mật khẩu, IP, LDAP / SSO / passkey, chống quét, chính sách phiên), vai trò, phạm vi dữ liệu + xung đột quyền, nhập Excel (thứ tự, kiểm tra, đối chiếu số dư đầu kỳ), quy trình phê duyệt (cấp, hạn mức, tự động, mẫu), nhắc duyệt quá hạn, thư điện tử, SMS / Zalo, khoá API, webhook (tiêu đề, chữ ký, lịch gửi lại), góp ý / báo lỗi, dữ liệu cá nhân, tuỳ chọn đơn vị, thông tin hỗ trợ, nhật ký hệ thống / thay đổi / lỗi, vận hành, lịch sử nhập (hoàn tác), dung lượng tệp, sao lưu. Không ghi tên nhà cung cấp.
 - `tests/live/ui/erp-252-shot.js` — sys/sms nay có hướng dẫn chuẩn: kiểm nút sáng sẵn, bản chuẩn → soạn bản riêng → dọn bằng "Dùng lại hướng dẫn chuẩn"; chờ thông báo gửi phiếu tới 5 giây.

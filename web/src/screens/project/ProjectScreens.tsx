@@ -12,7 +12,8 @@ import { printVoucher } from '../printVoucher';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
 import { openTradeVoucher } from '../trade/tradeTypes';
 
-export const PROJECT_STATUS: Record<string, string> = { planned: 'Chuẩn bị', active: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
+/** Trạng thái dự án — cùng tên với danh mục Dự án, vụ việc (catalogs JOB_STATUS). */
+export const PROJECT_STATUS: Record<string, string> = { planned: 'Kế hoạch', active: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
 const STATUS_CLASS: Record<string, string> = { planned: 'badge-warn', active: 'badge', done: 'badge-ok', cancelled: 'badge-err' };
 
 function Rate({ value, invert }: { value: number | null; invert?: boolean }) {

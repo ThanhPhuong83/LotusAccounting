@@ -8,8 +8,9 @@ import { useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
+import { PROJECT_STATUS } from './ProjectScreens';
 
-const STATUS: Record<string, string> = { planned: 'Chuẩn bị', active: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
+const STATUS = PROJECT_STATUS;
 
 // ================================================================ Tình hình thực hiện dự án
 

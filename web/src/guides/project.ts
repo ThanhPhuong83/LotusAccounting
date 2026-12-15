@@ -39,9 +39,6 @@ Danh mục dự án, vụ việc, hợp đồng, công trình — dùng để g�
 - Mã không trùng; giá trị hợp đồng không âm; ngày kết thúc sau ngày bắt đầu.
 - Vụ việc đã dùng trên chứng từ thì không xoá được — bỏ tick Đang sử dụng.
 
-# Lưu ý
-- Ở các báo cáo dự án, trạng thái Kế hoạch hiện là Chuẩn bị.
-
 # Liên quan
 - [[project/estimates]], [[project/progress]], [[project/summary]].`;
 
