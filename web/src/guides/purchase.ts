@@ -224,7 +224,7 @@ Lập hoá đơn mua hàng hoá, vật tư, dịch vụ: nhập kho theo giá mu
 
 # Lưu ý
 ! Hoá đơn lệch đơn mua quá dung sai (bật ở [[sys/settings]]) hiện Bị chặn ở cột Thanh toán: không trả tiền, đối trừ được cho tới khi sửa hoá đơn hoặc người có quyền bấm Gỡ chặn thanh toán (ghi lý do). Sửa làm đổi chênh lệch thì phải gỡ chặn lại.
-- Trả tiền: nút Trả tiền (phiếu chi tiền mặt) hoặc chuột phải → Lập giấy báo nợ (uỷ nhiệm chi), điền sẵn tổng thanh toán — sửa nếu trả một phần.
+- Trả tiền: nút Trả tiền (phiếu chi tiền mặt) hoặc chuột phải → Lập giấy báo nợ (uỷ nhiệm chi), điền sẵn số còn phải trả (đã trừ các lần trả, đối trừ trước) — sửa nếu trả một phần. Hoá đơn ngoại tệ dùng TK 1112; đã trả một phần thì tự ghi số tiền. Hoá đơn đã trả đủ thì phần mềm báo, không mở phiếu.
 - Lưu nháp chưa vào sổ và kho: thẻ Bút toán chỉ là bút toán dự kiến.
 
 # Liên quan
@@ -262,7 +262,7 @@ Ghi chi phí mua hàng có hoá đơn riêng về sau (vận chuyển, bốc x�
 ! Lưới màn này hiện cả chứng từ giảm giá hàng mua (cùng loại chứng từ); lập giảm giá ở [[purchase/allowances]].
 - Chi phí ghi ngay trên hoá đơn mua (cùng lúc nhập hàng, không thuế riêng) dùng khung Chi phí mua ở [[purchase/invoices]].
 - Chứng từ ngoại tệ: số tiền chi phí, thuế theo nguyên tệ, quy đổi VND theo tỷ giá chứng từ.
-- Nút Trả tiền / chuột phải → Lập phiếu chi, Lập giấy báo nợ: điền sẵn tổng thanh toán.
+- Nút Trả tiền / chuột phải → Lập phiếu chi, Lập giấy báo nợ: điền sẵn số còn phải trả; hoá đơn ngoại tệ dùng TK 1112.
 
 # Liên quan
 - [[purchase/invoices]], [[inventory/stock-summary]], [[tax/vat-in]], [[ap/ledger]], [[purchase/flow]].`;

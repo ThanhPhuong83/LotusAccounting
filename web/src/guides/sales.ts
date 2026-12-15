@@ -216,7 +216,7 @@ Lập hoá đơn bán hàng hoá, thành phẩm, dịch vụ: ghi doanh thu, thu
 # Lưu ý
 ! Lưu nháp chưa vào sổ và kho: thẻ Bút toán chỉ là bút toán dự kiến; giá vốn chính thức tính khi ghi sổ.
 ! Sai số liệu sau khi phát hành hoá đơn điện tử: lập hoá đơn thay thế / điều chỉnh ở [[sales/einvoices]], không sửa thẳng chứng từ.
-- Thu tiền: nút Thu tiền (phiếu thu tiền mặt) hoặc chuột phải → Lập giấy báo có, điền sẵn tổng thanh toán của hoá đơn — sửa nếu thu một phần. Thu trừ đích danh theo hoá đơn: [[sales/collect]].
+- Thu tiền: nút Thu tiền (phiếu thu tiền mặt) hoặc chuột phải → Lập giấy báo có, điền sẵn số còn phải thu của hoá đơn (đã trừ các lần thu, đối trừ trước) — sửa nếu thu một phần. Hoá đơn ngoại tệ dùng TK 1112; đã thu một phần thì tự ghi số tiền. Hoá đơn đã thu đủ thì phần mềm báo, không mở phiếu. Thu trừ đích danh theo hoá đơn: [[sales/collect]].
 - Chuột phải có thêm In giấy bảo hành; Sao chép để lập hoá đơn tương tự.
 
 # Liên quan

@@ -36,7 +36,7 @@ export function SegmentProfitScreen() {
     if (!from || !to) return;
     setLoading(true);
     try {
-      setData(await get<Report>('/reports/segment-profit', { from, to, level, basis, common: common.join(',') }));
+      setData(await get<Report>('/reports/segment-profit', { from, to, level, basis, common: common.join(',') || 'none' }));
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {

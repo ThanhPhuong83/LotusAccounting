@@ -297,14 +297,15 @@ Trừ số mình đang nợ nhà cung cấp (dư Có 331) vào số chính đố
 # Các bước thực hiện
 1. Tìm nhà cung cấp trong danh sách đối tượng có dư cả hai bên; bấm Tải lại để lấy số mới.
 2. Chọn dòng, bấm Bù trừ (hoặc nhấp đúp).
-3. Kiểm tra Số bù trừ — mặc định là số nhỏ hơn giữa phải trả và phải thu; giảm xuống nếu chỉ bù trừ một phần.
+3. Kiểm tra Số bù trừ — mặc định là số bù trừ được tối đa; giảm xuống nếu chỉ bù trừ một phần.
 4. Chọn Ngày (mặc định hôm nay), ghi Diễn giải, vd số biên bản bù trừ.
 5. Xem số còn phải trả sau bù trừ, bấm Lập và ghi sổ. Phần còn phải trả chi tiếp ở [[ap/payment-proposal]] hoặc [[cash/payment-from-invoices]].
 
 # Các ô / cột chính
 - Phải trả (331): dư Có 331 của đối tượng, gồm số dư đầu kỳ và mọi chứng từ đã ghi sổ.
 - Phải thu (131): dư Nợ 131 của cùng đối tượng.
-- Bù trừ được tối đa: số nhỏ hơn giữa hai cột.
+- Bù trừ được tối đa: số nhỏ hơn giữa phải thu và phải trả sau khi trừ phần đang bị chặn.
+- Phải trả đang bị chặn: phần còn nợ của hoá đơn mua bị chặn thanh toán vì lệch đơn mua — không bù trừ được cho tới khi gỡ chặn.
 
 # Hạch toán phần mềm tự sinh
 - Phiếu kế toán (VND): Nợ 331 / Có 131, cùng đối tượng.
@@ -313,7 +314,7 @@ Trừ số mình đang nợ nhà cung cấp (dư Có 331) vào số chính đố
 # Phần mềm tự kiểm tra
 - Số bù trừ lớn hơn 0, không có số lẻ, không vượt số tối đa.
 - TK 331 và 131 phải là tài khoản chi tiết, theo dõi theo đối tượng.
-- Khoản bù trừ rơi vào hoá đơn mua đang bị chặn thanh toán vì lệch đơn mua thì báo lỗi, không lập phiếu. Người có quyền gỡ chặn ở [[purchase/invoices]] trước.
+- Hoá đơn mua đang bị chặn thanh toán vì lệch đơn mua không được bù trừ. Người có quyền gỡ chặn ở [[purchase/invoices]] trước.
 - Ngày thuộc tháng đã khoá sổ thì không lập được — [[gl/periods]].
 
 # Lưu ý

@@ -347,7 +347,12 @@ export function VoucherEditor(props: {
                   if (bank && bank.currency !== 'VND' && bank.currency !== head.currency) {
                     setRateTouched(false);
                     setHead({ ...head, bank_account_id: Number(v), currency: bank.currency });
-                  } else setHead({ ...head, bank_account_id: v ? Number(v) : null });
+                  } else {
+                    // Đổi từ tài khoản ngoại tệ về tài khoản VND: chứng từ trở lại VND.
+                    const was = banks.find((b) => b.id === head.bank_account_id);
+                    const back = bank?.currency === 'VND' && !!was && was.currency !== 'VND' && head.currency === was.currency;
+                    setHead({ ...head, bank_account_id: v ? Number(v) : null, ...(back ? { currency: 'VND', exchange_rate: 1 } : {}) });
+                  }
                 }} />
             </label>
           )}

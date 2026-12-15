@@ -79,6 +79,7 @@ Lưu ý:
 - t281 (hộp chat hướng dẫn 241: POST /assistant/help — đơn vị T281, fake_ai cổng 9581) → ui/erp-289-shot.js <cid T281> trước clean (kịch bản UI tự chạy lại fake_ai 9581).
 - t164 run → ui/erp-290-shot.js <cid T164> trước clean (hạn mức nợ: đổi trạng thái đơn bán, lập hoá đơn từ XML — hỏi Duyệt vượt).
 - t287 (chốt chặn dữ liệu kho / đơn hàng: giá đích danh, serial, tồn đầu kỳ, vị trí lùi ngày, đơn huỷ — đơn vị T287).
+- t288 (tiền / công nợ: bù trừ khi có hoá đơn bị chặn, thư nhắc nợ theo ngày, phiếu từ đề nghị, loại tiền tài khoản ngân hàng, huỷ ngoại tệ — đơn vị T288) → ui/erp-295-shot.js <cid T288> trước clean.
 - t286 (nhập XML hoá đơn mua / bán: vị trí kho — đơn vị T286) → ui/erp-294-shot.js <cid T286> trước clean.
 - t285 (nhập Excel phiếu thu / chi / kế toán, chi phí mua: quy trình duyệt — đơn vị T285).
 - t284 (nhập Excel hoá đơn bán / phiếu kho: tự chọn lô, quy trình duyệt, thư báo gộp — đơn vị T284, smtp_sink cổng 2584, người dùng t284d; tạo tệp C:/temp/uicheck/erp/t284.xlsx) → ui/erp-293-shot.js <cid T284> trước clean.

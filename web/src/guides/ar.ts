@@ -224,7 +224,7 @@ Tuổi nợ phải thu tại một ngày: mỗi khách còn nợ bao nhiêu, ph�
 # Gửi thư nhắc nợ
 1. Chuột phải khách có nợ quá hạn, chọn Gửi thư nhắc nợ….
 2. Kiểm tra Gửi tới, nội dung thư; tick Kèm biên bản đối chiếu (PDF) nếu cần. Bấm Sửa mẫu thư để đổi mẫu (quản trị).
-3. Bấm Gửi thư. Kết quả lưu ở [[ar/reminders]].
+3. Bấm Gửi thư. Thư tính nợ quá hạn theo đúng ngày đang chọn trên màn, như bản xem trước. Kết quả lưu ở [[ar/reminders]].
 
 # Các ô / cột chính
 - Hạn thanh toán: hạn ghi trên chứng từ; không ghi thì ngày chứng từ + Hạn thanh toán (ngày) của khách.
@@ -385,14 +385,15 @@ Bù trừ công nợ với đối tượng vừa là khách hàng đang nợ mì
 # Các bước thực hiện
 1. Xem danh sách đối tượng có dư cả hai bên; bấm Tải lại để lấy số mới.
 2. Chọn đối tượng, bấm Bù trừ (hoặc nhấp đúp).
-3. Kiểm tra Số bù trừ — mặc định bằng số nhỏ hơn của hai bên; giảm xuống nếu chỉ bù trừ một phần.
+3. Kiểm tra Số bù trừ — mặc định bằng số bù trừ được tối đa; giảm xuống nếu chỉ bù trừ một phần.
 4. Chọn Ngày (mặc định hôm nay), ghi Diễn giải (trống thì phần mềm ghi "Bù trừ công nợ" kèm mã, tên đối tượng).
 5. Xem dòng số còn phải thu, phải trả sau bù trừ, rồi bấm Lập và ghi sổ. Thông báo cho biết số phiếu và tổng số đã đối trừ vào hoá đơn hai bên.
 
 # Các ô / cột chính
 - Phải thu (131): dư Nợ 131 của đối tượng, gồm số dư đầu kỳ và mọi chứng từ đã ghi sổ.
 - Phải trả (331): dư Có 331 của cùng đối tượng.
-- Bù trừ được tối đa: số nhỏ hơn giữa hai cột.
+- Bù trừ được tối đa: số nhỏ hơn giữa phải thu và phải trả sau khi trừ phần đang bị chặn.
+- Phải trả đang bị chặn: phần còn nợ của hoá đơn mua bị chặn thanh toán vì lệch đơn mua — không bù trừ được cho tới khi gỡ chặn.
 
 # Hạch toán phần mềm tự sinh
 - Phiếu kế toán (VND): Nợ 331 / Có 131, cùng đối tượng, số tiền bằng Số bù trừ.
@@ -403,7 +404,7 @@ Bù trừ công nợ với đối tượng vừa là khách hàng đang nợ mì
 - Đối tượng phải còn dư cả hai bên tại lúc lập.
 - TK 131 và 331 phải là tài khoản chi tiết, theo dõi theo đối tượng.
 - Ngày thuộc tháng đã khoá sổ thì không lập được — [[gl/periods]].
-- Khoản bù trừ rơi vào hoá đơn mua đang bị chặn thanh toán vì lệch đơn mua thì báo lỗi, không lập phiếu; gỡ chặn ở [[purchase/invoices]] trước.
+- Hoá đơn mua đang bị chặn thanh toán vì lệch đơn mua không được bù trừ; muốn bù trừ cả phần đó thì gỡ chặn ở [[purchase/invoices]] trước.
 
 # Lưu ý
 ! Số dư trên màn tính theo mọi chứng từ đã ghi sổ, không cắt theo Ngày bù trừ. Chọn ngày lùi về trước thì tự kiểm tra số dư tại ngày đó.

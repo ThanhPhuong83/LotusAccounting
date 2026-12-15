@@ -15,7 +15,12 @@ public sealed record ConfirmationSendInput(string Account, DateTime From, DateTi
 /// </summary>
 public static class ReceivableEndpoints
 {
-    private sealed record OffsetRow(int PartnerId, string Code, string Name, decimal Ar, decimal Ap);
+    private sealed record OffsetRow(int PartnerId, string Code, string Name, decimal Ar, decimal Ap)
+    {
+        /// <summary>Phần phải trả nằm ở hoá đơn mua đang bị chặn thanh toán (154) — không bù trừ được.</summary>
+        public decimal ApBlocked { get; init; }
+        public decimal Max => Math.Max(0, Math.Min(Ar, Ap - ApBlocked));
+    }
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -25,7 +30,10 @@ public static class ReceivableEndpoints
         g.MapGet("/offset/candidates", async (HttpContext ctx, Db db, string? arAccount, string? apAccount) =>
         {
             await using var conn = await db.OpenAsync();
-            return Results.Ok(await OffsetRowsAsync(conn, null, ctx.CompanyId(), Acc(arAccount, "131"), Acc(apAccount, "331"), null));
+            var ap = Acc(apAccount, "331");
+            var rows = await OffsetRowsAsync(conn, null, ctx.CompanyId(), Acc(arAccount, "131"), ap, null);
+            for (var k = 0; k < rows.Count; k++) rows[k] = await WithBlockedAsync(conn, null, ctx.CompanyId(), ap, rows[k]);
+            return Results.Ok(rows);
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPost("/offset", async (HttpContext ctx, Db db, VoucherService vouchers, OffsetInput i) =>
@@ -39,8 +47,10 @@ public static class ReceivableEndpoints
             await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('settle:' || @companyId || ':' || @p))", new { companyId, p = i.PartnerId }, tx);
             var row = (await OffsetRowsAsync(conn, tx, companyId, ar, ap, i.PartnerId)).FirstOrDefault()
                 ?? throw new ErpException("Đối tượng không có đồng thời dư nợ phải thu và phải trả.");
-            var max = Math.Min(row.Ar, row.Ap);
-            if (i.Amount > max) throw new ErpException($"Chỉ bù trừ được tối đa {DebtSettlementEndpoints.Vnd(max)} (phải thu {DebtSettlementEndpoints.Vnd(row.Ar)}, phải trả {DebtSettlementEndpoints.Vnd(row.Ap)}).");
+            row = await WithBlockedAsync(conn, tx, companyId, ap, row);
+            var max = row.Max;
+            if (i.Amount > max) throw new ErpException($"Chỉ bù trừ được tối đa {DebtSettlementEndpoints.Vnd(max)} (phải thu {DebtSettlementEndpoints.Vnd(row.Ar)}, phải trả {DebtSettlementEndpoints.Vnd(row.Ap)}"
+                + (row.ApBlocked > 0 ? $", trong đó {DebtSettlementEndpoints.Vnd(row.ApBlocked)} thuộc hoá đơn mua đang bị chặn thanh toán)." : ")."));
             var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Bù trừ công nợ {row.Code} — {row.Name}" : i.Description.Trim();
             var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput("PK", null, i.Date.Date, null, i.PartnerId, null, null, null,
                 desc, "VND", 1, null, null, 0, true, [new(ap, ar, i.Amount, desc, i.PartnerId, null)]));
@@ -50,7 +60,7 @@ public static class ReceivableEndpoints
             {
                 var w = await DebtSettlementEndpoints.WorkspaceAsync(conn, tx, companyId, acc, i.PartnerId);
                 var pay = w.Payments.FirstOrDefault(p => p.VoucherId == vid);
-                var invs = w.Invoices.Where(x => x.Remaining > 0).ToList();
+                var invs = w.Invoices.Where(x => x.Remaining > 0 && !x.Blocked).ToList();
                 if (pay is null || invs.Count == 0) continue;
                 var items = DebtAging.Suggest([pay.Available], invs.Select(x => x.Remaining).ToList())
                     .Select(s => new SettlementItem(vid, invs[s.Invoice].VoucherId, invs[s.Invoice].OpeningInvoiceId, s.Amount)).ToList();
@@ -167,6 +177,12 @@ public static class ReceivableEndpoints
             group by p.id, p.code, p.name having sum(x.ar) > 0 and sum(x.ap) > 0
             order by p.code
             """, new { companyId, ar = ar + "%", ap = ap + "%", partnerId }, tx)).ToList();
+
+    private static async Task<OffsetRow> WithBlockedAsync(IDbConnection conn, IDbTransaction? tx, int companyId, string ap, OffsetRow row)
+    {
+        var docs = (await DebtSettlementEndpoints.WorkspaceAsync(conn, tx, companyId, ap, row.PartnerId)).Invoices;
+        return row with { ApBlocked = docs.Where(x => x.Blocked && x.Remaining > 0).Sum(x => x.Remaining) };
+    }
 
     public sealed record ProvisionDoc(int PartnerId, string PartnerCode, string PartnerName, string DocNo, DateTime DueDate, decimal Remaining, int DaysOverdue,
         string Band, decimal Rate, decimal Provision);

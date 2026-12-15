@@ -15,7 +15,7 @@ public sealed record SettlementAutoInput(string Account, int PartnerId, bool App
 public sealed record SettlementBatchInput(string Account, List<int>? PartnerIds, bool Apply);
 public sealed record SettlementUndoInput(string Account, DateTime From, DateTime To, List<int>? PartnerIds, bool Apply);
 /// <param name="Account">131 (mặc định) / 136x / 138x: nhắc khoản phải thu quá hạn; 331x: nhắc nhà cung cấp giao hàng cho khoản trả trước quá hạn.</param>
-public sealed record DebtReminderInput(int PartnerId, string? To, bool Attach = true, string? Account = null);
+public sealed record DebtReminderInput(int PartnerId, string? To, bool Attach = true, string? Account = null, DateTime? Date = null);
 
 /// <summary>
 /// Đối trừ đích danh chứng từ thanh toán với hoá đơn công nợ, sổ theo dõi thanh toán từng hoá đơn, nhắc nợ quá hạn qua email.
@@ -248,7 +248,7 @@ public static class DebtSettlementEndpoints
         {
             var acc = DebtReminderService.AccountOf(input.Account);
             await using var conn = await db.OpenAsync();
-            var r = await DebtReminderService.SendOneAsync(conn, ctx.CompanyId(), input.PartnerId, input.To, ctx.UserId(), DateTime.Today, input.Attach, acc);
+            var r = await DebtReminderService.SendOneAsync(conn, ctx.CompanyId(), input.PartnerId, input.To, ctx.UserId(), (input.Date ?? DateTime.Today).Date, input.Attach, acc);
             return Results.Ok(new { to = r.To, overdue = r.Overdue, invoices = r.Invoices });
         }).RequirePerm(Perm.VoucherPost);
 

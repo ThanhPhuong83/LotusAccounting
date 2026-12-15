@@ -33,7 +33,7 @@ export function GroupFilter({ value, onChange }: { value: number | null; onChang
 
 // ================================================================ Bù trừ công nợ
 
-type Cand = { partner_id: number; code: string; name: string; ar: number; ap: number };
+type Cand = { partner_id: number; code: string; name: string; ar: number; ap: number; ap_blocked: number; max: number };
 
 export function OffsetScreen() {
   const [rows, setRows] = useState<Cand[]>([]);
@@ -58,7 +58,8 @@ export function OffsetScreen() {
     { key: 'name', title: 'Tên đối tượng', width: 300 },
     { key: 'ar', title: 'Phải thu (131)', type: 'money', width: 150, total: true },
     { key: 'ap', title: 'Phải trả (331)', type: 'money', width: 150, total: true },
-    { key: 'max', title: 'Bù trừ được tối đa', type: 'money', width: 160, value: (r) => Math.min(Number(r.ar), Number(r.ap)) },
+    { key: 'max', title: 'Bù trừ được tối đa', type: 'money', width: 160, value: (r) => Number(r.max) },
+    { key: 'ap_blocked', title: 'Phải trả đang bị chặn', type: 'money', width: 160, total: true },
   ], []);
   return (
     <div className="split">
@@ -78,7 +79,7 @@ export function OffsetScreen() {
 }
 
 function OffsetDialog({ cand, onClose, onDone }: { cand: Cand; onClose: () => void; onDone: () => void }) {
-  const max = Math.min(Number(cand.ar), Number(cand.ap));
+  const max = Number(cand.max);
   const [amount, setAmount] = useState<number | null>(max);
   const [date, setDate] = useState<string | null>(isoToday());
   const [desc, setDesc] = useState('');
@@ -101,7 +102,7 @@ function OffsetDialog({ cand, onClose, onDone }: { cand: Cand; onClose: () => vo
         <label className="fld"><span>Ngày</span><DateInput value={date} onChange={setDate} /></label>
         <label className="fld span3"><span>Diễn giải</span><input className="inp" value={desc} placeholder={`Bù trừ công nợ ${cand.code}`} onChange={(e) => setDesc(e.target.value)} /></label>
       </div>
-      <p className="muted small">Phải thu {fmtMoney(cand.ar)} · phải trả {fmtMoney(cand.ap)} → sau bù trừ còn phải thu {fmtMoney(Number(cand.ar) - (amount ?? 0))}, phải trả {fmtMoney(Number(cand.ap) - (amount ?? 0))}.</p>
+      <p className="muted small">Phải thu {fmtMoney(cand.ar)} · phải trả {fmtMoney(cand.ap)} → sau bù trừ còn phải thu {fmtMoney(Number(cand.ar) - (amount ?? 0))}, phải trả {fmtMoney(Number(cand.ap) - (amount ?? 0))}.{Number(cand.ap_blocked) > 0 && <> Không tính {fmtMoney(cand.ap_blocked)} thuộc hoá đơn mua đang bị chặn thanh toán.</>}</p>
     </Dialog>
   );
 }

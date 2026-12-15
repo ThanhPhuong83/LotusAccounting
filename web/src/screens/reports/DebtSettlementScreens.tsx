@@ -427,7 +427,7 @@ export function DebtReminderDialog({ partnerId, partnerName, date, account = '13
     setBusy(true);
     setErr('');
     try {
-      await post('/debt-reminders/send', { partner_id: partnerId, to: to.trim() || null, attach, account });
+      await post('/debt-reminders/send', { partner_id: partnerId, to: to.trim() || null, attach, account, date });
       toast(`Đã gửi thư nhắc ${prepay ? 'giao hàng / hoá đơn' : 'nợ'} tới ${to}.`);
       onClose();
     } catch (e) {

@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — TODO_AI đợt 2: tiền, công nợ
+- Bù trừ công nợ: hoá đơn mua bị chặn thanh toán không tính vào số bù trừ tối đa (`OffsetRow.ApBlocked`, `Max`), không đối trừ vào hoá đơn đó; trước đây cả phiếu báo lỗi.
+- Thư nhắc nợ: `DebtReminderInput.Date` — gửi theo đúng ngày đã xem trước. `VoucherService.SaveAsync`: chặn sửa bút toán huỷ ngoại tệ; chứng từ trên tài khoản ngân hàng ngoại tệ phải đúng loại tiền.
+- Web: Thu tiền / Trả tiền từ hoá đơn điền số còn nợ, ngoại tệ dùng 1112; đổi về tài khoản ngân hàng VND thì trả loại tiền VND; Lãi lỗ bộ phận bỏ hết nhóm thì gửi `common=none`.
+- Kiểm lại: phiếu lập từ đề nghị đã duyệt ghi sổ không qua duyệt là chủ ý (trigger 116 miễn duyệt lại) — không sửa, ghi vào hướng dẫn.
+- Kiểm trên API tạm 5191: t288 (mới) 63 OK; ui/erp-295 OK; chạy lại 119 kịch bản liên quan: 107 đạt ngay, t022, t027, t083 đạt khi bật máy nhận thư giả. Không đạt do môi trường: t008 (mặt hàng ngừng dùng ở đơn vị 01), t070, t071 (chưa bật máy nhận thư), t094 (mốc ngày cố định so với hôm nay), t117, t132 (kho tệp ngoài), t218 (cần dịch vụ phụ), t237 (thiếu thư mục deploy ở bản sao), t240 (đụng tác vụ nền API 5190). dotnet test 1604/1604; tsc, guides-check OK.
+
 ## 2026-12-15 — Claude — TODO_AI đợt 1: chốt chặn dữ liệu kho, đơn hàng, danh mục
 - Mặt hàng: không đổi sang giá đích danh khi đã xuất / chuyển không chọn lô (trước đây tính giá xuất cả đơn vị dừng); không tắt theo dõi serial khi đã có phát sinh.
 - Tồn đầu kỳ: `create_only` từ nút Thêm, trùng dòng thì 409. Điều chuyển vị trí: `BinEndpoints.EnsureUnbinnedAsync` kiểm cả ngày sau, dùng chung với nhập Excel; nhật ký ghi đúng create / update.

@@ -160,9 +160,21 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
     }
   }
 
-  /** Lập phiếu thu/chi (tiền mặt hoặc ngân hàng) điền sẵn theo hoá đơn. */
-  function settle(r: Row, bank: boolean) {
+  /** Lập phiếu thu/chi (tiền mặt hoặc ngân hàng) điền sẵn số còn nợ của hoá đơn; hoá đơn ngoại tệ đã thu một phần thì để trống số tiền. */
+  async function settle(r: Row, bank: boolean) {
     const receipt = def.side === 'sale';
+    const fx = !!r.currency && r.currency !== 'VND';
+    let amount: number | null = fx ? Number(r.total_amount) : Number(r.total_amount_vnd);
+    if (r.status === 'posted' && r.partner_id) {
+      try {
+        const o = await get<{ rows: { voucher_id: number | null; amount: number; remaining: number }[] }>('/cash/open-invoices', { kind: receipt ? 'receipt' : 'payment', partnerId: r.partner_id, account: r.header_account });
+        const left = o.rows.find((x) => x.voucher_id === r.id);
+        if (!left) return toast(`Hoá đơn ${r.invoice_no || r.voucher_no} đã ${receipt ? 'thu' : 'trả'} đủ tiền.`, 'error');
+        if (Number(left.remaining) < Number(left.amount)) amount = fx ? null : Number(left.remaining);
+      } catch (e) {
+        return toast(errorText(e), 'error');
+      }
+    }
     const target = receipt ? (bank ? 'BC' : 'PT') : bank ? 'BN' : 'PC';
     const screen = { PT: 'cash/receipts', PC: 'cash/payments', BC: 'cash/bank-credit', BN: 'cash/bank-debit' }[target];
     const account = r.header_account ?? (receipt ? '131' : '331');
@@ -172,9 +184,9 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
         header: {
           voucher_type: target, partner_id: r.partner_id, partner_name: r.partner_name,
           partner_address: detail?.header.id === r.id ? detail.header.partner_address : null,
-          contact_person: null, description, currency: r.currency || 'VND', exchange_rate: r.currency && r.currency !== 'VND' ? null : 1, header_account: bank ? null : '1111', attachments_count: 1,
+          contact_person: null, description, currency: r.currency || 'VND', exchange_rate: fx ? null : 1, header_account: bank ? null : fx ? '1112' : '1111', attachments_count: 1,
         },
-        lines: [{ debit_account: receipt ? null : account, credit_account: receipt ? account : null, amount: r.currency && r.currency !== 'VND' ? Number(r.total_amount) : r.total_amount_vnd, description, partner_id: null, job_id: null }],
+        lines: [{ debit_account: receipt ? null : account, credit_account: receipt ? account : null, amount, description, partner_id: null, job_id: null }],
       },
     });
   }

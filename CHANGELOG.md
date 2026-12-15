@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi phiếu thu chi, công nợ
+- Bù trừ công nợ làm được khi đối tượng có hoá đơn mua đang bị chặn thanh toán: phần mềm chỉ tính phần không bị chặn và hiện riêng số bị chặn.
+- Thư nhắc nợ gửi theo đúng ngày đã xem trước, không còn luôn tính theo hôm nay.
+- Bấm Thu tiền / Trả tiền từ hoá đơn: điền số còn nợ thay cho tổng tiền; hoá đơn ngoại tệ dùng TK 1112; hoá đơn đã thu / trả đủ thì báo.
+- Giấy báo có / báo nợ của tài khoản ngân hàng ngoại tệ phải ghi đúng loại tiền của tài khoản; đổi sang tài khoản VND thì loại tiền trở lại VND.
+- Không sửa được bút toán huỷ của chứng từ ngoại tệ (xoá rồi lập lại) để số tiền Việt luôn khớp chứng từ gốc.
+- Lãi lỗ bộ phận: bỏ dấu hết các nhóm chi phí chung thì không phân bổ nữa.
+
 ## 2026-12-15 — Chặn các thao tác làm hỏng dữ liệu kho, đơn hàng
 - Mặt hàng đã xuất không chọn lô thì không đổi sang giá đích danh được. Trước đây đổi xong thì tính giá xuất kho của cả đơn vị bị dừng.
 - Không tắt được theo dõi serial khi mặt hàng đã có phát sinh kho hoặc đã khai serial đầu kỳ.

@@ -158,6 +158,7 @@ Huỷ một chứng từ đã ghi sổ bằng bút toán huỷ: phần mềm l�
 - Chỉ huỷ phiếu thu, phiếu chi, giấy báo có, giấy báo nợ, phiếu kế toán đã ghi sổ; chứng từ nháp thì xoá.
 - Chứng từ mua, bán, kho: dùng hàng bán trả lại / trả lại hàng mua, hoặc bỏ ghi sổ chứng từ.
 - Chứng từ do phần mềm tự lập: chạy lại hoặc huỷ ở màn đã lập ra nó.
+- Bút toán huỷ của chứng từ ngoại tệ không sửa được (sửa thì lệch số tiền Việt với chứng từ gốc): xoá rồi lập lại.
 - Mỗi chứng từ chỉ có một bút toán huỷ; không huỷ tiếp một bút toán huỷ.
 - Bút toán huỷ qua đủ kiểm tra như phiếu kế toán lập tay (khoá sổ, tài khoản…).
 
@@ -836,7 +837,7 @@ Báo cáo quản trị lãi lỗ theo bộ phận, kênh bán, khu vực: mỗi 
 1. Chọn Từ … đến (mặc định từ đầu tháng đến hôm nay).
 2. Chọn Từng mã thống kê hoặc Gộp theo mã cấp 1 (cộng các mã con vào mã gốc của cây).
 3. Chọn tiêu thức phân bổ: Theo doanh thu thuần, Theo lợi nhuận gộp, Theo giá vốn, Chia đều các mã, hoặc Không phân bổ.
-4. Đánh dấu nhóm Chi phí chung: 641 bán hàng, 642 quản lý (mặc định), 635 tài chính, 811 khác.
+4. Đánh dấu nhóm Chi phí chung: 641 bán hàng, 642 quản lý (mặc định), 635 tài chính, 811 khác. Bỏ hết dấu thì không nhóm nào được phân bổ.
 5. Báo cáo tự tính lại mỗi khi đổi điều kiện; bấm Làm tươi để tính lại.
 
 # Đọc kết quả

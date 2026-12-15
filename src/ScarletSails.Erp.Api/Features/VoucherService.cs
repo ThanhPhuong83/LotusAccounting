@@ -144,6 +144,9 @@ public sealed class VoucherService(Db db)
         {
             var old = await LoadHeaderForUpdate(conn, tx, companyId, existingId);
             if (old.VoucherType != def.Code) throw new ErpException("Không được đổi loại chứng từ.");
+            // Bút toán huỷ ngoại tệ giữ đúng số VND từng dòng của chứng từ gốc; sửa trên màn tính lại theo tỷ giá → không còn huỷ trọn.
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where id = @existingId and reversal_of is not null and currency <> 'VND')", new { existingId }, tx))
+                throw new ErpException("Bút toán huỷ ngoại tệ không sửa được (sẽ lệch số VND với chứng từ gốc) — xoá bút toán huỷ rồi lập lại.");
             await EnsurePeriodOpen(conn, tx, companyId, old.PostingDate);
         }
         await EnsurePeriodOpen(conn, tx, companyId, postingDate);
@@ -161,6 +164,9 @@ public sealed class VoucherService(Db db)
             // Tài khoản gửi vàng: chứng từ phải ghi đúng loại vàng của tài khoản (khối lượng).
             if (bank.Kind == "gold" && currency != bank.Currency)
                 throw new ErpException($"Tài khoản ngân hàng {bank.Code} gửi vàng {bank.Currency} — chứng từ phải ghi loại tiền {bank.Currency}.");
+            // Tài khoản ngoại tệ: ghi bằng loại tiền khác thì số dư nguyên tệ của tài khoản sai (đối chiếu sao kê, đánh giá tỷ giá). Chứng từ hệ thống ghi VND nên không xét.
+            if (bank.Kind != "gold" && bank.Currency != "VND" && currency != bank.Currency && !def.System)
+                throw new ErpException($"Tài khoản ngân hàng {bank.Code} là tài khoản {bank.Currency} — chứng từ phải ghi loại tiền {bank.Currency}.");
             headerAccount = string.IsNullOrWhiteSpace(headerAccount) ? bank.Gl : headerAccount;
         }
 

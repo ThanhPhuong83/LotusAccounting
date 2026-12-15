@@ -132,6 +132,7 @@ Lập, xem, in giấy báo có: tiền vào tài khoản ngân hàng — khách 
 - Mẫu in GIẤY BÁO CÓ có dòng tài khoản ngân hàng.
 
 # Phần mềm tự kiểm tra
+- Tài khoản ngân hàng ngoại tệ chỉ nhận chứng từ đúng loại tiền của tài khoản. Đổi sang tài khoản VND thì Loại tiền tự trở lại VND.
 - Chưa chọn tài khoản ngân hàng, hoặc tài khoản đã ngừng dùng: không lưu được.
 - Tài khoản gửi vàng: chứng từ phải ghi đúng loại vàng của tài khoản.
 - Khoá sổ, tài khoản chi tiết, bắt buộc đối tượng, hạn không trước ngày chứng từ, phê duyệt: như [[cash/receipts]].
@@ -173,6 +174,7 @@ Lập, xem, in giấy báo nợ: tiền ra khỏi tài khoản ngân hàng — c
 - Mẫu in GIẤY BÁO NỢ có dòng tài khoản ngân hàng.
 
 # Phần mềm tự kiểm tra
+- Tài khoản ngân hàng ngoại tệ chỉ nhận chứng từ đúng loại tiền của tài khoản. Đổi sang tài khoản VND thì Loại tiền tự trở lại VND.
 - Chưa chọn tài khoản ngân hàng hoặc tài khoản đã ngừng dùng: không lưu được.
 - Tài khoản gửi vàng: chứng từ phải ghi đúng loại vàng của tài khoản.
 - Hoá đơn của dòng thuế đã kê ở chứng từ khác thì bị chặn.
@@ -216,6 +218,7 @@ Lập đề nghị chi (thanh toán, tạm ứng…) và đề nghị thu tiền
 - Dải ngân sách trên đề nghị chi: ngân sách kỳ, đã dùng, đề nghị này, còn lại hoặc số vượt — tính khi gửi duyệt.
 
 # Phần mềm tự kiểm tra
+- Phiếu lập từ đề nghị đã duyệt không phải duyệt lại, kể cả khi có quy trình duyệt phiếu chi / phiếu thu. Sửa tăng số tiền của phiếu quá số đề nghị thì phải duyệt.
 - Số tiền lớn hơn 0, không có số lẻ; phải ghi lý do; hạn không trước ngày đề nghị.
 - TK đối ứng phải là tài khoản chi tiết, không phải TK tiền; TK theo dõi đối tượng thì bắt buộc chọn đối tượng.
 - Bộ phận / dự án phải thuộc phạm vi dữ liệu của người lập; mã thống kê, khoản mục phí phải đang dùng.
