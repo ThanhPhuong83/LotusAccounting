@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ Hệ thống (25 màn) — đủ 363 / 363
+- `web/src/guides/sys.ts` — đơn vị, văn bản pháp luật, soát tham số theo quy định, người dùng, phiên đăng nhập (12 thẻ: phiên, khoá, 2 lớp, mật khẩu, IP, LDAP / SSO / passkey, chống quét, chính sách phiên), vai trò, phạm vi dữ liệu + xung đột quyền, nhập Excel (thứ tự, kiểm tra, đối chiếu số dư đầu kỳ), quy trình phê duyệt (cấp, hạn mức, tự động, mẫu), nhắc duyệt quá hạn, thư điện tử, SMS / Zalo, khoá API, webhook (tiêu đề, chữ ký, lịch gửi lại), góp ý / báo lỗi, dữ liệu cá nhân, tuỳ chọn đơn vị, thông tin hỗ trợ, nhật ký hệ thống / thay đổi / lỗi, vận hành, lịch sử nhập (hoàn tác), dung lượng tệp, sao lưu. Không ghi tên nhà cung cấp.
+- `tests/live/ui/erp-252-shot.js` — sys/sms nay có hướng dẫn chuẩn: kiểm nút sáng sẵn, bản chuẩn → soạn bản riêng → dọn bằng "Dùng lại hướng dẫn chuẩn"; chờ thông báo gửi phiếu tới 5 giây.
+- Kiểm: `node tests/guides-check.mjs` OK 363 / 363; tsc OK; t240 run → ui/erp-252-shot.js ALL OK → t240 clean; mở thử hướng dẫn sys/approval-rules, sys/ops trên trình duyệt (hiển thị đúng, không lỗi trang).
+
 ## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn Phân tích (4 màn) + Trợ lý AI (4 màn)
 - `web/src/guides/analysis.ts` — 4 màn dùng chung màn với gl/ratios, sales/charts, gl/mgmt-reports, ai/insights: tóm tắt thao tác + liên kết hướng dẫn đầy đủ ở màn gốc.
 - `web/src/guides/ai.ts` — hỏi đáp số liệu (hội thoại, đề xuất chờ duyệt, lịch hỏi định kỳ, giới hạn quyền công cụ), nhận xét tài chính, soát xét chứng từ bất thường (7 dấu hiệu theo mã, ngưỡng ở Tuỳ chọn đơn vị), quản trị AI (9 thẻ: nhà cung cấp, cấu hình, kho kiến thức, hạn mức, quyền, trợ lý lập chứng từ, bảo vệ dữ liệu, thống kê, nhật ký). Không ghi tên nhà cung cấp AI. Tổng 338 / 363.

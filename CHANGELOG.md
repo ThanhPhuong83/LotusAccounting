@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn theo màn hình: Hệ thống — mọi màn đã có hướng dẫn
+- Nút "?" có hướng dẫn chi tiết cho 25 màn Hệ thống: đơn vị, người dùng, vai trò, bảo mật đăng nhập, phạm vi dữ liệu, nhập Excel, quy trình phê duyệt, thư / tin nhắn, tích hợp, nhật ký, vận hành, sao lưu…
+- Toàn bộ 363 màn đã có hướng dẫn chuẩn; quản trị vẫn soạn được bản riêng thay bản chuẩn.
+
 ## 2026-12-15 — Hướng dẫn theo màn hình: Phân tích, Trợ lý AI
 - Nút "?" có hướng dẫn chi tiết cho các màn phân tích tài chính, hỏi đáp số liệu, nhận xét tình hình tài chính, soát xét chứng từ bất thường và quản trị AI.
 

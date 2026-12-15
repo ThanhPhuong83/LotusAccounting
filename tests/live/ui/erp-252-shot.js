@@ -1,6 +1,6 @@
-// Hướng dẫn theo màn hình + góp ý / báo lỗi (210) trên đơn vị thử T240 (chạy sau `t240.py run`, trước clean): màn Tin nhắn SMS / Zalo — nút "?" chưa có hướng dẫn,
-// quản trị soạn (tiêu đề + gạch đầu dòng) → hiển thị đúng, nút sáng; gửi phiếu góp ý từ màn đó → phiếu ở Góp ý / báo lỗi kèm tên màn; trả lời + đổi trạng thái.
-// Tự dọn: xoá hướng dẫn (dùng chung) cuối kịch bản; phiếu nằm trong đơn vị T240 (clean xoá).
+// Hướng dẫn theo màn hình + góp ý / báo lỗi (210) trên đơn vị thử T240 (chạy sau `t240.py run`, trước clean): màn Tin nhắn SMS / Zalo — nút "?" có hướng dẫn chuẩn (240),
+// quản trị soạn bản riêng (tiêu đề + gạch đầu dòng) → hiển thị đúng thay bản chuẩn; gửi phiếu góp ý từ màn đó → phiếu ở Góp ý / báo lỗi kèm tên màn; trả lời + đổi trạng thái.
+// Tự dọn: bỏ bản riêng (dùng chung), quay lại hướng dẫn chuẩn cuối kịch bản; phiếu nằm trong đơn vị T240 (clean xoá).
 // Chạy: node erp-252-shot.js <id đơn vị T240>
 const { chromium } = require('playwright');
 const E = 'http://localhost:5180';
@@ -22,23 +22,23 @@ const cid = Number(process.argv[2]);
     await pg.waitForTimeout(1500);
     await pg.evaluate((id) => { const s = JSON.parse(localStorage.getItem('erp.session')); s.companyId = id; localStorage.setItem('erp.session', JSON.stringify(s)); }, cid);
     await pg.goto(E + '/#/sys/sms'); await pg.reload(); await pg.waitForTimeout(1500);
-    say(!(await pg.locator('[data-testid=screen-guide]').getAttribute('class')).includes('is-on'), 'chưa có hướng dẫn: nút không sáng');
+    say((await pg.locator('[data-testid=screen-guide]').getAttribute('class')).includes('is-on'), 'có hướng dẫn chuẩn: nút sáng');
     await pg.click('[data-testid=screen-guide]'); await pg.waitForTimeout(500);
-    say(await pg.getByText('Màn này chưa có hướng dẫn.').first().isVisible(), 'hộp hướng dẫn: chưa có');
+    say(await pg.getByText('Hướng dẫn chuẩn của phần mềm.', { exact: false }).first().isVisible(), 'hộp hướng dẫn: bản chuẩn');
     await pg.click('[data-testid=guide-edit]');
     await pg.fill('[aria-label="Nội dung hướng dẫn"]', '# Cấu hình\nChọn nhà cung cấp rồi khai địa chỉ.\n- Bước 1: bật kênh\n- Bước 2: gửi thử\n\nToken đặt trong biến môi trường.');
     await pg.click('[data-testid=guide-save]'); await pg.waitForTimeout(800);
     const g = pg.locator('[data-testid=guide-text]');
-    say(await g.locator('h4').innerText() === 'Cấu hình' && await g.locator('li').count() === 2 && await g.locator('p').count() === 2, 'hướng dẫn: tiêu đề, 2 gạch đầu dòng, 2 đoạn');
+    say(await g.locator('h4').innerText() === 'Cấu hình' && await g.locator('li').count() === 2 && await g.locator('p').count() === 2, 'hướng dẫn riêng: tiêu đề, 2 gạch đầu dòng, 2 đoạn');
+    say(await pg.getByText('Hướng dẫn riêng của đơn vị', { exact: false }).first().isVisible(), 'hộp hướng dẫn: ghi là bản riêng');
     await pg.screenshot({ path: 'erp/252-guide.png' });
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
-    say((await pg.locator('[data-testid=screen-guide]').getAttribute('class')).includes('is-on'), 'có hướng dẫn: nút sáng');
     await pg.click('[data-testid=screen-issue]'); await pg.waitForTimeout(400);
     await pg.selectOption('[aria-label="Loại phiếu"]', 'request');
     await pg.fill('[aria-label="Tiêu đề phiếu"]', 'Them nha cung cap moi');
     await pg.fill('[aria-label="Nội dung phiếu"]', 'De nghi them mau tin.');
-    await pg.click('[data-testid=issue-send]'); await pg.waitForTimeout(800);
-    say(await pg.getByText(/Đã gửi phiếu #\d+/).first().isVisible(), 'gửi phiếu góp ý từ màn');
+    await pg.click('[data-testid=issue-send]');
+    say(await pg.getByText(/Đã gửi phiếu #\d+/).first().waitFor({ timeout: 5000 }).then(() => true, () => false), 'gửi phiếu góp ý từ màn');
     await pg.goto(E + '/#/sys/issues'); await pg.waitForTimeout(1500);
     const grid = flat(await pg.locator('.dg-table').first().innerText());
     say(grid.includes('Them nha cung cap moi') && grid.includes('Tin nhắn SMS / Zalo') && grid.includes('Đề xuất'), 'danh sách: phiếu kèm tên màn, loại');
@@ -51,16 +51,15 @@ const cid = Number(process.argv[2]);
     await pg.screenshot({ path: 'erp/252-issues.png', fullPage: true });
     say(errs.filter((e) => !e.includes('/auth/') && !e.includes('/api/todo')).length === 0, 'không lỗi trang / API: ' + errs.join(' | '));
   } finally {
-    // Dọn hướng dẫn (dùng chung mọi đơn vị).
+    // Dọn bản riêng (dùng chung mọi đơn vị) — quay lại hướng dẫn chuẩn.
     try {
       await pg.goto(E + '/#/sys/sms'); await pg.waitForTimeout(1200);
       await pg.click('[data-testid=screen-guide]'); await pg.waitForTimeout(500);
-      if (await pg.locator('[data-testid=guide-edit]').count()) {
-        await pg.click('[data-testid=guide-edit]');
-        const x = pg.getByRole('button', { name: 'Xoá' });
-        if (await x.count()) { await x.click(); await pg.waitForTimeout(300); await pg.getByRole('button', { name: 'Đồng ý' }).click(); await pg.waitForTimeout(600); }
+      if (await pg.locator('[data-testid=guide-restore]').count()) {
+        await pg.click('[data-testid=guide-restore]'); await pg.waitForTimeout(300);
+        await pg.getByRole('button', { name: 'Đồng ý' }).click(); await pg.waitForTimeout(600);
       }
-      say(await pg.getByText('Màn này chưa có hướng dẫn.').first().isVisible(), 'dọn: xoá hướng dẫn thử');
+      say(await pg.getByText('Hướng dẫn chuẩn của phần mềm.', { exact: false }).first().isVisible(), 'dọn: quay lại hướng dẫn chuẩn');
     } catch (e) { say(false, 'dọn hướng dẫn: ' + e.message); }
     await browser.close();
   }
