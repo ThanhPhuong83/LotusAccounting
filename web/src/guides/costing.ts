@@ -1,0 +1,652 @@
+/** Hướng dẫn chuẩn — phân hệ Giá thành (costing/...). Quy ước: docs/HUONG_DAN_MAN_HINH.md. */
+const g: Record<string, string> = {};
+
+g['costing/flow'] = `
+# Màn này dùng để làm gì
+Sơ đồ công việc của phân hệ Giá thành theo đúng thứ tự làm: từ khai định mức, lập lệnh sản xuất, xuất nguyên vật liệu đến tính giá thành và nhập kho thành phẩm cuối tháng. Bấm một ô để mở màn tương ứng.
+
+# Các bước của quy trình
+1. Định mức: khai nguyên vật liệu cho 1 sản phẩm ở [[costing/boms]]; tính nhanh số cần xuất ở [[costing/material-plan]].
+2. Hoạch định: nhập dự báo ở [[costing/mrp-forecasts]], chạy [[costing/mrp]] để biết cần mua gì, sản xuất gì, khi nào.
+3. Lệnh sản xuất: lập và theo dõi ở [[costing/production-orders]]; nếu theo dõi từng công đoạn, máy móc thì dùng [[costing/operations]].
+4. Xuất NVL: phiếu xuất kho ghi Nợ 621 ở [[costing/issues]].
+5. Nhập thành phẩm: phiếu nhập kho ở [[costing/receipts]] (phần lớn do phần mềm tự lập khi tính giá thành).
+6. Tính giá thành: chạy các bước cuối kỳ ở [[costing/period-end]] rồi tính ở [[costing/run]].
+
+# Bộ việc tối thiểu
+Đơn vị nhỏ không cần dùng hết các ô. Cách gọn nhất: xuất nguyên vật liệu (Nợ 621), ghi nhân công 622 và chi phí chung 627 trong tháng, cuối tháng mở [[costing/run]], nhập số lượng thành phẩm rồi tính.
+
+# Lưu ý
+- Ô mờ là màn bạn chưa được cấp quyền.
+- Lần đầu dùng phần mềm, nếu còn chi phí dở dang thì khai ở [[costing/wip-openings]] trước khi tính tháng đầu tiên.
+
+# Liên quan
+- Báo cáo: [[costing/cost-card]], [[costing/cost-ledger]], [[costing/material-usage]], [[costing/history]].
+`;
+
+g['costing/run'] = `
+# Màn này dùng để làm gì
+Tính giá thành sản phẩm của một tháng: gom chi phí 621, 622, 623, 627 vào TK 154, trừ phần dở dang cuối kỳ, chia cho thành phẩm hoàn thành rồi tự nhập kho thành phẩm theo giá thành vừa tính.
+
+# Trước khi bắt đầu
+- Ghi sổ hết chứng từ chi phí của tháng: xuất nguyên vật liệu ([[costing/issues]]), lương, khấu hao, phân bổ ([[costing/period-end]]).
+- Nguyên vật liệu tính giá bình quân: chạy [[inventory/recalc-cost]] trước để TK 621 có giá đúng.
+- Tháng đầu dùng phần mềm còn dở dang: khai [[costing/wip-openings]].
+- Quyền: xem chứng từ để mở màn; ghi sổ chứng từ để tính và huỷ.
+
+# Các bước thực hiện
+1. Chọn tháng, năm (mặc định tháng trước).
+2. Xem dòng gợi ý phương pháp. Bấm Vì sao? để đọc lý do, bấm Áp dụng gợi ý nếu đồng ý.
+3. Chọn Đối tượng, Chia giá thành, Dở dang cuối kỳ và cách phân bổ chi phí chung (xem các mục dưới).
+4. Bấm Lấy SL hoàn thành từ lệnh sản xuất để điền số đã báo hoàn thành trong tháng, hoặc bấm Thêm dòng để tự nhập Thành phẩm, Kho, Số lượng.
+5. Nhập Dở dang cuối kỳ (hoặc SL dở dang đã quy đổi nếu tính theo NVL). Giá thành, Đơn giá hiện ngay khi nhập để kiểm tra.
+6. Bấm Tính giá thành và nhập kho.
+
+# Chọn phương pháp
+- Giản đơn (cả kỳ): toàn bộ chi phí của tháng là một giỏ, chia cho các thành phẩm.
+- Theo vụ việc: mỗi vụ việc (đơn hàng, công trình, hợp đồng) một giỏ. Chi phí có ghi vụ việc tính thẳng; chi phí không ghi vụ việc là chi phí chung, được phân bổ.
+- Phân bước (bán thành phẩm): mỗi bước là một vụ việc, cần ít nhất 2 bước; giá thành bước trước chuyển sang bước sau, chỉ bước cuối nhập kho.
+- Chia giá thành theo hệ số: nhập Hệ số quy đổi từng sản phẩm. Theo định mức: chia theo Giá ĐM / SP; để trống thì lấy ở [[costing/standard-costs]].
+- Dở dang cuối kỳ: Nhập số tiền (theo kiểm kê), hoặc Theo NVL trực tiếp (nhập số lượng dở dang, phần mềm tính).
+
+# Công thức
+- Giá thành = dở dang đầu kỳ + chi phí trong kỳ − dở dang cuối kỳ.
+- Dở dang theo NVL = (dở dang đầu kỳ + NVL trong kỳ) × SL dở dang / (SL hoàn thành quy đổi + SL dở dang).
+- Chi phí chung phân bổ theo: chi phí trực tiếp, 621, 622, giờ công hoặc giờ máy thực tế (lấy từ báo cáo công đoạn ở [[costing/operations]]), hay 622 theo giờ công và phần còn lại theo giờ máy.
+
+# Hạch toán phần mềm tự sinh
+- Chứng từ kết chuyển (GT), ngày cuối tháng: Nợ 154 / Có 621, 622, 623, 627. Phân bước có thêm bút toán 154 bước sau / 154 bước trước.
+- Phiếu nhập kho (NK): Nợ TK kho thành phẩm / Có 154 theo giá thành.
+
+# Phần mềm tự kiểm tra
+- Phải có thành phẩm và số lượng; dở dang cuối kỳ không lớn hơn chi phí; mỗi vụ việc chọn một lần.
+- Thiếu căn cứ phân bổ, thiếu giá thành định mức (khi chia theo định mức) thì báo và dừng.
+- Dòng lấy từ lần báo hoàn thành phải đúng số lượng đã báo; thành phẩm theo dõi serial phải đủ serial.
+- Kỳ đã khoá sổ thì không tính, không huỷ. Huỷ mà làm tồn kho thành phẩm âm thì bị chặn.
+
+# Lưu ý
+! Sửa chứng từ chi phí sau khi đã tính: phần mềm không tự báo và không tự tính lại. Bấm Huỷ để tính lại rồi tính lại từ đầu.
+! Tính lại một tháng cũ thì phải tính lại lần lượt các tháng sau, vì dở dang và giá vốn chuyển sang tháng sau.
+! Vụ việc có dở dang mà không đưa vào lần tính thì chi phí vẫn nằm lại TK 154; phần mềm nhắc ở màn.
+- Khi tính theo vụ việc, số hoàn thành của lệnh sản xuất không gắn vụ việc bị bỏ qua lúc lấy số từ lệnh.
+- Đổi phương pháp giữa năm cần có lý do và thuyết minh trên báo cáo tài chính.
+
+# Liên quan
+- [[costing/cost-card]], [[costing/cost-ledger]], [[costing/history]], [[costing/cost-variance]], [[costing/production-orders]].
+`;
+
+g['costing/production-orders'] = `
+# Màn này dùng để làm gì
+Lập lệnh sản xuất, xuất nguyên vật liệu theo lệnh, báo số lượng hoàn thành và theo dõi tiến độ. Cuối tháng [[costing/run]] lấy số đã báo hoàn thành ở đây để tính giá thành và nhập kho.
+
+# Trước khi bắt đầu
+- Thành phẩm có ở [[inventory/items]], loại thành phẩm hoặc hàng hoá.
+- Nên khai [[costing/boms]] trước: lệnh chụp lại định mức lúc lập, thiếu định mức thì không tính được nguyên vật liệu cần xuất.
+- Tính giá thành theo đơn hàng, công trình: khai vụ việc ở [[gl/jobs]] và chọn trên lệnh.
+- Quyền: xem chứng từ để mở màn; lập / sửa chứng từ để lập lệnh, báo hoàn thành.
+
+# Lập lệnh
+1. Bấm Thêm lệnh. Số lệnh để trống thì tự cấp.
+2. Nhập Ngày lệnh, Hoàn thành dự kiến, Vụ việc (nếu có), Kho xuất NVL, Kho nhập thành phẩm.
+3. Nhập Thành phẩm, Số lượng; mỗi thành phẩm một dòng. Bấm Lưu.
+
+Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lệnh sản xuất) hoặc từ [[costing/mrp]].
+
+# Xuất nguyên vật liệu
+1. Chọn lệnh, bấm Xuất NVL. Phiếu xuất kho mở ra với Nợ 621, vụ việc của lệnh và số còn phải xuất theo định mức.
+2. Sửa số thực xuất nếu cần, lưu và ghi sổ.
+3. Vật tư thừa: lập phiếu nhập ở [[costing/receipts]] với TK Có 621 và chọn đúng lệnh; số đã xuất của lệnh tự giảm.
+
+# Báo hoàn thành
+1. Chọn lệnh, bấm Báo hoàn thành, nhập ngày và số lượng lần này.
+2. Thành phẩm theo dõi lô: ghi Số lô hoặc để trống cho tự sinh. Theo dõi hạn dùng: bắt buộc nhập Hạn dùng.
+3. Thành phẩm có công đoạn thì nút này không dùng được: vào thẻ Công đoạn, báo cáo công đoạn cuối, phần mềm tự báo hoàn thành.
+4. Báo sai: thẻ Báo hoàn thành, chọn dòng, bấm Xoá lần báo đã chọn.
+
+# Các thẻ chi tiết
+- Nguyên vật liệu: Định mức theo kế hoạch, Đã xuất (chỉ phiếu đã ghi sổ, đã trừ nhập lại), Còn phải xuất; Chênh lệch màu đỏ là xuất vượt định mức của số đã hoàn thành.
+- Công đoạn, Báo cáo công đoạn: như ở [[costing/operations]], cho riêng lệnh này.
+- Phiếu kho: các phiếu xuất, nhập gắn lệnh; bấm đúp để mở.
+
+# Trạng thái lệnh
+- Đang thực hiện: nhận phiếu xuất và báo hoàn thành. Kết thúc lệnh: khoá lệnh, không nhận thêm. Huỷ lệnh: chỉ khi chưa báo hoàn thành, chưa có báo cáo công đoạn. Mở lại: đưa về Đang thực hiện.
+
+# Phần mềm tự kiểm tra
+- Ngày hoàn thành không trước ngày lệnh; tổng hoàn thành không vượt số kế hoạch. Làm thêm thì Sửa lệnh tăng số lượng trước.
+- Lệnh đã báo hoàn thành hoặc có báo cáo công đoạn: chỉ sửa được số lượng, không đổi thành phẩm.
+- Tháng đã tính giá thành hoặc đã khoá sổ: không thêm, xoá báo hoàn thành. Huỷ tính giá thành tháng đó trước.
+- Lệnh đã có phiếu kho, báo hoàn thành hoặc báo cáo công đoạn thì không xoá được.
+
+# Lưu ý
+! Báo hoàn thành chưa làm tăng tồn kho. Thành phẩm vào kho khi tính giá thành cuối tháng.
+! Đổi định mức sau khi lập lệnh không ảnh hưởng lệnh đã lập.
+- Lệnh lập từ [[costing/mrp]] chưa có kho: bấm Sửa để chọn Kho xuất NVL, Kho nhập thành phẩm.
+
+# Liên quan
+- [[costing/material-usage]], [[costing/issues]], [[inventory/lot-trace]].
+`;
+
+g['costing/operations'] = `
+# Màn này dùng để làm gì
+Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, tổ), quy trình công nghệ của từng sản phẩm, báo cáo số làm được từng công đoạn và xem chỗ nào quá tải. Giờ máy, giờ công báo ở đây dùng được để phân bổ chi phí khi tính giá thành.
+
+# Khai lần đầu
+1. Thẻ Trung tâm công việc: bấm Thêm trung tâm. Nhập Mã, Tên, Số máy / người, Giờ mỗi ca, Số ca / ngày, Hiệu suất %, ngày làm việc trong tuần.
+2. Muốn tính giá định mức: nhập Đơn giá giờ công, Đơn giá giờ máy, Sản xuất chung / giờ máy.
+3. Gắn máy (tài sản) vào trung tâm để giờ dừng máy bảo trì tự trừ năng lực. Ngày làm thêm, nghỉ riêng ghi ở bảng Ngày ngoại lệ (0 giờ là nghỉ).
+4. Thẻ Quy trình công nghệ: chọn Thành phẩm, bấm Khai quy trình, bấm Thêm công đoạn. Mỗi công đoạn có thứ tự, tên, trung tâm, Giờ chuẩn bị / lệnh, Giờ máy / sp, Số người, Số máy, Ngày chuyển.
+
+# Báo cáo công đoạn hằng ngày
+1. Thẻ Công việc theo trung tâm: chọn Trung tâm, lọc Chưa xong hoặc Quá hạn.
+2. Chọn công đoạn, bấm Báo cáo công đoạn. Nhập Ngày, SL đạt, SL hỏng, Tổ / người làm.
+3. Giờ máy, Giờ công để trống thì lấy theo giờ chuẩn ghi ngay trên ô.
+4. Công đoạn cuối: số đạt tự thành báo hoàn thành thành phẩm của lệnh; nhập lô, hạn dùng nếu sản phẩm có theo dõi.
+5. Xoá báo cáo sai ở [[costing/production-orders]], thẻ Báo cáo công đoạn.
+
+# Lịch và năng lực
+- Lịch công đoạn lập lùi từ ngày Hoàn thành dự kiến của lệnh; không kịp thì lập tiến và ghi lịch trễ.
+- Dời ngày: tự đặt ngày bắt đầu, kết thúc; ngày dời tay được giữ khi lập lại lịch. Bấm Lịch tự động để trả về.
+- Kết thúc công đoạn: ngừng tính tải dù chưa đủ số lượng.
+- Thẻ Tải năng lực: mỗi ô là giờ tải / giờ năng lực, ô đỏ là quá tải. Bấm ô để xem công đoạn gây tải. Tích Tính cả lệnh dự kiến MRP để xem trước cả kế hoạch.
+
+# Tính thử trong quy trình
+- Thời gian sản xuất: nhập số lượng, ngày phải xong để biết phải bắt đầu ngày nào.
+- Giá định mức từ quy trình: nhập Cỡ lô; bấm Lưu vào giá thành định mức để ghi sang [[costing/standard-costs]] (phần nguyên vật liệu giữ theo định mức hiện hành).
+
+# Phần mềm tự kiểm tra
+- Số đạt của công đoạn sau không vượt số đạt công đoạn trước; công đoạn cuối không vượt số kế hoạch của lệnh.
+- Ngày báo cáo không trước ngày lệnh, không sau hôm nay; tháng chưa khoá sổ, chưa tính giá thành.
+- Số máy dùng đồng thời không quá số máy của trung tâm; một tài sản chỉ gắn một trung tâm.
+- Trung tâm đang dùng trong quy trình, lệnh thì không xoá được: bỏ tích Đang dùng.
+
+# Lưu ý
+! Sửa quy trình chỉ áp dụng cho lệnh lập sau đó. Lệnh đã lập sửa ở [[costing/production-orders]], thẻ Công đoạn, nút Sửa công đoạn.
+- Quyền: lập / sửa chứng từ để báo cáo; sửa danh mục để khai trung tâm, quy trình; quản trị hệ thống để đặt số ngày xét quá tải ở nút Tuỳ chọn.
+
+# Liên quan
+- [[costing/run]], [[costing/mrp]], [[assets/maintenance]].
+`;
+
+g['costing/mrp'] = `
+# Màn này dùng để làm gì
+Tính xem từ nay đến cuối kỳ kế hoạch cần mua gì, sản xuất gì, bao nhiêu và phải đặt ngày nào để đủ hàng giao, rồi lập luôn đơn mua, đề nghị mua hoặc lệnh sản xuất từ kết quả.
+
+# Trước khi bắt đầu
+- Định mức ở [[costing/boms]] (có thể nhiều cấp: thành phẩm, bán thành phẩm, nguyên vật liệu).
+- Ở [[inventory/items]] khai Cách cung ứng, Thời gian mua / sản xuất (ngày), Tồn tối thiểu, SL đặt tối thiểu, Bội số đặt. Cách cung ứng Tự động: có định mức thì sản xuất, không có thì mua.
+- Đơn bán, đơn mua có ngày giao; dự báo ở [[costing/mrp-forecasts]].
+- Quyền: xem chứng từ để xem; lập / sửa chứng từ để chạy và lập chứng từ.
+
+# Chạy hoạch định
+1. Chọn Ngày tính, Đến ngày (mặc định 90 ngày), cách gộp ngày / tuần / tháng, kho tính tồn.
+2. Chọn các tuỳ chọn: Tồn an toàn (giữ lại mức tồn tối thiểu), Dự báo, Trừ đơn bán khỏi dự báo, Tính đề nghị mua.
+3. Bấm Chạy MRP. Dòng đỏ là lệnh đã trễ: đáng ra phải đặt trước ngày tính.
+4. Bấm một dòng để xem thẻ Diễn biến tồn dự kiến: vì sao thiếu, thiếu từ ngày nào.
+
+# Lập chứng từ từ kết quả
+1. Tích các dòng cần lập; sửa Số lượng, Nhà cung cấp, Đơn giá ngay trên dòng. Đặt Ngày lập.
+2. Lập lệnh sản xuất: mỗi dòng Sản xuất thành một lệnh.
+3. Lập đơn mua: mỗi nhà cung cấp một đơn, ngày giao là ngày cần sớm nhất.
+4. Lập đề nghị mua: chọn Người đề nghị trước; gom tất cả vào một đề nghị.
+
+Dòng đã lập hiện số chứng từ ở cột Đã lập và không lập lại được.
+
+# Phần mềm tính thế nào
+- Nhu cầu: đơn bán còn phải giao, dự báo, nguyên vật liệu còn phải xuất của lệnh đang thực hiện và lệnh gia công.
+- Nguồn: tồn kho, đơn mua còn phải nhận, đề nghị mua chưa đặt, thành phẩm còn phải làm, thành phẩm đã báo hoàn thành chờ tính giá thành.
+- Không tính vào tồn: hàng kiểm tra không đạt, lô đang thu hồi có chặn; hàng chờ kiểm tuỳ theo Tuỳ chọn đơn vị.
+- Ngày đặt = ngày cần − thời gian mua / sản xuất. Sản phẩm có quy trình công nghệ thì ngày bắt đầu tính theo năng lực ở [[costing/operations]].
+- Nhà cung cấp, giá gợi ý: nhà cung cấp thường mua của mặt hàng, không có thì lần mua gần nhất; giá mua gần nhất, không có thì giá trong danh mục.
+
+# Phần mềm tự kiểm tra
+- Đến ngày không trước ngày tính, tối đa 2 năm.
+- Định mức vòng lặp (sản phẩm là nguyên liệu của chính nó) thì dừng và nêu mã hàng.
+- Mặt hàng sản xuất chưa có định mức: cảnh báo, không tính được nguyên vật liệu của nó.
+
+# Lưu ý
+! Kết quả là ảnh chụp lúc chạy. Có thêm đơn hàng, nhập xuất kho thì chạy lại; chứng từ đã lập được tính là nguồn ở lần chạy sau.
+- Lệnh sản xuất lập từ đây chưa chọn kho, chưa có vụ việc: bổ sung ở [[costing/production-orders]].
+- Xoá lần chạy không xoá chứng từ đã lập.
+
+# Liên quan
+- [[purchase/orders]], [[purchase/requests]], [[sales/orders]].
+`;
+
+g['costing/mrp-forecasts'] = `
+# Màn này dùng để làm gì
+Nhập số lượng hàng dự kiến cần có theo ngày (dự báo bán hàng hoặc kế hoạch sản xuất) để [[costing/mrp]] tính nguyên vật liệu cần mua, lệnh cần sản xuất trước khi có đơn hàng thật.
+
+# Trước khi bắt đầu
+- Mặt hàng có theo dõi kho ở [[inventory/items]] (không phải dịch vụ).
+- Quyền: xem danh mục để xem; sửa danh mục để nhập.
+
+# Các bước thực hiện
+1. Bấm Thêm. Chọn Mặt hàng, Ngày cần, Số lượng, Ghi chú (ví dụ "Dự báo quý 1").
+2. Bấm Lưu. Bán đều trong tháng thì chia nhiều dòng theo tuần để kế hoạch sát hơn.
+3. Bấm Hoạch định nhu cầu vật tư để sang màn tính, tích ô Dự báo rồi chạy.
+
+# Các ô / cột chính
+- Ngày cần: ngày hàng phải có sẵn, không phải ngày bắt đầu làm.
+- Số lượng: tổng dự kiến, tính cả phần đã có đơn bán nếu khi chạy dùng tuỳ chọn Trừ đơn bán khỏi dự báo.
+- Ghi chú: hiện lại ở diễn biến tồn dự kiến để biết nhu cầu từ đâu.
+
+# Phần mềm tự kiểm tra
+- Số lượng lớn hơn 0, tối đa 3 số lẻ; mặt hàng thuộc đơn vị và không phải dịch vụ.
+
+# Lưu ý
+! Trừ đơn bán khỏi dự báo tính theo từng tháng: dự báo tháng 3 là 100, đơn bán tháng 3 là 60 thì chỉ tính thêm 40. Nếu dự báo của bạn chưa gồm đơn đã có, hãy bỏ tích tuỳ chọn này khi chạy.
+- Chỉ dự báo có Ngày cần trong khoảng hoạch định mới được tính. Dòng đã qua không ảnh hưởng, có thể giữ lại để đối chiếu.
+- Dự báo không tạo bút toán, không giữ hàng trong kho.
+
+# Liên quan
+- [[costing/mrp]], [[costing/production-orders]], [[sales/orders]].
+`;
+
+g['costing/issues'] = `
+# Màn này dùng để làm gì
+Lập phiếu xuất kho nguyên vật liệu cho sản xuất: Nợ 621 / Có TK kho. Đây là nguồn chi phí nguyên vật liệu khi tính giá thành. Màn này dùng chung danh sách với [[inventory/issues]], nên cũng hiện các phiếu xuất khác.
+
+# Trước khi bắt đầu
+- Nguyên vật liệu còn tồn ở đúng kho: xem [[inventory/by-warehouse]].
+- Nên có lệnh ở [[costing/production-orders]] và định mức ở [[costing/boms]].
+- Quyền: lập / sửa chứng từ; ghi sổ chứng từ để ghi sổ.
+
+# Cách nhanh nhất: xuất theo lệnh
+1. Mở [[costing/production-orders]], chọn lệnh, bấm Xuất NVL.
+2. Phiếu mở ra đã có Nợ 621, lệnh, vụ việc, kho và số còn phải xuất theo định mức.
+3. Sửa thành số thực xuất, bấm Lưu và ghi sổ.
+
+Không dùng lệnh thì có thể tính số cần xuất ở [[costing/material-plan]] rồi bấm Lập phiếu xuất kho.
+
+# Lập phiếu tay
+1. Bấm Mới. TK Nợ (đối ứng) giữ 621. Xuất dùng chung cho phân xưởng thì chọn 627.
+2. Chọn Lệnh sản xuất nếu có.
+3. Nhập từng dòng: Mặt hàng, Kho, Số lượng, Vụ việc.
+4. Hàng theo lô hoặc serial thì chọn lô, serial. Bấm Lưu và ghi sổ.
+
+# Vật tư thừa cuối ca, cuối lệnh
+Lập phiếu nhập ở [[costing/receipts]] với TK Có 621 và cùng lệnh sản xuất. Chi phí 621 và số đã xuất của lệnh cùng giảm.
+
+# Phần mềm tự kiểm tra
+- Tồn từng kho không âm ở bất kỳ ngày nào; hàng đang giữ kiểm tra chất lượng, lô đang thu hồi không xuất được.
+- Lệnh đã hoàn thành hoặc huỷ thì không gắn thêm phiếu.
+- Kỳ chưa khoá sổ.
+
+# Lưu ý
+! Tính giá thành theo vụ việc thì phải ghi Vụ việc trên từng dòng. Dòng không có vụ việc bị coi là chi phí chung và phân bổ cho mọi đối tượng.
+! Giá bình quân chỉ chính xác sau khi chạy [[inventory/recalc-cost]] cuối tháng; làm bước này trước khi tính giá thành.
+! Phiếu nháp chưa vào chi phí và chưa trừ số còn phải xuất của lệnh.
+
+# Liên quan
+- [[costing/material-usage]], [[costing/run]], [[costing/cost-ledger]].
+`;
+
+g['costing/receipts'] = `
+# Màn này dùng để làm gì
+Xem và lập phiếu nhập kho liên quan sản xuất: thành phẩm hoàn thành (Nợ 155 / Có 154) và nguyên vật liệu thừa trả lại (Nợ 152 / Có 621). Màn này dùng chung danh sách với [[inventory/receipts]].
+
+# Khi nào dùng
+- Thành phẩm hoàn thành: thường không cần lập tay. Khi bấm tính ở [[costing/run]], phần mềm tự lập phiếu nhập theo giá thành. Mở màn này để xem, in phiếu đó.
+- Nguyên vật liệu dùng không hết: lập tay như dưới đây.
+
+# Nhập lại nguyên vật liệu thừa
+1. Bấm Mới. Đổi TK Có (đối ứng) từ 154 thành 621.
+2. Chọn đúng Lệnh sản xuất đã xuất vật tư.
+3. Nhập Mặt hàng, Kho, Số lượng, Đơn giá. Đơn giá nên lấy theo giá đã xuất, xem ở phiếu xuất hoặc [[inventory/item-ledger]].
+4. Ghi Vụ việc giống phiếu xuất. Bấm Lưu và ghi sổ.
+
+# Nhập thành phẩm bằng tay
+Chỉ dùng khi đơn vị không tính giá thành bằng phần mềm: TK Có 154, nhập số lượng và đơn giá tự tính.
+
+# Phần mềm tự kiểm tra
+- Số lượng lớn hơn 0; đơn giá không âm; kỳ chưa khoá sổ.
+- Mặt hàng theo dõi hạn dùng phải có hạn; theo dõi serial phải đủ serial.
+- Phiếu do tính giá thành lập không sửa, xoá lẻ được: bấm Huỷ để tính lại ở [[costing/run]].
+
+# Lưu ý
+! Không vừa nhập tay vừa để phần mềm nhập khi tính giá thành: thành phẩm sẽ vào kho hai lần.
+! Cần giao thành phẩm trước khi tính giá thành cuối tháng thì kho chưa có hàng để xuất. Hãy trao đổi với kế toán để chọn cách làm trước khi phát sinh.
+- Thành phẩm bật kiểm tra chất lượng có thể bị giữ, chưa xuất được cho đến khi kết luận ở [[inventory/quality]].
+
+# Liên quan
+- [[costing/production-orders]], [[costing/issues]], [[inventory/stock-summary]].
+`;
+
+g['costing/material-plan'] = `
+# Màn này dùng để làm gì
+Nhập số lượng thành phẩm định làm, phần mềm nhân định mức để cho biết cần xuất bao nhiêu nguyên vật liệu, kho còn đủ không, rồi lập phiếu xuất kho điền sẵn. Dùng khi không cần lập lệnh sản xuất.
+
+# Trước khi bắt đầu
+- Định mức của thành phẩm ở [[costing/boms]].
+- Quyền: xem chứng từ để tính; lập / sửa chứng từ để lập phiếu xuất.
+
+# Các bước thực hiện
+1. Chọn Kho xuất, Ngày xuất; chọn Vụ việc nếu tính giá thành theo vụ việc.
+2. Ở bảng Thành phẩm cần sản xuất, nhập từng sản phẩm và Số lượng.
+3. Bấm Tính NVL.
+4. Xem Cần xuất, Tồn tại kho, Còn thiếu. Dòng còn thiếu thì mua thêm hoặc chuyển kho trước.
+5. Bấm Lập phiếu xuất kho: phiếu mở ra với Nợ 621, kho và số lượng đã điền. Kiểm tra rồi Lưu và ghi sổ.
+
+# Các ô / cột chính
+- Cần xuất: số lượng × định mức × (1 + hao hụt %), cộng gộp mọi thành phẩm đã nhập.
+- Tồn tại kho: tồn đến Ngày xuất ở kho đã chọn; chưa chọn kho thì là tồn của mọi kho.
+- Còn thiếu: phần Cần xuất vượt quá tồn.
+
+# Phần mềm tự kiểm tra
+- Thành phẩm chưa khai định mức thì báo tên để khai trước.
+- Phải chọn Kho xuất mới lập được phiếu.
+
+# Lưu ý
+- Chỉ bung một cấp: bán thành phẩm nằm trong định mức được tính như một nguyên liệu phải xuất. Cần tính nhiều cấp thì dùng [[costing/mrp]].
+- Luôn dùng định mức đang áp dụng, không phải định mức cũ.
+- Kết quả không được lưu lại. Muốn theo dõi đã xuất, còn phải xuất thì lập [[costing/production-orders]].
+
+# Liên quan
+- [[costing/issues]], [[costing/material-usage]], [[inventory/transfers]].
+`;
+
+g['costing/material-usage'] = `
+# Màn này dùng để làm gì
+So sánh nguyên vật liệu thực xuất cho sản xuất với định mức của số thành phẩm đã nhập kho, để thấy vật tư nào dùng vượt và vượt bao nhiêu tiền.
+
+# Cách xem
+1. Chọn Từ ngày, Đến ngày (mặc định tháng này), bấm Xem.
+2. Xem cột Chênh lệch SL và % vượt: số dương là dùng nhiều hơn định mức.
+3. Vật tư ghi "ngoài ĐM" là có xuất nhưng không có trong định mức của thành phẩm nào hoàn thành trong kỳ.
+
+# Số liệu lấy từ đâu
+- Thực tế: phiếu xuất kho đã ghi sổ có TK Nợ 621 trong kỳ.
+- Định mức: thành phẩm nhập kho từ TK 154 trong kỳ × định mức đang áp dụng ở [[costing/boms]] × (1 + hao hụt %).
+- Giá trị định mức: theo giá xuất bình quân thực tế của vật tư trong kỳ; vật tư chưa xuất lần nào thì theo giá mua trong danh mục.
+
+# Lưu ý
+! Xem sau khi đã tính giá thành tháng ([[costing/run]]). Trước đó thành phẩm chưa nhập kho nên định mức bằng 0, mọi vật tư đều hiện vượt.
+! Vật tư thừa đã nhập lại kho chưa được trừ ở báo cáo này. Muốn số đã trừ, xem thẻ Nguyên vật liệu của từng lệnh ở [[costing/production-orders]].
+! Báo cáo dùng định mức hiện tại cho cả kỳ cũ: đổi định mức giữa chừng thì số của các tháng trước cũng đổi theo.
+- Có sản phẩm dở dang cuối kỳ thì vật tư đã xuất cho phần dở dang cũng hiện là vượt.
+- Thành phẩm chưa khai định mức được nêu tên bằng chữ đỏ và không tính vào định mức.
+
+# Liên quan
+- [[costing/issues]], [[costing/cost-variance]], [[inventory/item-ledger]].
+`;
+
+g['costing/history'] = `
+# Màn này dùng để làm gì
+Xem giá thành các tháng trong một năm cạnh nhau: chi phí từng khoản mục, dở dang và giá thành một đơn vị của từng sản phẩm, để phát hiện tháng nào giá tăng bất thường.
+
+# Cách xem
+1. Chọn Năm.
+2. Bảng trên: mỗi tháng đã tính giá thành một dòng, gồm Dở dang đầu kỳ, NVL trực tiếp (621), Nhân công (622), Máy thi công (623), Sản xuất chung (627), Dở dang cuối kỳ, Tổng giá thành.
+3. Bảng dưới: giá thành đơn vị của từng sản phẩm theo từng tháng, kèm số lượng, giá thành cả năm và giá bình quân.
+4. Ô màu đỏ: đơn giá cao hơn tháng đã tính liền trước quá 5%.
+
+# Khi thấy ô đỏ
+- Bảng trên cho biết khoản mục nào tăng trong tháng đó.
+- Mở [[costing/cost-card]] của tháng để xem chi tiết theo từng sản phẩm.
+- Mở [[costing/cost-ledger]] để tìm chứng từ làm tăng chi phí.
+- Hay gặp: sản lượng thấp nên chi phí chung chia cho ít sản phẩm; giá nguyên vật liệu tăng; dở dang cuối kỳ nhập sai.
+
+# Số liệu lấy từ đâu
+- Từ kết quả đã lưu của từng lần chạy [[costing/run]]. Tháng chưa tính thì không hiện.
+
+# Lưu ý
+- Huỷ và tính lại một tháng thì số của tháng đó thay bằng kết quả mới.
+- Tháng có sản lượng rất nhỏ thường có đơn giá lệch nhiều, nên nhìn cùng cột số lượng.
+
+# Liên quan
+- [[costing/cost-variance]], [[costing/order-costing]].
+`;
+
+g['costing/order-costing'] = `
+# Màn này dùng để làm gì
+Cho biết từng đơn hàng bán đã tốn bao nhiêu chi phí sản xuất, còn dở dang bao nhiêu, doanh thu, giá vốn và lãi gộp, tính cộng dồn đến một ngày.
+
+# Trước khi bắt đầu
+1. Mở [[sales/orders]], chọn đơn, bấm Đối tượng THCP để tạo hoặc gắn vụ việc cho đơn.
+2. Ghi vụ việc đó trên phiếu xuất nguyên vật liệu, bảng lương, chi phí của đơn. Lệnh sản xuất lập từ đơn tự mang vụ việc.
+3. Cuối tháng tính giá thành theo vụ việc ở [[costing/run]].
+
+# Cách xem
+1. Chọn Đến ngày và trạng thái đơn (mặc định Đang thực hiện).
+2. Dòng đỏ: chi phí đã tập hợp vượt giá trị đơn, đơn có nguy cơ lỗ.
+3. Bấm đúp hoặc bấm Mở đơn hàng để xem đơn.
+
+# Các ô / cột chính
+- Giá trị đơn: tiền hàng sau chiết khấu, chưa thuế, quy ra VND.
+- % đã giao: số lượng đã giao (chứng từ đã ghi sổ đến ngày xem) trên số lượng đặt.
+- Chi phí đã tập hợp = Dở dang + Giá thành đã ra.
+- Dở dang: số còn trên 154, 621, 622, 623, 627 của đơn, gồm cả dở dang khai ban đầu.
+- Giá thành đã ra: phần đã nhập kho thành phẩm hoặc kết chuyển giá vốn.
+- Lãi gộp = Doanh thu − Giá vốn ghi đúng vụ việc của đơn. % lãi gộp tính trên doanh thu.
+- Giá trị đơn − chi phí: phần còn lại nếu không phát sinh thêm chi phí.
+
+# Lưu ý
+! Chi phí chung (không ghi vụ việc) chỉ vào đơn sau khi tính giá thành tháng. Xem giữa tháng thì chi phí thấp hơn thực tế.
+! Chứng từ quên ghi vụ việc thì không vào đơn nào. Kiểm tra ở [[costing/cost-ledger]].
+- Chỉ đơn đã gắn đối tượng tập hợp chi phí mới hiện.
+
+# Liên quan
+- [[gl/jobs]], [[costing/production-orders]], [[costing/history]].
+`;
+
+g['costing/cost-card'] = `
+# Màn này dùng để làm gì
+Thẻ tính giá thành sản phẩm, dịch vụ theo mẫu S37-DN của một tháng: dở dang đầu kỳ, chi phí trong kỳ, giá thành và dở dang cuối kỳ, chia theo khoản mục nguyên vật liệu, nhân công, máy, sản xuất chung.
+
+# Cách xem
+1. Chọn Tháng, Năm, bấm Xem.
+2. Mỗi đối tượng (cả kỳ, từng vụ việc hoặc từng bước) là một thẻ riêng.
+3. Bấm Xuất Excel để in, lưu hồ sơ.
+
+# Cách đọc thẻ
+- Dở dang đầu kỳ + Chi phí trong kỳ − Dở dang cuối kỳ = Giá thành sản phẩm.
+- Phân bước: có thêm dòng bán thành phẩm bước trước chuyển sang.
+- Bảng sản phẩm bên dưới: tổng giá thành và giá thành một đơn vị, chia theo từng khoản mục.
+- Cột máy thi công (623) chỉ hiện khi có số.
+
+# Số liệu lấy từ đâu
+- Từ kết quả đã lưu khi chạy [[costing/run]], không tính lại lúc xem.
+- Dở dang đầu kỳ chia khoản mục theo dở dang cuối tháng trước; tháng đầu tiên lấy ở [[costing/wip-openings]]; không khai thì dồn vào nguyên vật liệu.
+
+# Lưu ý
+- Tháng chưa tính giá thành: màn báo và có nút Mở màn Tính giá thành.
+- Tháng tính bằng phiên bản cũ chưa lưu khoản mục: chỉ có số tổng. Muốn có chi tiết thì huỷ và tính lại tháng đó, nếu kỳ chưa khoá sổ.
+- Giá thành từng khoản mục của mỗi sản phẩm chia theo tỷ lệ giá thành của sản phẩm trong đối tượng, không phải đo riêng từng khoản mục.
+
+# Liên quan
+- [[costing/history]], [[costing/cost-ledger]], [[costing/cost-variance]].
+`;
+
+g['costing/cost-ledger'] = `
+# Màn này dùng để làm gì
+Sổ chi phí sản xuất, kinh doanh theo mẫu S36-DN cho một tài khoản chi phí: từng chứng từ phát sinh, chia cột theo loại chi phí, phần ghi Có và số dư cuối kỳ.
+
+# Cách xem
+1. Chọn kỳ (mặc định tháng này) và Tài khoản: 154, 621, 622, 623, 627, 631, 632, 635, 641, 642, 811.
+2. Chọn Vụ việc nếu chỉ xem một đơn hàng, công trình.
+3. Bấm Xem. Bấm đúp một dòng để mở chứng từ gốc.
+
+# Cách đọc sổ
+- Số dư đầu kỳ ở dòng đầu.
+- Các dòng ghi Nợ: số tiền nằm ở cột Tổng và ở một cột chi tiết. TK 154 chia cột theo khoản mục đối ứng 621, 622, 623, 627 và TK khác; các tài khoản còn lại chia theo tài khoản chi tiết.
+- Cộng số phát sinh trong kỳ, rồi các dòng ghi Có (kết chuyển, nhập kho, ghi giảm).
+- Số dư cuối kỳ = đầu kỳ + phát sinh Nợ − ghi Có.
+
+# Dùng để kiểm tra
+- TK 621, 622, 623, 627 cuối tháng phải hết số dư sau khi tính giá thành. Còn dư nghĩa là có chứng từ ghi sau lần tính: huỷ và tính lại ở [[costing/run]].
+- Số dư TK 154 phải bằng dở dang cuối kỳ của [[costing/cost-card]].
+- Cột TK khác của 154 có số: có chứng từ ghi thẳng Nợ 154, nên kiểm tra lại.
+
+# Lưu ý
+- Chỉ gồm chứng từ đã ghi sổ, theo ngày hạch toán.
+- Khi lọc Vụ việc, số dư ban đầu nhập ở đầu kỳ sử dụng không được tính vì không theo vụ việc.
+
+# Liên quan
+- [[gl/account-ledger]], [[costing/order-costing]].
+`;
+
+g['costing/wip-openings'] = `
+# Màn này dùng để làm gì
+Khai chi phí sản xuất dở dang còn lại tại ngày bắt đầu dùng phần mềm, chia theo đơn hàng / công trình và theo khoản mục, để tháng đầu tiên tính giá thành đúng.
+
+# Trước khi bắt đầu
+- Đã nhập số dư đầu kỳ TK 154 ở [[gl/opening]].
+- Vụ việc cần theo dõi đã có ở [[gl/jobs]].
+- Quyền: xem danh mục để xem; sửa danh mục để nhập.
+
+# Các bước thực hiện
+1. Bấm Thêm. Chọn Đối tượng tập hợp chi phí; tính giá thành giản đơn thì để trống.
+2. Chọn TK dở dang (154 hoặc tài khoản chi tiết).
+3. Nhập số tiền từng khoản mục: NVL trực tiếp (621), Nhân công trực tiếp (622), Máy thi công (623), Sản xuất chung (627).
+4. Bấm Lưu. Lặp lại cho từng đơn hàng, công trình còn dở dang.
+5. Xem dòng kiểm tra phía trên: phải báo Khớp số dư đầu kỳ TK 154. Chữ đỏ là đang lệch, kèm số khai và số dư.
+
+# Khi nào không cần khai
+- Không có sản phẩm dở dang tại ngày bắt đầu.
+- Tính giá thành giản đơn và không cần chia khoản mục: phần mềm tự lấy số dư TK 154, coi toàn bộ là nguyên vật liệu.
+
+# Phần mềm tự kiểm tra
+- Số tiền là số nguyên, không âm; ít nhất một khoản mục có số.
+- Mỗi đối tượng và tài khoản chỉ một dòng.
+- Đã tính giá thành tháng nào đó thì khoá, không sửa được nữa.
+
+# Lưu ý
+! Số khai ở đây thay cho số dư TK 154 khi tính giá thành, nhưng không tạo bút toán. Khai lệch với số dư thì sổ cái và giá thành sẽ lệch nhau.
+! Cần sửa sau khi đã tính: huỷ kết quả tính giá thành các tháng ở [[costing/run]] trước.
+
+# Liên quan
+- [[costing/cost-card]], [[costing/order-costing]].
+`;
+
+g['costing/standard-costs'] = `
+# Màn này dùng để làm gì
+Khai giá thành định mức (kế hoạch) cho một đơn vị sản phẩm. Dùng để chia giá thành khi một quy trình ra nhiều sản phẩm và để so sánh thực tế với kế hoạch.
+
+# Trước khi bắt đầu
+- Sản phẩm có ở [[inventory/items]], loại thành phẩm hoặc hàng hoá.
+- Quyền: xem danh mục để xem; sửa danh mục để nhập.
+
+# Các bước thực hiện
+1. Bấm Thêm. Chọn Sản phẩm và Áp dụng từ ngày.
+2. Nhập chi phí cho 1 sản phẩm: NVL trực tiếp, Nhân công trực tiếp, Máy thi công, Sản xuất chung.
+3. Bấm Lưu. Cột Giá thành định mức / SP là tổng bốn khoản.
+4. Khi định mức thay đổi: thêm dòng mới với ngày áp dụng mới, không sửa dòng cũ.
+
+# Lấy số nhanh
+Sản phẩm đã có quy trình công nghệ: mở [[costing/operations]], thẻ Quy trình công nghệ, bấm Giá định mức từ quy trình rồi Lưu vào giá thành định mức. Phần nhân công, máy, sản xuất chung được tính sẵn; phần nguyên vật liệu giữ theo dòng đang áp dụng, chưa có thì bằng 0 và phải tự nhập.
+
+# Dùng ở đâu
+- [[costing/run]], khi chọn chia giá thành Theo định mức: lấy dòng đang có hiệu lực vào ngày cuối tháng.
+- [[costing/cost-variance]]: bấm So sánh thực tế với định mức để mở.
+
+# Phần mềm tự kiểm tra
+- Một sản phẩm, một ngày áp dụng chỉ có một dòng; số tiền tối đa 2 số lẻ.
+
+# Lưu ý
+! Sửa hoặc xoá dòng cũ làm thay đổi cả báo cáo so sánh của các tháng trước.
+- Đây là giá trị bằng tiền. Định mức bằng số lượng nguyên vật liệu khai ở [[costing/boms]]; hai danh mục không tự tính qua lại.
+- Áp dụng từ ngày 01 của tháng để cả tháng dùng một mức.
+
+# Liên quan
+- [[costing/history]], [[costing/material-usage]].
+`;
+
+g['costing/cost-variance'] = `
+# Màn này dùng để làm gì
+So sánh giá thành thực tế của từng sản phẩm, từng tháng với giá thành định mức đã khai, để biết sản phẩm nào vượt kế hoạch và vượt bao nhiêu tiền.
+
+# Trước khi bắt đầu
+- Tháng cần xem đã tính giá thành ở [[costing/run]].
+- Đã khai giá định mức ở [[costing/standard-costs]].
+
+# Cách xem
+1. Chọn Năm và Tháng (hoặc Cả năm).
+2. Dòng đỏ là sản phẩm vượt định mức. Sắp xếp theo cột Chênh lệch để thấy khoản lớn nhất trước.
+3. Bấm Danh mục giá thành định mức để xem hoặc bổ sung định mức.
+
+# Các ô / cột chính
+- Đơn giá thực tế: giá thành thực tế chia cho số lượng hoàn thành.
+- Đơn giá định mức: tổng bốn khoản của dòng định mức có hiệu lực vào ngày cuối tháng đó.
+- Giá thành định mức = SL hoàn thành × đơn giá định mức.
+- Chênh lệch (TT − ĐM): dương là vượt, âm là tiết kiệm. % chênh lệch tính trên giá thành định mức.
+- Các cột ĐM NVL, nhân công, máy, SXC / SP: cơ cấu của định mức để tham khảo.
+
+# Tìm nguyên nhân
+- Xem khoản mục nào cao hơn định mức: mở [[costing/cost-card]] của tháng, so giá đơn vị từng khoản mục với các cột ĐM ở đây.
+- Nguyên vật liệu vượt: xem [[costing/material-usage]] để biết do dùng nhiều hay do giá tăng.
+
+# Lưu ý
+- Ghi "Chưa có ĐM": sản phẩm chưa có định mức có hiệu lực trong tháng. Dòng này vẫn cộng vào tổng giá thành thực tế, nên tổng thực tế và tổng định mức không so được với nhau.
+- Tháng tính giá thành theo định mức thì tỷ lệ chênh lệch của các sản phẩm trong cùng đối tượng gần như bằng nhau, vì thực tế được chia theo chính định mức.
+
+# Liên quan
+- [[costing/history]].
+`;
+
+g['costing/boms'] = `
+# Màn này dùng để làm gì
+Khai định mức nguyên vật liệu: làm 1 sản phẩm cần những vật tư gì, mỗi thứ bao nhiêu, hao hụt bao nhiêu. Lệnh sản xuất, tính vật tư cần xuất, hoạch định mua hàng và báo cáo vượt định mức đều dựa vào đây.
+
+# Trước khi bắt đầu
+- Thành phẩm và nguyên vật liệu đã có ở [[inventory/items]]. Danh sách bên trái hiện mặt hàng loại Thành phẩm và mặt hàng đã có định mức.
+- Quyền: xem danh mục để xem; sửa danh mục để lưu.
+
+# Khai định mức lần đầu
+1. Chọn thành phẩm ở danh sách bên trái.
+2. Bấm Thêm nguyên vật liệu. Chọn vật tư, nhập Định mức / 1 SP, Hao hụt %, Ghi chú.
+3. Kiểm tra cột Cần xuất / 1 SP, đã gồm hao hụt.
+4. Để trống Áp dụng từ, bấm Lưu định mức.
+
+# Đổi định mức
+- Sửa cho đúng (nhập sai): để trống Áp dụng từ rồi lưu, định mức hiện tại được ghi đè.
+- Thay đổi từ một ngày: nhập Áp dụng từ rồi lưu. Định mức cũ được giữ đến hết ngày trước đó và nằm trong danh sách Định mức cũ.
+
+# Ví dụ
+Làm 1 bàn cần 2,5 m² gỗ, hao hụt 4%: nhập Định mức 2,5 và Hao hụt 4, phần mềm tính cần xuất 2,6 m² cho 1 bàn. Nhớ tính theo đúng đơn vị tính của vật tư.
+
+# Phần mềm tự kiểm tra
+- Định mức lớn hơn 0; hao hụt từ 0 đến dưới 100%.
+- Vật tư không được là chính thành phẩm; mỗi vật tư một dòng; chỉ chọn hàng có theo dõi kho.
+- Ngày áp dụng mới phải sau ngày bắt đầu của định mức hiện tại.
+
+# Lưu ý
+! Bỏ hết dòng rồi lưu là xoá định mức của sản phẩm.
+! Lệnh sản xuất đã lập giữ định mức tại lúc lập; đổi ở đây chỉ ảnh hưởng lệnh lập sau.
+- Bán thành phẩm cũng khai định mức riêng. [[costing/mrp]] tự bung qua nhiều cấp, còn [[costing/material-plan]] chỉ bung một cấp.
+- Định mức theo ngày còn dùng để tính thuế tiêu thụ đặc biệt được khấu trừ ([[tax/excise]]): phần mềm lấy định mức có hiệu lực vào ngày bán.
+
+# Liên quan
+- [[costing/production-orders]], [[costing/material-usage]], [[costing/standard-costs]].
+`;
+
+g['costing/period-end'] = `
+# Màn này dùng để làm gì
+Chạy các bước cuối tháng theo thứ tự. Với giá thành, màn này giúp ghi đủ khấu hao, phân bổ vào chi phí sản xuất chung trước khi tính giá thành. Đây là cùng một màn với [[gl/period-end]], nơi có giải thích đầy đủ bút toán từng bước.
+
+# Thứ tự nên làm khi có sản xuất
+1. Ghi sổ hết chứng từ của tháng: xuất nguyên vật liệu, lương, hoá đơn chi phí.
+2. Chạy Khấu hao TSCĐ và Phân bổ CCDC, chi phí trả trước: phần của phân xưởng vào TK 627.
+3. Chạy Tính giá xuất kho lần 1: bấm Mở màn tính giá ([[inventory/recalc-cost]]) để nguyên vật liệu xuất sản xuất có giá đúng.
+4. Bấm Tính giá thành ([[costing/run]]) để tính và nhập kho thành phẩm.
+5. Tính giá xuất kho lần 2, để thành phẩm đã bán trong tháng có giá vốn theo giá thành mới.
+6. Làm các bước còn lại: tỷ giá, thuế GTGT, kết chuyển lãi lỗ.
+
+# Thao tác trên màn
+- Chọn Tháng, Năm. Mỗi bước bấm Xem trước để xem bút toán, rồi Thực hiện.
+- Bước đã làm có dấu tích và số chứng từ; bấm số để mở. Chạy lại thì chứng từ cũ được thay.
+- Nút thùng rác: huỷ kết quả của bước.
+
+# Phần mềm tự kiểm tra
+- Tháng đã khoá sổ chỉ xem được; mở khoá ở [[gl/periods]].
+- Kết chuyển lãi lỗ báo nếu TK 621, 622, 627 còn số dư, nghĩa là chưa tính giá thành hoặc có chi phí ghi sau khi tính.
+
+# Lưu ý
+! Chạy khấu hao, phân bổ hoặc sửa phiếu xuất sau khi đã tính giá thành thì phải vào [[costing/run]] huỷ và tính lại.
+! Trên màn, bước Tính giá thành có thể đứng trước Tính giá xuất kho. Với đơn vị sản xuất hãy làm theo thứ tự ở trên.
+- Quyền: xem chứng từ để mở màn; ghi sổ chứng từ để thực hiện, huỷ.
+
+# Liên quan
+- [[costing/cost-ledger]], [[gl/close-checklist]], [[assets/fixed]], [[assets/tools]].
+`;
+
+export default g;

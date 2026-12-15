@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ Giá thành (19 màn)
+- `web/src/guides/costing.ts` — theo mã web + API, ghi rõ việc người dùng phải tự làm (huỷ và tính lại khi sửa chứng từ, thứ tự tính giá xuất kho / giá thành). Tổng 251 / 363. Phát hiện khi soạn ghi ở TODO_AI.
+- Kiểm: `node tests/guides-check.mjs` OK; tsc OK.
+
 ## 2026-12-15 — Claude — Sửa: % đã giao ở Chi phí, giá thành theo đơn hàng tính trùng
 - `/reports/order-costing` cộng cả phiếu giao lẫn hoá đơn lập từ phiếu giao đó (giao đủ hiện 200%), không theo Đến ngày. Nay bỏ dòng hoá đơn có `delivery_line_id`, chỉ tính chứng từ ghi sổ đến ngày xem (`OrderCostingEndpoints.cs`).
 - Kiểm: live t183 (thêm bước, 51 OK), t176 47 OK.

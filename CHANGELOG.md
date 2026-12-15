@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn theo màn hình: Giá thành
+- Nút "?" ở 19 màn phân hệ Giá thành có hướng dẫn chi tiết: các bước, công thức, phần mềm tự kiểm tra, lưu ý.
+
 ## 2026-12-15 — Sửa lỗi: % đã giao ở Chi phí, giá thành theo đơn hàng
 - Đơn giao bằng phiếu giao rồi lập hoá đơn không còn bị tính giao hai lần; % đã giao tính đúng đến ngày đang xem.
 

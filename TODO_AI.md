@@ -40,7 +40,7 @@
 - Phiên đăng nhập: quyền vẫn nằm trong token — đổi vai trò / quyền có hiệu lực khi người dùng đăng nhập lại (có thể kết thúc phiên ở màn Phiên đăng nhập).
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
-- [ ] ERP-GUIDES (15/12, người dùng: nút "?" mỗi màn phải có mô tả chức năng chi tiết, hướng người dùng): hạ tầng + Tiền 34/34 + Tổng hợp 48/48 + Bán hàng 41 màn (gồm các màn hoá đơn điện tử mã sales/) + Mua hàng 27 màn + Tồn kho 31 + Phải thu 17 + Phải trả 13 + Thuế 21 xong (240); tiếp: các phân hệ còn lại.
+- [ ] ERP-GUIDES (15/12, người dùng: nút "?" mỗi màn phải có mô tả chức năng chi tiết, hướng người dùng): hạ tầng + Tiền 34/34 + Tổng hợp 48/48 + Bán hàng 41 màn (gồm các màn hoá đơn điện tử mã sales/) + Mua hàng 27 màn + Tồn kho 31 + Phải thu 17 + Phải trả 13 + Thuế 21 + Giá thành 19 xong (240, 251 / 363); tiếp: các phân hệ còn lại.
   Còn các phân hệ khác (`node tests/guides-check.mjs` in độ phủ) — theo docs/HUONG_DAN_MAN_HINH.md, viết theo mã thật. Khi viết hướng dẫn cho sys/sms phải sửa ui/erp-252-shot.js (đang dùng màn đó làm màn "chưa có hướng dẫn").
   Lỗi nhỏ phát hiện khi soạn Tiền (chưa sửa): ô lãi suất khế ước vay / cho vay hiện làm tròn (8,5 → 9); gợi ý ô số / ngày / tích ở CatalogScreen không hiện;
   giấy báo có / nợ đổi lại TK VND không trả loại tiền + máy chủ không kiểm loại tiền khớp TK ngoại tệ; Lệnh chi chọn sẵn giấy báo nợ nháp; Phiếu chi tạm ứng điền sẵn TK 141
@@ -73,6 +73,10 @@
   tờ khai 01/GTGT: [25] = toàn bộ [24], [37][38][39a][40b][42] luôn 0, [22] lấy dư 133 khi chưa chạy khấu trừ tháng trước thì cao; PL giảm thuế xem Theo mặt hàng chưa trừ bút toán huỷ / ghi giảm;
   thanh toán không dùng tiền mặt chỉ xét hoá đơn MH (không xét chi phí trên PC / BN, không cộng hoá đơn cùng ngày cùng người bán); ngày cuối chính sách giảm thuế 31/12/2026 cố định trong mã;
   lịch thuế xếp hạn tháng 1 vào năm trước; nút bảng kê ở tờ khai không chuyển kỳ; thuế tài nguyên sửa tờ khai mất vụ việc, hạn nộp chưa lùi ngày nghỉ; giao dịch liên kết: độ dài ô khác máy chủ; nhãn công thức ở quyết toán TNDN.
+  Phát hiện khi soạn Giá thành (đọc mã, chưa chạy thử) — đã sửa 15/12: % đã giao ở Chi phí, giá thành theo đơn hàng tính trùng phiếu giao + hoá đơn. Chưa sửa:
+  **tính giá thành không có dấu hiệu "cần chạy lại"** khi chứng từ 621–627 đổi sau lần tính (các bước cuối kỳ khác có), tính lại tháng cũ không chặn / cảnh báo khi tháng sau đã tính;
+  **thành phẩm chỉ vào kho ngày cuối tháng** (phiếu NK của tính giá thành) → không bán / giao được hàng sản xuất ngay trong tháng vì kiểm tồn theo ngày — cần quyết định: nhập kho theo từng lần báo hoàn thành giá tạm tính rồi điều chỉnh;
+  so sánh NVL thực tế với định mức: dùng định mức hiện hành thay vì định mức theo thời kỳ, không trừ NVL nhập lại (NK Có 621); lệnh sản xuất lập từ MRP không có kho (phiếu Xuất NVL trống kho); bấm số chứng từ ở MRP chỉ mở danh sách;
   Phát hiện khi soạn Phải thu / Phải trả — đã sửa: biên bản đối chiếu in / gửi khác lưới, TK trống; trích lập dự phòng khác ngày; mất hạn giao hàng khi sửa phiếu thu. Chưa sửa: (đã sửa 15/12: cảnh báo ứng trước + chặn trả quá Còn nợ ở đề xuất thanh toán; hoá đơn lùi ngày tự chặn);
   hoá đơn nháp theo đơn không nằm trong dư nợ lẫn đơn mở (OpenOrdersAsync); thư nhắc nợ gửi theo hôm nay, xem trước theo ngày chọn (DebtSettlementEndpoints ~251); chi tiết tuổi nợ / in biên bản ở DebtAgingScreen theo ô đang gõ;
   bù trừ công nợ dừng khi gặp hoá đơn bị chặn, phân bổ tay điền cả hoá đơn bị chặn; màn đề xuất thanh toán / bù trừ không chọn được TK con của 131 / 331; sửa, xoá, nhập thay công nợ đầu kỳ đã đối trừ không cảnh báo;
