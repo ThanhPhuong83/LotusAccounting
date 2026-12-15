@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: số dư đầu kỳ ngoại tệ, vàng
+- Màn Số dư đầu kỳ có thêm Loại tiền và Nguyên tệ (vàng: khối lượng). Trước đây sửa một dòng số dư ngoại tệ trên màn này làm mất số nguyên tệ đã nhập từ Excel.
+
 ## 2026-12-15 — Hướng dẫn sử dụng ngay trên từng màn hình
 - Nút **"?"** ở đầu màn nay có **hướng dẫn chuẩn của phần mềm**: màn dùng để làm gì, cần chuẩn bị gì, các bước thực hiện, ý nghĩa các ô, phần mềm tự kiểm tra gì (để hiểu thông báo lỗi), lưu ý quan trọng và liên kết mở nhanh các màn liên quan.
 - Đã có cho toàn bộ phân hệ **Tiền** (34 màn); các phân hệ khác đang bổ sung dần.

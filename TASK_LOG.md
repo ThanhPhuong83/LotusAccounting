@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: số dư đầu kỳ ngoại tệ / vàng bị mất nguyên tệ khi sửa trên màn
+- `OpeningBalanceScreen` luôn gửi currency VND, nguyên tệ 0 → máy chủ ghi đè (upsert) loại tiền + nguyên tệ: sửa một dòng số dư ngoại tệ nhập từ Excel làm mất nguyên tệ; không nhập được 1113 / 1123.
+- Thêm ô Loại tiền + Nguyên tệ (vàng: Khối lượng), bắt buộc khi khác VND; mở sửa giữ giá trị đã lưu; lưới thêm cột Loại tiền, Nguyên tệ / khối lượng.
+- Kiểm: tsc OK; UI **erp-282** TẤT CẢ OK (thiếu nguyên tệ báo lỗi; lưu 1122 USD; sửa số VND giữ nguyên tệ; tự xoá dòng thử). Phát hiện khi soạn hướng dẫn.
+
 ## 2026-12-15 — Claude — Hướng dẫn chuẩn theo màn hình (nút "?") — hạ tầng + phân hệ Tiền (240)
 - Người dùng: mỗi màn có nút "?" nhưng "Hướng dẫn (chưa có)" — muốn nội dung mô tả chức năng chi tiết, hướng người dùng.
 - `web/src/guides/`: hướng dẫn chuẩn đóng gói cùng phần mềm, mỗi tiền tố mã màn một tệp (`cash.ts`…), tải khi cần (`import.meta.glob`); `builtinGuide(key)`.

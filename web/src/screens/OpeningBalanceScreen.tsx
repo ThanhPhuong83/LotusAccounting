@@ -10,7 +10,7 @@ import { can, currentCompany } from '../lib/session';
 
 type Row = {
   id: number; account: string; account_name: string | null; partner_id: number | null; partner_code: string | null;
-  partner_name: string | null; debit: number; credit: number;
+  partner_name: string | null; debit: number; credit: number; debit_fc: number; credit_fc: number; currency: string;
 };
 
 export function OpeningBalanceScreen() {
@@ -46,6 +46,8 @@ export function OpeningBalanceScreen() {
       { key: 'partner_name', title: 'Tên đối tượng', width: 280 },
       { key: 'debit', title: 'Dư Nợ', type: 'money', width: 150, total: true },
       { key: 'credit', title: 'Dư Có', type: 'money', width: 150, total: true },
+      { key: 'currency', title: 'Loại tiền', width: 80, align: 'center' },
+      { key: 'fc', title: 'Nguyên tệ / khối lượng', type: 'money', decimals: 2, width: 150, value: (r) => (r.currency === 'VND' ? null : r.debit_fc || r.credit_fc) },
     ],
     [],
   );
@@ -86,6 +88,10 @@ export function OpeningBalanceScreen() {
 function OpeningForm({ row, onClose, onSaved }: { row: Row | null; onClose: () => void; onSaved: () => void }) {
   const accounts = useCatalog('accounts');
   const partners = useCatalog('partners');
+  const currencies = useCatalog('currencies');
+  // Số dư ngoại tệ / vàng (TK 1112, 1122, 1113, 1123, công nợ ngoại tệ…): giữ loại tiền và nguyên tệ — trước đây form luôn gửi VND, sửa dòng ngoại tệ làm mất nguyên tệ.
+  const [currency, setCurrency] = useState<string>(row?.currency ?? 'VND');
+  const [fc, setFc] = useState<number | null>(row && row.currency !== 'VND' ? row.debit_fc || row.credit_fc : null);
   const [account, setAccount] = useState<string | null>(row?.account ?? null);
   const [partner, setPartner] = useState<number | null>(row?.partner_id ?? null);
   const [side, setSide] = useState<'D' | 'C'>(row && row.credit > 0 ? 'C' : 'D');
@@ -93,6 +99,9 @@ function OpeningForm({ row, onClose, onSaved }: { row: Row | null; onClose: () =
   const [err, setErr] = useState('');
 
   const acc = accounts.find((a) => a.code === account);
+  const curInfo = currencies.find((c) => c.code === currency);
+  const goldUnit = curInfo?.kind === 'gold' ? curInfo.unit ?? '' : null;
+  const currencyOpts = useMemo(() => currencies.map((c) => ({ value: c.code, label: c.name })), [currencies]);
   const accountOpts = useMemo(() => accounts.filter((a) => a.is_active).map((a) => ({ value: a.code, label: a.name, disabled: !a.is_detail })), [accounts]);
   const partnerOpts = useMemo(() => partners.map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
 
@@ -103,10 +112,12 @@ function OpeningForm({ row, onClose, onSaved }: { row: Row | null; onClose: () =
   async function save() {
     setErr('');
     if (!account) return setErr('Chưa chọn tài khoản.');
+    const foreign = currency !== 'VND';
+    if (foreign && !(fc && fc > 0) && (amount ?? 0) > 0) return setErr(goldUnit != null ? 'Nhập khối lượng vàng.' : `Nhập số nguyên tệ (${currency}).`);
     try {
       await post('/opening-balances', {
         account, partner_id: partner, debit: side === 'D' ? amount ?? 0 : 0, credit: side === 'C' ? amount ?? 0 : 0,
-        debit_fc: 0, credit_fc: 0, currency: 'VND',
+        debit_fc: foreign && side === 'D' ? fc ?? 0 : 0, credit_fc: foreign && side === 'C' ? fc ?? 0 : 0, currency,
       });
       toast('Đã lưu số dư.');
       onSaved();
@@ -134,6 +145,14 @@ function OpeningForm({ row, onClose, onSaved }: { row: Row | null; onClose: () =
         <label className="fld"><span>Số tiền (VND)</span>
           <MoneyInput value={amount} onChange={setAmount} autoFocus={!!row} />
         </label>
+        <label className="fld"><span>Loại tiền</span>
+          <Combo value={currency} options={currencyOpts} onChange={(v) => { setCurrency(v ?? 'VND'); if (!v || v === 'VND') setFc(null); }} showValue dropdownWidth={240} />
+        </label>
+        {currency !== 'VND' && (
+          <label className="fld"><span>{goldUnit != null ? `Khối lượng (${goldUnit})` : `Nguyên tệ (${currency})`}<i className="req">*</i></span>
+            <MoneyInput value={fc} decimals={curInfo?.decimals ?? 2} onChange={setFc} />
+          </label>
+        )}
       </div>
     </Dialog>
   );
