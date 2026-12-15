@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Hướng dẫn chuẩn theo màn hình: phân hệ Mua hàng (240 tiếp)
+- `web/src/guides/purchase.ts`: 27 màn (sơ đồ, đề nghị mua, báo giá NCC, hợp đồng, đơn mua, hoá đơn mua, chi phí mua, giảm giá, trả lại, hoá đơn đầu vào, nhập XML / Excel / chi phí, nhận hoá đơn, danh mục, bảng giá mua, chiết khấu theo doanh số, gợi ý đặt hàng, MRP, báo cáo…) — theo mã web + API. Độ phủ purchase 25/25, invoice 11/14; tổng 150 / 363.
+- Đã sửa riêng khi soạn: gợi ý đặt hàng, nhập XML TK chi phí, nút Trả tiền ở giảm giá (hướng dẫn ghi theo hành vi mới). Các điểm còn lại ghi TODO_AI (ERP-GUIDES).
+- Kiểm: guides-check OK, tsc OK, UI erp-283 (hướng dẫn hiện ở Giảm giá hàng mua).
+
 ## 2026-12-15 — Claude — Sửa: Giảm giá hàng mua hiện nút Trả tiền / Lập phiếu chi
 - `TradeScreen` (CP chỉ giá — purchase/allowances) hiện Trả tiền, Lập phiếu chi tiền mặt, Lập giấy báo nợ → lập phiếu chi Nợ 331 bằng số giảm giá, ngược chiều nghiệp vụ (giảm giá làm giảm phải trả). Ẩn ở màn giảm giá; Chi phí mua hàng giữ nguyên.
 - Kiểm: tsc OK; UI **erp-283** TẤT CẢ OK (kèm kiểm hướng dẫn Mua hàng hiện ở nút "?"). Phát hiện khi soạn hướng dẫn Mua hàng.

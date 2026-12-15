@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn trên màn hình: phân hệ Mua hàng
+- Nút **"?"** của các màn Mua hàng (đề nghị mua, báo giá nhà cung cấp, hợp đồng, đơn mua, hoá đơn mua, chi phí mua, giảm giá, trả lại, hoá đơn đầu vào, nhập từ XML / Excel, nhận hoá đơn, gợi ý đặt hàng, MRP, báo cáo…) nay có hướng dẫn chuẩn chi tiết.
+
 ## 2026-12-15 — Sửa lỗi: Giảm giá hàng mua
 - Màn Giảm giá hàng mua không còn nút Trả tiền / Lập phiếu chi / Lập giấy báo nợ (giảm giá làm giảm số phải trả nhà cung cấp, không phải khoản chi).
 

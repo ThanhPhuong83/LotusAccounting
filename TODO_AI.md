@@ -40,7 +40,7 @@
 - Phiên đăng nhập: quyền vẫn nằm trong token — đổi vai trò / quyền có hiệu lực khi người dùng đăng nhập lại (có thể kết thúc phiên ở màn Phiên đăng nhập).
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
-- [ ] ERP-GUIDES (15/12, người dùng: nút "?" mỗi màn phải có mô tả chức năng chi tiết, hướng người dùng): hạ tầng + Tiền 34/34 + Tổng hợp 48/48 + Bán hàng 41 màn (gồm các màn hoá đơn điện tử mã sales/) xong (240).
+- [ ] ERP-GUIDES (15/12, người dùng: nút "?" mỗi màn phải có mô tả chức năng chi tiết, hướng người dùng): hạ tầng + Tiền 34/34 + Tổng hợp 48/48 + Bán hàng 41 màn (gồm các màn hoá đơn điện tử mã sales/) + Mua hàng 27 màn xong (240).
   Còn các phân hệ khác (`node tests/guides-check.mjs` in độ phủ) — theo docs/HUONG_DAN_MAN_HINH.md, viết theo mã thật. Khi viết hướng dẫn cho sys/sms phải sửa ui/erp-252-shot.js (đang dùng màn đó làm màn "chưa có hướng dẫn").
   Lỗi nhỏ phát hiện khi soạn Tiền (chưa sửa): ô lãi suất khế ước vay / cho vay hiện làm tròn (8,5 → 9); gợi ý ô số / ngày / tích ở CatalogScreen không hiện;
   giấy báo có / nợ đổi lại TK VND không trả loại tiền + máy chủ không kiểm loại tiền khớp TK ngoại tệ; Lệnh chi chọn sẵn giấy báo nợ nháp; Phiếu chi tạm ứng điền sẵn TK 141
@@ -54,6 +54,14 @@
   danh mục khách cho nhập hạn mức / hạn nợ âm; báo cáo lãi lỗ theo đơn tên "(Bán không theo đơn)"; tính giá bán lọc nhóm theo tên; tình hình thực hiện đơn chưa theo phạm vi dữ liệu và tính cả HĐ nháp;
   HĐĐT: "Mở chứng từ" luôn mở sales/invoices, nút Lập XML / Phát hành vẫn bật với hoá đơn ngoài, tab Sự kiện thiếu nhãn hành động, ký hiệu ở thiết lập kiểm theo năm hiện tại;
   hợp đồng dịch vụ phân bổ phí vs 3387; báo cáo khuyến mại bỏ chương trình chỉ có dòng ngoài kỳ; hoa hồng trên hàng trả lại trừ 100%; kỳ bảo trì kẹt "Đang làm"; thông báo lỗi hoa hồng ghi "loại 6"; xoá serial không lọc theo đơn vị.
+  Phát hiện khi soạn Mua hàng — đã sửa: gợi ý đặt hàng trừ chứng từ nháp / trừ trùng phiếu giao; nhập XML ghi 6427 cho dịch vụ có sẵn; nút Trả tiền ở Giảm giá hàng mua. Chưa sửa:
+  kiểm trùng hoá đơn theo ký hiệu phân biệt hoa thường ở nhập XML / nhập chi phí / nhập Excel (PurchaseXmlEndpoints ~116, CostImportEndpoints ~112, TradeImportEndpoints ~321 — chỗ khác upper);
+  Hoá đơn đầu vào: ghép "đã hạch toán" tính cả chứng từ nháp, tab "Chứng từ chưa có hoá đơn" chỉ đã ghi sổ; quyết toán chiết khấu mua: số hoá đơn tối đa 20 ký tự (nhận hoá đơn 30); nút Mẫu thư ở Nhận hoá đơn không theo quyền;
+  So sánh báo giá NCC → Lập đơn mua không hỏi lý do vượt ngân sách (API có nhận); dòng Chi phí mua hàng / Giảm giá hàng mua hiện ô TK Nợ nhưng máy chủ luôn lấy TK của dòng phiếu nhập gốc;
+  chuột phải Lập hoá đơn trên đơn Huỷ / Hoàn thành vẫn bật và máy chủ không chặn hoá đơn theo đơn đã huỷ; chuột phải Lập đơn mua từ báo giá NCC "Không chọn" (máy chủ chặn); ghi chú khoá đề nghị mua thiếu mã thống kê / vụ việc / khoản mục;
+  Đã nhận HĐ % đơn mua tính cả HĐ nháp (cam kết ngân sách chỉ đã ghi sổ) — như đơn bán, cần quyết định thống nhất; bảng kê hàng mua vào: hàng nhập khẩu cột Thuế GTGT + Giá trị mua ≠ Tổng thanh toán;
+  biểu đồ mua hàng: "Hàng về chưa có hoá đơn" không giới hạn theo ngày cuối kỳ; biểu đồ / Mua hàng phân tích chưa trừ giảm giá hàng mua; đánh giá NCC cộng cả MH và NK cùng dòng đơn;
+  Mua hàng phân tích kiểm chứng từ nháp gồm cả CP (nguồn chỉ MH, TM); gợi ý đặt hàng: giá lần trước theo mọi NCC, hiện ngày chứng từ nhưng sắp theo ngày hạch toán, đổi NCC không đổi giá.
   Lỗi nhỏ phát hiện khi soạn Tổng hợp (chưa sửa): **thứ tự Tính giá thành / Tính giá xuất kho** ở Thực hiện cuối kỳ ngược với gợi ý Danh mục khoá sổ (CloseChecklistEndpoints ~880) — cần người dùng xác nhận nghiệp vụ;
   Phiếu kế toán: sửa bút toán huỷ ngoại tệ làm mất số VND cố định (nên chặn sửa chứng từ có reversal_of); Đánh lại số: nút Xem trước không khoá theo quyền ghi sổ;
   AccountSummaryScreen ghi "bấm đúp xem sổ chi tiết" nhưng nhóm vụ việc / mã thống kê không mở; Báo cáo số dư TK / tiểu khoản bù trừ số dư lưỡng tính (khác bảng CĐPS);
