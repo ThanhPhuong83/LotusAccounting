@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ Tài sản (14 màn)
+- `web/src/guides/assets.ts` — danh mục TSCĐ / CCDC (ghi tăng liên kết hoá đơn hoặc lập mới, ghi giảm, đánh giá lại, điều chỉnh, điều chuyển, tách theo số lượng, chuyển sở hữu thuê tài chính), khai đầu kỳ, bảo trì thiết bị, kiểm kê, tính khấu hao / phân bổ (cách tính theo mã `PeriodEnd.cs`), 7 báo cáo. Tổng 265 / 363.
+- Kiểm: `node tests/guides-check.mjs` OK; tsc OK.
+
 ## 2026-12-15 — Claude — Tính giá thành: báo cần tính lại khi chi phí đổi sau lần tính
 - Lần tính lưu chữ ký chi phí 621–627 + dở dang 154 theo TK × vụ việc (`CostEntryRules`, `detail.cost_sig`; lần tính cũ chưa có chữ ký thì so tổng). `PeriodEndService`: `stale` cho bước giá thành, `/costing` trả `run.stale` và `later` (các tháng sau đã tính). Không đổi CSDL.
 - Màn Tính giá thành: dải cảnh báo + danh sách tháng sau (bấm để mở); Thực hiện cuối kỳ: bước chuyển đỏ; kiểm tra trước khi khoá sổ: mục mức cao. Cập nhật hướng dẫn costing/run, costing/period-end.

@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn theo màn hình: Tài sản
+- Nút "?" trên 14 màn phân hệ Tài sản có hướng dẫn chi tiết: danh mục TSCĐ, CCDC và các nghiệp vụ, khai đầu kỳ, bảo trì, kiểm kê, khấu hao / phân bổ cuối tháng, các sổ và báo cáo tài sản.
+
 ## 2026-12-15 — Tính giá thành: cảnh báo cần tính lại
 - Chứng từ chi phí sản xuất hoặc dở dang thay đổi sau khi đã tính giá thành: màn Tính giá thành, Thực hiện cuối kỳ và kiểm tra trước khi khoá sổ đều báo cần tính lại.
 - Màn Tính giá thành liệt kê các tháng sau đã tính và tháng nào phải tính lại.
