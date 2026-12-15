@@ -53,17 +53,21 @@ public sealed record ItemProposal(string Code, string Name, string Unit, string 
 
 /// <summary>Việc chăm sóc khách (hoạt động CRM) mô hình đề xuất (234). Hạn theo giờ Việt Nam (DueLocal); gắn khách / cơ hội / khách tiềm năng theo mã.</summary>
 public sealed record CrmActivityProposal(string Kind, string Subject, DateTime? DueLocal, string? Note, string? PartnerCode, string? OpportunityCode, string? LeadCode,
-    string? AssigneeUsername);
+    string? AssigneeUsername, string? ContactName = null);
 
 /// <summary>Phiếu yêu cầu / khiếu nại mô hình đề xuất (234). Khách theo mã hoặc tên người yêu cầu (khách lẻ).</summary>
 public sealed record CrmCaseProposal(string Subject, string? Description, string? Category, string Priority, string Channel, string? PartnerCode,
-    string? RequesterName, string? RequesterPhone, string? RequesterEmail, string? OwnerUsername, string? OrderNo, string? VoucherNo);
+    string? RequesterName, string? RequesterPhone, string? RequesterEmail, string? OwnerUsername, string? OrderNo, string? VoucherNo, string? ContactName = null);
 
 /// <summary>Chuyển giai đoạn cơ hội (235). Stage = mã giai đoạn trong quy trình của cơ hội (won / lost cố định).</summary>
 public sealed record CrmStageProposal(string OpportunityCode, string Stage, string? LostReason);
 
 /// <summary>Cập nhật phiếu yêu cầu (235): trao đổi với khách / ghi chú nội bộ và / hoặc đổi trạng thái (trao đổi ghi trước).</summary>
 public sealed record CrmCaseUpdateProposal(string CaseCode, string? Message, bool Internal, string? Status, string? StatusNote);
+
+/// <summary>Chuyển khách tiềm năng thành khách hàng (238): khách có sẵn theo mã hoặc tạo khách mới; tuỳ chọn người liên hệ, cơ hội.</summary>
+public sealed record CrmLeadConvertProposal(string LeadCode, string? PartnerCode, bool CreateContact, bool CreateOpportunity, string? OpportunityName,
+    decimal? ExpectedValue, DateTime? ExpectedClose);
 
 /// <summary>Khách tiềm năng mới (235).</summary>
 public sealed record CrmLeadProposal(string? FullName, string? CompanyName, string? Title, string? TaxCode, string? Phone, string? Email, string? Address,
@@ -88,10 +92,11 @@ public static class AiAgentRules
     public const string CrmOppStage = "crm_opp_stage";
     public const string CrmCaseUpdate = "crm_case_update";
     public const string CrmLeadCreate = "crm_lead_create";
+    public const string CrmLeadConvert = "crm_lead_convert";
     public static readonly string[] Kinds = [VoucherDraft, VoucherUpdate, TradeDraft, TradeUpdate, OrderDraft, OrderUpdate, PartnerCreate, ItemCreate,
-        CrmActivityCreate, CrmCaseCreate, CrmOppStage, CrmCaseUpdate, CrmLeadCreate];
+        CrmActivityCreate, CrmCaseCreate, CrmOppStage, CrmCaseUpdate, CrmLeadCreate, CrmLeadConvert];
     /// <summary>Thao tác CRM (234, 235) — không phải chứng từ / danh mục, không theo loại chứng từ và số tiền tối đa.</summary>
-    public static readonly string[] CrmKinds = [CrmActivityCreate, CrmCaseCreate, CrmOppStage, CrmCaseUpdate, CrmLeadCreate];
+    public static readonly string[] CrmKinds = [CrmActivityCreate, CrmCaseCreate, CrmOppStage, CrmCaseUpdate, CrmLeadCreate, CrmLeadConvert];
     public static readonly Dictionary<string, string> KindLabels = new()
     {
         [VoucherDraft] = "Lập chứng từ nháp (phiếu thu / chi, báo có / nợ, phiếu kế toán)",
@@ -107,6 +112,7 @@ public static class AiAgentRules
         [CrmOppStage] = "Chuyển giai đoạn cơ hội, kể cả thắng / thua (CRM)",
         [CrmCaseUpdate] = "Trao đổi / ghi chú / đổi trạng thái phiếu yêu cầu (CRM)",
         [CrmLeadCreate] = "Tạo khách tiềm năng (CRM)",
+        [CrmLeadConvert] = "Chuyển khách tiềm năng thành khách hàng / cơ hội (CRM)",
     };
     /// <summary>Quyền nghiệp vụ cần có (ngoài ai.agent) cho từng loại thao tác — kiểm lúc gửi công cụ và lúc duyệt.</summary>
     public static readonly Dictionary<string, string> KindPerms = new()
@@ -115,6 +121,7 @@ public static class AiAgentRules
         [OrderDraft] = Perm.VoucherEdit, [OrderUpdate] = Perm.VoucherEdit,
         [PartnerCreate] = Perm.CatEdit, [ItemCreate] = Perm.CatEdit,
         [CrmActivityCreate] = Perm.CrmEdit, [CrmCaseCreate] = Perm.CrmEdit, [CrmOppStage] = Perm.CrmEdit, [CrmCaseUpdate] = Perm.CrmEdit, [CrmLeadCreate] = Perm.CrmEdit,
+        [CrmLeadConvert] = Perm.CrmEdit,
     };
     /// <summary>Chứng từ tiền + phiếu kế toán (chứng từ thường) — không có hàng hoá, không phải chứng từ hệ thống.</summary>
     public static readonly string[] CashTypeCodes = ["PT", "PC", "BC", "BN", "PK"];
@@ -402,7 +409,12 @@ public static class AiAgentRules
         var lead = Str(input, "lead_code", 30);
         if (lead is not null && (partner is not null || opp is not null))
             throw new ErpException("Việc của khách tiềm năng (lead_code) không gắn thêm khách hàng / cơ hội — khách tiềm năng chưa là khách hàng.");
-        return new CrmActivityProposal(kind, subject, due, Str(input, "note", 2000, masked: true), partner, opp, lead, Username(input, "assignee_username"));
+        var contact = NotMaskedName(Str(input, "contact_name", 150), "contact_name");
+        if (contact is not null && lead is not null)
+            throw new ErpException("Việc của khách tiềm năng (lead_code) không gắn người liên hệ — người của khách tiềm năng đã ghi trên khách tiềm năng; bỏ \"contact_name\".");
+        if (contact is not null && partner is null && opp is null)
+            throw new ErpException("\"contact_name\" là người liên hệ của khách hàng — cần \"partner_code\" hoặc \"opportunity_code\" (cơ hội có khách).");
+        return new CrmActivityProposal(kind, subject, due, Str(input, "note", 2000, masked: true), partner, opp, lead, Username(input, "assignee_username"), contact);
     }
 
     /// <summary>Đọc tham số propose_crm_case (234).</summary>
@@ -419,8 +431,12 @@ public static class AiAgentRules
         var partner = Str(input, "partner_code", 50);
         var name = NotMaskedName(Str(input, "requester_name", 150), "requester_name");
         if (partner is null && name is null) throw new ErpException("Cần \"partner_code\" (khách trong danh mục) hoặc \"requester_name\" (khách lẻ).");
+        var contact = NotMaskedName(Str(input, "contact_name", 150), "contact_name");
+        if (contact is not null && partner is null)
+            throw new ErpException("\"contact_name\" là người liên hệ của khách trong danh mục — cần \"partner_code\"; khách lẻ dùng \"requester_name\".");
         return new CrmCaseProposal(subject, Str(input, "description", 8000, masked: true), category, priority, channel, partner, name,
-            Str(input, "requester_phone", 50), Str(input, "requester_email", 150), Username(input, "owner_username"), Str(input, "order_no", 40), Str(input, "voucher_no", 40));
+            Str(input, "requester_phone", 50), Str(input, "requester_email", 150), Username(input, "owner_username"), Str(input, "order_no", 40), Str(input, "voucher_no", 40),
+            contact);
     }
 
     /// <summary>Đọc tham số propose_crm_opportunity_stage (235).</summary>
@@ -447,6 +463,20 @@ public static class AiAgentRules
         if (status is null && note is not null) throw new ErpException("\"status_note\" chỉ dùng khi đổi \"status\".");
         if (msg is null && internalNote) throw new ErpException("\"internal\" chỉ dùng khi có \"message\".");
         return new CrmCaseUpdateProposal(code, msg, internalNote, status, note);
+    }
+
+    /// <summary>Đọc tham số propose_crm_lead_convert (238). Thông tin cơ hội chỉ đi với create_opportunity = true.</summary>
+    public static CrmLeadConvertProposal ParseCrmLeadConvert(IReadOnlyDictionary<string, JsonElement> input)
+    {
+        var lead = Str(input, "lead_code", 30) ?? throw new ErpException("Thiếu \"lead_code\" (mã khách tiềm năng).");
+        var createOpp = Flag(input, "create_opportunity") ?? false;
+        var oppName = Str(input, "opportunity_name", 250, masked: true);
+        var value = Num(input, "expected_value", "Giá trị dự kiến");
+        if (value is < 0 || value is decimal v && (decimal.Round(v, 0) != v || v >= 1e15m)) throw new ErpException("\"expected_value\" là số tiền VND nguyên, không âm.");
+        DateTime? close = Str(input, "expected_close", 20) is { } cs ? ParseDate(cs, "expected_close") : null;
+        if (!createOpp && (oppName is not null || value is not null || close is not null))
+            throw new ErpException("\"opportunity_name\" / \"expected_value\" / \"expected_close\" chỉ dùng khi \"create_opportunity\" = true.");
+        return new CrmLeadConvertProposal(lead, Str(input, "partner_code", 50), Flag(input, "create_contact") ?? true, createOpp, oppName, value, close);
     }
 
     /// <summary>Đọc tham số propose_crm_lead (235). Đọc từ tham số GỐC: tên khách đã có ([ĐT:…]) / điện thoại / email đã che không ghi được.</summary>

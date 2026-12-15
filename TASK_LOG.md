@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — CRM đợt 3 (6): trợ lý AI gắn người liên hệ theo tên, đề xuất chuyển khách tiềm năng thành khách hàng / cơ hội (238)
+- Migration **236** (`ai_actions.kind` thêm `crm_lead_convert`, target = khách tiềm năng).
+- `CrmRules.MatchContacts` (so không dấu, bỏ danh xưng anh / chị / ông / bà / Mr / Ms…, trùng nguyên họ tên trước, không thì đủ mọi chữ nguyên từ); `contact_name` cho `propose_crm_activity` (cần khách hoặc cơ hội có khách — lấy khách của cơ hội; không đi với khách tiềm năng) và `propose_crm_case` (cần partner_code). Chỉ người liên hệ đang dùng; không thấy → báo số người liên hệ, không gửi tên cho AI; trùng nhiều → liệt kê người khớp để hỏi lại. Thẻ đề xuất có dòng "Người liên hệ".
+- `CrmLeadEndpoints.ConvertInTxAsync(conn, tx, CrmActor, …)` tách từ màn hình (trả `ConvertResult`); công cụ `propose_crm_lead_convert` (lead_code, partner_code tuỳ chọn, create_contact mặc định true, create_opportunity + tên / giá trị / ngày chốt chỉ khi tạo cơ hội) — chạy thử cùng đường chuyển rồi huỷ (MST đã có ở khách khác → bắt dùng khách đó, MST trong lỗi vẫn bị che), báo khách hàng / người liên hệ có thể trùng điện thoại / email / MST; duyệt so dấu updated_at của lead (sửa sau đề xuất → 409); kết quả = khách (mã khách / mã cơ hội).
+- Web: thẻ / nút / hộp xác nhận "Duyệt — chuyển thành khách hàng", sau duyệt mở Hồ sơ khách hàng 360°; nhãn công cụ, chân màn trợ lý.
+- fake_ai.py thêm `propose_crm_lead_convert`.
+- Kiểm: 1596 unit (thêm Contact_name_matching, Parse_crm_contact_and_lead_convert); live **t279** TẤT CẢ OK; UI **erp-279** TẤT CẢ OK (đã xem ảnh thẻ, Hồ sơ 360°); hồi quy t265–t276 đều OK (t273 cần API chạy với App__PublicBaseUrl + CrmCampaign__Enabled=false như tài liệu).
+
 ## 2026-12-15 — Claude — Chống quét dữ liệu: hạn mức số tệp + dấu người xuất cho mọi điểm xuất Excel / PDF riêng (237)
 - Migration **235** (`scrape_guard_settings.export_files_per_day` 0 = không giới hạn, `stamp_forms` mặc định tắt).
 - `ScrapeGuard.ConsumeExportAsync` / `PrecheckExportAsync`: thêm hạn mức số tệp / ngày (upsert có điều kiện cả dòng lẫn tệp — nguyên tử), sự kiện `export_quota` + thông báo riêng (`ScrapeRules.ExportFilesMessage`); kiểm nhập tối thiểu 10 tệp.

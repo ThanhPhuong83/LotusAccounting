@@ -279,4 +279,43 @@ public class AiAgentTests
         Assert.Contains("expected_value", LErr("""{"full_name":"A","expected_value":-1}"""));
         Assert.All(new[] { "crm_opp_stage", "crm_case_update", "crm_lead_create" }, k => Assert.Equal(Perm.CrmEdit, AiAgentRules.KindPerms[k]));
     }
+
+    [Fact]
+    public void Contact_name_matching()
+    {
+        (int, string)[] cs = [(1, "Nguyễn Thị Lan"), (2, "Trần Văn Minh"), (3, "Lâm Lang"), (4, "Lê Thị Lan"), (5, "Phạm Minh Anh")];
+        Assert.Equal([1, 4], CrmRules.MatchContacts("chị Lan", cs).Select(x => x.Id));
+        Assert.Equal([1], CrmRules.MatchContacts("nguyen thi lan", cs).Select(x => x.Id));     // không dấu, nguyên họ tên
+        Assert.Equal([2], CrmRules.MatchContacts("Anh Minh Trần", cs).Select(x => x.Id));      // đủ chữ, khác thứ tự
+        Assert.Equal([5], CrmRules.MatchContacts("anh Anh", cs).Select(x => x.Id));            // "Anh" là tên khi đứng sau danh xưng
+        Assert.Equal([2, 5], CrmRules.MatchContacts("Minh", cs).Select(x => x.Id));
+        Assert.Empty(CrmRules.MatchContacts("chị Lâm Lan", cs));                                // không khớp nửa chữ
+        Assert.Empty(CrmRules.MatchContacts("Hùng", cs));
+        Assert.Equal([1], CrmRules.MatchContacts("Ms. Nguyễn Thị Lan", cs).Select(x => x.Id));
+    }
+
+    [Fact]
+    public void Parse_crm_contact_and_lead_convert()
+    {
+        Assert.Equal("chị Lan", AiAgentRules.ParseCrmActivity(J("""{"subject":"Gọi lại","partner_code":"KH01","contact_name":"chị Lan"}""")).ContactName);
+        Assert.Equal("chị Lan", AiAgentRules.ParseCrmActivity(J("""{"subject":"Gọi lại","opportunity_code":"CH01","contact_name":"chị Lan"}""")).ContactName);
+        Assert.Contains("partner_code", Assert.Throws<ErpException>(() => AiAgentRules.ParseCrmActivity(J("""{"subject":"x","contact_name":"Lan"}"""))).Message);
+        Assert.Contains("lead_code", Assert.Throws<ErpException>(() => AiAgentRules.ParseCrmActivity(J("""{"subject":"x","lead_code":"L1","contact_name":"Lan"}"""))).Message);
+        Assert.Equal("anh Minh", AiAgentRules.ParseCrmCase(J("""{"subject":"Hỏng hàng","partner_code":"KH01","contact_name":"anh Minh"}""")).ContactName);
+        Assert.Contains("requester_name", Assert.Throws<ErpException>(() => AiAgentRules.ParseCrmCase(J("""{"subject":"x","requester_name":"A","contact_name":"B"}"""))).Message);
+
+        var c = AiAgentRules.ParseCrmLeadConvert(J("""{"lead_code":"KTN01"}"""));
+        Assert.Equal(("KTN01", (string?)null, true, false), (c.LeadCode, c.PartnerCode, c.CreateContact, c.CreateOpportunity));
+        c = AiAgentRules.ParseCrmLeadConvert(J("""{"lead_code":"KTN01","partner_code":"KH01","create_contact":false,"create_opportunity":true,"opportunity_name":"Gói 2027","expected_value":120000000,"expected_close":"2027-03-31"}"""));
+        Assert.Equal(("KH01", false, true, "Gói 2027", 120_000_000m, new DateTime(2027, 3, 31)),
+            (c.PartnerCode, c.CreateContact, c.CreateOpportunity, c.OpportunityName, c.ExpectedValue, c.ExpectedClose));
+        string VErr(string json) => Assert.Throws<ErpException>(() => AiAgentRules.ParseCrmLeadConvert(J(json))).Message;
+        Assert.Contains("lead_code", VErr("""{"partner_code":"KH01"}"""));
+        Assert.Contains("create_opportunity", VErr("""{"lead_code":"KTN01","expected_value":1000}"""));
+        Assert.Contains("expected_value", VErr("""{"lead_code":"KTN01","create_opportunity":true,"expected_value":-5}"""));
+        Assert.Contains("expected_close", VErr("""{"lead_code":"KTN01","create_opportunity":true,"expected_close":"31/03/2027"}"""));
+        Assert.Equal(Perm.CrmEdit, AiAgentRules.KindPerms[AiAgentRules.CrmLeadConvert]);
+        Assert.Contains(AiAgentRules.CrmLeadConvert, AiAgentRules.CrmKinds);
+        Assert.Empty(AiAgentRules.ValidateSettings([AiAgentRules.CrmLeadConvert], [], null, 24, out _, out _));
+    }
 }

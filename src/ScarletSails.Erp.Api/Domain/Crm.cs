@@ -29,6 +29,25 @@ public sealed record StageChange(int OpportunityId, string? FromStage, string To
 /// <summary>Quy tắc thuần của CRM (224–227): người liên hệ, chuẩn hoá điện thoại / email để tìm trùng.</summary>
 public static class CrmRules
 {
+    /// <summary>Danh xưng đứng trước tên khi người dùng gọi người liên hệ ("chị Lan", "anh Minh", "Mr Nam") — bỏ khi so tên (238).</summary>
+    private static readonly HashSet<string> Honorifics = ["anh", "chi", "ong", "ba", "co", "chu", "bac", "di", "em", "mr", "mrs", "ms", "miss", "dr"];
+
+    /// <summary>
+    /// Tìm người liên hệ theo tên người dùng nói (238): so không dấu, không phân biệt hoa thường, bỏ danh xưng đầu câu.
+    /// Trùng nguyên họ tên → chỉ lấy các người đó; không thì lấy người có đủ mọi chữ của tên tìm (nguyên chữ, vd "Lan" khớp "Nguyễn Thị Lan", không khớp "Lâm Lang").
+    /// </summary>
+    public static List<(int Id, string Name)> MatchContacts(string query, IEnumerable<(int Id, string Name)> contacts)
+    {
+        static string[] Words(string s) => AiMasker.Normalize(s).Split([' ', '\t', ',', '.', '-', '(', ')'], StringSplitOptions.RemoveEmptyEntries);
+        var q = Words(query).ToList();
+        while (q.Count > 1 && Honorifics.Contains(q[0])) q.RemoveAt(0);
+        if (q.Count == 0) return [];
+        var list = contacts.Select(c => (c.Id, c.Name, W: Words(c.Name))).ToList();
+        var exact = list.Where(c => c.W.SequenceEqual(q)).Select(c => (c.Id, c.Name)).ToList();
+        if (exact.Count > 0) return exact;
+        return list.Where(c => q.All(w => c.W.Contains(w))).Select(c => (c.Id, c.Name)).ToList();
+    }
+
     public static readonly Dictionary<string, string> DecisionRoles = new()
     {
         ["decision_maker"] = "Người quyết định", ["influencer"] = "Người ảnh hưởng", ["user"] = "Người sử dụng", ["gatekeeper"] = "Người kiểm soát / trợ lý",

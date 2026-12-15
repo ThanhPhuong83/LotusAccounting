@@ -46,6 +46,7 @@ const TOOL_LABEL: Record<string, string> = {
   propose_crm_opportunity_stage: 'Đề xuất chuyển giai đoạn cơ hội',
   propose_crm_case_update: 'Đề xuất cập nhật phiếu yêu cầu',
   propose_crm_lead: 'Đề xuất khách tiềm năng',
+  propose_crm_lead_convert: 'Đề xuất chuyển khách tiềm năng',
   crm_pipeline: 'Cơ hội bán hàng',
   crm_forecast: 'Dự báo doanh số',
   crm_targets: 'Chỉ tiêu doanh số',
@@ -395,6 +396,6 @@ function agentScope(a: { voucher_types: string[]; actions?: { code: string }[] }
   const parts: string[] = [];
   if (a.voucher_types.length) parts.push(`lập chứng từ nháp (${a.voucher_types.join(', ')})`);
   if (codes.some((c) => !c.startsWith('crm_') && c.endsWith('_create'))) parts.push('thêm danh mục');
-  if (codes.some((c) => c.startsWith('crm_'))) parts.push('thao tác CRM (việc chăm sóc, phiếu yêu cầu, cơ hội, khách tiềm năng)');
+  if (codes.some((c) => c.startsWith('crm_'))) parts.push('thao tác CRM (việc chăm sóc, phiếu yêu cầu, cơ hội, khách tiềm năng, chuyển thành khách hàng)');
   return parts.length ? parts.join(', ') : 'thao tác';
 }

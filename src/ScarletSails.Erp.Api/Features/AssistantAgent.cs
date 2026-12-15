@@ -36,6 +36,7 @@ public static class AssistantAgent
     public const string ProposeCrmStage = "propose_crm_opportunity_stage";
     public const string ProposeCrmCaseUpdate = "propose_crm_case_update";
     public const string ProposeCrmLead = "propose_crm_lead";
+    public const string ProposeCrmLeadConvert = "propose_crm_lead_convert";
     /// <summary>Đọc chứng từ (để sửa) — chỉ có khi được đề xuất sửa chứng từ nháp.</summary>
     public const string GetVoucher = "get_voucher";
     /// <summary>Tương thích 218.</summary>
@@ -48,6 +49,7 @@ public static class AssistantAgent
         [ProposePartner] = AiAgentRules.PartnerCreate, [ProposeItem] = AiAgentRules.ItemCreate,
         [ProposeCrmActivity] = AiAgentRules.CrmActivityCreate, [ProposeCrmCase] = AiAgentRules.CrmCaseCreate,
         [ProposeCrmStage] = AiAgentRules.CrmOppStage, [ProposeCrmCaseUpdate] = AiAgentRules.CrmCaseUpdate, [ProposeCrmLead] = AiAgentRules.CrmLeadCreate,
+        [ProposeCrmLeadConvert] = AiAgentRules.CrmLeadConvert,
     };
 
     public static bool IsAgentTool(string name) => ToolKinds.ContainsKey(name);
@@ -166,6 +168,7 @@ public static class AssistantAgent
                 ["partner_code"] = S("Mã khách hàng (đối tượng) — tuỳ chọn."),
                 ["opportunity_code"] = S("Mã cơ hội, VD CH0012 — tuỳ chọn."),
                 ["lead_code"] = S("Mã khách tiềm năng — tuỳ chọn (không đi cùng khách hàng / cơ hội)."),
+                ["contact_name"] = S("Tên người liên hệ của khách như người dùng nói, VD \"chị Lan\" (tuỳ chọn; cần partner_code hoặc cơ hội có khách — trùng nhiều người thì công cụ báo để hỏi lại)."),
                 ["assignee_username"] = S("Tên đăng nhập người thực hiện (tuỳ chọn)."),
             },
             ["subject"]),
@@ -180,6 +183,7 @@ public static class AssistantAgent
                 ["priority"] = new { type = "string", description = "Mức ưu tiên: low thấp, normal bình thường (mặc định), high cao, urgent khẩn cấp.", @enum = CaseRules.Priorities.Keys.ToArray() },
                 ["channel"] = new { type = "string", description = "Kênh tiếp nhận (mặc định phone).", @enum = CaseRules.Channels.Keys.ToArray() },
                 ["partner_code"] = S("Mã khách hàng (đối tượng)."),
+                ["contact_name"] = S("Tên người liên hệ của khách (partner_code) đã gửi yêu cầu, VD \"anh Minh\" (tuỳ chọn)."),
                 ["requester_name"] = S("Khách lẻ: tên người yêu cầu."),
                 ["requester_phone"] = S("Khách lẻ: điện thoại (tuỳ chọn)."),
                 ["requester_email"] = S("Khách lẻ: email (tuỳ chọn)."),
@@ -223,6 +227,21 @@ public static class AssistantAgent
                 ["owner_username"] = S("Tên đăng nhập người phụ trách (tuỳ chọn; trống = người hỏi)."), ["note"] = S("Ghi chú (tuỳ chọn)."),
             },
             []),
+        ProposeCrmLeadConvert => new(name,
+            "ĐỀ XUẤT chuyển một khách tiềm năng (lead) thành khách hàng: gắn vào khách có sẵn (partner_code) hoặc tạo khách mới từ thông tin lead (mã khách cấp khi duyệt), " +
+            "tạo người liên hệ từ người của lead (mặc định có), tuỳ chọn tạo cơ hội bán hàng ở giai đoạn đầu của quy trình. Lịch sử chăm sóc của lead đi theo khách / cơ hội. " +
+            "MST của lead đã có ở khách khác thì phải dùng partner_code của khách đó. Phần mềm báo nếu có khách hàng có thể trùng. " + ProposalNote,
+            new()
+            {
+                ["lead_code"] = S("Mã khách tiềm năng."),
+                ["partner_code"] = S("Mã khách hàng có sẵn để gắn vào (tuỳ chọn; trống = tạo khách mới)."),
+                ["create_contact"] = B("Tạo người liên hệ từ người của lead (mặc định true)."),
+                ["create_opportunity"] = B("Tạo cơ hội bán hàng (mặc định false)."),
+                ["opportunity_name"] = S("Tên cơ hội (tuỳ chọn; chỉ khi create_opportunity)."),
+                ["expected_value"] = N("Giá trị dự kiến VND (tuỳ chọn; trống = giá trị dự kiến của lead)."),
+                ["expected_close"] = S("Ngày dự kiến chốt yyyy-MM-dd (tuỳ chọn)."),
+            },
+            ["lead_code"]),
         _ => throw new ArgumentException(name),
     };
 
@@ -315,7 +334,7 @@ public static class AssistantAgent
         decimal? Goods = null, decimal? Discount = null, decimal? Vat = null, List<DisplayItem>? OldItems = null);
     private sealed record Payload(VoucherInput? Input, Display Display, TradeInput? Trade = null, PartnerProposal? Partner = null, ItemProposal? Item = null,
         OrderInput? Order = null, ActivityInput? CrmActivity = null, CaseInput? CrmCase = null, StageInput? CrmStage = null, CaseCommentInput? CrmComment = null,
-        CaseStatusInput? CrmStatus = null, LeadInput? CrmLead = null);
+        CaseStatusInput? CrmStatus = null, LeadInput? CrmLead = null, LeadConvertInput? CrmConvert = null);
 
     /// <summary>Chạy công cụ trợ lý: đề xuất (lưu chờ duyệt) hoặc đọc chứng từ. Trả (nội dung cho mô hình, lỗi?, id đề xuất).</summary>
     public static async Task<(string Content, bool IsError, long? ActionId)> RunAsync(string tool, AgentCall c)
@@ -338,6 +357,7 @@ public static class AssistantAgent
                 ProposeCrmStage => await ProposeCrmStageAsync(c),
                 ProposeCrmCaseUpdate => await ProposeCrmCaseUpdateAsync(c),
                 ProposeCrmLead => await ProposeCrmLeadAsync(c),
+                ProposeCrmLeadConvert => await ProposeCrmLeadConvertAsync(c),
                 _ => ($"Không có công cụ \"{tool}\".", true, null),
             };
         }
@@ -807,6 +827,28 @@ public static class AssistantAgent
                ?? throw new ErpException($"Không có {label} mã \"{code}\" ở đơn vị — tra lại mã.");
     }
 
+    /// <summary>
+    /// Người liên hệ theo tên người dùng nói (238) — trong các người liên hệ đang dùng của khách. Không thấy: báo số người liên hệ (không gửi danh sách tên cho AI);
+    /// trùng nhiều người: liệt kê các tên khớp để trợ lý hỏi lại người dùng.
+    /// </summary>
+    private static async Task<(int Id, string Name)?> ContactAsync(NpgsqlConnection conn, AgentCall c, int? partnerId, string? name, string partnerLabel)
+    {
+        if (name is null) return null;
+        name = c.Unmask(name);
+        if (partnerId is not int pid) throw new ErpException("Cơ hội chưa gắn khách hàng — không chọn được người liên hệ; bỏ \"contact_name\" hoặc dùng \"partner_code\".");
+        var list = (await conn.QueryAsync<(int, string)>(
+            "select id, full_name from crm_contacts where company_id = @CompanyId and partner_id = @pid and is_active order by is_primary desc, full_name",
+            new { c.CompanyId, pid })).ToList();
+        var m = CrmRules.MatchContacts(name, list);
+        return m.Count switch
+        {
+            1 => m[0],
+            0 => throw new ErpException($"Khách {partnerLabel} không có người liên hệ đang dùng nào tên \"{name}\" (khách có {list.Count} người liên hệ) — " +
+                 "hỏi lại người dùng, hoặc bỏ \"contact_name\"; người liên hệ mới thêm ở màn Khách hàng › Người liên hệ."),
+            _ => throw new ErpException($"Có {m.Count} người liên hệ khớp \"{name}\": {string.Join("; ", m.Take(10).Select(x => x.Name))} — hỏi người dùng chọn đúng họ tên rồi gọi lại."),
+        };
+    }
+
     private static string DueText(DateTime? local) => local is DateTime d ? d.ToString("dd'/'MM'/'yyyy HH':'mm", System.Globalization.CultureInfo.InvariantCulture) : "không đặt hạn";
 
     private static async Task<(string, bool, long?)> ProposeCrmActivityAsync(AgentCall c)
@@ -822,8 +864,11 @@ public static class AssistantAgent
         var lead = await CrmRefAsync(conn, c.CompanyId, "crm_leads", p.LeadCode, "khách tiềm năng", "coalesce(company_name, full_name, code)");
         var user = await UserAsync(conn, p.AssigneeUsername);
         var dueUtc = p.DueLocal is DateTime dl ? TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(dl, DateTimeKind.Unspecified), TodoDigest.Vn) : (DateTime?)null;
+        var contactPartner = partner?.Id ?? (opp is { } op0
+            ? await conn.ExecuteScalarAsync<int?>("select partner_id from crm_opportunities where id = @Id", new { op0.Id }) : null);
+        var contact = await ContactAsync(conn, c, contactPartner, raw.ContactName, partner is null && opp is { } op1 ? $"của cơ hội {op1.Code}" : $"{partner?.Code}");
         var input = new ActivityInput(opp?.Id, partner?.Id, p.Kind, c.Unmask(raw.Subject), dueUtc, false, raw.Note is { } n ? c.Unmask(n) : null, user?.Id,
-            LeadId: lead?.Id);
+            ContactId: contact?.Id, LeadId: lead?.Id);
         // Chạy thử: cùng đường lưu của màn CRM (phạm vi xem cơ hội / khách tiềm năng, người được giao trong phạm vi, người dùng thuộc đơn vị) rồi huỷ.
         string assignee;
         await using (var tx = await conn.BeginTransactionAsync())
@@ -838,6 +883,7 @@ public static class AssistantAgent
         if (partner is { } pt) fields.Add(new("Khách hàng", $"{pt.Code} — {pt.Name}"));
         if (opp is { } o) fields.Add(new("Cơ hội", $"{o.Code} — {o.Name}"));
         if (lead is { } l) fields.Add(new("Khách tiềm năng", $"{l.Code} — {l.Name}"));
+        if (contact is { } ct) fields.Add(new("Người liên hệ", ct.Name));
         fields.Add(new("Người thực hiện", assignee));
         if (input.Note is { } note) fields.Add(new("Ghi chú", note));
         var display = new Display("Đề xuất tạo việc chăm sóc khách hàng", "CRM_ACT", "Việc chăm sóc", p.DueLocal?.Date, input.Subject, partner?.Code, partner?.Name,
@@ -866,7 +912,8 @@ public static class AssistantAgent
             ? await conn.ExecuteScalarAsync<long?>("select id from vouchers where company_id = @CompanyId and voucher_no = @vno", new { c.CompanyId, vno })
               ?? throw new ErpException($"Không có chứng từ \"{vno}\" ở đơn vị.")
             : null;
-        var input = new CaseInput(null, partner?.Id, null, partner is null ? raw.RequesterName : null, partner is null ? raw.RequesterPhone : null,
+        var contact = await ContactAsync(conn, c, partner?.Id, raw.ContactName, partner?.Code ?? "");
+        var input = new CaseInput(null, partner?.Id, contact?.Id, partner is null ? raw.RequesterName : null, partner is null ? raw.RequesterPhone : null,
             partner is null ? raw.RequesterEmail : null, c.Unmask(raw.Subject), raw.Description is { } d ? c.Unmask(d) : null, p.Category, p.Priority, p.Channel,
             owner?.Id, orderId, voucherId);
         // Chạy thử: kiểm như màn phiếu yêu cầu (khách, người xử lý trong phạm vi, đơn hàng / chứng từ thuộc đơn vị) rồi huỷ — mã phiếu cấp khi duyệt.
@@ -883,6 +930,7 @@ public static class AssistantAgent
         var v = CaseRules.Validate(input);
         var fields = new List<DisplayField> { new("Tiêu đề", v.Subject!) };
         fields.Add(partner is { } pt ? new("Khách hàng", $"{pt.Code} — {pt.Name}") : new("Khách lẻ", v.RequesterName!));
+        if (contact is { } ct) fields.Add(new("Người liên hệ", ct.Name));
         if (v.RequesterPhone is { } ph) fields.Add(new("Điện thoại", ph));
         if (v.RequesterEmail is { } em) fields.Add(new("Email", em));
         if (v.Category is { } cat) fields.Add(new("Phân loại", cat));
@@ -1015,6 +1063,60 @@ public static class AssistantAgent
         return await SaveAsync(conn, c, kind, new Payload(null, display, CrmLead: input), summary, null);
     }
 
+    private static async Task<(string, bool, long?)> ProposeCrmLeadConvertAsync(AgentCall c)
+    {
+        const string kind = AiAgentRules.CrmLeadConvert;
+        if (AiAgentRules.CheckLimits(kind, null, 0, c.Settings) is { } limit) throw new ErpException(limit);
+        var p = AiAgentRules.ParseCrmLeadConvert(c.Input);
+        var raw = AiAgentRules.ParseCrmLeadConvert(c.Raw);
+        await using var conn = await c.Db.OpenAsync();
+        await EnsurePendingRoomAsync(conn, c.UserId);
+        var actor = Actor(c);
+        var l = await CrmRefAsync(conn, c.CompanyId, "crm_leads", p.LeadCode, "khách tiềm năng", "coalesce(company_name, full_name, code)")
+                ?? throw new ErpException("Thiếu mã khách tiềm năng.");
+        await CrmScope.EnsureLeadAsync(conn, actor, l.Id);
+        var lead = await conn.QuerySingleAsync<(string Status, DateTime Stamp, string? FullName, string? Company, string? Phone, string? Email, string? Tax)>(
+            "select status, coalesce(updated_at, created_at), full_name, company_name, phone, email, tax_code from crm_leads where id = @Id", new { l.Id });
+        if (lead.Status == "converted") throw new ErpException($"Khách tiềm năng {l.Code} đã chuyển thành khách hàng.");
+        (int Id, string Code, string Name)? partner = p.PartnerCode is { } pc ? (await PartnersAsync(conn, c.CompanyId, [pc]))[pc] : null;
+        var input = new LeadConvertInput(partner?.Id, p.CreateContact, p.CreateOpportunity, raw.OpportunityName is { } on ? c.Unmask(on) : null,
+            p.ExpectedValue, p.ExpectedClose);
+        // Chạy thử: cùng đường chuyển của màn khách tiềm năng (phạm vi, lead bị loại, MST đã có ở khách khác, cơ hội ở giai đoạn đầu) rồi huỷ — mã cấp khi duyệt.
+        CrmLeadEndpoints.ConvertResult r;
+        decimal oppValue = 0;
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            r = await CrmLeadEndpoints.ConvertInTxAsync(conn, tx, actor, l.Id, input);
+            if (r.OpportunityId is int oid)
+                oppValue = await conn.ExecuteScalarAsync<decimal>("select expected_value from crm_opportunities where id = @oid", new { oid }, tx);
+            await tx.RollbackAsync();
+        }
+        // Khách mới: khách hàng có sẵn trùng điện thoại / email / MST → nhắc dùng khách có sẵn (cảnh báo, không chặn — như màn khách tiềm năng).
+        var dups = partner is null
+            ? (await CrmLeadEndpoints.DuplicatesAsync(conn, c.CompanyId, lead.Phone, lead.Email, lead.Tax, l.Id)).Where(d => d.Kind != "lead").ToList()
+            : [];
+        var who = lead.Company ?? lead.FullName ?? l.Code;
+        var fields = new List<DisplayField> { new("Khách tiềm năng", $"{l.Code} — {who}{(lead.Company is not null && lead.FullName is not null ? " — " + lead.FullName : "")}") };
+        fields.Add(partner is { } pt ? new("Gắn vào khách hàng", $"{pt.Code} — {pt.Name}") : new("Tạo khách hàng mới", $"{who} (mã khách cấp khi duyệt)"));
+        fields.Add(new("Người liên hệ", r.ContactId is null ? "không tạo" : $"tạo {lead.FullName}"));
+        if (r.OpportunityId is not null)
+        {
+            fields.Add(new("Cơ hội", $"{r.OpportunityName} (mã cấp khi duyệt)"));
+            fields.Add(new("Giai đoạn", r.Stage ?? ""));
+            fields.Add(new("Giá trị dự kiến", AiAgentRules.Money(oppValue) + " đ"));
+            if (p.ExpectedClose is DateTime ec) fields.Add(new("Dự kiến chốt", ec.ToString("dd'/'MM'/'yyyy", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+        if (dups.Count > 0)
+            fields.Add(new("Khách có thể trùng", string.Join("; ", dups.Take(5).Select(d => $"{d.Code} {d.Name} (trùng {d.Match})"))
+                + " — cân nhắc gắn vào khách có sẵn thay vì tạo mới"));
+        var display = new Display($"Đề xuất chuyển khách tiềm năng {l.Code}", "CRM_CONVERT", "Khách tiềm năng", null, null, partner?.Code, partner?.Name, null, 0, null,
+            Fields: fields, TargetNo: l.Code);
+        var summary = $"Chuyển khách tiềm năng {l.Code} — {who} → " + (partner is { } p2 ? $"khách {p2.Code}" : "khách mới")
+            + (r.OpportunityId is null ? "" : $" + cơ hội \"{r.OpportunityName}\"")
+            + (dups.Count > 0 ? $" (có {dups.Count} khách hàng / người liên hệ có thể trùng: {string.Join(", ", dups.Take(3).Select(d => d.Code))})" : "");
+        return await SaveAsync(conn, c, kind, new Payload(null, display, CrmConvert: input), summary, null, l.Id, lead.Stamp);
+    }
+
     // ------------------------------------------------------------------ duyệt / từ chối
 
     private sealed record ActionRow(long Id, int CompanyId, int UserId, string Kind, string Payload, string Status, DateTime ExpiresAt, decimal? Amount,
@@ -1133,6 +1235,14 @@ public static class AssistantAgent
             if (cur != a.TargetStamp)
                 throw new ErpException("Cơ hội đã được sửa sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo tình trạng mới.", 409);
         }
+        if (a.Kind == AiAgentRules.CrmLeadConvert)
+        {
+            var lid = (int)(a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500));
+            var cur = await conn.ExecuteScalarAsync<DateTime?>("select coalesce(updated_at, created_at) from crm_leads where id = @lid and company_id = @companyId",
+                new { lid, companyId }) ?? throw new ErpException("Khách tiềm năng đã bị xoá.", 409);
+            if (cur != a.TargetStamp)
+                throw new ErpException("Khách tiềm năng đã được sửa / chuyển sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại.", 409);
+        }
         if (a.Kind == AiAgentRules.CrmCaseUpdate)
         {
             var kid = (int)(a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500));
@@ -1247,6 +1357,15 @@ public static class AssistantAgent
                         var (lid, _) = await CrmLeadEndpoints.SaveInTxAsync(conn, tx, CrmActor.Of(ctx), null, payload.CrmLead!);
                         await tx.CommitAsync();
                         r = (lid, await conn.ExecuteScalarAsync<string>("select code from crm_leads where id = @lid", new { lid }) ?? "", "tạo khách tiềm năng");
+                        break;
+                    }
+                case AiAgentRules.CrmLeadConvert:
+                    {
+                        await using var tx = await conn.BeginTransactionAsync();
+                        var cv = await CrmLeadEndpoints.ConvertInTxAsync(conn, tx, CrmActor.Of(ctx), (int)a.TargetId!.Value, payload.CrmConvert!);
+                        await tx.CommitAsync();
+                        r = (cv.PartnerId, cv.PartnerCode + (cv.OpportunityCode is null ? "" : " / " + cv.OpportunityCode),
+                            cv.NewPartner ? "chuyển khách tiềm năng thành khách mới" : "chuyển khách tiềm năng vào khách có sẵn");
                         break;
                     }
                 default:

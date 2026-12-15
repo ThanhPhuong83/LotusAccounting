@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-15 — Trợ lý AI: người liên hệ theo tên, chuyển khách tiềm năng thành khách hàng
+- Khi nhờ trợ lý tạo việc chăm sóc hoặc phiếu yêu cầu, có thể nói tên người liên hệ ("gọi chị Lan bên Công ty Một") — trợ lý tìm đúng người liên hệ của khách (không phân biệt dấu, bỏ "anh / chị / ông / bà"); trùng nhiều người thì trợ lý hỏi lại.
+- Trợ lý đề xuất **chuyển khách tiềm năng thành khách hàng**: tạo khách mới hoặc gắn vào khách có sẵn, tạo người liên hệ, tuỳ chọn tạo cơ hội bán hàng (tên, giá trị, ngày dự kiến chốt). Thẻ đề xuất báo khách có thể trùng; người dùng bấm **Duyệt** mới thực hiện, lịch sử chăm sóc đi theo khách / cơ hội. Bật ở Quản trị AI › Trợ lý lập chứng từ.
+
 ## 2026-12-15 — Chống quét dữ liệu: hạn mức và dấu người xuất cho mọi tệp Excel / PDF
 - Hạn mức xuất dữ liệu nay áp cho cả các điểm xuất riêng: báo cáo tài chính và thuyết minh (Excel / PDF), bảng kê hoá đơn điện tử sai sót / tổng hợp, biên bản đối chiếu nội bộ, tờ khai giao dịch liên kết, quyết toán TNDN, tờ khai nhà thầu, bảng kê mua vào không hoá đơn, bảng kê chiết khấu, sổ công trình, bảng kê trừ lương hoàn ứng, sao lưu Excel, in chứng từ / thư xác nhận công nợ hàng loạt.
 - Thêm **số tệp tối đa mỗi tài khoản mỗi ngày** (mặc định không giới hạn) — chặn kéo dữ liệu bằng nhiều tệp nhỏ.

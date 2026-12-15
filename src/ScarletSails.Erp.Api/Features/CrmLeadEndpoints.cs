@@ -206,10 +206,23 @@ public static class CrmLeadEndpoints
     /// </summary>
     private static async Task<object> ConvertAsync(HttpContext ctx, Db db, int id, LeadConvertInput input)
     {
-        var companyId = ctx.CompanyId();
         await using var conn = await db.OpenAsync();
         await CrmScope.EnsureLeadAsync(conn, ctx, id);
         await using var tx = await conn.BeginTransactionAsync();
+        var c = await ConvertInTxAsync(conn, tx, CrmActor.Of(ctx), id, input);
+        await tx.CommitAsync();
+        return new { partner_id = c.PartnerId, partner_code = c.PartnerCode, contact_id = c.ContactId, opportunity_id = c.OpportunityId, opportunity_code = c.OpportunityCode };
+    }
+
+    /// <summary>Kết quả chuyển khách tiềm năng (238).</summary>
+    public sealed record ConvertResult(int PartnerId, string PartnerCode, bool NewPartner, int? ContactId, int? OpportunityId, string? OpportunityCode, string? OpportunityName,
+        string? Stage);
+
+    /// <summary>Chuyển khách tiềm năng trong giao dịch có sẵn — màn khách tiềm năng và trợ lý AI (chạy thử rồi huỷ / duyệt) dùng chung. Phạm vi CRM theo người thao tác.</summary>
+    public static async Task<ConvertResult> ConvertInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CrmActor actor, int id, LeadConvertInput input)
+    {
+        var companyId = actor.CompanyId;
+        await CrmScope.EnsureLeadAsync(conn, actor, id, tx);
         var l = await conn.QuerySingleOrDefaultAsync<LeadRow>("""
             select id as "Id", code as "Code", full_name as "FullName", title as "Title", company_name as "CompanyName", tax_code as "TaxCode", phone as "Phone",
                    email as "Email", address as "Address", source as "Source", expected_value as "ExpectedValue", status as "Status", owner_id as "OwnerId"
@@ -237,7 +250,7 @@ public static class CrmLeadEndpoints
                 insert into partners(company_id, code, name, tax_code, address, phone, email, contact_person, is_customer, is_active)
                 values (@companyId, @partnerCode, @name, @TaxCode, @Address, @Phone, @Email, @FullName, true, true) returning id
                 """, new { companyId, partnerCode, name = l.CompanyName ?? l.FullName, l.TaxCode, l.Address, l.Phone, l.Email, l.FullName }, tx);
-            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "partners", partnerId, $"từ khách tiềm năng {l.Code}");
+            await Audit.WriteAsync(conn, tx, companyId, actor.UserId, "create", "partners", partnerId, $"từ khách tiềm năng {l.Code}");
         }
 
         int? contactId = null;
@@ -247,11 +260,11 @@ public static class CrmLeadEndpoints
             contactId = await conn.ExecuteScalarAsync<int>("""
                 insert into crm_contacts(company_id, partner_id, full_name, title, phone, email, is_primary, created_by)
                 values (@companyId, @partnerId, @FullName, @Title, @Phone, @Email, @primary, @by) returning id
-                """, new { companyId, partnerId, l.FullName, l.Title, l.Phone, l.Email, primary = !hasPrimary, by = ctx.UserId() }, tx);
+                """, new { companyId, partnerId, l.FullName, l.Title, l.Phone, l.Email, primary = !hasPrimary, by = actor.UserId }, tx);
         }
 
         int? oppId = null;
-        string? oppCode = null;
+        string? oppCode = null, oppName = null, stageName = null;
         if (input.CreateOpportunity)
         {
             var name = string.IsNullOrWhiteSpace(input.OpportunityName) ? $"Cơ hội từ {l.Code} — {l.CompanyName ?? l.FullName}" : input.OpportunityName.Trim();
@@ -259,13 +272,15 @@ public static class CrmLeadEndpoints
             oppCode = await CrmEndpoints.NextCode(conn, tx, companyId);
             var pipe = await CrmPipelineEndpoints.EnsureDefaultAsync(conn, tx, companyId);
             var first = await CrmPipelineEndpoints.FirstOpenAsync(conn, tx, pipe);
+            oppName = name;
+            stageName = first.Name;
             oppId = await conn.ExecuteScalarAsync<int>("""
                 insert into crm_opportunities(company_id, code, name, partner_id, contact_id, source, stage, expected_value, probability, expected_close, owner_id,
                     created_by, lead_id, pipeline_id)
                 values (@companyId, @oppCode, @name, @partnerId, @contactId, @Source, @stage, @value, @prob, @close, @owner, @by, @id, @pipe) returning id
                 """, new { companyId, oppCode, name, partnerId, contactId, l.Source, stage = first.Code, prob = first.Probability, pipe,
                 value = input.ExpectedValue ?? l.ExpectedValue ?? 0, close = input.ExpectedClose?.Date,
-                owner = l.OwnerId ?? ctx.UserId(), by = ctx.UserId(), id }, tx);
+                owner = l.OwnerId ?? actor.UserId, by = actor.UserId, id }, tx);
         }
 
         // Lịch sử chăm sóc của lead đi theo khách / người liên hệ / cơ hội.
@@ -276,8 +291,7 @@ public static class CrmLeadEndpoints
             update crm_leads set status = 'converted', converted_partner_id = @partnerId, converted_contact_id = @contactId, converted_opportunity_id = @oppId,
                 converted_at = now(), updated_at = now() where id = @id
             """, new { partnerId, contactId, oppId, id }, tx);
-        await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "convert", "crm_leads", id, $"→ khách {partnerCode}" + (oppCode is null ? "" : $", cơ hội {oppCode}"));
-        await tx.CommitAsync();
-        return new { partner_id = partnerId, partner_code = partnerCode, contact_id = contactId, opportunity_id = oppId, opportunity_code = oppCode };
+        await Audit.WriteAsync(conn, tx, companyId, actor.UserId, "convert", "crm_leads", id, $"→ khách {partnerCode}" + (oppCode is null ? "" : $", cơ hội {oppCode}"));
+        return new ConvertResult(partnerId, partnerCode, input.PartnerId is null, contactId, oppId, oppCode, oppName, stageName);
     }
 }
