@@ -375,7 +375,7 @@ public static class RebateEndpoints
                 invSeries = Clean(i.InvoiceSeries);
                 invNo = Clean(i.InvoiceNo) ?? throw new ErpException("Nhập số hoá đơn của nhà cung cấp thể hiện khoản chiết khấu.");
                 invDate = (i.InvoiceDate ?? throw new ErpException("Nhập ngày hoá đơn của nhà cung cấp thể hiện khoản chiết khấu.")).Date;
-                if (invSeries?.Length > 20 || invNo.Length > 20) throw new ErpException("Ký hiệu / số hoá đơn tối đa 20 ký tự.");
+                if (invSeries?.Length > 20 || invNo.Length > 30) throw new ErpException("Ký hiệu hoá đơn tối đa 20, số hoá đơn tối đa 30 ký tự.");
             }
             shares = Rebate.Distribute(r.Rebate, Weighted(a, b), byItem: a.Sale);
             if (invoiceId is long hid)

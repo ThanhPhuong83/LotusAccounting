@@ -277,6 +277,8 @@ type RegLine = {
   item_id: number; item_code: string; item_name: string; unit: string; group_name: string | null; warehouse_code: string | null;
   quantity: number; unit_price: number; amount: number; discount_amount: number; net_amount: number; vat_rate: number | null; vat_amount: number;
   total_amount: number; cost_amount: number; gross_profit: number | null;
+  /** Hàng nhập khẩu: thuế GTGT nộp hải quan (không nằm trong Tổng thanh toán cho người bán). */
+  import_vat: number;
   salesperson_id: number | null; salesperson_code: string | null; salesperson_name: string | null;
   order_id: number | null; order_no: string | null; order_date: string | null;
 };
@@ -307,7 +309,7 @@ export function TradeRegisterScreen({ side, mode = 'detail', screen }: { side: '
     const n = (v: number | null) => (v === null ? null : Number(v) * k);
     return {
       ...r, key: `${r.voucher_id}-${r.line_no}`, quantity: n(r.quantity)!, amount: n(r.amount)!, discount_amount: n(r.discount_amount)!,
-      net_amount: n(r.net_amount)!, vat_amount: n(r.vat_amount)!, total_amount: n(r.total_amount)!, cost_amount: n(r.cost_amount)!, gross_profit: n(r.gross_profit),
+      net_amount: n(r.net_amount)!, vat_amount: n(r.vat_amount)!, import_vat: n(r.import_vat ?? 0)!, total_amount: n(r.total_amount)!, cost_amount: n(r.cost_amount)!, gross_profit: n(r.gross_profit),
     };
   }), [data]);
 
@@ -324,7 +326,7 @@ export function TradeRegisterScreen({ side, mode = 'detail', screen }: { side: '
         continue;
       }
       a.quantity += r.quantity; a.amount += r.amount; a.discount_amount += r.discount_amount; a.net_amount += r.net_amount;
-      a.vat_amount += r.vat_amount; a.total_amount += r.total_amount; a.cost_amount += r.cost_amount;
+      a.vat_amount += r.vat_amount; a.import_vat += r.import_vat; a.total_amount += r.total_amount; a.cost_amount += r.cost_amount;
       a.gross_profit = (a.gross_profit ?? 0) + (r.gross_profit ?? 0);
     }
     const out = [...map.values()];
@@ -377,6 +379,7 @@ export function TradeRegisterScreen({ side, mode = 'detail', screen }: { side: '
       { key: 'discount_amount', title: 'Chiết khấu', type: 'money', width: 104, total: true },
       { key: 'net_amount', title: sale ? 'Doanh số' : 'Giá trị mua', type: 'money', width: 124, total: true },
       { key: 'vat_amount', title: 'Thuế GTGT', type: 'money', width: 110, total: true },
+      ...(sale ? [] : [{ key: 'import_vat', title: 'Thuế GTGT hàng NK', type: 'money', width: 120, total: true }] as Column<AggRow>[]),
       { key: 'total_amount', title: 'Tổng thanh toán', type: 'money', width: 128, total: true },
     );
     if (sale) {

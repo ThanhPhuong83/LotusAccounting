@@ -5,6 +5,7 @@ import { Dialog, toast } from '../../components/ui';
 import { errorText, get, post } from '../../lib/api';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { GradeBadge } from '../purchase/SupplierEvaluationScreen';
+import { saveWithBudgetOverride } from './BudgetNotice';
 
 type Quote = {
   id: number; order_no: string; order_date: string; valid_until: string | null; delivery_date: string | null; status: string; currency: string;
@@ -78,9 +79,10 @@ export function QuoteCompareDialog({ requestId, requestNo, canEdit, onClose, onD
     if (!date) return;
     setBusy(true);
     try {
-      const r = await post<{ id: number; order_no: string; partner_name: string }[]>(`/purchase-requests/${requestId}/purchase-orders`, {
-        order_date: date, picks: chosen.map((c) => ({ request_line_id: c.line.id, quote_line_id: c.offer!.quote_line_id, quantity: c.qty })),
-      });
+      // Vượt ngân sách: người có quyền vượt được hỏi lý do rồi lập lại (như lưu đơn mua).
+      const r = await saveWithBudgetOverride((budget_override_reason) => post<{ id: number; order_no: string; partner_name: string }[]>(`/purchase-requests/${requestId}/purchase-orders`, {
+        order_date: date, picks: chosen.map((c) => ({ request_line_id: c.line.id, quote_line_id: c.offer!.quote_line_id, quantity: c.qty })), budget_override_reason,
+      }));
       toast(`Đã lập ${r.length} đơn mua: ${r.map((x) => `${x.order_no} (${x.partner_name})`).join(', ')}.`);
       onDone();
       onClose();

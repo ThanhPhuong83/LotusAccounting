@@ -43,6 +43,7 @@ public static class InputInvoiceEndpoints
 
     /// <summary>Chứng từ đã ghi hoá đơn của các MST người bán (đã ghi sổ hoặc nháp): hoá đơn mua / chi phí mua (bỏ hoá đơn mua đã nhận hoá đơn — tính ở lần nhận),
     /// lần nhận hoá đơn, dòng thuế ghi tay.</summary>
+    /// <summary>Chứng từ đã hạch toán hoá đơn (chỉ chứng từ đã ghi sổ — khớp tab "Chứng từ chưa có hoá đơn"; nháp chưa tính là đã hạch toán).</summary>
     private static async Task<ILookup<string, InputInvoices.Booked>> BookedAsync(IDbConnection conn, int companyId, string[] taxCodes)
     {
         var rows = await conn.QueryAsync<BookedRow>("""
@@ -53,17 +54,17 @@ public static class InputInvoiceEndpoints
                    coalesce((select sum(t.vat_vnd) from trade_lines t where t.voucher_id = v.id), 0)
                    + coalesce((select sum(c.vat_amount) from trade_costs c where c.voucher_id = v.id and (c.partner_id is null or c.partner_id = v.partner_id)), 0) as "Vat"
             from vouchers v join partners p on p.id = v.partner_id
-            where v.company_id = @companyId and v.voucher_type in ('MH', 'CP') and not v.price_only and v.invoice_receipt_id is null
+            where v.company_id = @companyId and v.voucher_type in ('MH', 'CP') and not v.price_only and v.invoice_receipt_id is null and v.status = 'posted'
               and coalesce(trim(v.invoice_no), '') <> '' and trim(p.tax_code) = any(@taxCodes)
             union all
             select trim(p.tax_code), coalesce(r.invoice_series, ''), r.invoice_no, coalesce(r.voucher_id, 0), 'NH', coalesce(n.voucher_no, 'Nhận HĐ ' || to_char(r.receipt_date, 'DD/MM/YYYY')),
                    r.net_amount, r.vat_amount
             from invoice_receipts r join partners p on p.id = r.partner_id left join vouchers n on n.id = r.voucher_id
-            where r.company_id = @companyId and trim(p.tax_code) = any(@taxCodes)
+            where r.company_id = @companyId and trim(p.tax_code) = any(@taxCodes) and (n.id is null or n.status = 'posted')
             union all
             select trim(l.invoice_tax_code), coalesce(l.invoice_series, ''), l.invoice_no, v.id, v.voucher_type, v.voucher_no, sum(coalesce(l.vat_base, 0)), sum(l.amount_vnd)
             from voucher_lines l join vouchers v on v.id = l.voucher_id
-            where v.company_id = @companyId and v.voucher_type not in ('MH', 'CP', 'TM', 'HD', 'TL', 'NH') and v.reversal_of is null
+            where v.company_id = @companyId and v.voucher_type not in ('MH', 'CP', 'TM', 'HD', 'TL', 'NH') and v.reversal_of is null and v.status = 'posted'
               and coalesce(trim(l.invoice_no), '') <> '' and trim(l.invoice_tax_code) = any(@taxCodes)
             group by 1, 2, 3, 4, 5, 6
             """, new { companyId, taxCodes });

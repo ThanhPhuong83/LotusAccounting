@@ -84,6 +84,14 @@ public static class TradeDashboardEndpoints
         });
     }
 
+    // Giảm giá hàng mua (chứng từ chi phí mua chỉ giảm giá): phần giảm đã chia vào từng dòng nhập gốc (số âm) — trừ giá trị mua, không số lượng.
+    private const string PurchaseAllowanceLines = """
+        union all
+        select v.posting_date, v.partner_id, t.item_id, 0, coalesce(t.extra_cost, 0), 0, v.id, v.voucher_type
+        from vouchers v join trade_lines t on t.voucher_id = v.id
+        where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = 'CP' and v.price_only
+        """;
+
     private static async Task<IResult> DashboardAsync(HttpContext ctx, Db db, bool sale, DateTime from, DateTime to)
     {
         if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
@@ -99,6 +107,7 @@ public static class TradeDashboardEndpoints
                    v.id as voucher_id, v.voucher_type
             from vouchers v join trade_lines t on t.voucher_id = v.id
             where v.company_id = @companyId and v.status = 'posted' and v.voucher_type in ('{plus}', '{minus}') {(sale ? "" : "and not v.price_only")}
+            {(sale ? "" : PurchaseAllowanceLines)}
             """;
         var monthFrom = new DateTime(to.Year, to.Month, 1).AddMonths(-11);
         var months = await conn.QueryAsync($"""
@@ -129,8 +138,10 @@ public static class TradeDashboardEndpoints
             pending = await conn.QuerySingleAsync<(int N, decimal Net)>("""
                 select count(*)::int, coalesce(sum((select coalesce(sum(t.net_vnd), 0) from trade_lines t where t.voucher_id = v.id)
                     + (select coalesce(sum(c.amount), 0) from trade_costs c where c.voucher_id = v.id and (c.partner_id is null or c.partner_id = v.partner_id))), 0)
-                from vouchers v where v.company_id = @companyId and v.voucher_type = 'MH' and v.invoice_later and v.invoice_receipt_id is null and v.status = 'posted'
-                """, new { companyId });
+                from vouchers v left join invoice_receipts r on r.id = v.invoice_receipt_id
+                where v.company_id = @companyId and v.voucher_type = 'MH' and v.invoice_later and v.status = 'posted' and v.posting_date <= @to::date
+                  and (r.id is null or r.receipt_date > @to::date)
+                """, new { companyId, to = to.Date });
         const int Top = 10;
         return Results.Ok(new
         {

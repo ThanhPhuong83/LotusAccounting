@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 15/12/2026 — Sửa lỗi mua hàng (TODO đợt 6)
+- Hộp hoá đơn đầu vào, quyết toán chiết khấu mua, mẫu thư đề nghị hoá đơn.
+- Lập đơn mua từ so sánh báo giá hỏi lý do vượt ngân sách; chi phí mua không còn ô TK Nợ thừa.
+- Bảng kê hàng mua vào tách thuế GTGT hàng NK; biểu đồ, phân tích mua hàng trừ giảm giá; gợi ý đặt hàng giá theo nhà cung cấp.
+
 ## 15/12/2026 — Sửa lỗi bán hàng, hoá đơn điện tử (TODO đợt 5)
 - Phiếu giao hàng theo đơn ngoại tệ; màn trả lại không lẫn giảm giá; giảm giá gắn đơn đặt hàng.
 - Tính giá bán lọc nhóm, báo cáo khuyến mại, lịch bảo trì "Đã đóng".

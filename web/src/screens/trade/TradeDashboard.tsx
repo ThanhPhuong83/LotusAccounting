@@ -52,7 +52,7 @@ function TradeDashboard({ side }: { side: 'sale' | 'purchase' }) {
         <button className="btn" onClick={load} title="Tải lại"><RefreshCw size={14} /></button>
         <span className="muted small">{sale
           ? 'Doanh thu thuần: tiền hàng chưa thuế của hoá đơn bán đã ghi sổ, trừ hàng bán bị trả lại và giảm giá hàng bán; lãi gộp = doanh thu thuần − giá vốn. Công nợ phải thu (131) tính tại ngày cuối kỳ.'
-          : 'Giá trị mua: tiền hàng chưa thuế của hoá đơn mua đã ghi sổ, trừ trả lại hàng mua. Công nợ phải trả (331) tính tại ngày cuối kỳ.'}</span>
+          : 'Giá trị mua: tiền hàng chưa thuế của hoá đơn mua đã ghi sổ, trừ trả lại hàng mua và giảm giá hàng mua. Công nợ phải trả (331) tính tại ngày cuối kỳ.'}</span>
       </div>
       <div className="kpis">
         <Kpi icon={<ShoppingCart size={18} />} label={`${sale ? 'Doanh thu thuần' : 'Giá trị mua'} trong kỳ`} value={d ? n(d.kpi.net) : undefined} unit="VND"

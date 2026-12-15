@@ -557,7 +557,7 @@ function SettleDialog({ a, periodFrom, onClose, onDone }: { a: Agreement; period
               {!sale && method !== 'none' && (
                 <>
                   <label className="fld"><span>Ký hiệu hoá đơn NCC</span><input className="inp" value={inv.series} maxLength={20} onChange={(e) => setInv({ ...inv, series: e.target.value })} /></label>
-                  <label className="fld"><span>Số hoá đơn NCC<i className="req">*</i></span><input className="inp" value={inv.no} maxLength={20} onChange={(e) => setInv({ ...inv, no: e.target.value })} /></label>
+                  <label className="fld"><span>Số hoá đơn NCC<i className="req">*</i></span><input className="inp" value={inv.no} maxLength={30} onChange={(e) => setInv({ ...inv, no: e.target.value })} /></label>
                   <label className="fld"><span>Ngày hoá đơn NCC<i className="req">*</i></span><DateInput value={inv.date} onChange={(v) => setInv({ ...inv, date: v })} /></label>
                 </>
               )}

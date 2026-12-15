@@ -696,7 +696,8 @@ export function TradeEditor(props: {
   });
 
   const isTransfer = def.move === 'transfer';
-  const showAcc = def.side !== 'stock';
+  // Chi phí mua hàng / giảm giá hàng mua: dòng luôn hạch toán vào TK của dòng nhập gốc (máy chủ tự lấy) — không hiện ô TK Nợ.
+  const showAcc = def.side !== 'stock' && !isCostVoucher;
   const title = `${props.id === null ? 'Thêm' : 'Sửa'} ${isDelivery ? 'phiếu giao hàng' : def.title.toLowerCase()}${head.service_ticket_no ? ` — theo phiếu dịch vụ ${head.service_ticket_no}` : ''}`;
   const partnerLabel = isCostVoucher ? 'Nhà cung cấp dịch vụ' : def.side === 'sale' || isDelivery ? 'Khách hàng' : def.side === 'purchase' ? 'Nhà cung cấp' : 'Đối tượng';
 

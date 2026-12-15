@@ -711,7 +711,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
       bodyClass="voucher-body"
       footer={
         <>
-          {err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">{locked ? (req ? 'Đề nghị đã có báo giá NCC / đơn mua: chỉ sửa được ngày cần, diễn giải, trạng thái.' : 'Đơn đã lập hoá đơn: chỉ sửa được ngày giao, diễn giải, trạng thái.') : ''}</span>}
+          {err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">{locked ? (req ? 'Đề nghị đã có báo giá NCC / đơn mua: chỉ sửa được ngày cần, diễn giải, trạng thái, mã thống kê, vụ việc, khoản mục phí.' : `Đơn đã lập hoá đơn: chỉ sửa được ngày giao, diễn giải, trạng thái, mã thống kê${sale ? '' : ', vụ việc, khoản mục phí'}.`) : ''}</span>}
           <button className="btn" onClick={onClose}>Đóng</button>
           <button className="btn btn-primary" disabled={busy} onClick={save}><Save size={15} /> Lưu</button>
         </>

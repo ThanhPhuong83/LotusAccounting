@@ -635,7 +635,9 @@ public static class TradeEndpoints
                        t.line_no, t.item_id, i.code as item_code, i.name as item_name, i.unit, g.name as group_name,
                        w.code as warehouse_code, case when v.price_only then 0 else t.quantity end as quantity, t.unit_price, t.amount, t.discount_amount,
                        v.currency, v.exchange_rate, v.price_only,
-                       t.net_vnd as net_amount, t.vat_rate, t.vat_vnd as vat_amount,
+                       -- Hàng nhập khẩu: thuế GTGT nộp hải quan tách cột riêng — Thuế GTGT + Giá trị = Tổng thanh toán cho người bán.
+                       t.net_vnd as net_amount, t.vat_rate, case when v.is_import then 0 else t.vat_vnd end as vat_amount,
+                       case when v.is_import then t.vat_vnd else 0 end as import_vat,
                        t.net_vnd + case when v.is_import then 0 else t.vat_vnd end as total_amount,
                        -- Chứng từ chỉ giảm giá (114): không giá vốn — giảm thẳng lãi gộp.
                        case when v.price_only then 0 else t.cost_amount end as cost_amount, t.extra_cost,
@@ -1021,8 +1023,8 @@ public static class TradeEndpoints
                 var same = await SameLines(conn, tx, oid, lines);
                 if (!same || existing.Currency != currency)
                     throw new ErpException(requested
-                        ? "Đề nghị mua hàng đã có báo giá nhà cung cấp / đơn mua, không sửa dòng hàng được (chỉ sửa ngày cần, diễn giải, trạng thái, mã thống kê)."
-                        : "Đơn đã lập hoá đơn, không sửa dòng hàng, loại tiền được (chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê).");
+                        ? "Đề nghị mua hàng đã có báo giá nhà cung cấp / đơn mua, không sửa dòng hàng được (chỉ sửa ngày cần, diễn giải, trạng thái, mã thống kê, vụ việc, khoản mục phí)."
+                        : "Đơn đã lập hoá đơn, không sửa dòng hàng, loại tiền được (chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê, vụ việc, khoản mục phí).");
                 if (previousContract != contractId) throw new ErpException("Đơn đã lập hoá đơn, không đổi hợp đồng được.");
                 if (previousRequest != requestId) throw new ErpException("Đơn đã lập hoá đơn, không đổi đề nghị mua hàng được.");
                 foreach (var l in lines)

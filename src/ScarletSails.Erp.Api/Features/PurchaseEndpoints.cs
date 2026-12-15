@@ -37,27 +37,35 @@ public static class PurchaseEndpoints
                     from orders o join order_lines ol on ol.order_id = o.id
                     where o.company_id = @companyId and o.status = 'open' and o.kind in ('SO', 'PO')
                     group by o.kind, ol.item_id
-                ), last_buy as (
-                    select distinct on (t.item_id) t.item_id, v.partner_id, round(t.net_vnd / nullif(t.quantity, 0), 2) as price, v.voucher_date
+                ), buys as (
+                    -- Lần mua gần nhất (theo ngày hạch toán) của từng mặt hàng với từng nhà cung cấp.
+                    select distinct on (t.item_id, v.partner_id) t.item_id, v.partner_id, round(t.net_vnd / nullif(t.quantity, 0), 2) as price, v.posting_date
                     from trade_lines t join vouchers v on v.id = t.voucher_id
-                    where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and t.quantity > 0
-                    order by t.item_id, v.posting_date desc, v.id desc
+                    where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and t.quantity > 0 and v.partner_id is not null
+                    order by t.item_id, v.partner_id, v.posting_date desc, v.id desc
+                ), last_buy as (
+                    select distinct on (item_id) item_id, partner_id, price from buys order by item_id, posting_date desc
+                ), prices as (
+                    select item_id, jsonb_object_agg(partner_id::text, jsonb_build_object('price', price, 'date', posting_date)) as supplier_prices from buys group by item_id
                 ), base as (
                     select i.id as item_id, i.code as item_code, i.name as item_name, i.unit, g.name as group_name, i.group_id,
                            i.min_stock, i.max_stock, coalesce(s.q, 0) as on_hand, coalesce(po.q, 0) as on_order, coalesce(so.q, 0) as reserved,
-                           coalesce(i.supplier_id, lb.partner_id) as supplier_id, i.purchase_price, lb.price as last_price, lb.voucher_date as last_date
+                           coalesce(i.supplier_id, lb.partner_id) as supplier_id, i.purchase_price, pr.supplier_prices, lb.price as any_price
                     from items i
                     left join item_groups g on g.id = i.group_id
                     left join stock s on s.item_id = i.id
                     left join rest po on po.item_id = i.id and po.kind = 'PO'
                     left join rest so on so.item_id = i.id and so.kind = 'SO'
                     left join last_buy lb on lb.item_id = i.id
+                    left join prices pr on pr.item_id = i.id
                     where i.company_id = @companyId and i.is_active and i.item_type <> 'service' and i.min_stock > 0
                 )
-                select b.*, b.on_hand + b.on_order - b.reserved as available,
+                select b.*, (b.supplier_prices -> b.supplier_id::text ->> 'price')::numeric as last_price,
+                       (b.supplier_prices -> b.supplier_id::text ->> 'date')::date as last_date, b.on_hand + b.on_order - b.reserved as available,
                        greatest(case when b.max_stock > b.min_stock then b.max_stock else b.min_stock end - (b.on_hand + b.on_order - b.reserved), 0) as suggest_qty,
                        p.code as supplier_code, p.name as supplier_name,
-                       coalesce(b.last_price, nullif(b.purchase_price, 0)) as unit_price
+                       -- Giá gợi ý: lần mua gần nhất từ NCC đã chọn → giá mua trong danh mục → lần mua gần nhất từ NCC bất kỳ.
+                       coalesce((b.supplier_prices -> b.supplier_id::text ->> 'price')::numeric, nullif(b.purchase_price, 0), b.any_price) as unit_price
                 from base b left join partners p on p.id = b.supplier_id
                 where b.on_hand + b.on_order - b.reserved < b.min_stock
                   and (@groupId::int is null or b.group_id = @groupId) and (@supplierId::int is null or b.supplier_id = @supplierId)

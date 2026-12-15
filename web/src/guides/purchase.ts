@@ -53,13 +53,13 @@ Bộ phận cần hàng lập đề nghị mua hàng: mặt hàng, số lượng
 
 # Phần mềm tự kiểm tra
 - Người đề nghị phải là nhân viên; đề nghị lập bằng VND; ngày cần hàng không trước ngày đề nghị.
-- Đề nghị đã có báo giá NCC / đơn mua: không sửa dòng hàng (chỉ ngày cần, diễn giải, trạng thái, mã thống kê), không xoá được — chuyển Huỷ.
+- Đề nghị đã có báo giá NCC / đơn mua: không sửa dòng hàng (chỉ ngày cần, diễn giải, trạng thái, mã thống kê, vụ việc, khoản mục phí), không xoá được — chuyển Huỷ.
 - Có quy trình duyệt áp cho đề nghị: phải duyệt xong mới lập đơn mua theo đề nghị ([[overview/approvals]]).
 - Vượt ngân sách khi đơn vị chọn chặn: không lưu được; người có quyền vượt ngân sách được hỏi lý do (ghi nhật ký).
 - Mỗi báo giá chỉ lập được một đơn mua; báo giá hết hiệu lực, Không chọn hoặc đã lập đơn thì không chọn được.
 
 # Lưu ý
-! Lập đơn từ So sánh báo giá: dòng chọn cùng một báo giá gom vào một đơn; báo giá đã dùng chuyển Đã lập đơn mua, phần còn lại phải chọn báo giá khác.
+! Lập đơn từ So sánh báo giá: dòng chọn cùng một báo giá gom vào một đơn; báo giá đã dùng chuyển Đã lập đơn mua, phần còn lại phải chọn báo giá khác. Đơn vượt ngân sách: người có quyền vượt ngân sách được hỏi lý do rồi lập tiếp.
 - Lọc theo khoảng ngày và trạng thái; chuột phải dòng có Tệp đính kèm, So sánh báo giá.
 
 # Liên quan
@@ -174,7 +174,7 @@ Lập, theo dõi đơn mua hàng gửi nhà cung cấp: mặt hàng, số lượ
 - Đơn đã huỷ: không lập hoá đơn mua theo đơn; chuyển đơn về Đang thực hiện trước.
 - Phải chọn nhà cung cấp và mặt hàng cho mọi dòng; ngày giao không trước ngày đặt; tỷ giá lớn hơn 0, tối đa 4 số lẻ.
 - Vụ việc, khoản mục phí phải thuộc đơn vị (khoản mục phí đang dùng). Hợp đồng phải cùng nhà cung cấp, đang thực hiện.
-- Đơn đã lập hoá đơn (kể cả chứng từ nháp): chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê; không đổi dòng hàng, loại tiền, hợp đồng, đề nghị; không xoá được — chuyển Huỷ.
+- Đơn đã lập hoá đơn (kể cả chứng từ nháp): chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê, vụ việc, khoản mục phí; không đổi dòng hàng, loại tiền, hợp đồng, đề nghị; không xoá được — chuyển Huỷ.
 - Có quy trình phê duyệt áp cho đơn: phải duyệt xong mới lập hoá đơn mua; sửa làm tổng tiền vượt số đã duyệt thì phải gửi duyệt lại ([[overview/approvals]]).
 - Ngân sách: ở chế độ chặn mà vượt thì không lưu / không đổi trạng thái được; người có quyền vượt ngân sách được hỏi lý do (ít nhất 10 ký tự, ghi nhật ký).
 - Huỷ / mở lại đơn theo đề nghị: đề nghị tự tính lại Chờ đặt mua hay Đã đặt mua đủ.
@@ -247,7 +247,7 @@ Ghi chi phí mua hàng có hoá đơn riêng về sau (vận chuyển, bốc x�
 6. Bấm Lưu nháp, Lưu và ghi sổ (Ctrl+S) hoặc Ghi sổ và in. Cột Chi phí phân bổ tính khi lưu; dòng nhỏ "vào giá vốn …" là phần của hàng đã xuất.
 
 # Hạch toán phần mềm tự sinh
-- Nợ TK kho của dòng nhập / Có TK đầu chứng từ: phần chi phí của hàng còn tồn.
+- Nợ TK kho của dòng nhập / Có TK đầu chứng từ: phần chi phí của hàng còn tồn. Dòng hàng không có ô TK Nợ — luôn theo TK của dòng nhập gốc.
 - Nợ TK giá vốn của mặt hàng (mặc định 632) / Có TK đầu chứng từ: phần chi phí của hàng đã xuất trước ngày hạch toán.
 - Nợ 1331 / Có TK đầu chứng từ: thuế GTGT của chi phí, lên bảng kê mua vào.
 - Theo giá trị: chia theo giá trị nhập của dòng nguồn; theo số lượng: chia theo số lượng.
@@ -358,7 +358,7 @@ Hộp hoá đơn đầu vào: lưu tệp XML hoá đơn điện tử người b�
 6. Bấm Xoá để bỏ hoá đơn khỏi hộp — chứng từ đã lập không bị ảnh hưởng.
 
 # Các ô / cột chính
-- Đối chiếu: Chưa hạch toán; Có hàng chờ hoá đơn (chưa hạch toán nhưng người bán còn hoá đơn mua "hàng về chưa có hoá đơn" đã ghi sổ); Lệch tiền / thuế; Hạch toán trùng (nhiều chứng từ cùng ghi hoá đơn); Đã hạch toán; Bỏ qua.
+- Đối chiếu: Chưa hạch toán; Có hàng chờ hoá đơn (chưa hạch toán nhưng người bán còn hoá đơn mua "hàng về chưa có hoá đơn" đã ghi sổ); Lệch tiền / thuế; Hạch toán trùng (nhiều chứng từ cùng ghi hoá đơn); Đã hạch toán; Bỏ qua. Chỉ chứng từ đã ghi sổ mới tính là đã hạch toán; chứng từ nháp ghi số hoá đơn vẫn để Chưa hạch toán.
 - Chứng từ được đối chiếu: hoá đơn mua, chi phí mua hàng, lần nhận hoá đơn và dòng thuế GTGT ghi tay trên chứng từ khác (phiếu chi, phiếu kế toán…) có cùng MST + ký hiệu + số.
 - Chênh (tiền / thuế): số trên chứng từ trừ số trên hoá đơn, chỉ hiện khi có đúng một chứng từ.
 - Rủi ro thuế: người bán thuộc [[tax/risky-suppliers]] và hoá đơn từ ngày thông báo trở đi.
@@ -550,7 +550,7 @@ Theo dõi hàng về trước, hoá đơn về sau. Hoá đơn mua đánh dấu 
 - Từ [[purchase/input-invoices]], bấm Nhận hoá đơn ở hoá đơn "Có hàng chờ hoá đơn": hộp mở sẵn với số, ngày, thuế và hoá đơn mua khớp tiền.
 
 # Đòi hoá đơn, sửa, xoá
-- Gửi thư đề nghị hoá đơn: chọn hoá đơn mua của người bán, bấm nút, xem trước thư (liệt kê mọi lần nhận hàng chưa có hoá đơn), sửa Gửi tới, bấm Gửi thư. Bấm Mẫu thư để soạn mẫu.
+- Gửi thư đề nghị hoá đơn: chọn hoá đơn mua của người bán, bấm nút, xem trước thư (liệt kê mọi lần nhận hàng chưa có hoá đơn), sửa Gửi tới, bấm Gửi thư. Bấm Mẫu thư để xem mẫu (cần quyền xem chứng từ); sửa mẫu cần quyền quản trị hệ thống.
 - Thẻ Đã nhận: lọc Từ … đến …; chọn lần nhận, bấm Xoá lần nhận — xoá chứng từ thuế, các hoá đơn mua trở lại chờ hoá đơn. Muốn sửa hoá đơn mua đã nhận thì xoá lần nhận trước.
 
 # Các ô / cột chính
@@ -742,7 +742,7 @@ Quản lý thoả thuận chiết khấu thương mại được hưởng từ n
 - Đối tượng phải là nhà cung cấp; hợp đồng phải là hợp đồng mua của chính nhà cung cấp; phạm vi hàng không chứa dịch vụ, không trùng dòng, tối đa 500 dòng.
 - Chỉ sửa / xoá thoả thuận Nháp; đã quyết toán thì không bỏ duyệt được.
 - Thoả thuận chưa duyệt không quyết toán được; mỗi kỳ quyết toán một lần; kỳ đạt chiết khấu phải chọn cách quyết toán, kỳ chưa đạt chỉ chốt kỳ.
-- Phải nhập Số hoá đơn NCC, Ngày hoá đơn NCC (ký hiệu / số tối đa 20 ký tự).
+- Phải nhập Số hoá đơn NCC, Ngày hoá đơn NCC (ký hiệu tối đa 20, số hoá đơn tối đa 30 ký tự).
 - Ngày quyết toán không trước ngày đầu kỳ, không trước hoá đơn cuối của bảng kê.
 - Kỳ có hoá đơn mua ngoại tệ: không quyết toán tự động — lập chứng từ giảm giá tay ở [[purchase/allowances]].
 
@@ -776,7 +776,7 @@ Liệt kê các mặt hàng có lượng khả dụng xuống dưới tồn tố
 - Khả dụng = Tồn kho + Đang đặt mua − Đã nhận đặt bán. Mặt hàng chỉ hiện khi khả dụng nhỏ hơn tồn tối thiểu.
 - SL đặt gợi ý = Tồn tối đa − Khả dụng; nếu tồn tối đa không lớn hơn tồn tối thiểu thì đặt bù lên tồn tối thiểu.
 - Nhà cung cấp mặc định: nhà cung cấp thường mua trên danh mục; để trống thì lấy nhà cung cấp của lần mua gần nhất.
-- Đơn giá mặc định: giá lần mua gần nhất (tiền Việt sau chiết khấu, chưa thuế, từ hoá đơn mua đã ghi sổ); chưa mua lần nào thì lấy giá mua trên danh mục. Dòng chữ nhỏ "Lần trước" dưới ô giá cho biết giá và ngày lần mua gần nhất.
+- Đơn giá mặc định: giá lần mua gần nhất từ nhà cung cấp đang chọn (tiền Việt sau chiết khấu, chưa thuế, từ hoá đơn mua đã ghi sổ); chưa mua của NCC đó thì lấy giá mua trên danh mục, danh mục chưa có giá thì lấy lần mua gần nhất từ NCC bất kỳ. Đổi nhà cung cấp thì đơn giá đổi theo. Dòng chữ nhỏ "Lần trước" dưới ô giá: giá và ngày hạch toán lần mua gần nhất từ NCC đang chọn.
 - Thành tiền = SL đặt × Đơn giá (chưa thuế). Dòng cuối bảng cộng số mặt hàng, số nhà cung cấp và tổng giá trị đã chọn.
 
 # Phần mềm tự kiểm tra
@@ -962,16 +962,16 @@ Tổng quan mua hàng trên một trang: giá trị mua trong kỳ, công nợ p
 3. Mỗi biểu đồ có nút chuyển sang dạng bảng (và ngược lại) để xem số chính xác và tỷ trọng.
 
 # Các ô / biểu đồ
-- Giá trị mua trong kỳ: tiền hàng chưa thuế (tiền Việt) của hoá đơn mua, trừ trả lại hàng mua; kèm số hoá đơn và số nhà cung cấp.
+- Giá trị mua trong kỳ: tiền hàng chưa thuế (tiền Việt) của hoá đơn mua, trừ trả lại hàng mua và giảm giá hàng mua; kèm số hoá đơn và số nhà cung cấp.
 - Phải trả người bán (331), Phải trả quá hạn: tính tại ngày cuối kỳ theo tuổi nợ.
-- Hàng về chưa có hoá đơn: hoá đơn mua đã ghi sổ theo cách hàng về trước, hoá đơn về sau mà chưa nhận hoá đơn; giá trị gồm tiền hàng và chi phí mua của cùng nhà cung cấp. Số này là tình trạng hiện tại, không theo kỳ đã chọn.
+- Hàng về chưa có hoá đơn: hoá đơn mua đã ghi sổ theo cách hàng về trước, hoá đơn về sau mà chưa nhận hoá đơn; giá trị gồm tiền hàng và chi phí mua của cùng nhà cung cấp. Tính tại ngày cuối kỳ: hoá đơn mua ghi sổ đến ngày cuối kỳ mà tới ngày đó chưa nhận hoá đơn.
 - Giá trị mua 12 tháng: 12 tháng tính đến tháng của ngày cuối kỳ (không phụ thuộc ngày đầu kỳ).
 - Nhà cung cấp mua nhiều nhất, Mặt hàng mua nhiều nhất: 10 nhà cung cấp / mặt hàng đứng đầu theo giá trị mua trong kỳ; phần còn lại gộp một dòng.
 - Công nợ phải trả theo tuổi nợ: dư 331 tại ngày cuối kỳ chia theo nhóm Chưa đến hạn, 1–30, 31–60, 61–90, 91–180, trên 180 ngày.
 
 # Lưu ý
 - Số liệu theo ngày hạch toán; [[purchase/register]] và [[purchase/purchase-analysis]] lọc theo ngày chứng từ nên có thể chênh khi hai ngày này khác tháng.
-- Giảm giá hàng mua và chi phí mua hàng không tính vào giá trị mua ở đây.
+- Chi phí mua hàng không tính vào giá trị mua ở đây; giảm giá hàng mua có trừ (giảm giá trị, không giảm số lượng).
 
 # Liên quan
 - [[purchase/register]], [[purchase/purchase-analysis]], [[ap/aging]], [[ap/balances]], [[purchase/invoice-receipts]].`;
@@ -1025,7 +1025,7 @@ Bảng kê hàng hoá mua vào: liệt kê từng dòng hàng của hoá đơn m
 - Chi tiết từng dòng: Ngày, Số CT, Số HĐ, Mã NCC, Nhà cung cấp, Mã hàng, Tên hàng, ĐVT, Số lượng, Đơn giá.
 - Đơn giá, Tiền hàng, Chiết khấu: theo loại tiền ghi trên chứng từ.
 - Giá trị mua: tiền hàng sau chiết khấu, chưa thuế, quy tiền Việt. Thuế GTGT: tiền Việt.
-- Tổng thanh toán = Giá trị mua + Thuế GTGT; hoá đơn nhập khẩu không cộng thuế GTGT vào cột này.
+- Tổng thanh toán = Giá trị mua + Thuế GTGT. Hoá đơn nhập khẩu: thuế GTGT nộp hải quan nằm ở cột Thuế GTGT hàng NK, không cộng vào Tổng thanh toán.
 - Cách xem tổng hợp: sắp theo giá trị mua giảm dần (theo tháng thì theo thứ tự tháng). Theo nhà cung cấp có thêm cột Mã số thuế. Hàng chưa có nhóm hiện "(Chưa phân nhóm)".
 
 # Thao tác
@@ -1061,7 +1061,7 @@ Báo cáo phân tích mua hàng: số lượng, giá trị hàng, chi phí mua p
 # Các chỉ tiêu
 - Số lượng: trả lại hàng mua trừ đi.
 - Giá trị hàng: tiền hàng sau chiết khấu, tiền Việt, chưa thuế.
-- Chi phí mua: chi phí mua hàng (vận chuyển, bốc xếp…) đã phân bổ vào dòng hàng.
+- Chi phí mua: chi phí mua hàng (vận chuyển, bốc xếp…) đã phân bổ vào dòng hàng, kể cả chứng từ chi phí mua hàng lập sau; giảm giá hàng mua trừ vào cột này (không đổi số lượng).
 - Thuế NK, TTĐB, BVMT: thuế nhập khẩu, tiêu thụ đặc biệt, bảo vệ môi trường của dòng hàng.
 - Tổng giá nhập = Giá trị hàng + Chi phí mua + Thuế NK, TTĐB, BVMT. Giá nhập bình quân = Tổng giá nhập ÷ Số lượng.
 - Thuế GTGT: hàng nhập khẩu lấy thuế GTGT khâu nhập khẩu.

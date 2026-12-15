@@ -29,7 +29,7 @@ public static class MailTemplateEndpoints
                 "select kind, count(*)::int from mail_templates where company_id = @companyId group by kind", new { companyId = ctx.CompanyId() }))
                 .ToDictionary(x => x.Kind, x => x.Levels);
             return Results.Ok(MailTemplates.Kinds.Select(k => new { key = k.Key, title = k.Title, levels = saved.GetValueOrDefault(k.Key) }));
-        }).RequirePerm(Perm.ReportView);
+        }).RequireAnyPerm(Perm.ReportView, Perm.VoucherView);
 
         g.MapGet("/{kind}", async (HttpContext ctx, Db db, string kind) =>
         {
@@ -44,7 +44,7 @@ public static class MailTemplateEndpoints
                 @default = new { subject = k.Default.Subject, body = k.Default.Body },
                 fields = k.Fields.Select(f => new { key = f.Key, label = f.Label, block = f.Html }),
             });
-        }).RequirePerm(Perm.ReportView);
+        }).RequireAnyPerm(Perm.ReportView, Perm.VoucherView);
 
         g.MapPut("/{kind}", async (HttpContext ctx, Db db, string kind, MailTemplatesInput i) =>
         {
@@ -100,6 +100,6 @@ public static class MailTemplateEndpoints
                 ? await PrepaymentReminders.BuildAsync(conn, ctx.CompanyId(), i.PartnerId, date, account, t)
                 : await DebtReminderService.BuildAsync(conn, ctx.CompanyId(), i.PartnerId, date, t, account);
             return Results.Ok(new { subject = m.Subject, html = m.Html, overdue = m.Overdue, invoices = m.Invoices });
-        }).RequirePerm(Perm.ReportView);
+        }).RequireAnyPerm(Perm.ReportView, Perm.VoucherView);
     }
 }

@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 15/12/2026 — Sửa lỗi TODO đợt 6 (mua hàng)
+- Hộp hoá đơn đầu vào: chỉ chứng từ đã ghi sổ mới là "đã hạch toán" (khớp tab Chứng từ chưa có hoá đơn).
+- Quyết toán chiết khấu mua: số hoá đơn tối đa 30 ký tự; mẫu thư xem được với quyền xem chứng từ (sửa mẫu vẫn cần quản trị).
+- So sánh báo giá NCC → Lập đơn mua: hỏi lý do vượt ngân sách. Chi phí mua / giảm giá hàng mua: bỏ ô TK Nợ trên dòng (máy chủ luôn lấy TK dòng nhập gốc). Ghi chú khoá đề nghị / đơn mua đủ vụ việc, khoản mục phí.
+- Bảng kê hàng mua vào: cột Thuế GTGT hàng NK riêng. Biểu đồ mua hàng: trừ giảm giá hàng mua, hàng về chưa có hoá đơn tính tới ngày cuối kỳ. Mua hàng phân tích: gồm chứng từ chi phí mua / giảm giá.
+- Gợi ý đặt hàng: giá lần trước theo nhà cung cấp đang chọn, ngày hạch toán; đổi NCC đổi giá.
+- Kiểm thử: tests/live/t292.py (38 OK), tests/live/ui/erp-299-shot.js, 23 kịch bản live liên quan 0 BAD (t008 vướng dữ liệu đơn vị 01, t238 cần thư mục kiểm thử đơn vị), dotnet test, tsc, guides-check.
+
 ## 15/12/2026 — Sửa lỗi TODO đợt 5 (bán hàng, hoá đơn điện tử)
 - Phiếu giao hàng lập được theo đơn bán ngoại tệ (phiếu kho không đòi cùng loại tiền; chứng từ có giá vẫn đòi); ô TK Nợ phiếu giao có 157.
 - Màn Hàng bán bị trả lại chỉ hiện trả lại; mở chứng từ giảm giá từ màn khác tự chuyển sang Giảm giá hàng bán. Giảm giá lấy từ hoá đơn theo một đơn tự gắn đơn (lãi lỗ theo đơn).
