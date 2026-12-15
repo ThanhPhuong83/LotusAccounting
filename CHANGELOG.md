@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: doanh số theo chương trình khuyến mại với hoá đơn ngoại tệ
+- Báo cáo Doanh số theo chương trình khuyến mại quy đổi tiền hàng, chiết khấu của hoá đơn ngoại tệ ra VND (trước đây cộng lẫn nguyên tệ).
+
 ## 2026-12-15 — Sửa lỗi: báo cáo Chi phí theo khoản mục phí
 - Báo cáo không còn cộng bút toán kết chuyển cuối kỳ (trước đây sau khi kết chuyển, số chi phí về gần 0).
 

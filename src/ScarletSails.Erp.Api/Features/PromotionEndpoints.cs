@@ -116,15 +116,16 @@ public static class PromotionEndpoints
             });
         }).RequirePerm(Perm.VoucherView);
 
-        // Doanh số theo chương trình khuyến mại (hoá đơn bán đã ghi sổ trừ hàng bán trả lại theo dòng gốc không tính).
+        // Doanh số theo chương trình khuyến mại (hoá đơn bán đã ghi sổ trừ hàng bán trả lại theo dòng gốc không tính). Tiền hàng / chiết khấu
+        // của dòng lưu theo nguyên tệ — quy đổi VND theo tỷ giá chứng từ (hoá đơn ngoại tệ).
         g.MapGet("/reports/promotion-sales", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
                 select p.id, p.code, p.name, p.kind, p.valid_from, p.valid_to,
                        count(distinct v.id) as invoices,
-                       coalesce(sum(t.amount) filter (where t.unit_price > 0), 0) as goods,
-                       coalesce(sum(t.discount_amount) filter (where t.unit_price > 0), 0) as discount,
+                       coalesce(sum(round(t.amount * v.exchange_rate)) filter (where t.unit_price > 0), 0) as goods,
+                       coalesce(sum(round(t.discount_amount * v.exchange_rate)) filter (where t.unit_price > 0), 0) as discount,
                        coalesce(sum(t.quantity) filter (where t.unit_price = 0), 0) as gift_qty,
                        coalesce(sum(t.cost_amount) filter (where t.unit_price = 0), 0) as gift_cost
                 from promotions p

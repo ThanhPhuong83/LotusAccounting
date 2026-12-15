@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: doanh số theo chương trình khuyến mại cộng lẫn nguyên tệ với VND
+- `/reports/promotion-sales` cộng `trade_lines.amount` / `discount_amount` (lưu theo nguyên tệ) → hoá đơn ngoại tệ áp khuyến mại làm sai cột Tiền hàng được KM / Chiết khấu đã giảm. Quy đổi `round(x * vouchers.exchange_rate)`.
+- Kiểm: live t126 OK (hoá đơn VND, tỷ giá 1 — số không đổi). Chưa có kịch bản hoá đơn ngoại tệ áp khuyến mại. Phát hiện khi soạn hướng dẫn.
+
 ## 2026-12-15 — Claude — Hướng dẫn chuẩn theo màn hình: phân hệ Tổng hợp (240 tiếp)
 - `web/src/guides/gl.ts`: **48 / 48 màn** (chứng từ, sổ, báo cáo, danh mục, cuối kỳ, BCTC B01–B09, hợp nhất, khoá sổ) — viết theo mã màn web + API (bút toán cuối kỳ LN / KH / PB / DT / LV / CT / TG / KT / KC, kiểm tra trước khoá sổ…). Tổng 82 / 363.
 - Quy tắc người dùng (15/12): màn mới phải có hướng dẫn, màn thay đổi phải cập nhật hướng dẫn — ghi vào CLAUDE.md.
