@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ Tiền lương (11 màn)
+- `web/src/guides/payroll.ts` — khai bộ phận → TK, hạch toán bảng lương (3 nguồn, bút toán LG, kiểm tra), trả lương / nộp BH, KPCĐ, thuế TNCN (chỉ tính phiếu lập ở màn này), chi phí nhân sự HRM (cách khớp nhà cung cấp), khấu trừ thuế TNCN, 4 báo cáo. Tổng 276 / 363.
+- Khi soạn phát hiện lỗi tệp mẫu theo bộ phận lệch cột Đoàn phí — đã sửa ở commit riêng trước đó.
+- Kiểm: `node tests/guides-check.mjs` OK; tsc OK.
+
 ## 2026-12-15 — Claude — Sửa: tệp mẫu bảng lương theo bộ phận lệch cột Đoàn phí / Thực lĩnh
 - `/payroll/template`: dòng mẫu thiếu ô Đoàn phí nên số thực lĩnh rơi vào cột Đoàn phí (đọc lại: đoàn phí = thực lĩnh, thực lĩnh 0, máy chủ vẫn nhận vì khấu trừ = tổng thu nhập). Thêm ô 0.
 - Màn Hạch toán tiền lương: thêm cột Đoàn phí NLĐ (nhập tay / xem), thực lĩnh trừ cả đoàn phí như máy chủ — trước đây hiện sai và báo lệch giả khi tệp có đoàn phí.

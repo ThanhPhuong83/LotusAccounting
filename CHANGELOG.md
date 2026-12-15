@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn theo màn hình: Tiền lương
+- Nút "?" trên 11 màn phân hệ Tiền lương có hướng dẫn chi tiết: khai báo tài khoản, hạch toán bảng lương, trả lương và nộp các khoản, chi phí nhân sự từ HRM, thuế TNCN, các bảng lương và sổ 334.
+
 ## 2026-12-15 — Sửa lỗi: tệp mẫu bảng lương theo bộ phận
 - Tệp mẫu "Mẫu theo bộ phận" đặt số thực lĩnh vào cột Đoàn phí; nay đúng cột. Màn nhập bảng lương có thêm cột Đoàn phí NLĐ và thực lĩnh trừ cả đoàn phí.
 
