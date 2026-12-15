@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: Biên bản đối chiếu công nợ, Trích lập dự phòng
+- Biên bản đối chiếu in / gửi email đúng theo số đang hiện trên lưới; "Chọn tất cả" chỉ chọn dòng đang hiện; xem lại thì tự bỏ chọn đối tượng không còn trong kết quả; hộp xác nhận ghi rõ tài khoản và kỳ.
+- Trích lập dự phòng phải thu ghi theo ngày của lần Tính đang hiện.
+
 ## 2026-12-15 — Sửa lỗi: kiểm trùng hoá đơn
 - Phát hiện hoá đơn đã nhập không còn phụ thuộc chữ hoa / chữ thường, khoảng trắng ở ký hiệu hoá đơn (nhập từ XML, nhập từ Excel, hoá đơn kê trên phiếu thu chi / phiếu kế toán).
 

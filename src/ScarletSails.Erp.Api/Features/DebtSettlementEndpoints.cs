@@ -275,9 +275,17 @@ public static class DebtSettlementEndpoints
     internal static string ConfirmationFileName(DebtConfirmDoc d)
         => $"Doi_chieu_cong_no_{new string(d.PartnerCode.Where(char.IsLetterOrDigit).ToArray())}_{d.To:yyyyMMdd}.pdf";
 
+    /// <summary>TK trống sẽ thành tiền tố "%" (cộng mọi tài khoản của đối tượng) — chặn trước khi lập / gửi biên bản.</summary>
+    internal static void EnsureConfirmRange(string? account, DateTime from, DateTime to)
+    {
+        if (string.IsNullOrWhiteSpace(account)) throw new ErpException("Chưa nhập tài khoản công nợ.");
+        if (from.Date > to.Date) throw new ErpException("Từ ngày phải trước hoặc bằng đến ngày.");
+    }
+
     /// <summary>Số liệu biên bản đối chiếu: số dư đầu kỳ (số dư ban đầu + sổ trước kỳ), phát sinh trong kỳ gộp theo chứng từ.</summary>
     internal static async Task<DebtConfirmDoc> ConfirmationAsync(IDbConnection conn, int companyId, string account, int partnerId, DateTime from, DateTime to)
     {
+        EnsureConfirmRange(account, from, to);
         var prefix = account + "%";
         var credit = DebtAging.IncreasesOnCredit(account);
         var p = await conn.QuerySingleOrDefaultAsync<(string Code, string Name, string? Address, string? TaxCode)?>(

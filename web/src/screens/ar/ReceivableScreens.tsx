@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, FileText, Mail, Play, Printer, RefreshCw, ShieldPlus } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { DateInput, MoneyInput } from '../../components/inputs';
@@ -131,12 +131,14 @@ export function ProvisionScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   async function make() {
-    if (!plan || !date || plan.difference === 0) return;
+    if (!plan || plan.difference === 0) return;
+    // Lập theo ngày của lần Tính đang hiện, không theo ô ngày vừa sửa mà chưa bấm Tính.
+    const at = plan.date.slice(0, 10);
     const up = plan.difference > 0;
-    if (!(await confirmDialog(<>{up ? 'Trích lập thêm' : 'Hoàn nhập'} dự phòng <b>{fmtMoney(Math.abs(plan.difference))}</b> ngày {fmtDate(date)}?<br />
+    if (!(await confirmDialog(<>{up ? 'Trích lập thêm' : 'Hoàn nhập'} dự phòng <b>{fmtMoney(Math.abs(plan.difference))}</b> ngày {fmtDate(at)}?<br />
       {up ? 'Nợ 6426 / Có 2293' : 'Nợ 2293 / Có 6426'}</>, { okText: up ? 'Trích lập' : 'Hoàn nhập' }))) return;
     try {
-      const r = await post<{ id: number; voucher_no: string }>('/ar/provision', { date });
+      const r = await post<{ id: number; voucher_no: string }>('/ar/provision', { date: at });
       toast(`Đã lập ${r.voucher_no}.`);
       load();
     } catch (e) {
@@ -185,25 +187,36 @@ type SendResult = { partner_id: number; code: string; status: 'sent' | 'skipped'
 
 export function ConfirmationScreen({ account: defAccount }: { account: string }) {
   const [params, setParams] = useState<Range & { account: string; groupId: number | null }>({ ...presetRange('year'), account: defAccount, groupId: null });
-  const { data, loading, ranAt, run } = useReport(() => get<BalRow[]>('/reports/partner-balances', { account: params.account, from: params.from, to: params.to, groupId: params.groupId ?? undefined }));
+  // Điều kiện của lần Xem đang hiện trên lưới: in / gửi theo đúng số đang thấy, không theo ô lọc vừa sửa mà chưa bấm Xem.
+  const [shown, setShown] = useState(params);
+  const { data, loading, ranAt, run } = useReport(async () => {
+    const d = await get<BalRow[]>('/reports/partner-balances', { account: params.account, from: params.from, to: params.to, groupId: params.groupId ?? undefined });
+    setShown(params);
+    // Đối tượng đã chọn mà không còn trong kết quả mới: bỏ chọn (tránh gửi thư cho người không còn hiện trên lưới).
+    const ids = new Set(d.map((r) => r.partner_id));
+    setPick((p) => new Set([...p].filter((x) => ids.has(x))));
+    return d;
+  });
   const [pick, setPick] = useState<Set<number>>(new Set());
+  const visible = useRef<BalRow[]>([]);
+  const onFiltered = useCallback((r: BalRow[]) => { visible.current = r; }, []);
   const [result, setResult] = useState<SendResult[] | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const rows = (data ?? []).filter((r) => r.partner_id);
+  const rows = useMemo(() => (data ?? []).filter((r) => r.partner_id), [data]);
   const ids = [...pick];
   async function print() {
-    const q = new URLSearchParams({ account: params.account, from: params.from ?? '', to: params.to ?? '', partnerIds: ids.join(',') });
+    const q = new URLSearchParams({ account: shown.account, from: shown.from ?? '', to: shown.to ?? '', partnerIds: ids.join(',') });
     await openPdf(`/reports/debt-confirmation/pdf-batch?${q}`, 'doi-chieu-cong-no.pdf').catch((e) => toast(errorText(e), 'error'));
   }
   async function send() {
-    if (!(await confirmDialog(<>Gửi biên bản đối chiếu cho <b>{ids.length}</b> đối tượng qua email (đối tượng chưa có email sẽ bỏ qua)?</>, { okText: 'Gửi' }))) return;
+    if (!(await confirmDialog(<>Gửi biên bản đối chiếu TK <b>{shown.account}</b> từ {fmtDate(shown.from)} đến {fmtDate(shown.to)} cho <b>{ids.length}</b> đối tượng qua email (đối tượng chưa có email sẽ bỏ qua)?</>, { okText: 'Gửi' }))) return;
     setBusy(true);
     try {
-      setResult(await post<SendResult[]>('/ar/confirmations/send', { account: params.account, from: params.from, to: params.to, partner_ids: ids }));
+      setResult(await post<SendResult[]>('/ar/confirmations/send', { account: shown.account, from: shown.from, to: shown.to, partner_ids: ids }));
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -230,13 +243,13 @@ export function ConfirmationScreen({ account: defAccount }: { account: string })
       </>}
       actions={<>
         <button className="btn" disabled={ids.length === 0} onClick={() => setPick(new Set())}>Bỏ chọn</button>
-        <button className="btn" disabled={rows.length === 0} onClick={() => setPick(new Set(rows.map((r) => r.partner_id!)))}>Chọn tất cả</button>
+        <button className="btn" disabled={rows.length === 0} title="Chọn mọi đối tượng đang hiện (theo ô lọc của lưới)" onClick={() => setPick(new Set(visible.current.map((r) => r.partner_id!)))}>Chọn tất cả</button>
         <ExportOnly><button className="btn" disabled={ids.length === 0} onClick={print}><Printer size={14} /> In {ids.length || ''}</button></ExportOnly>
         <button className="btn btn-primary" disabled={ids.length === 0 || busy || !can('voucher.post')} onClick={send}><Mail size={14} /> Gửi email</button>
       </>}>
-      <div className="report-head"><h2>BIÊN BẢN ĐỐI CHIẾU CÔNG NỢ</h2><div className="muted">TK {params.account} · từ {fmtDate(params.from)} đến {fmtDate(params.to)} · chọn đối tượng rồi in một tệp PDF hoặc gửi email kèm biên bản</div></div>
-      <DataGrid rows={rows} columns={columns} rowKey={(r) => r.partner_id!} totalsOnTop loading={loading}
-        onOpen={(r) => drillTo(defAccount.startsWith('33') ? 'ap/ledger' : 'ar/ledger', { account: params.account, partner_id: r.partner_id, from: params.from, to: params.to })}
+      <div className="report-head"><h2>BIÊN BẢN ĐỐI CHIẾU CÔNG NỢ</h2><div className="muted">TK {shown.account} · từ {fmtDate(shown.from)} đến {fmtDate(shown.to)} · chọn đối tượng rồi in một tệp PDF hoặc gửi email kèm biên bản</div></div>
+      <DataGrid rows={rows} columns={columns} rowKey={(r) => r.partner_id!} totalsOnTop loading={loading} onFilteredChange={onFiltered}
+        onOpen={(r) => drillTo(defAccount.startsWith('33') ? 'ap/ledger' : 'ar/ledger', { account: shown.account, partner_id: r.partner_id, from: shown.from, to: shown.to })}
         storageKey={`confirm.${defAccount}`} exportName="Doi chieu cong no" emptyText="Không có công nợ trong kỳ" />
       {result && (
         <Dialog title="Kết quả gửi biên bản đối chiếu" onClose={() => setResult(null)} width={640}>

@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: biên bản đối chiếu công nợ, trích lập dự phòng ghi / gửi khác số đang thấy
+- `ConfirmationScreen` (ar / ap): in, gửi email dùng ô lọc vừa gõ chứ không phải lần Xem đang hiện; đối tượng đã tick giữ nguyên khi xem lại; "Chọn tất cả" lấy cả dòng bị ẩn do lọc cột → có thể gửi thư cho người không còn trên lưới. Nay theo lần Xem đang hiện, xem lại thì bỏ chọn người không còn, chọn tất cả theo lọc; hộp xác nhận ghi TK, kỳ.
+- API: TK trống (thành tiền tố "%", cộng mọi tài khoản của đối tượng) hoặc kỳ ngược → 400 ở in hàng loạt, gửi, in lẻ (`EnsureConfirmRange`).
+- `ProvisionScreen`: đổi Đến ngày chưa bấm Tính thì máy chủ tính theo ngày mới, khác số đã xác nhận → ghi theo ngày của lần Tính đang hiện.
+- Kiểm: tsc OK; live t027 (thêm 2 bước) OK; UI **erp-284**, **erp-285** TẤT CẢ OK. Phát hiện khi soạn hướng dẫn Phải thu / Phải trả.
+
 ## 2026-12-15 — Claude — Sửa: kiểm trùng hoá đơn phân biệt hoa thường ở ký hiệu
 - Nhập hoá đơn mua XML, nhập chi phí mua hàng Excel, nhập hoá đơn Excel, hoá đơn trên dòng thuế của phiếu (VoucherService.EnsureLineInvoicesUnique) so ký hiệu hoá đơn đúng từng chữ → gõ "c26tab" thay "C26TAB" hoặc thừa khoảng trắng là hạch toán trùng được. Nay so `upper(trim(...))` như Nhận hoá đơn / Hoá đơn đầu vào.
 - Kiểm: live t056 (thêm bước), t062, t085, t100 (đổi ký hiệu dòng trùng sang chữ thường) OK — chạy trên bản API riêng cổng 5191.

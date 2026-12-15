@@ -139,6 +139,9 @@ if step == "run":
     check(code == 200 and body[:4] == b"%PDF", f"in biên bản hai khách thành một tệp ({len(body)} byte)")
     call("PUT", "/mail/settings", {"enabled": True, "host": "localhost", "port": 2526, "use_tls": False, "from_address": "ketoan@test.vn", "from_name": "KT",
                                    "remind_overdue": False, "remind_debt": False, "remind_debt_days": 7})
+    # TK trống / kỳ ngược: chặn trước khi gửi (TK trống từng cộng mọi tài khoản của đối tượng).
+    call("POST", "/ar/confirmations/send", {"account": " ", "from": "2026-01-01", "to": "2026-12-31", "partner_ids": [pid["KH01"]]}, expect=400)
+    call("POST", "/ar/confirmations/send", {"account": "131", "from": "2026-12-31", "to": "2026-01-01", "partner_ids": [pid["KH01"]]}, expect=400)
     res = call("POST", "/ar/confirmations/send", {"account": "131", "from": "2026-01-01", "to": "2026-12-31", "partner_ids": [pid["KH01"], pid["KH02"]]})
     print("   gửi:", [(x["code"], x["status"], x["message"]) for x in res])
     check({x["code"]: x["status"] for x in res} == {"KH01": "sent", "KH02": "skipped"} and len(os.listdir(SMTP)) == 1, "gửi email KH01, bỏ qua KH02 không email")

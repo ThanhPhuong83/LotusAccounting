@@ -106,6 +106,7 @@ public static class ReceivableEndpoints
         {
             var companyId = ctx.CompanyId();
             if (i.PartnerIds is not { Count: > 0 }) throw new ErpException("Chưa chọn đối tượng.");
+            DebtSettlementEndpoints.EnsureConfirmRange(i.Account, i.From, i.To);
             if (i.PartnerIds.Count > 200) throw new ErpException("Tối đa 200 đối tượng một lần gửi.");
             await using var conn = await db.OpenAsync();
             var s = await Mailer.LoadAsync(conn, companyId);
