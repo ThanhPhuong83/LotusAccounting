@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn Hoá đơn (3 màn còn lại) + Tổng quan (5 màn)
+- `web/src/guides/invoice.ts` — phiếu xuất kho điện tử (03/XKNB, 04/HGĐL theo kho nhận, thông tin vận chuyển bắt buộc, thay thế), bảng tổng hợp 01/TH-HĐĐT (điều kiện, hạn gửi, lần bổ sung, bảng riêng theo bảng kê, kiểm tra trước khi gửi), sổ thông báo của cơ quan thuế (các mẫu, hạn 01/TB-RSĐT, 04/SS giải trình, chặn phát hành khi ngừng sử dụng).
+- `web/src/guides/overview.ts` — trang tổng quan (cách tính số dư, doanh thu / chi phí theo tài khoản), việc cần làm, phê duyệt (thu hồi, sửa tăng tiền phải gửi lại, tự ghi sổ), uỷ quyền phê duyệt, sơ đồ tổng thể. Tổng 308 / 363.
+- Kiểm: `node tests/guides-check.mjs` OK; tsc OK.
+
 ## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ CRM (15 màn)
 - `web/src/guides/crm.ts` — tổng quan, khách tiềm năng (trùng, chuyển thành khách), cơ hội (giai đoạn tự đổi khi gắn báo giá / đơn), phiếu yêu cầu + SLA, hồ sơ 360°, chỉ tiêu + dự báo, chiến dịch email / SMS (đồng ý trước, nhãn, khung giờ, giới hạn 24 giờ, tự tạm dừng khi thiếu cấu hình), quy tắc chăm sóc tự động, lịch chăm sóc, phân hạng khách (thứ tự xét hạng theo mã), hiệu quả bán hàng, người liên hệ, quy trình bán hàng, nhóm bán hàng + chuyển giao, khách hàng. Tổng 300 / 363.
 - Kiểm: `node tests/guides-check.mjs` OK; tsc OK.
