@@ -151,6 +151,11 @@ if step in ("run", "ui"):
     prog = [x for x in call("GET", "/reports/order-progress?kind=SO&from=2026-01-01&to=2026-12-31") if x["order_id"] == so]
     check(len(prog) == 1 and float(prog[0]["invoiced_qty"]) == 40 and float(prog[0]["invoiced_value"]) == 800_000,
           f"tình hình thực hiện đơn: đã lập HĐ 40 — không cộng thêm phiếu giao: {[(x['invoiced_qty'], x['invoiced_value']) for x in prog]}")
+    # Chi phí, giá thành theo đơn hàng: % đã giao không cộng trùng hoá đơn lập từ phiếu giao, tính đến ngày xem.
+    call("POST", f"/orders/{so}/job", {"job_id": None})
+    rate = lambda d: float([x for x in call("GET", f"/reports/order-costing?asOf={d}") if x["id"] == so][0]["delivered_rate"])
+    check(rate("2026-03-31") == 66.7 and rate("2026-03-04") == 0, f"giá thành theo đơn: đã giao 40/60 = 66,7% ({rate('2026-03-31')}, {rate('2026-03-04')})")
+    call("DELETE", f"/orders/{so}/job")
     # 5) Phần còn lại bán thẳng (không qua phiếu giao): xuất kho ở hoá đơn.
     tv("HD", "2026-03-15", [{"quantity": 20, "unit_price": 20_000, "order_line_id": ol["id"]}], pid["KH01"], order=so)
     ol = order_line(so)
@@ -167,7 +172,7 @@ elif step == "clean":
     if cid:
         print(sql(f"update trade_lines set delivery_line_id = null where voucher_id in (select id from vouchers where company_id = {cid}); "
                   f"delete from vouchers where company_id = {cid}; delete from orders where company_id = {cid}; delete from items where company_id = {cid}; "
-                  f"delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
+                  f"delete from jobs where company_id = {cid}; delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))
     if (not cid or sql(f"select count(*) from companies where id = {cid}") == "0") and os.path.exists(SP):
         os.remove(SP)

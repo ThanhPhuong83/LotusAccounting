@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: % đã giao ở Chi phí, giá thành theo đơn hàng tính trùng
+- `/reports/order-costing` cộng cả phiếu giao lẫn hoá đơn lập từ phiếu giao đó (giao đủ hiện 200%), không theo Đến ngày. Nay bỏ dòng hoá đơn có `delivery_line_id`, chỉ tính chứng từ ghi sổ đến ngày xem (`OrderCostingEndpoints.cs`).
+- Kiểm: live t183 (thêm bước, 51 OK), t176 47 OK.
+
 ## 2026-12-15 — Claude — Gia công ngoài: ghi serial, hạn dùng, vị trí
 - Trước đây màn không có chỗ chọn serial NVL / hạn dùng → mặt hàng loại này không giao, nhận, quyết toán (ghi sổ) được. `SubcontractScreen.tsx`: nút Serial (giao, nhận lại, NVL tiêu hao, từng cách xử lý khi quyết toán), hạn dùng + vị trí thành phẩm, vị trí lấy / để NVL.
 - `SubcontractEndpoints.cs`: `ToBinId` ở dòng giao / nhận lại, `Serials` + `ToBinId` ở dòng quyết toán.

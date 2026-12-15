@@ -84,17 +84,17 @@ public static class OrderCostingEndpoints
                 select o.id as "Id", o.order_no as "OrderNo", o.order_date::timestamp as "OrderDate", o.delivery_date::timestamp as "DeliveryDate", o.status as "Status",
                        p.code as "PartnerCode", p.name as "PartnerName", o.job_id as "JobId", j.code as "JobCode",
                        round((o.total_goods - o.total_discount) * o.exchange_rate, 0) as "Value",
-                       coalesce(q.ordered, 0) as "Ordered", coalesce(q.invoiced, 0) as "Invoiced"
+                       coalesce(q.ordered, 0) as "Ordered", coalesce(q.delivered, 0) as "Delivered"
                 from orders o join partners p on p.id = o.partner_id join jobs j on j.id = o.job_id
                 left join lateral (
                     select sum(ol.quantity) as ordered,
                            sum((select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
-                                where t.order_line_id = ol.id and v.status = 'posted')) as invoiced
+                                where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted' and v.posting_date <= @d::date)) as delivered
                     from order_lines ol where ol.order_id = o.id
                 ) q on true
                 where o.company_id = @companyId and o.kind = 'SO' and (@status::text is null or o.status = @status) and (@orderId::int is null or o.id = @orderId)
                 order by o.order_date desc, o.order_no desc
-                """, new { companyId, status, orderId })).ToList();
+                """, new { companyId, status, orderId, d })).ToList();
             var jobIds = orders.Select(o => o.JobId).ToArray();
             var moves = (await conn.QueryAsync<(int JobId, string Account, string? Contra, decimal D, decimal C)>("""
                 select job_id, account, contra_account, sum(debit), sum(credit) from ledger_entries
@@ -112,7 +112,7 @@ public static class OrderCostingEndpoints
                 {
                     id = o.Id, order_no = o.OrderNo, order_date = o.OrderDate, delivery_date = o.DeliveryDate, status = o.Status,
                     partner_code = o.PartnerCode, partner_name = o.PartnerName, job_id = o.JobId, job_code = o.JobCode, value = o.Value,
-                    delivered_rate = o.Ordered == 0 ? 0 : decimal.Round(o.Invoiced * 100 / o.Ordered, 1),
+                    delivered_rate = o.Ordered == 0 ? 0 : decimal.Round(o.Delivered * 100 / o.Ordered, 1),
                     incurred = s.Incurred, wip = s.Wip, output = s.Output, revenue = s.Revenue, cogs = s.Cogs, gross = s.Gross, margin = s.Margin,
                     // Lãi dự kiến: giá trị đơn − chi phí đã tập hợp (khi đã giao đủ, so với doanh thu thực tế).
                     expected = o.Value - s.Incurred,
@@ -142,7 +142,7 @@ public static class OrderCostingEndpoints
     }
 
     private sealed record OrderRow(int Id, string OrderNo, DateTime OrderDate, DateTime? DeliveryDate, string Status, string PartnerCode, string PartnerName,
-        int JobId, string JobCode, decimal Value, decimal Ordered, decimal Invoiced);
+        int JobId, string JobCode, decimal Value, decimal Ordered, decimal Delivered);
 
     /// <summary>Số liệu tháng cho gợi ý: chi phí 621–627 theo vụ việc, dở dang, thành phẩm hoàn thành, bán thành phẩm, lần tính trước.</summary>
     internal static async Task<CostingSignals> SignalsAsync(IDbConnection conn, int companyId, int y, int m)

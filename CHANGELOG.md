@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: % đã giao ở Chi phí, giá thành theo đơn hàng
+- Đơn giao bằng phiếu giao rồi lập hoá đơn không còn bị tính giao hai lần; % đã giao tính đúng đến ngày đang xem.
+
 ## 2026-12-15 — Gia công ngoài: serial, hạn dùng, vị trí
 - Giao / nhận lại NVL, nhận thành phẩm và quyết toán chọn được serial; thành phẩm ghi được hạn dùng; chọn vị trí trong kho khi kho có khai vị trí.
 
