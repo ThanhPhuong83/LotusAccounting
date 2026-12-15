@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 15/12/2026 — Sửa lỗi TODO đợt 9 (tổng hợp)
+- Báo cáo số dư tài khoản, cân đối phát sinh tiểu khoản: TK theo dõi đối tượng tách dư Nợ / dư Có theo từng đối tượng rồi cộng (khớp bảng cân đối phát sinh).
+- B01 mở màn mặc định Đến ngày = cuối tháng trước (B02, B03 vẫn từ đầu năm).
+- Ghi chú cột Hợp nhất và chú thích Consolidation cập nhật (đã có lợi ích cổ đông không kiểm soát, lợi thế thương mại, thuế hoãn lại…).
+- Sổ ngoại tệ (S32 / S33), S44 / sổ chi phí: khoảng ngày tối đa 10 năm như các báo cáo khác.
+- Còn lại cần quyết định: số dư ban đầu theo vụ việc / mã thống kê (bảng opening_balances không có chiều này).
+- Kiểm thử: tests/live/t295.py (15 OK), tests/live/ui/erp-302-shot.js; 25 kịch bản live liên quan 0 BAD (t008 vướng dữ liệu đơn vị 01); dotnet test 1604/1604, tsc, guides-check.
+
 ## 15/12/2026 — Sửa lỗi TODO đợt 8 (phải thu, phải trả)
 - Tuổi nợ: chi tiết, in biên bản, thư nhắc theo tài khoản / ngày của lần Xem (không theo ô đang gõ); nút Đặt hạn chỉ hiện ở chứng từ máy chủ nhận (Nợ 331 / Có 131, không phải chứng từ mua bán kho);
   136 / 138: chữ "Đối tượng đã trả trước…", hạn mặc định theo số ngày khách trả trước (PrepayDaysFor 13x).

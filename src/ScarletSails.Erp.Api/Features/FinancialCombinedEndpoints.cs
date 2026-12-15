@@ -937,8 +937,9 @@ public static class FinancialCombinedEndpoints
                 warnings, intercompany,
                 note = consolidated is not null
                     ? "Cột Hợp nhất = tổng cộng − loại trừ giao dịch nội bộ (công nợ đối ứng, doanh thu – chi phí mua bán nội bộ, lãi nội bộ chưa thực hiện trong "
-                      + "hàng tồn kho / tài sản cố định và khấu hao trên phần lãi đó, thuế TNDN hoãn lại, đầu tư – vốn góp, dòng tiền nội bộ). Bản giản lược: lãi nội bộ các kỳ "
-                      + "trước vẫn trình bày ở LNST kỳ này; chưa tính lợi ích cổ đông không kiểm soát, lợi thế thương mại. Kế toán rà soát trước khi lập báo cáo hợp nhất chính thức."
+                      + "hàng tồn kho / tài sản cố định và khấu hao trên phần lãi đó, thuế TNDN hoãn lại, đầu tư – vốn góp, dòng tiền nội bộ) và theo quan hệ công ty mẹ – con "
+                      + "đã khai (lợi ích cổ đông không kiểm soát, lợi thế thương mại và phân bổ, thay đổi tỷ lệ sở hữu, thoái vốn). Số tham khảo — kế toán rà soát trước khi "
+                      + "lập báo cáo hợp nhất chính thức."
                     : "Số tổng hợp là cộng giản đơn các đơn vị, chưa loại trừ giao dịch nội bộ (xem bảng giao dịch nội bộ) — không thay báo cáo tài chính hợp nhất.",
             });
         }).RequirePerm(Perm.ReportView);

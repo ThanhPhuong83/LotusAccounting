@@ -117,11 +117,34 @@ public static class GeneralExtraEndpoints
             }).ToDictionary(x => x.Id, x => (x.Code, x.Name));
             var empty = by switch { "partner" => "(không đối tượng)", "job" => "(không vụ việc)", "loan" => "(chưa ghi khế ước)", "stat" => "(không mã thống kê)", _ => "" };
             if (by == "stat" && tree == true) return Results.Ok(await StatTreeAsync(conn, companyId, sums.Select(s => (s.K, s.Op, s.Dr, s.Cr)).ToList(), showZero == true, empty));
+            // Theo tài khoản: TK theo dõi đối tượng (131, 331…) tách dư Nợ / dư Có theo từng đối tượng rồi cộng — như bảng cân đối phát sinh,
+            // không bù trừ khách còn nợ với khách trả trước.
+            var sides = new Dictionary<string, (decimal Od, decimal Oc, decimal Cd, decimal Cc)>();
+            if (by == "account")
+            {
+                var parts = await conn.QueryAsync<(string Account, decimal Op, decimal Dr, decimal Cr)>("""
+                    with x as (
+                        select account, partner_id, debit - credit as op, 0::numeric as dr, 0::numeric as cr
+                        from opening_balances where company_id = @companyId and account like @prefix
+                        union all
+                        select account, partner_id, case when posting_date < @from::date then debit - credit else 0 end,
+                               case when posting_date >= @from::date then debit else 0 end, case when posting_date >= @from::date then credit else 0 end
+                        from ledger_entries where company_id = @companyId and account like @prefix and posting_date <= @to::date
+                    )
+                    select x.account, sum(op), sum(dr), sum(cr) from x
+                    left join accounts a on a.company_id = @companyId and a.code = x.account
+                    group by x.account, case when coalesce(a.track_partner, false) then coalesce(x.partner_id, 0) else 0 end
+                    """, new { companyId, prefix = acc + "%", from = from.Date, to = to.Date });
+                foreach (var g in parts.GroupBy(x => x.Account))
+                    sides[g.Key] = (g.Sum(x => Math.Max(x.Op, 0)), g.Sum(x => Math.Max(-x.Op, 0)),
+                        g.Sum(x => Math.Max(x.Op + x.Dr - x.Cr, 0)), g.Sum(x => Math.Max(-(x.Op + x.Dr - x.Cr), 0)));
+            }
             var rows = sums.Select(s =>
             {
                 var (code, name) = s.K is { } k && names.TryGetValue(k, out var n) ? n : (s.K ?? "", empty);
                 var (od, oc) = Split(s.Op);
                 var (cd, cc) = Split(s.Op + s.Dr - s.Cr);
+                if (s.K is { } a && sides.TryGetValue(a, out var sd)) (od, oc, cd, cc) = sd;
                 return new { key = s.K, code, name, opening_debit = od, opening_credit = oc, debit = s.Dr, credit = s.Cr, closing_debit = cd, closing_credit = cc };
             })
             .Where(x => showZero == true || x.opening_debit != 0 || x.opening_credit != 0 || x.debit != 0 || x.credit != 0)

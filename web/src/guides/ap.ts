@@ -197,6 +197,7 @@ Sổ chi tiết thanh toán với người bán bằng ngoại tệ (mẫu S32-D
 - Mỗi bảng xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
+- Khoảng ngày tối đa 10 năm.
 - Phải chọn tài khoản có trong hệ thống tài khoản và loại ngoại tệ (không phải VND) có trong danh mục; Từ ngày không sau Đến ngày.
 
 # Lưu ý

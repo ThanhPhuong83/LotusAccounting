@@ -491,7 +491,7 @@ Bảng cân đối phát sinh các tiểu khoản của một tài khoản: vớ
 - Đến ngày không trước Từ ngày; khoảng ngày tối đa 10 năm.
 
 # Lưu ý
-! Số dư mỗi tiểu khoản là số ròng (Nợ trừ Có) của cả tài khoản. Tài khoản theo dõi theo đối tượng (131, 331…) có thể ra khác [[gl/trial-balance]], vì bảng cân đối phát sinh tách dư Nợ, dư Có theo từng đối tượng. Xem theo đối tượng ở [[gl/summary-partner]].
+- Tiểu khoản theo dõi theo đối tượng (131, 331…) được tách dư Nợ, dư Có theo từng đối tượng rồi mới cộng, như [[gl/trial-balance]]: khách còn nợ và khách trả trước không bù trừ. Xem theo đối tượng ở [[gl/summary-partner]].
 - Để trống ô Tài khoản thì màn liệt kê mọi tài khoản chi tiết.
 
 # Liên quan
@@ -546,7 +546,7 @@ Báo cáo số dư tài khoản: cho biết số dư Nợ, dư Có của từng 
 - Đến ngày không trước Từ ngày; khoảng ngày tối đa 10 năm.
 
 # Lưu ý
-! Số dư mỗi tài khoản là số ròng (Nợ trừ Có). Tài khoản lưỡng tính theo dõi theo đối tượng (131, 331…) có khách còn nợ và khách trả trước sẽ bị bù trừ thành một số; xem tách hai bên ở [[gl/trial-balance]] hoặc [[gl/summary-partner]].
+- Tài khoản theo dõi theo đối tượng (131, 331…) được tách dư Nợ, dư Có theo từng đối tượng rồi mới cộng, như [[gl/trial-balance]]; xem từng đối tượng ở [[gl/summary-partner]].
 - Chỉ hiện tài khoản có số dư hoặc có phát sinh từ Từ ngày đến Đến ngày; tài khoản có phát sinh nhưng số dư bằng 0 vẫn hiện, ô số dư để trống.
 
 # Liên quan
@@ -636,6 +636,7 @@ Sổ theo dõi thanh toán bằng ngoại tệ (mẫu S33-DN): theo dõi một t
 - Mỗi bảng xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
+- Khoảng ngày tối đa 10 năm.
 - Phải chọn tài khoản có trong hệ thống tài khoản và loại ngoại tệ (không phải VND) có trong danh mục; Từ ngày không sau Đến ngày.
 
 # Lưu ý
@@ -668,6 +669,7 @@ Sổ theo dõi chi tiết nguồn vốn kinh doanh (mẫu S44-DN): theo dõi tà
 - Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
+- Khoảng ngày tối đa 10 năm.
 - Phải chọn tài khoản có trong hệ thống tài khoản; Từ ngày không sau Đến ngày.
 
 # Lưu ý
@@ -1132,7 +1134,7 @@ Lập Báo cáo tình hình tài chính (mẫu B01-DN) của đơn vị đang l�
 - Quyền: xem báo cáo.
 
 # Các bước thực hiện
-1. Chọn Đến ngày (ngày lập báo cáo). Ô Từ ngày không ảnh hưởng tới B01; Kỳ nhanh… chọn nhanh tháng / quý / năm.
+1. Chọn Đến ngày (ngày lập báo cáo; mở màn mặc định là ngày cuối tháng trước). Ô Từ ngày không ảnh hưởng tới B01; Kỳ nhanh… chọn nhanh tháng / quý / năm.
 2. Bấm Xem. Dòng đầu báo cáo ghi "Tại ngày …" và mẫu B01-DN.
 3. Xem ô kiểm tra cạnh tiêu đề: "Tổng tài sản = Tổng nguồn vốn" (xanh) hoặc "Lệch: tài sản … ≠ nguồn vốn …" (đỏ).
 4. Đọc các dòng cảnh báo đỏ phía trên bảng (xem mục Phần mềm tự kiểm tra) và xử lý trước khi in.

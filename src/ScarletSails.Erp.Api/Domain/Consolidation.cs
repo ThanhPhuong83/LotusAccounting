@@ -11,7 +11,8 @@ namespace ScarletSails.Erp.Api.Domain;
 /// Lãi nội bộ chưa thực hiện (<see cref="UnrealizedInventory"/>): hàng Y mua của X còn tồn × tỷ lệ lãi gộp X bán cho Y — B01 giảm hàng tồn kho / LNST,
 /// B02 tăng giá vốn phần tăng trong kỳ. Đầu tư – vốn góp (<see cref="EliminateInvestments"/>): TK 221 của công ty mẹ với Y ↔ vốn góp (4111) của Y.
 /// B03: dòng tiền giữa các đơn vị trong nhóm (tính như B03 trên các bút toán tiền có đối tượng là đơn vị trong nhóm) trừ ra.
-/// Giản lược: chưa tính thuế TNDN hoãn lại, khấu hao trên phần lãi nội bộ của tài sản, lợi ích cổ đông không kiểm soát, lợi thế thương mại.
+/// Có thêm: thuế TNDN hoãn lại trên lãi nội bộ, khấu hao trên phần lãi nội bộ của tài sản, công ty con theo quan hệ khai ở gl/consolidation-links
+/// (lợi ích cổ đông không kiểm soát 429 / 62, lợi thế thương mại 269 và phân bổ, thay đổi tỷ lệ sở hữu, thoái vốn).
 /// </summary>
 public static partial class Consolidation
 {

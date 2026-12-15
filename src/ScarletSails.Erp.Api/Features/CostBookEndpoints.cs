@@ -89,6 +89,7 @@ public static class CostBookEndpoints
             var acc = (account ?? "").Trim();
             if (acc.Length == 0) throw new ErpException("Chọn tài khoản.");
             if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            if ((to - from).TotalDays > 3700) throw new ErpException("Khoảng thời gian tối đa 10 năm.");
             await using var conn = await db.OpenAsync();
             var accounts = (await conn.QueryAsync<(string Code, string Name, string? Parent, string Nature)>(
                 "select code, name, parent_code, nature from accounts where company_id = @companyId and code like @p", new { companyId, p = acc + "%" })).ToList();

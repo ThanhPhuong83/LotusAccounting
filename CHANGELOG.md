@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 15/12/2026 — Sửa lỗi tổng hợp (TODO đợt 9)
+- Báo cáo số dư tài khoản / tiểu khoản không bù trừ khách còn nợ với khách trả trước, khớp bảng cân đối phát sinh.
+- Báo cáo tình hình tài chính mở sẵn ngày cuối tháng trước.
+- Ghi chú báo cáo hợp nhất đúng phạm vi đang tính; sổ ngoại tệ, sổ nguồn vốn giới hạn 10 năm.
+
 ## 15/12/2026 — Sửa lỗi phải thu, phải trả (TODO đợt 8)
 - Tuổi nợ: chi tiết, in biên bản, thư nhắc khớp lưới; nút Đặt hạn chỉ hiện khi dùng được; phải thu khác / nội bộ có chữ và hạn trả trước đúng.
 - Công nợ đầu kỳ đã đối trừ không bị xoá / sửa / nhập thay làm mất đối trừ.

@@ -833,7 +833,13 @@ type FsResult = {
 const FS_FORM: Record<string, string> = { B01: 'B01-DN', B02: 'B02-DN', B03: 'B03-DN', B03I: 'B03-DN' };
 
 export function FinancialStatementScreen({ code }: { code: 'B01' | 'B02' | 'B03' | 'B03I' }) {
-  const [params, setParams] = useState<Range>(presetRange(code === 'B01' ? 'year' : 'year'));
+  // B01 là số dư tại một ngày: mặc định cuối tháng trước (tháng gần nhất đã hết), không lấy 31/12 năm nay khi năm chưa hết.
+  // B02, B03: luỹ kế từ đầu năm.
+  const [params, setParams] = useState<Range>(() => {
+    if (code !== 'B01') return presetRange('year');
+    const to = presetRange('prev-month').to!;
+    return { from: `${to.slice(0, 4)}-01-01`, to };
+  });
   const [showFormula, setShowFormula] = useState(false);
   const { data, loading, ranAt, run } = useReport(() => get<FsResult>('/reports/financial', { code, from: params.from, to: params.to }));
   useEffect(() => {

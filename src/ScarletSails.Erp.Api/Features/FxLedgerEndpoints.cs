@@ -26,6 +26,7 @@ public static class FxLedgerEndpoints
             if (acc.Length == 0) throw new ErpException("Chọn tài khoản.");
             if (cur.Length == 0 || cur == "VND") throw new ErpException("Chọn loại ngoại tệ.");
             if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
+            if ((to - from).TotalDays > 3700) throw new ErpException("Khoảng thời gian tối đa 10 năm.");
             await using var conn = await db.OpenAsync();
             var accName = await conn.ExecuteScalarAsync<string?>("select name from accounts where company_id = @companyId and code = @acc", new { companyId, acc })
                 ?? throw new ErpException($"Tài khoản {acc} không có trong hệ thống tài khoản.");
