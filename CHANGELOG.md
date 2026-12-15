@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: Giảm giá hàng mua
+- Màn Giảm giá hàng mua không còn nút Trả tiền / Lập phiếu chi / Lập giấy báo nợ (giảm giá làm giảm số phải trả nhà cung cấp, không phải khoản chi).
+
 ## 2026-12-15 — Sửa lỗi: Nhập hoá đơn mua từ tệp XML
 - Dòng dịch vụ ghép với mặt hàng đã có trong danh mục nay hạch toán vào TK chi phí khai ở mặt hàng đó (trước đây luôn vào 6427).
 

@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: Giảm giá hàng mua hiện nút Trả tiền / Lập phiếu chi
+- `TradeScreen` (CP chỉ giá — purchase/allowances) hiện Trả tiền, Lập phiếu chi tiền mặt, Lập giấy báo nợ → lập phiếu chi Nợ 331 bằng số giảm giá, ngược chiều nghiệp vụ (giảm giá làm giảm phải trả). Ẩn ở màn giảm giá; Chi phí mua hàng giữ nguyên.
+- Kiểm: tsc OK; UI **erp-283** TẤT CẢ OK (kèm kiểm hướng dẫn Mua hàng hiện ở nút "?"). Phát hiện khi soạn hướng dẫn Mua hàng.
+
 ## 2026-12-15 — Claude — Sửa: nhập hoá đơn mua XML ghi 6427 cho dịch vụ đã có trong danh mục
 - `PurchaseXmlScreen` gửi expense_account '6427' (giá trị mặc định của ô) cho mọi dòng, kể cả dòng đã ghép mặt hàng có sẵn (ô TK chi phí ẩn) → máy chủ hạch toán 6427 thay TK chi phí khai ở mặt hàng dịch vụ. Nay chỉ gửi TK khi tạo mặt hàng mới; mặt hàng có sẵn → null, máy chủ dùng TK chi phí của mặt hàng (Trade.cs: Pick(input.Account) ?? item.ExpenseAcc).
 - Kiểm: tsc OK; đối chiếu mã máy chủ (API giữ nguyên — vẫn nhận TK chỉ định rõ). Chưa có kịch bản UI nhập XML tự động. Phát hiện khi soạn hướng dẫn Mua hàng.

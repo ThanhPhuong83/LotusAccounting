@@ -285,7 +285,8 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
       : { label: 'Ghi sổ', icon: <BookCheck size={14} />, onClick: () => setPosted(r, true), disabled: !canPost },
     { label: 'In chứng từ', icon: <Printer size={14} />, onClick: () => printTrade(r.id) },
     ...(warrantable ? [{ label: 'In giấy bảo hành', icon: <ShieldCheck size={14} />, onClick: () => printWarranty(r.id, r.voucher_no) }] : []),
-    ...(type === 'HD' || type === 'MH' || type === 'CP'
+    // Giảm giá hàng mua (CP chỉ giá) làm giảm số phải trả — không lập phiếu chi / uỷ nhiệm chi từ đây.
+    ...(type === 'HD' || type === 'MH' || (type === 'CP' && !allowance)
       ? [
           { label: type === 'HD' ? 'Lập phiếu thu tiền mặt' : 'Lập phiếu chi tiền mặt', icon: <Banknote size={14} />, onClick: () => settle(r, false), disabled: !canEdit || blocked(r) },
           { label: type === 'HD' ? 'Lập giấy báo có' : 'Lập giấy báo nợ (uỷ nhiệm chi)', icon: <Landmark size={14} />, onClick: () => settle(r, true), disabled: !canEdit || blocked(r) },
@@ -315,7 +316,7 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
           <button className="btn" disabled={!sel || !canEdit || sel.status !== 'posted'} onClick={() => sel && invoiceFromDelivery(sel)}
             title="Lập hoá đơn bán cho phần hàng của phiếu giao này chưa xuất hoá đơn"><FileCheck2 size={15} /> Lập hoá đơn</button>
         )}
-        {(type === 'HD' || type === 'MH' || type === 'CP') && (
+        {(type === 'HD' || type === 'MH' || (type === 'CP' && !allowance)) && (
           <button className="btn" disabled={!sel || !canEdit || sel.header_account?.startsWith('11') || blocked(sel)} onClick={() => sel && settle(sel, false)}
             title={sel?.header_account?.startsWith('11') ? 'Hoá đơn đã thu/chi tiền ngay' : blocked(sel) ? 'Hoá đơn bị chặn thanh toán vì lệch đơn mua' : undefined}>
             <Banknote size={15} /> {type === 'HD' ? 'Thu tiền' : 'Trả tiền'}
