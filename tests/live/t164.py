@@ -141,9 +141,9 @@ def parse(files):
     return upload(files)["results"]
 
 
-def create(x, lines, customer=None, wh=True, expect=200, header="131"):
-    return call("POST", "/sales-xml/create", {"xml": x, "customer_id": customer, "warehouse_id": st["wh"] if wh else None, "header_account": header, "post": True,
-                                              "lines": lines}, expect=expect)
+def create(x, lines, customer=None, wh=True, expect=200, header="131", post=True, override=False):
+    return call("POST", "/sales-xml/create", {"xml": x, "customer_id": customer, "warehouse_id": st["wh"] if wh else None, "header_account": header, "post": post,
+                                              "credit_override": override, "lines": lines}, expect=expect)
 
 
 OWN = ("0101112223", "Don vi thu ban hang XML")
@@ -196,6 +196,15 @@ if step == "run":
     e = {x["voucher_id"]: x for x in call("GET", "/einvoices?from=2026-01-01&to=2026-12-31")}
     check(e[v1]["status"] == "external" and e[v1]["serial"] == "1C26TXX" and e[v1]["invoice_no"] == 51, f"màn HĐĐT: trạng thái xuất ngoài phần mềm ({e[v1]['status']})")
     call("POST", "/einvoices/prepare", {"voucher_id": v1}, expect=409)
+    # Hạn mức nợ (KH01 nợ 440.000, hạn mức 500.000, chế độ chặn): ghi sổ ngay vượt → 409, không ghi gì; duyệt vượt → ghi; lưu nháp không kiểm.
+    sql(f"update partners set credit_limit = 500000 where id = {pid['KH01']}")
+    call("PUT", "/credit/settings", {"mode": "block", "block_overdue": False, "grace_days": 0, "include_orders": True})
+    x5 = xml("0000055", "2026-02-05", *OWN, [("A164", 1, 200_000, 10)], series="1C26TXX", buyer="0300000001")
+    e5 = create(x5, [{"stt": 1, "item_id": st["A"]}], expect=409)
+    check("Duyệt vượt" in e5["message"] and sql(f"select count(*) from vouchers where company_id = {cid} and invoice_no = '0000055'") == "0", "vượt hạn mức nợ: chặn, không ghi")
+    create(x5, [{"stt": 1, "item_id": st["A"]}], override=True)
+    check(sql(f"select count(*) from audit_log where company_id = {cid} and action = 'credit-override'") == "1", "duyệt vượt: ghi sổ, ghi nhật ký")
+    create(xml("0000056", "2026-02-05", *OWN, [("A164", 1, 200_000, 10)], series="1C26TXX", buyer="0300000001"), [{"stt": 1, "item_id": st["A"]}], post=False)
     print("XONG")
 elif step == "clean":
     cid = st.get("cid")

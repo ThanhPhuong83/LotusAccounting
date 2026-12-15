@@ -129,7 +129,7 @@ Lập, theo dõi đơn đặt hàng của khách: mặt hàng, số lượng, gi
 
 # Phần mềm tự kiểm tra
 - Phải chọn khách hàng; ngày giao không được trước ngày đặt; NV bán hàng phải là đối tượng đánh dấu nhân viên.
-- Hạn mức nợ: khi lưu đơn Đang thực hiện làm tăng số đơn, ở chế độ chặn mà vượt hạn mức hoặc khách nợ quá hạn thì không lưu; người có quyền duyệt vượt được hỏi Duyệt vượt (ghi nhật ký).
+- Hạn mức nợ: khi lưu đơn Đang thực hiện làm tăng số đơn, ở chế độ chặn mà vượt hạn mức hoặc khách nợ quá hạn thì không lưu; người có quyền duyệt vượt được hỏi Duyệt vượt (ghi nhật ký). Đổi trạng thái sang Đang thực hiện trên danh sách cũng kiểm như vậy.
 - Đơn đã lập hoá đơn (kể cả hoá đơn nháp): chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê; không đổi dòng hàng, loại tiền, hợp đồng; không xoá được — chuyển trạng thái Huỷ.
 - Có quy trình phê duyệt áp cho đơn thì phải duyệt xong mới lập phiếu giao, hoá đơn, lệnh sản xuất.
 
@@ -349,6 +349,7 @@ Nhập hoá đơn bán từ tệp XML hoá đơn điện tử đơn vị đã xu
 - Hoá đơn trùng ký hiệu + số với hoá đơn bán đã có: hiện "Đã nhập: …" và không lập lại.
 - Dòng hàng hoá phải chọn mặt hàng và có kho xuất; hoá đơn không MST người mua phải chọn khách lẻ.
 - Chứng từ lập ra qua đủ kiểm tra của hoá đơn bán: khoá sổ, tồn kho khi ghi sổ, lô…
+- Ghi sổ ngay thì kiểm hạn mức nợ của khách ([[ar/credit]]): ở chế độ chặn mà vượt thì không lập; người có quyền được hỏi Duyệt vượt.
 - Tiền hàng / thuế trên chứng từ lệch tổng trên hoá đơn thì hiện cảnh báo vàng — sửa dòng thuế ở [[sales/invoices]] nếu cần.
 
 # Lưu ý
@@ -391,6 +392,7 @@ Nhập hàng loạt từ Excel: hoá đơn bán, hoá đơn mua, hàng bán bị
 - Ngoại tệ chỉ cho HD, MH, TL, TM; phiếu chuyển kho cần mã kho nhận, không ghi đối tượng, đơn giá.
 - Mã hàng, kho, đối tượng, vụ việc, mã thống kê, vị trí không có trong danh mục: lỗi. Đơn vị nhiều kho thì phải ghi Mã kho.
 - Cùng các kiểm tra như lập tay: khoá sổ, tồn kho khi ghi sổ, lô, serial, số lượng trả lại không vượt chứng từ gốc.
+- Ghi sổ luôn hoá đơn bán thì kiểm hạn mức nợ ([[ar/credit]]), cộng dồn các hoá đơn trước trong cùng tệp. Ở chế độ chặn mà vượt: không có quyền duyệt vượt thì dòng báo lỗi; có quyền thì nhập được, dòng hiện "Duyệt vượt: …" ở bước Kiểm tra và khi nhập được ghi nhật ký.
 
 # Lưu ý
 ! Chỉ cần một chứng từ lỗi là không ghi chứng từ nào; sửa hết lỗi rồi nhập lại cả tệp.

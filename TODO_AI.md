@@ -47,7 +47,7 @@
   (lỗi khi 141 có TK con); bảng kê số dư tiền theo ngày nhấp đúp luôn mở sổ quỹ 111; lịch thu nợ cho vay còn chữ "trả nợ"; Báo cáo tiền vay mở sổ chi tiết không lọc khế ước;
   hộp tính lại tỷ giá ghi sổ ghi "kỳ đã khoá không tính lại" nhưng máy chủ dừng hẳn; tạo phiếu thu / chi từ hoá đơn, lập phiếu từ đề nghị chưa tự gửi duyệt như màn chứng từ (cần kiểm).
   Phát hiện khi soạn Bán hàng — đã sửa: ghi sổ HĐ từ lưới bỏ qua hạn mức; tình hình thực hiện đơn tính trùng phiếu giao; doanh số khuyến mại ngoại tệ; tính giá bán ghi vào bảng giá ngoại tệ. Chưa sửa:
-  **hạn mức nợ** chưa kiểm khi đổi trạng thái đơn (PUT /orders/{id}/status), khi nhập Excel / XML hoá đơn (nhập còn bỏ qua duyệt, serial / lô);
+  ~~hạn mức nợ chưa kiểm khi đổi trạng thái đơn, khi nhập Excel / XML hoá đơn~~ (đã sửa 15/12); nhập XML còn cần kiểm lại phần duyệt, serial / lô;
   không lập được phiếu giao từ đơn bán ngoại tệ; headerPrefixes thiếu XK 157; Thu tiền từ hoá đơn điền đủ tổng tiền và dùng 1111 cho HĐ ngoại tệ; màn Hàng bán trả lại liệt kê cả giảm giá;
   giảm giá bỏ liên kết dòng nguồn; xoá đơn bán không trả trạng thái báo giá; nhập XML trùng mã "DV"; ô thực hiện từng phần của hợp đồng; OrderScreen số đã lập HĐ vs đã giao lệch;
   sổ chi tiết bán hàng lẫn cột nguyên tệ / VND (đơn giá, tiền, chiết khấu — cần quyết định thiết kế); biểu đồ bán hàng theo ngày hạch toán, chưa trừ thuế TTĐB / XK, bấm xem chi tiết bỏ kỳ;

@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Hạn mức nợ: kiểm khi đổi trạng thái đơn, nhập hoá đơn từ Excel / XML
+- `PUT /orders/{id}/status`: đơn bán chuyển sang Đang thực hiện thì kiểm hạn mức (OrderStatusInput.credit_override); chỉ tính phần chưa lập hoá đơn của đơn (OpenOrdersAsync theo đơn) — mở lại đơn đã lập hoá đơn không cộng hai lần. `SalesXmlEndpoints` /create có ghi sổ: EnforceInvoiceAsync, nhận credit_override. `TradeImportEndpoints` có ghi sổ: không có quyền duyệt vượt → dòng lỗi; có quyền → nhập, ghi nhật ký, dòng ghi "Duyệt vượt: …". Nhập nháp không kiểm. `CreditEndpoints.EnforceAsync` / `EnforceInvoiceAsync` trả câu báo vượt khi đã duyệt vượt (null = không vượt).
+- Web: `OrderScreen.changeStatus`, `SalesXmlScreen.create` hỏi Duyệt vượt (saveWithCreditOverride). Hướng dẫn ar/credit, sales/orders, sales/xml-import, sales/excel-import.
+- Kiểm trên API tạm 5191: t047 82 OK, t164 32 OK, t062 27 OK, t024 48 OK, t183 62 OK, t156 71 OK, không BAD; ui/erp-290-shot.js (mới) TẤT CẢ OK; dotnet test 1604/1604; tsc, guides-check OK. Đã dọn dữ liệu thử, dừng API tạm.
+
 ## 2026-12-15 — Claude — Thực hiện cuối kỳ: Tính giá xuất kho đứng trước Tính giá thành
 - Người dùng chốt thứ tự. `PeriodEndScreens.tsx`: bước 'recalc' đứng trước 'costing' (khớp gợi ý Danh mục khoá sổ); chú thích bước nhắc chạy lại sau tính giá thành khi có sản xuất. Hướng dẫn gl/period-end, costing/period-end (bỏ lưu ý thứ tự ngược).
 - Kiểm: tsc, guides-check; ui/erp-288-shot.js tìm bước theo tên nên không ảnh hưởng. Chưa mở màn trên trình duyệt.

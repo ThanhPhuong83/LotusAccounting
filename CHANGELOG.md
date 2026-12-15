@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-15 — Hạn mức nợ kiểm cả khi đổi trạng thái đơn và nhập hoá đơn từ tệp
+- Đơn đặt hàng: chuyển đơn sang Đang thực hiện ngay trên danh sách cũng kiểm hạn mức nợ; vượt thì chặn, người có quyền được hỏi Duyệt vượt. Chỉ tính phần đơn chưa lập hoá đơn.
+- Nhập hoá đơn bán từ XML, Excel có ghi sổ luôn cũng kiểm. XML: hỏi Duyệt vượt từng hoá đơn. Excel: không có quyền duyệt vượt thì dòng báo lỗi; có quyền thì nhập được, dòng ghi "Duyệt vượt" ngay từ bước Kiểm tra và lưu nhật ký.
+
 ## 2026-12-15 — Thực hiện cuối kỳ: Tính giá xuất kho trước Tính giá thành
 - Bước Tính giá xuất kho nay đứng trước Tính giá thành sản phẩm, để nguyên vật liệu xuất sản xuất có giá đúng trước khi tính giá thành. Có sản xuất: tính giá thành xong thì chạy lại Tính giá xuất kho cho giá vốn thành phẩm.
 

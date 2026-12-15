@@ -266,11 +266,60 @@ if step == "run":
     r = call("POST", "/approvals/submit", {"voucher_id": d3, "note": None})
     check(r["approved"] and r["posted"] and sql(f"select status from vouchers where id = {d3}") == "posted", f"tự ghi sổ sau duyệt: 44 + 44 ≤ 100 → ghi sổ ({r})")
 
+    # Đổi trạng thái đơn bán từ danh sách (nháp → đang thực hiện) cũng kiểm hạn mức: dư 88 + đơn 22 > 100.
+    b = {"kind": "SO", "order_no": None, "order_date": "2026-03-07", "delivery_date": None, "partner_id": k4, "description": None, "status": "draft",
+         "lines": [{"item_id": IT, "description": None, "quantity": 1, "unit_price": 20_000_000, "discount_rate": None, "discount_amount": None, "vat_rate": 10}],
+         "currency": "VND", "exchange_rate": 1, "valid_until": None, "salesperson_id": None, "source_order_id": None}
+    so4 = call("POST", "/orders", b)["id"]
+    n0 = int(sql(f"select count(*) from audit_log where company_id = {cid} and action = 'credit-override'"))
+    call("PUT", f"/orders/{so4}/status", {"status": "open"}, expect=409)
+    check(sql(f"select status from orders where id = {so4}") == "draft", "đổi trạng thái đơn vượt hạn mức → chặn, đơn vẫn nháp")
+    call("PUT", f"/orders/{so4}/status", {"status": "open", "credit_override": True})
+    check(sql(f"select status from orders where id = {so4}") == "open"
+          and int(sql(f"select count(*) from audit_log where company_id = {cid} and action = 'credit-override'")) == n0 + 1, "duyệt vượt khi đổi trạng thái: mở đơn, ghi nhật ký")
+    call("PUT", f"/orders/{so4}/status", {"status": "cancelled"})
+    # Mở lại đơn đã lập hoá đơn đủ: phần đã lập nằm trong dư nợ, không cộng lần nữa (88 + 0 ≤ 100).
+    call("PUT", f"/orders/{so3}/status", {"status": "done"})
+    call("PUT", f"/orders/{so3}/status", {"status": "open"})
+    check(sql(f"select status from orders where id = {so3}") == "open", "mở lại đơn đã lập hoá đơn đủ: không tính trùng, không chặn")
+    sql(f"update approval_rules set is_active = false where company_id = {cid}")   # quy trình duyệt HD của bước trên: nhập ghi sổ ngay bị chặn vì chưa duyệt
+
+    # Nhập Excel hoá đơn bán và ghi sổ: kiểm hạn mức (người có quyền duyệt vượt → nhập được, ghi nhật ký duyệt vượt).
+    HDX = ["Loại chứng từ", "Số chứng từ", "Ngày chứng từ", "Mã đối tượng", "Ký hiệu hoá đơn", "Số hoá đơn", "Ngày hoá đơn", "TK công nợ / thanh toán",
+           "Mã hàng", "Mã kho", "Số lượng", "Đơn giá", "Tỷ lệ chiết khấu (%)", "Thuế suất GTGT", "Diễn giải"]
+    f = xlsx(HDX, [["HD", "", "08/03/2026", "KH04", "", "", "", "", "DV", "", 1, 20_000_000, "", 10, "Ban vuot han muc"]])
+    r = call("POST", "/trade-import?apply=true&post=true", files=("hd.xlsx", f))
+    check(r["applied"] and r["vouchers"] == 1
+          and int(sql(f"select count(*) from audit_log where company_id = {cid} and action = 'credit-override'")) == n0 + 2
+          and "hoá đơn" in sql(f"select detail from audit_log where company_id = {cid} and action = 'credit-override' order by id desc limit 1"),
+          "nhập Excel HĐ ghi sổ vượt hạn mức: có quyền duyệt vượt → nhập được, ghi nhật ký")
+    check((r["items"][0]["message"] or "").startswith("Duyệt vượt: Vượt hạn mức nợ"), f"dòng nhập ghi chú đã duyệt vượt ({r['items'][0]['message']})")
+    r = call("POST", "/trade-import?apply=false&post=false", files=("hd.xlsx", f))
+    check(r["errors"] == 0 and not r["items"][0]["message"], "nhập lưu nháp không kiểm hạn mức (chưa vào công nợ)")
+    # Người không có quyền duyệt vượt: dòng báo lỗi, không ghi gì.
+    st["role"] = call("POST", "/roles", {"code": "T047R", "name": "Ban hang 047", "permissions": ["voucher.view", "voucher.edit", "voucher.post", "cat.view"]})["id"]; save()
+    st["user"] = call("POST", "/users", {"must_change_password": False, "username": "t047a", "full_name": "T047A", "email": None, "password": "T047@pass1",
+                                         "role_id": st["role"], "is_admin": False, "is_active": True, "company_ids": [1, cid]})["id"]; save()
+    A = H["Authorization"]
+    H["Authorization"] = "Bearer " + call("POST", "/auth/login", {"username": "t047a", "password": "T047@pass1"})["token"]
+    n1 = sql(f"select count(*) from vouchers where company_id = {cid}")
+    r = call("POST", "/trade-import?apply=true&post=true", files=("hd.xlsx", f))
+    check(not r["applied"] and r["errors"] == 1 and "hạn mức" in r["items"][0]["message"] and sql(f"select count(*) from vouchers where company_id = {cid}") == n1,
+          f"không có quyền duyệt vượt: dòng lỗi, không ghi ({r['items'][0]['message']})")
+    call("PUT", f"/orders/{so4}/status", {"status": "open", "credit_override": True}, expect=409)
+    H["Authorization"] = A
+
 elif step == "clean":
     cid = st.get("cid")
     if cid:
         print(sql(f"delete from approval_requests where company_id = {cid}; delete from approval_rules where company_id = {cid}; "
-                  f"delete from vouchers where company_id = {cid}; delete from orders where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
+                  f"delete from vouchers where company_id = {cid}; delete from orders where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from user_companies where company_id = {cid}; delete from companies where id = {cid}"))
+    if st.get("user"):
+        u = st["user"]
+        print(sql(f"delete from login_sessions where user_id = {u}; delete from audit_log where user_id = {u} or (entity in ('user', 'auth') and entity_id = '{u}'); "
+                  f"delete from user_companies where user_id = {u}; delete from users where id = {u}"))
+    if st.get("role"):
+        print(sql(f"delete from audit_log where entity = 'role' and entity_id = '{st['role']}'; delete from roles where id = {st['role']}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"),
           sql("select string_agg(voucher_type||count, ' ' order by voucher_type) from (select voucher_type, count(*) from vouchers group by 1) x"),
           sql("select count(*) from partners"), sql("select count(*) from orders"), sql("select count(*) from credit_settings"), sql("select count(*) from partner_groups"))

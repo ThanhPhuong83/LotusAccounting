@@ -169,7 +169,8 @@ export function OrderScreen({ kind }: { kind: Kind }) {
 
   async function changeStatus(r: Row, s: Status) {
     try {
-      await saveWithBudgetOverride((budget_override_reason) => put(`/orders/${r.id}/status`, { status: s, budget_override_reason }));
+      await saveWithBudgetOverride((budget_override_reason) => saveWithCreditOverride((credit_override) =>
+        put(`/orders/${r.id}/status`, { status: s, budget_override_reason, credit_override })));
       toast('Đã cập nhật trạng thái.');
       load(r.id);
     } catch (e) {

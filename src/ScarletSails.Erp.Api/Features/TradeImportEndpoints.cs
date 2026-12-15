@@ -330,12 +330,16 @@ public static class TradeImportEndpoints
 
                     await tx.SaveAsync("t");
                     long vid;
+                    string? creditNote = null;
                     try
                     {
                         vid = await trade.SaveInTxAsync(conn, tx, companyId, userId, input, enforceBins: true);
                         await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, vid);
                         // Serial (144): đủ serial khi ghi sổ, chuỗi nhập / xuất của từng serial hợp lệ — như lưu trên màn hình.
                         await SerialStore.EnsureAsync(conn, tx, companyId, vid, []);
+                        // Hạn mức nợ khi ghi sổ hoá đơn bán: người có quyền duyệt vượt thì được nhập (ghi nhật ký duyệt vượt), không có quyền thì dòng báo lỗi.
+                        // Các hoá đơn trước trong cùng tệp đã tính vào dư nợ (cùng giao dịch).
+                        if (post == true) creditNote = await CreditEndpoints.EnforceInvoiceAsync(conn, tx, companyId, userId, canOverride, canOverride, vid);
                     }
                     catch (ErpException e) { await tx.RollbackAsync("t"); result.Add(Fail(ExcelRow(e.Message, lineRows, costRows))); continue; }
                     catch (PostgresException e) { await tx.RollbackAsync("t"); result.Add(Fail($"Không lưu được: {e.MessageText}")); continue; }
@@ -343,7 +347,7 @@ public static class TradeImportEndpoints
                     var v = await conn.QuerySingleAsync<(string No, decimal Total, decimal TotalFc)>(
                         "select voucher_no, total_amount_vnd, total_amount from vouchers where id = @vid", new { vid }, tx);
                     var ok = new VoucherImportEndpoints.ResultItem(grp.RowsLabel, f.RowNo, grp.Type, v.No, f.Date, partnerLabel, f.Description, lines.Count, v.Total,
-                        "create", null, vid);
+                        "create", creditNote is null ? null : $"Duyệt vượt: {creditNote}", vid);
                     result.Add(ok);
                     if (currency != "VND") fcOf[ok] = new Fc(currency, rate, v.TotalFc);
                 }

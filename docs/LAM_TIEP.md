@@ -77,6 +77,7 @@ Lưu ý:
 - ui/erp-281-shot.js (hướng dẫn chuẩn theo màn hình 240 — màn Phiếu thu, tự xoá bản riêng). Hướng dẫn: `node tests/guides-check.mjs`.
 - t280 (chống quét nâng cao 239: ngưỡng theo vai trò, bản ghi mồi — đơn vị T280, vai trò T280R / T280S, giả IP; trả cấu hình chống quét; mốc audit / sự kiện giữ nguyên nếu chạy lại) → ui/erp-280-shot.js (dùng vai trò đầu tiên + một đối tượng có phát sinh của đơn vị 1, tự trả lại)
 - t281 (hộp chat hướng dẫn 241: POST /assistant/help — đơn vị T281, fake_ai cổng 9581) → ui/erp-289-shot.js <cid T281> trước clean (kịch bản UI tự chạy lại fake_ai 9581).
+- t164 run → ui/erp-290-shot.js <cid T164> trước clean (hạn mức nợ: đổi trạng thái đơn bán, lập hoá đơn từ XML — hỏi Duyệt vượt).
 - t279 (trợ lý AI CRM 238: người liên hệ theo tên + chuyển khách tiềm năng — đơn vị T279, fake_ai cổng 9569) → ui/erp-279-shot.js <cid T279> trước clean. t273 cần API chạy với `App__PublicBaseUrl=http://localhost:5190 CrmCampaign__Enabled=false`.
 - t276 (đề xuất CRM của trợ lý: giai đoạn / cập nhật phiếu / lead, 235 — đơn vị T276, fake_ai cổng 9568; tạm tắt `ai_privacy.mask_tax_code` rồi bật lại) → ui/erp-276-shot.js <cid T276> trước clean (chạy từ C:/temp/uicheck với `NODE_PATH=C:/temp/uicheck/node_modules node <repo>/tests/live/ui/erp-276-shot.js`).
 - t273 (chiến dịch) cần API chạy với `App__PublicBaseUrl=http://localhost:5190` và `CrmCampaign__Enabled=false` (tác vụ nền không tranh lượt gửi với lệnh gửi tay); chạy xong khởi động lại API bình thường trước t237.

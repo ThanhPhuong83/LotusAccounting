@@ -59,7 +59,7 @@
 
 ## Mua, bán, kho (đợt 2)
 - "Đã lập hoá đơn" theo đơn hàng (người dùng chốt 15/12/2026) = chỉ hoá đơn / chứng từ mua đã ghi sổ; hoá đơn nháp hiện riêng (draft_invoiced_qty / draft_qty). Khi lập tiếp chứng từ từ đơn hoặc khoá dòng đơn vẫn trừ cả phần trên hoá đơn nháp để không lập trùng. "Đã giao" cũng chỉ chứng từ đã ghi sổ (người dùng 15/12), nháp ở draft_delivered_qty; Lập phiếu giao / hoá đơn bán trừ cả phần nháp.
-- Hạn mức nợ (người dùng 15/12): kiểm cả khi tự ghi sổ sau duyệt (AutoPostAsync → EnforceInvoiceAsync, không tự duyệt vượt — vượt thì để nháp, trả post_error). Đơn mở (OpenOrdersAsync) = phần chưa có hoá đơn đã ghi sổ, coi chứng từ đang kiểm (invoicingVoucherId = excludeVoucherId) là đã lập để không cộng hai lần.
+- Hạn mức nợ (người dùng 15/12): kiểm cả khi tự ghi sổ sau duyệt (AutoPostAsync → EnforceInvoiceAsync, không tự duyệt vượt — vượt thì để nháp, trả post_error). Đơn mở (OpenOrdersAsync) = phần chưa có hoá đơn đã ghi sổ, coi chứng từ đang kiểm (invoicingVoucherId = excludeVoucherId) là đã lập để không cộng hai lần. Mọi đường mới làm hoá đơn bán thành đã ghi sổ phải gọi EnforceInvoiceAsync; mọi đường mở đơn bán (status open) phải gọi EnforceAsync với phần đơn chưa lập hoá đơn.
 - Chứng từ hàng hoá dùng chung bảng `vouchers` (loại HD/TL/MH/TM/NK/XK/CK, `Domain/Trade.cs`), dòng hàng ở
   `trade_lines`. Chỉ thao tác qua `/api/trade-vouchers` — `/api/vouchers` từ chối sửa/xoá/ghi sổ loại này.
 - `TradeService.RebuildAsync` dựng lại từ dòng hàng: giá vốn → `voucher_lines` (cả nháp, là bút toán dự kiến)

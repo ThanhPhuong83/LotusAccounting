@@ -199,20 +199,21 @@ public static class CreditEndpoints
     /// <summary>
     /// Kiểm khi lưu; chặn (409) nếu chế độ block và chưa duyệt vượt. Duyệt vượt cần quyền credit.override — ghi nhật ký.
     /// adding = phần tăng nợ; đơn hàng: orderId = đơn đang lưu, exposure = số mới của cả đơn.
+    /// Trả lời báo vượt khi đã duyệt vượt (màn nhập hàng loạt hiện lại), null khi không vượt / không chặn.
     /// </summary>
-    public static async Task EnforceAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, bool canOverride, bool overrideRequested,
+    public static async Task<string?> EnforceAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, bool canOverride, bool overrideRequested,
         int partnerId, decimal adding, long? excludeVoucherId, string label, int? orderId = null, decimal? exposure = null)
     {
-        if (adding <= 0) return;
+        if (adding <= 0) return null;
         var p = await PolicyAsync(conn, companyId, tx);
-        if (p.Mode != "block") return;
+        if (p.Mode != "block") return null;
         var r = CreditControl.Evaluate(p, await StateAsync(conn, companyId, partnerId, exposure ?? adding, excludeVoucherId, tx, p.IncludeOrders, orderId, 0,
             orderId is null ? null : adding));
-        if (!r.Blocked) return;
+        if (!r.Blocked) return null;
         if (overrideRequested && canOverride)
         {
             await Audit.WriteAsync(conn, tx, companyId, userId, "credit-override", "partners", partnerId, $"{label}: {string.Join(" ", r.Messages)}");
-            return;
+            return string.Join(" ", r.Messages);
         }
         throw new ErpException(string.Join(" ", r.Messages) + (canOverride
             ? " Chọn \"Duyệt vượt\" để vẫn lưu."
@@ -220,15 +221,15 @@ public static class CreditEndpoints
     }
 
     /// <summary>Hoá đơn bán (HD) đã ghi sổ: số tăng = phần ghi Nợ 131 của chính chứng từ cho khách đó.</summary>
-    public static async Task EnforceInvoiceAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, bool canOverride, bool overrideRequested,
+    public static async Task<string?> EnforceInvoiceAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, bool canOverride, bool overrideRequested,
         long voucherId)
     {
         var v = await conn.QuerySingleOrDefaultAsync<(string Type, string Status, int? PartnerId, string No)>(
             "select voucher_type, status, partner_id, voucher_no from vouchers where id = @voucherId", new { voucherId }, tx);
-        if (v.Type != "HD" || v.Status != "posted" || v.PartnerId is not int pid) return;
+        if (v.Type != "HD" || v.Status != "posted" || v.PartnerId is not int pid) return null;
         var adding = await conn.ExecuteScalarAsync<decimal>("""
             select coalesce(sum(debit - credit), 0) from ledger_entries where voucher_id = @voucherId and account like '131%' and partner_id = @pid
             """, new { voucherId, pid }, tx);
-        await EnforceAsync(conn, tx, companyId, userId, canOverride, overrideRequested, pid, adding, voucherId, $"hoá đơn {v.No}");
+        return await EnforceAsync(conn, tx, companyId, userId, canOverride, overrideRequested, pid, adding, voucherId, $"hoá đơn {v.No}");
     }
 }

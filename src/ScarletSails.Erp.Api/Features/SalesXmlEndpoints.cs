@@ -8,7 +8,9 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record SalesXmlLineMap(int Stt, int? ItemId, bool NewService = false);
 /// <param name="CustomerId">Khách hàng khi hoá đơn không có MST người mua (khách lẻ); có MST thì theo MST (chưa có thì tạo).</param>
-public sealed record SalesXmlCreateInput(string Xml, int? CustomerId, int? WarehouseId, string? HeaderAccount, bool Post, List<SalesXmlLineMap>? Lines);
+/// <param name="CreditOverride">Ghi sổ vượt hạn mức nợ (chế độ chặn) — cần quyền credit.override, ghi nhật ký.</param>
+public sealed record SalesXmlCreateInput(string Xml, int? CustomerId, int? WarehouseId, string? HeaderAccount, bool Post, List<SalesXmlLineMap>? Lines,
+    bool CreditOverride = false);
 
 /// <summary>
 /// Nhập hoá đơn bán từ tệp XML hoá đơn điện tử đơn vị đã xuất ngoài phần mềm (trên cổng nhà cung cấp hoá đơn): chỉ hoá đơn có MST người bán = MST đơn vị;
@@ -192,6 +194,8 @@ public static class SalesXmlEndpoints
             var vid = await trade.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new TradeInput("HD", null, date, date, customerId,
                 buyerTax is null && !string.IsNullOrWhiteSpace(inv.BuyerName) ? inv.BuyerName.Trim() : null, null, null, desc, header,
                 inv.Series, inv.Number, inv.Date, null, null, 0, i.Post, lines, inv.Currency, inv.ExchangeRate));
+            // Hạn mức nợ: ghi sổ ngay thì kiểm như ghi sổ hoá đơn bán trên màn hình.
+            if (i.Post) await CreditEndpoints.EnforceInvoiceAsync(conn, tx, companyId, ctx.UserId(), ctx.User.HasPerm(Perm.CreditOverride), i.CreditOverride, vid);
             // Hoá đơn đã xuất ngoài phần mềm (120): màn hoá đơn điện tử không phát hành lại.
             await conn.ExecuteAsync("update vouchers set invoice_external = true where id = @vid", new { vid }, tx);
             var v = await conn.QuerySingleAsync<(string No, decimal Net, decimal Vat)>("""

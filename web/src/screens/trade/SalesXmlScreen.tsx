@@ -8,6 +8,7 @@ import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openTradeVoucher } from './tradeTypes';
 import { ImportHistoryButton } from '../../components/ImportHistory';
+import { saveWithCreditOverride } from './CreditNotice';
 
 type Line = {
   stt: number; code: string | null; name: string; unit: string | null; quantity: number; unit_price: number; discount: number; amount: number;
@@ -73,10 +74,12 @@ export function SalesXmlScreen() {
 
   async function create(c: Card): Promise<boolean> {
     try {
-      const r = await post<{ voucher_id: number; voucher_no: string; warnings: string[] }>('/sales-xml/create', {
+      // Ghi sổ vượt hạn mức nợ: máy chủ chặn (409) — người có quyền được hỏi duyệt vượt rồi gửi lại.
+      const r = await saveWithCreditOverride((credit_override) => post<{ voucher_id: number; voucher_no: string; warnings: string[] }>('/sales-xml/create', {
         xml: c.xml, customer_id: c.invoice?.buyer_tax_code ? null : retail ? Number(retail) : null, warehouse_id: wh, header_account: header, post: postNow,
         lines: (c.lines ?? []).map((l) => ({ stt: l.stt, item_id: c.map[l.stt] && c.map[l.stt] !== NEW_SERVICE ? Number(c.map[l.stt]) : null, new_service: c.map[l.stt] === NEW_SERVICE })),
-      }, c.run ? { 'X-Import-Run': c.run } : undefined);
+        credit_override,
+      }, c.run ? { 'X-Import-Run': c.run } : undefined));
       setCards((cs) => cs.map((x) => (x === c ? { ...x, done: r, error: undefined } : x)));
       return true;
     } catch (e) {

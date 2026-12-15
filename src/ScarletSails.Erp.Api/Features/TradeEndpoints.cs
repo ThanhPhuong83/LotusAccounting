@@ -16,7 +16,7 @@ public sealed record OrderInput(string Kind, string? OrderNo, DateTime OrderDate
     string? Description, string? Status, List<OrderLineInput> Lines, string? Currency = null, decimal? ExchangeRate = null, bool CreditOverride = false,
     DateTime? ValidUntil = null, int? SalespersonId = null, int? SourceOrderId = null, int? ContractId = null, int? RequestId = null,
     string? BudgetOverrideReason = null);
-public sealed record OrderStatusInput(string Status, string? BudgetOverrideReason = null);
+public sealed record OrderStatusInput(string Status, string? BudgetOverrideReason = null, bool CreditOverride = false);
 
 /// <summary>Bán hàng, mua hàng, kho: danh mục hàng/kho, tồn đầu kỳ, chứng từ hàng hoá, đơn hàng, báo cáo kho.</summary>
 public static class TradeEndpoints
@@ -774,13 +774,23 @@ public static class TradeEndpoints
             await using var conn = await db.OpenAsync();
             await DataScopeGuard.OrderAsync(ctx, conn, id);
             await using var tx = await conn.BeginTransactionAsync();
-            var kind = await conn.ExecuteScalarAsync<string?>("select kind from orders where id = @id and company_id = @c for update", new { id, c = ctx.CompanyId() }, tx)
-                ?? throw new ErpException("Không tìm thấy đơn hàng.", 404);
+            var cur = await conn.QuerySingleOrDefaultAsync<(string Kind, string Status, int PartnerId, string OrderNo)>(
+                "select kind, status, partner_id, order_no from orders where id = @id and company_id = @c for update",
+                new { id, c = ctx.CompanyId() }, tx);
+            var kind = cur.Kind ?? throw new ErpException("Không tìm thấy đơn hàng.", 404);
             // Kiểm soát ngân sách (165): mở lại / chuyển nháp sang đang thực hiện đề nghị mua, đơn mua làm phát sinh cam kết.
             var gate = kind is "PR" or "PO" ? await BudgetControlService.BeginAsync(conn, tx, ctx.CompanyId()) : null;
             await conn.ExecuteAsync("update orders set status = @status, updated_by = @u, updated_at = now() where id = @id", new { status, id, u = ctx.UserId() }, tx);
             // Huỷ / mở lại đơn mua theo đề nghị → đề nghị tính lại đã đặt mua đủ hay chưa (142).
             await RefreshRequestAsync(conn, tx, await conn.ExecuteScalarAsync<int?>("select request_id from orders where id = @id and kind = 'PO'", new { id }, tx));
+            // Hạn mức nợ: đơn bán chuyển sang Đang thực hiện (nháp / huỷ / xong → mở) làm tăng nợ dự kiến — kiểm như khi lưu đơn.
+            // Chỉ tính phần chưa lập hoá đơn (phần đã lập nằm trong dư nợ 131, cộng cả đơn là tính hai lần).
+            if (kind == "SO" && status == "open" && cur.Status != "open")
+            {
+                var rest = (await CreditEndpoints.OpenOrdersAsync(conn, ctx.CompanyId(), cur.PartnerId, null, id, tx)).GetValueOrDefault(cur.PartnerId);
+                await CreditEndpoints.EnforceAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm(Perm.CreditOverride), input.CreditOverride,
+                    cur.PartnerId, rest, null, $"đơn bán {cur.OrderNo}", id, rest);
+            }
             if (gate is not null)
                 await gate.EnforceAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), new BudgetDocRef(kind, id), BudgetOverride.Of(ctx, input.BudgetOverrideReason));
             await Audit.WriteAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), "status", "order", id, status);

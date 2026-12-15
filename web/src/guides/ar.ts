@@ -361,7 +361,8 @@ Theo dõi hạn mức nợ từng khách hàng và từng nhóm khách: dư nợ
 - Người có quyền duyệt vượt, khi lưu trên đơn hoặc hoá đơn, được hỏi Duyệt vượt; mỗi lần duyệt ghi nhật ký.
 - Bấm Ghi sổ trên danh sách [[sales/invoices]] cũng kiểm hạn mức nhưng không có lựa chọn duyệt vượt: mở hoá đơn, lưu có ghi sổ và chọn Duyệt vượt.
 - Hoá đơn tự ghi sổ sau khi duyệt xong ([[sys/approval-rules]] có Tự ghi sổ) cũng kiểm hạn mức, không tự duyệt vượt: vượt ở chế độ chặn thì việc duyệt vẫn xong nhưng hoá đơn để nháp và phần mềm báo lý do — người có quyền mở hoá đơn, ghi sổ với Duyệt vượt.
-- Chưa kiểm hạn mức: hoá đơn nhập từ tệp Excel / XML, đổi trạng thái đơn bán từ danh sách. Xem lại màn này sau khi nhập hàng loạt.
+- Đổi trạng thái đơn bán sang Đang thực hiện ngay trên danh sách [[sales/orders]] cũng kiểm, theo phần đơn chưa lập hoá đơn; người có quyền được hỏi Duyệt vượt.
+- Nhập hoá đơn bán từ tệp có ghi sổ luôn cũng kiểm. Từ XML ([[sales/xml-import]]): hoá đơn vượt bị chặn, người có quyền được hỏi Duyệt vượt. Từ Excel ([[sales/excel-import]]): không có quyền duyệt vượt thì dòng báo lỗi; có quyền thì nhập được, dòng ghi "Duyệt vượt: …" ngay từ bước Kiểm tra. Nhập ở dạng nháp thì không kiểm.
 - Số ngày cho phép quá hạn từ 0 đến 365.
 
 # Lưu ý
