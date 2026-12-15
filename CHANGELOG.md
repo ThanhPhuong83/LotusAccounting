@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-15 — Chống quét dữ liệu: hạn mức và dấu người xuất cho mọi tệp Excel / PDF
+- Hạn mức xuất dữ liệu nay áp cho cả các điểm xuất riêng: báo cáo tài chính và thuyết minh (Excel / PDF), bảng kê hoá đơn điện tử sai sót / tổng hợp, biên bản đối chiếu nội bộ, tờ khai giao dịch liên kết, quyết toán TNDN, tờ khai nhà thầu, bảng kê mua vào không hoá đơn, bảng kê chiết khấu, sổ công trình, bảng kê trừ lương hoàn ứng, sao lưu Excel, in chứng từ / thư xác nhận công nợ hàng loạt.
+- Thêm **số tệp tối đa mỗi tài khoản mỗi ngày** (mặc định không giới hạn) — chặn kéo dữ liệu bằng nhiều tệp nhỏ.
+- Dấu "Xuất bởi … lúc …" ghi lên tệp dữ liệu; biểu mẫu / báo cáo (BCTC, tờ khai, bảng kê, biên bản) chỉ ghi khi bật **Ghi dấu cả lên biểu mẫu** (mặc định tắt vì có thể nộp cơ quan thuế / ngân hàng). Chứng từ in hàng loạt, hoá đơn điện tử, tệp XML và CSV không ghi dấu.
+
 ## 2026-12-15 — Chống quét dữ liệu (bot AI, kéo dữ liệu hàng loạt)
 - Thẻ mới **Chống quét dữ liệu** ở **Hệ thống › Phiên đăng nhập** (quản trị), mặc định bật:
   - **Giới hạn tốc độ**: mỗi tài khoản tối đa 1.200 lượt gọi / phút, mỗi địa chỉ IP 3.000 lượt / phút (kể cả chưa đăng nhập — chặn dò mật khẩu dồn dập). Vượt thì tạm chặn vài giây và báo rõ.

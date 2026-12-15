@@ -173,7 +173,7 @@ public static class TaxExtraEndpoints
                 """, new { companyId });
             var pdf = VoucherPrint.NoInvoicePurchaseSheet(new NoInvoiceDoc(company, from.Date, to.Date, place?.Trim(), buyer?.Trim(), lines));
             return Results.File(pdf, Pdf.ContentType, $"Bang_ke_01TNDN_{from:yyyyMMdd}_{to:yyyyMMdd}.pdf");
-        }).RequirePerm(Perm.ReportView);
+        }).RequirePerm(Perm.ReportView).DataExport(ExportKind.Form);
 
         // ---- Lịch hạn nộp (Luật Quản lý thuế): GTGT / TNCN theo tháng hoặc quý, tạm nộp TNDN quý, quyết toán năm, BCTC, lệ phí môn bài (đến 2025);
         // tờ khai TTĐB / tài nguyên theo tháng khi đơn vị có phát sinh.

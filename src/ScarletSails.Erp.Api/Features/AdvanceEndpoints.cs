@@ -301,7 +301,7 @@ public static class AdvanceEndpoints
                 $"Khấu trừ hoàn ứng {month:00}/{year}: {rows.Count} nhân viên, {rows.Sum(r => r.Amount):#,0} đ, mã {code}");
             return Results.File(AdvancePayroll.HrmWorkbook(rows, year, month, code, deductionName, company), Excel.ContentType,
                 $"gan-khau-tru-hoan-ung-{year}-{month:00}.xlsx");
-        }).RequirePerm(Perm.ReportView);
+        }).RequirePerm(Perm.ReportView).DataExport(ExportKind.Data);
 
         // HRM lấy khoản trừ lương hoàn ứng của tháng: header X-Api-Key (khoá phạm vi payroll — cùng khoá gửi bảng lương), không dùng phiên đăng nhập.
         api.MapGet("/integrations/payroll-deductions", async (HttpContext ctx, Db db, int year, int month) =>

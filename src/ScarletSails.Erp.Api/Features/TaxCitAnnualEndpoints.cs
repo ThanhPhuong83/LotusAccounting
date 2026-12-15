@@ -248,7 +248,7 @@ public static class TaxCitAnnualEndpoints
             return kind == "pdf"
                 ? Results.File(CitAnnualPrint.Pdf(d), Pdf.ContentType, name + ".pdf")
                 : Results.File(CitAnnualPrint.Excel(d), Excel.ContentType, name + ".xlsx");
-        }).RequirePerm(Perm.ReportView);
+        }).RequirePerm(Perm.ReportView).DataExport(ExportKind.Form);
 
         // Bút toán chênh lệch quyết toán: số phải nộp (D) − chi phí thuế đã ghi nhận trong năm (8211), ngày 31/12; đánh dấu để Nộp thuế tách hạn 31/03.
         t.MapPost("/cit-annual/settle", async (HttpContext ctx, Db db, VoucherService vouchers, CitAnnualInput i) =>

@@ -230,6 +230,6 @@ public static class ContractorTaxEndpoints
                 """, new { companyId });
             var pdf = VoucherPrint.ContractorDeclaration(company, from.Date, to.Date, lines);
             return Results.File(pdf, Pdf.ContentType, $"To_khai_01NTNN_{from:yyyyMMdd}_{to:yyyyMMdd}.pdf");
-        }).RequirePerm(Perm.ReportView);
+        }).RequirePerm(Perm.ReportView).DataExport(ExportKind.Form);
     }
 }

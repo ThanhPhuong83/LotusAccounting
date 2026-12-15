@@ -11,6 +11,7 @@ type Range = { range: string; note: string | null };
 type Guard = {
   enabled: boolean; user_per_minute: number; ip_per_minute: number; window_minutes: number; read_limit: number; detail_limit: number;
   end_session: boolean; notify: boolean; block_bots: boolean; bot_agents: string[]; exempt_ranges: Range[]; export_rows_per_day: number; export_stamp: boolean;
+  export_files_per_day: number; stamp_forms: boolean;
   emergency_disabled: boolean; current_ip: string | null; last24h: Record<string, number>; kinds: Record<string, string>; actions: Record<string, string>;
   limits: { bots: number; ranges: number };
 };
@@ -97,6 +98,7 @@ export function ScrapeGuardPanel() {
         read_limit: d!.read_limit, detail_limit: d!.detail_limit, end_session: d!.end_session, notify: d!.notify, block_bots: d!.block_bots,
         bot_agents: lines(bots), exempt_ranges: lines(ranges).map((range) => ({ range, note: null })),
         export_rows_per_day: d!.export_rows_per_day, export_stamp: d!.export_stamp,
+        export_files_per_day: d!.export_files_per_day, stamp_forms: d!.stamp_forms,
       });
       toast(d!.enabled ? 'Đã lưu — chống quét dữ liệu đang bật.' : 'Đã lưu (chống quét dữ liệu đang tắt).');
       await load();
@@ -176,12 +178,17 @@ export function ScrapeGuardPanel() {
       </div>
 
       <div className="card">
-        <div className="card-title">Xuất dữ liệu (Excel / PDF / CSV của lưới, báo cáo phân tích, báo cáo tự thiết kế)</div>
+        <div className="card-title">Xuất dữ liệu (Excel / PDF / CSV của lưới, báo cáo, BCTC, tờ khai, bảng kê, in hàng loạt, sao lưu Excel)</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24 }}>
           {num('export_rows_per_day', 'Số dòng tối đa mỗi tài khoản mỗi ngày', 'sg-export-limit', '0 = không giới hạn; tính theo ngày giờ Việt Nam')}
+          {num('export_files_per_day', 'Số tệp tối đa mỗi tài khoản mỗi ngày', 'sg-export-files', '0 = không giới hạn; chặn kéo dữ liệu bằng nhiều tệp nhỏ')}
         </div>
         <label className="fld-check" style={{ display: 'flex', marginTop: 8 }}><input type="checkbox" data-testid="sg-stamp" checked={d.export_stamp} onChange={(e) => set({ export_stamp: e.target.checked })} />
           Ghi "Xuất bởi &lt;tài khoản&gt; lúc &lt;giờ&gt;" ở chân trang tệp Excel / PDF (truy được nguồn khi tệp bị phát tán)</label>
+        <label className="fld-check" style={{ display: 'flex', marginTop: 4, marginLeft: 22 }}><input type="checkbox" data-testid="sg-stamp-forms" disabled={!d.export_stamp} checked={d.stamp_forms}
+          onChange={(e) => set({ stamp_forms: e.target.checked })} />
+          Ghi dấu cả lên biểu mẫu / báo cáo (BCTC, thuyết minh, tờ khai, bảng kê hoá đơn, biên bản đối chiếu)</label>
+        <div className="muted small" style={{ marginLeft: 22 }}>Mặc định tắt vì các biểu mẫu này có thể nộp cơ quan thuế / ngân hàng. Chứng từ in hàng loạt và thư xác nhận công nợ chỉ tính hạn mức, không ghi dấu; tệp CSV không ghi dấu được (sẽ làm hỏng tệp khi nhập lại).</div>
       </div>
 
       <div style={{ display: 'flex', gap: 8 }}>

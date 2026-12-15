@@ -397,7 +397,7 @@ public static class IntraEndpoints
             return format == "pdf"
                 ? Results.File(IntraPrint.Pdf(d), "application/pdf", name + ".pdf")
                 : Results.File(IntraPrint.Excel(d), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name + ".xlsx");
-        }).RequirePerm(Perm.ReportView);
+        }).RequirePerm(Perm.ReportView).DataExport(ExportKind.Form);
     }
 
     // ---------------------------------------------------------------- xử lý chứng từ nội bộ

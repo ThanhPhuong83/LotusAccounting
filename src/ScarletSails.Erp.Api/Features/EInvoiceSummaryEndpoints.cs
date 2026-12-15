@@ -402,7 +402,7 @@ public static class EInvoiceSummaryEndpoints
             await using var conn = await db.OpenAsync();
             var (h, r) = await LoadAsync(conn, null, ctx.CompanyId(), id);
             return Results.File(FormXlsx(Doc(h, r)), Excel.ContentType, FileName(h, "xlsx"));
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).DataExport(ExportKind.Form);
 
         g.MapPost("", async (HttpContext ctx, Db db, SummaryInput i) =>
         {

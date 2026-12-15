@@ -117,48 +117,61 @@ public sealed class ScrapeGuard(Db db, IConfiguration cfg, ILogger<ScrapeGuard> 
         return u.Username is null ? null : ScrapeRules.Stamp(u.Username, u.FullName, TodoDigest.VnNow(DateTime.UtcNow));
     }
 
-    /// <summary>Trước khi đưa việc xuất nền vào hàng chờ: đã hết hạn mức hôm nay thì từ chối ngay.</summary>
+    /// <summary>Trước khi đưa việc xuất nền vào hàng chờ: đã hết hạn mức (dòng hoặc số tệp) hôm nay thì từ chối ngay.</summary>
     public async Task PrecheckExportAsync(IDbConnection conn, int userId, int? companyId, string what)
     {
         var s = await SettingsAsync(conn);
-        if (EmergencyDisabled || !s.Enabled || s.ExportRowsPerDay <= 0) return;
-        var used = await conn.ExecuteScalarAsync<long>("select coalesce((select rows from export_usage where user_id = @userId and day = @day), 0)",
-            new { userId, day = Today() });
-        if (used >= s.ExportRowsPerDay) await RejectAsync(conn, userId, companyId, what, used, 0, s.ExportRowsPerDay);
+        if (EmergencyDisabled || !s.Enabled || (s.ExportRowsPerDay <= 0 && s.ExportFilesPerDay <= 0)) return;
+        var (used, files) = await UsageAsync(conn, userId, Today());
+        if (s.ExportFilesPerDay > 0 && files >= s.ExportFilesPerDay) await RejectFilesAsync(conn, userId, companyId, what, files, s.ExportFilesPerDay);
+        if (s.ExportRowsPerDay > 0 && used >= s.ExportRowsPerDay) await RejectAsync(conn, userId, companyId, what, used, 0, s.ExportRowsPerDay);
     }
 
     /// <summary>
-    /// Tính số dòng sắp xuất vào hạn mức của ngày (giờ Việt Nam). Vượt → ghi sự kiện, ErpException 429 (không trả tệp).
+    /// Tính số dòng sắp xuất (và một tệp) vào hạn mức của ngày (giờ Việt Nam). Vượt hạn mức dòng hoặc số tệp → ghi sự kiện, ErpException 429 (không trả tệp).
     /// Hạn mức 0 / tắt bảo vệ vẫn ghi số đã xuất để quản trị xem thống kê.
     /// </summary>
     public async Task ConsumeExportAsync(IDbConnection conn, int userId, int? companyId, long rows, string what)
     {
         var s = await SettingsAsync(conn);
-        var limit = EmergencyDisabled || !s.Enabled ? 0 : s.ExportRowsPerDay;
+        var off = EmergencyDisabled || !s.Enabled;
+        var limit = off ? 0 : s.ExportRowsPerDay;
+        var flimit = off ? 0 : s.ExportFilesPerDay;
         var day = Today();
         if (limit > 0 && rows > limit)
         {
-            var used0 = await conn.ExecuteScalarAsync<long>("select coalesce((select rows from export_usage where user_id = @userId and day = @day), 0)", new { userId, day });
+            var (used0, _) = await UsageAsync(conn, userId, day);
             await RejectAsync(conn, userId, companyId, what, used0, rows, limit);
         }
         var after = await conn.ExecuteScalarAsync<long?>("""
             insert into export_usage (user_id, day, rows, files) values (@userId, @day, @rows, 1)
             on conflict (user_id, day) do update set rows = export_usage.rows + excluded.rows, files = export_usage.files + 1
-                where @limit = 0 or export_usage.rows + excluded.rows <= @limit
+                where (@limit = 0 or export_usage.rows + excluded.rows <= @limit) and (@flimit = 0 or export_usage.files + 1 <= @flimit)
             returning rows
-            """, new { userId, day, rows, limit });
+            """, new { userId, day, rows, limit, flimit });
         if (after is null)
         {
-            var used = await conn.ExecuteScalarAsync<long>("select rows from export_usage where user_id = @userId and day = @day", new { userId, day });
+            var (used, files) = await UsageAsync(conn, userId, day);
+            if (flimit > 0 && files >= flimit) await RejectFilesAsync(conn, userId, companyId, what, files, flimit);
             await RejectAsync(conn, userId, companyId, what, used, rows, limit);
         }
     }
+
+    private static async Task<(long Rows, int Files)> UsageAsync(IDbConnection conn, int userId, DateTime day)
+        => await conn.QuerySingleOrDefaultAsync<(long, int)>("select rows, files from export_usage where user_id = @userId and day = @day", new { userId, day });
 
     private async Task RejectAsync(IDbConnection conn, int userId, int? companyId, string what, long used, long rows, int limit)
     {
         await LogAsync(new Event("export_quota", "reject", userId, companyId, null, null, what, (int)Math.Min(int.MaxValue, used + rows), limit,
             $"Đã xuất {used:N0} dòng hôm nay, tệp mới {rows:N0} dòng"), conn);
         throw new ErpException(ScrapeRules.ExportQuotaMessage(used, rows, limit), 429);
+    }
+
+    private async Task RejectFilesAsync(IDbConnection conn, int userId, int? companyId, string what, int files, int limit)
+    {
+        await LogAsync(new Event("export_quota", "reject", userId, companyId, null, null, what, files + 1, limit,
+            $"Đã xuất {files:N0} tệp hôm nay (hạn mức {limit:N0} tệp / ngày)"), conn);
+        throw new ErpException(ScrapeRules.ExportFilesMessage(files, limit), 429);
     }
 
     private static DateTime Today() => TodoDigest.VnNow(DateTime.UtcNow).Date;
@@ -313,7 +326,8 @@ public sealed class ScrapeGuardMiddleware(RequestDelegate next)
 }
 
 public sealed record ScrapeSettingsInput(bool Enabled, int UserPerMinute, int IpPerMinute, int WindowMinutes, int ReadLimit, int DetailLimit, bool EndSession,
-    bool Notify, bool BlockBots, string[]? BotAgents, List<IpRangeEntry>? ExemptRanges, int ExportRowsPerDay, bool ExportStamp);
+    bool Notify, bool BlockBots, string[]? BotAgents, List<IpRangeEntry>? ExemptRanges, int ExportRowsPerDay, bool ExportStamp,
+    int ExportFilesPerDay = 0, bool StampForms = false);
 
 public static class ScrapeGuardEndpoints
 {
@@ -332,6 +346,7 @@ public static class ScrapeGuardEndpoints
                 enabled = s.Enabled, user_per_minute = s.UserPerMinute, ip_per_minute = s.IpPerMinute, window_minutes = s.WindowMinutes, read_limit = s.ReadLimit,
                 detail_limit = s.DetailLimit, end_session = s.EndSession, notify = s.Notify, block_bots = s.BlockBots, bot_agents = s.BotAgents,
                 exempt_ranges = s.ExemptRanges, export_rows_per_day = s.ExportRowsPerDay, export_stamp = s.ExportStamp,
+                export_files_per_day = s.ExportFilesPerDay, stamp_forms = s.StampForms,
                 emergency_disabled = guard.EmergencyDisabled,
                 current_ip = ctx.Connection.RemoteIpAddress is { } ip ? IpRule.Normalize(ip).ToString() : null,
                 last24h = ScrapeRules.KindLabels.Keys.ToDictionary(k => k, k => stats.GetValueOrDefault(k)),
@@ -346,7 +361,7 @@ public static class ScrapeGuardEndpoints
             {
                 Enabled = i.Enabled, UserPerMinute = i.UserPerMinute, IpPerMinute = i.IpPerMinute, WindowMinutes = i.WindowMinutes, ReadLimit = i.ReadLimit,
                 DetailLimit = i.DetailLimit, EndSession = i.EndSession, Notify = i.Notify, BlockBots = i.BlockBots, BotAgents = i.BotAgents ?? [],
-                ExportRowsPerDay = i.ExportRowsPerDay, ExportStamp = i.ExportStamp,
+                ExportRowsPerDay = i.ExportRowsPerDay, ExportStamp = i.ExportStamp, ExportFilesPerDay = i.ExportFilesPerDay, StampForms = i.StampForms,
             };
             var errs = ScrapeRules.Validate(s, out var bots);
             var (ranges, re) = IpAccessRules.Clean(i.ExemptRanges, "Dải IP miễn");
@@ -358,17 +373,18 @@ public static class ScrapeGuardEndpoints
             await conn.ExecuteAsync("""
                 update scrape_guard_settings set enabled = @Enabled, user_per_minute = @UserPerMinute, ip_per_minute = @IpPerMinute, window_minutes = @WindowMinutes,
                        read_limit = @ReadLimit, detail_limit = @DetailLimit, end_session = @EndSession, notify = @Notify, block_bots = @BlockBots, bot_agents = @bots,
-                       exempt_ranges = @ranges::jsonb, export_rows_per_day = @ExportRowsPerDay, export_stamp = @ExportStamp, updated_at = now(), updated_by = @by
+                       exempt_ranges = @ranges::jsonb, export_rows_per_day = @ExportRowsPerDay, export_stamp = @ExportStamp,
+                       export_files_per_day = @ExportFilesPerDay, stamp_forms = @StampForms, updated_at = now(), updated_by = @by
                 where id = 1
                 """, new
             {
                 s.Enabled, s.UserPerMinute, s.IpPerMinute, s.WindowMinutes, s.ReadLimit, s.DetailLimit, s.EndSession, s.Notify, s.BlockBots, bots,
-                ranges = JsonSerializer.Serialize(ranges, IpAccessGuard.Json), s.ExportRowsPerDay, s.ExportStamp, by = ctx.UserId(),
+                ranges = JsonSerializer.Serialize(ranges, IpAccessGuard.Json), s.ExportRowsPerDay, s.ExportStamp, s.ExportFilesPerDay, s.StampForms, by = ctx.UserId(),
             }, tx);
             await Audit.WriteAsync(conn, tx, null, ctx.UserId(), "update", "scrape_guard", 1,
                 $"{(s.Enabled ? "bật" : "tắt")}; {s.UserPerMinute}/phút/tài khoản; {s.IpPerMinute}/phút/IP; đọc {s.ReadLimit}, mở từng bản ghi {s.DetailLimit} / {s.WindowMinutes} phút; " +
                 $"kết thúc phiên {s.EndSession}; email {s.Notify}; chặn bot {s.BlockBots} ({bots.Length} mẫu); miễn {string.Join(", ", ranges.Select(r => r.Range))}; " +
-                $"xuất {s.ExportRowsPerDay} dòng/ngày; dấu người xuất {s.ExportStamp}");
+                $"xuất {s.ExportRowsPerDay} dòng/ngày, {s.ExportFilesPerDay} tệp/ngày; dấu người xuất {s.ExportStamp}, cả biểu mẫu {s.StampForms}");
             await tx.CommitAsync();
             guard.Invalidate();
             return Results.Ok();

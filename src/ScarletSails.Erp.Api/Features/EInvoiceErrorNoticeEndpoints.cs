@@ -278,7 +278,7 @@ public static class EInvoiceErrorNoticeEndpoints
             await using var conn = await db.OpenAsync();
             var (h, l) = await LoadAsync(conn, null, ctx.CompanyId(), id);
             return Results.File(FormXlsx(Doc(h, l)), Excel.ContentType, $"04_SS_HDDT_{h.NoticeDate:yyyyMMdd}_{h.Id}.xlsx");
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).DataExport(ExportKind.Form);
 
         g.MapPost("", async (HttpContext ctx, Db db, ErrorNoticeInput i) =>
         {

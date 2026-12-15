@@ -403,7 +403,7 @@ public static class ConstructionEndpoints
             var at = (asOf ?? DateTime.Today).Date;
             var rows = await ListAsync(db, ctx.CompanyId(), at);
             return Results.File(Excel(rows, at), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Hop dong xay dung {at:yyyyMMdd}.xlsx");
-        }).RequirePerm(Perm.ReportView);
+        }).RequirePerm(Perm.ReportView).DataExport(ExportKind.Data);
     }
 
     private static async Task<IResult> SaveAsync(HttpContext ctx, Db db, int? id, ConstructionInput i)

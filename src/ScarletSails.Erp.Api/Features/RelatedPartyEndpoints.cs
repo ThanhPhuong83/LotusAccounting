@@ -403,7 +403,7 @@ public static class RelatedPartyEndpoints
             return kind == "pdf"
                 ? Results.File(RelatedPartyPrint.Pdf(d), Pdf.ContentType, name + ".pdf")
                 : Results.File(RelatedPartyPrint.Excel(d), Excel.ContentType, name + ".xlsx");
-        }).RequirePerm(Perm.ReportView);
+        }).RequirePerm(Perm.ReportView).DataExport(ExportKind.Form);
     }
 
     private sealed record PartyValues(string Code, string Name, string Country, string? TaxCode, string? Reason, string[] Forms, string? Note, List<int> Partners);

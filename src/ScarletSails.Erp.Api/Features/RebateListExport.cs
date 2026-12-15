@@ -149,6 +149,6 @@ public static class RebateListExport
                 h.PeriodFrom, h.PeriodTo, h.SettleDate, h.AdjustInvoices);
             var safe = string.Concat(h.Code.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
             return Results.File(Xlsx(head, rows), Excel.ContentType, $"Bang_ke_CKTM_{safe}_{h.PeriodFrom:yyyyMMdd}.xlsx");
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).DataExport(ExportKind.Data);
     }
 }

@@ -175,6 +175,8 @@ app.UseAuthentication();
 // Chống quét dữ liệu (236): bot AI → 403, quá tốc độ → 429, đọc bất thường → cảnh báo / kết thúc phiên; X-Robots-Tag cho mọi phản hồi API.
 app.UseMiddleware<ScrapeGuardMiddleware>();
 app.UseAuthorization();
+// Điểm xuất tệp riêng gắn DataExport (237): trừ hạn mức xuất trong ngày, đóng dấu người xuất theo loại (sau khi đã kiểm quyền).
+app.UseMiddleware<ExportGuardMiddleware>();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 

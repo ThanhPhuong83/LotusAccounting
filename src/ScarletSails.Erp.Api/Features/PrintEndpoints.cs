@@ -47,7 +47,7 @@ public static class PrintEndpoints
             var files = new List<byte[]>();
             foreach (var id in found) files.Add(VoucherPrint.Voucher(await VoucherDocAsync(conn, companyId, id), bilingual == true, copies ?? 1));
             return Results.File(Pdf.Merge(files), Pdf.ContentType, $"{t}_{from:yyyyMMdd}_{to:yyyyMMdd}.pdf");
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).DataExport(ExportKind.Document);
 
         api.MapGroup("/trade-vouchers").RequireAuthorization().CompanyScope().MapGet("/{id:long}/pdf", async (HttpContext ctx, Db db, long id) =>
         {

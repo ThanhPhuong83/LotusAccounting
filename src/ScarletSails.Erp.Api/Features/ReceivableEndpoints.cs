@@ -100,7 +100,7 @@ public static class ReceivableEndpoints
                 foreach (var id in ids)
                     files.Add(VoucherPrint.DebtConfirmation(await DebtSettlementEndpoints.ConfirmationAsync(conn, ctx.CompanyId(), account.Trim(), id, from.Date, to.Date)));
                 return Results.File(Pdf.Merge(files), Pdf.ContentType, $"Doi_chieu_cong_no_{to:yyyyMMdd}.pdf");
-            }).RequirePerm(Perm.ReportView);
+            }).RequirePerm(Perm.ReportView).DataExport(ExportKind.Document);
 
         g.MapPost("/confirmations/send", async (HttpContext ctx, Db db, ConfirmationSendInput i) =>
         {

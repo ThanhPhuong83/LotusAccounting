@@ -12,13 +12,13 @@ public static class FinancialEndpoints
     {
         var r = api.MapGroup("/reports").RequireAuthorization().CompanyScope().RequirePerm(Perm.ReportView);
         r.MapGet("/financial", Financial);
-        r.MapGet("/financial/pdf", (HttpContext ctx, Db db, string code, DateTime from, DateTime to) => FinancialFile(ctx, db, code, from, to, "pdf"));
-        r.MapGet("/financial/xlsx", (HttpContext ctx, Db db, string code, DateTime from, DateTime to) => FinancialFile(ctx, db, code, from, to, "xlsx"));
+        r.MapGet("/financial/pdf", (HttpContext ctx, Db db, string code, DateTime from, DateTime to) => FinancialFile(ctx, db, code, from, to, "pdf")).DataExport(ExportKind.Form);
+        r.MapGet("/financial/xlsx", (HttpContext ctx, Db db, string code, DateTime from, DateTime to) => FinancialFile(ctx, db, code, from, to, "xlsx")).DataExport(ExportKind.Form);
         r.MapGet("/financial-notes", Notes);
         r.MapGet("/financial-notes/xlsx", async (HttpContext ctx, Db db, DateTime from, DateTime to)
-            => Results.File(FinancialNotesExport.Excel(await NotesDoc(ctx, db, from, to)), Excel.ContentType, $"thuyet-minh-bctc-{to:yyyy-MM-dd}.xlsx"));
+            => Results.File(FinancialNotesExport.Excel(await NotesDoc(ctx, db, from, to)), Excel.ContentType, $"thuyet-minh-bctc-{to:yyyy-MM-dd}.xlsx")).DataExport(ExportKind.Form);
         r.MapGet("/financial-notes/pdf", async (HttpContext ctx, Db db, DateTime from, DateTime to)
-            => Results.File(FinancialNotesExport.PdfFile(await NotesDoc(ctx, db, from, to)), Pdf.ContentType, $"thuyet-minh-bctc-{to:yyyy-MM-dd}.pdf"));
+            => Results.File(FinancialNotesExport.PdfFile(await NotesDoc(ctx, db, from, to)), Pdf.ContentType, $"thuyet-minh-bctc-{to:yyyy-MM-dd}.pdf")).DataExport(ExportKind.Form);
         r.MapPut("/financial-notes/texts", SaveNoteTexts).RequirePerm(Perm.VoucherPost);
 
         var t = api.MapGroup("/tax").RequireAuthorization().CompanyScope().RequirePerm(Perm.ReportView);

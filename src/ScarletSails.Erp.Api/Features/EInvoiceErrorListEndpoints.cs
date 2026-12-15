@@ -543,7 +543,7 @@ public static class EInvoiceErrorListEndpoints
             if (problems.Count > 0) throw new ErpException("Chưa dựng được bảng kê:\n• " + string.Join("\n• ", problems));
             var safe = string.Concat(h.ListNo.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
             return Results.File(FormXlsx(h, rows), Excel.ContentType, $"01_BK_DCTT_{safe}.xlsx");
-        }).RequirePerm(Perm.VoucherView);
+        }).RequirePerm(Perm.VoucherView).DataExport(ExportKind.Form);
 
         g.MapPost("", async (HttpContext ctx, EInvoiceService s, ErrorListInput i)
             => Results.Ok(new { id = await s.SaveErrorListAsync(ctx.CompanyId(), ctx.UserId(), null, i) })).RequirePerm(Perm.EInvoiceIssue);

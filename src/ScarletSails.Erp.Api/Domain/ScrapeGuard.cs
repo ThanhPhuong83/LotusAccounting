@@ -20,11 +20,16 @@ public sealed class ScrapeSettings
     public string? ExemptJson { get; set; }
     public int ExportRowsPerDay { get; set; }
     public bool ExportStamp { get; set; } = true;
+    /// <summary>Số tệp xuất tối đa mỗi người mỗi ngày (0 = không giới hạn) — chặn kéo dữ liệu bằng nhiều tệp nhỏ / nhiều biểu mẫu.</summary>
+    public int ExportFilesPerDay { get; set; }
+    /// <summary>Đóng dấu người xuất cả lên biểu mẫu / báo cáo (BCTC, tờ khai, bảng kê). Mặc định tắt vì một số biểu mẫu nộp cơ quan nhà nước.</summary>
+    public bool StampForms { get; set; }
 
     public const string SelectColumns = """
         enabled as "Enabled", user_per_minute as "UserPerMinute", ip_per_minute as "IpPerMinute", window_minutes as "WindowMinutes", read_limit as "ReadLimit",
         detail_limit as "DetailLimit", end_session as "EndSession", notify as "Notify", block_bots as "BlockBots", bot_agents as "BotAgents",
-        exempt_ranges::text as "ExemptJson", export_rows_per_day as "ExportRowsPerDay", export_stamp as "ExportStamp"
+        exempt_ranges::text as "ExemptJson", export_rows_per_day as "ExportRowsPerDay", export_stamp as "ExportStamp",
+        export_files_per_day as "ExportFilesPerDay", stamp_forms as "StampForms"
         """;
 }
 
@@ -73,6 +78,8 @@ public static class ScrapeRules
         else if (s.DetailLimit is > 0 and < 50) errs.Add("Ngưỡng mở từng bản ghi tối thiểu 50 trong cửa sổ.");
         if (s.ExportRowsPerDay is < 0 or > 100_000_000) errs.Add("Hạn mức xuất mỗi ngày từ 0 (không giới hạn) đến 100.000.000 dòng.");
         else if (s.ExportRowsPerDay is > 0 and < 100) errs.Add("Hạn mức xuất mỗi ngày tối thiểu 100 dòng.");
+        if (s.ExportFilesPerDay is < 0 or > 100_000) errs.Add("Số tệp xuất mỗi ngày từ 0 (không giới hạn) đến 100.000.");
+        else if (s.ExportFilesPerDay is > 0 and < 10) errs.Add("Số tệp xuất mỗi ngày tối thiểu 10 — kế toán thường xuất nhiều báo cáo trong ngày.");
 
         var list = new List<string>();
         foreach (var raw in s.BotAgents ?? [])
@@ -116,6 +123,10 @@ public static class ScrapeRules
     /// <summary>Dấu người xuất ở chân trang tệp Excel / PDF.</summary>
     public static string Stamp(string username, string? fullName, DateTime vnNow)
         => $"Xuất bởi {username}{(string.IsNullOrWhiteSpace(fullName) || fullName == username ? "" : $" ({fullName.Trim()})")} lúc {vnNow.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}";
+
+    /// <summary>Thông báo khi vượt hạn mức số tệp xuất trong ngày.</summary>
+    public static string ExportFilesMessage(int files, int limit)
+        => $"Hôm nay bạn đã xuất {files:N0} tệp — đã hết hạn mức {limit:N0} tệp / ngày. Liên hệ quản trị nếu cần xuất thêm.";
 
     /// <summary>Thông báo khi vượt hạn mức xuất trong ngày.</summary>
     public static string ExportQuotaMessage(long used, long rows, int limit)

@@ -297,6 +297,6 @@ public static class SystemExtraEndpoints
             wb.SaveAs(ms);
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "export", "backup", companyId, $"{ms.Length / 1024:N0} KB");
             return Results.File(ms.ToArray(), Excel.ContentType, $"Sao_luu_{company.Code}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
-        }).RequirePerm(Perm.SysAdmin);
+        }).RequirePerm(Perm.SysAdmin).DataExport(ExportKind.Data);
     }
 }
