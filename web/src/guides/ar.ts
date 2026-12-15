@@ -349,7 +349,7 @@ Theo dõi hạn mức nợ từng khách hàng và từng nhóm khách: dư nợ
 
 # Các ô / cột chính
 - Dư nợ: số dư TK 131 của khách theo chứng từ đã ghi sổ; khách trả trước nhiều hơn nợ thì số âm.
-- Đơn bán chưa lập HĐ: giá trị gồm thuế của phần số lượng chưa lập hoá đơn trên các đơn bán Đang thực hiện, quy VND.
+- Đơn bán chưa lập HĐ: giá trị gồm thuế của phần số lượng chưa lập hoá đơn đã ghi sổ trên các đơn bán Đang thực hiện, quy VND. Hoá đơn nháp lập theo đơn chưa vào 131 nên phần đó vẫn nằm ở cột này; khi kiểm chính hoá đơn đó thì không cộng hai lần.
 - Tổng nợ tính hạn mức = Dư nợ + Đơn bán chưa lập HĐ (nếu có tích tính đơn bán).
 - Còn được nợ = Hạn mức nợ − Tổng nợ tính hạn mức. % đã dùng = Tổng nợ / Hạn mức.
 - Theo nhóm: tên nhóm khi hạn mức lấy từ nhóm.
@@ -360,7 +360,8 @@ Theo dõi hạn mức nợ từng khách hàng và từng nhóm khách: dư nợ
 - So sánh cả hạn mức của khách và hạn mức chung nhóm với tổng nợ sau chứng từ. Ở chế độ chặn, vượt một trong hai là không lưu được.
 - Người có quyền duyệt vượt, khi lưu trên đơn hoặc hoá đơn, được hỏi Duyệt vượt; mỗi lần duyệt ghi nhật ký.
 - Bấm Ghi sổ trên danh sách [[sales/invoices]] cũng kiểm hạn mức nhưng không có lựa chọn duyệt vượt: mở hoá đơn, lưu có ghi sổ và chọn Duyệt vượt.
-- Chưa kiểm hạn mức: hoá đơn tự ghi sổ sau khi được người khác duyệt, hoá đơn nhập từ tệp Excel / XML, đổi trạng thái đơn bán từ danh sách. Xem lại màn này sau khi nhập hàng loạt.
+- Hoá đơn tự ghi sổ sau khi duyệt xong ([[sys/approval-rules]] có Tự ghi sổ) cũng kiểm hạn mức, không tự duyệt vượt: vượt ở chế độ chặn thì việc duyệt vẫn xong nhưng hoá đơn để nháp và phần mềm báo lý do — người có quyền mở hoá đơn, ghi sổ với Duyệt vượt.
+- Chưa kiểm hạn mức: hoá đơn nhập từ tệp Excel / XML, đổi trạng thái đơn bán từ danh sách. Xem lại màn này sau khi nhập hàng loạt.
 - Số ngày cho phép quá hạn từ 0 đến 365.
 
 # Lưu ý

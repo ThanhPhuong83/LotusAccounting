@@ -72,7 +72,7 @@ Duyệt hoặc từ chối chứng từ, đề nghị thu / chi, đơn hàng, b�
 - Người gửi duyệt không tự duyệt / từ chối chứng từ của mình.
 - Chỉ người duyệt của cấp đang chờ (hoặc người được họ uỷ quyền) mới duyệt được.
 - Chứng từ đã sửa tăng số tiền sau khi gửi thì không duyệt được — người lập phải thu hồi rồi gửi lại.
-- Duyệt xong một cấp thì chuyển sang cấp sau; duyệt xong cấp cuối mà quy trình có tự ghi sổ thì phần mềm ghi sổ luôn. Ghi sổ không được thì báo lỗi, chứng từ vẫn ở trạng thái đã duyệt.
+- Duyệt xong một cấp thì chuyển sang cấp sau; duyệt xong cấp cuối mà quy trình có tự ghi sổ thì phần mềm ghi sổ luôn. Ghi sổ không được (ví dụ hoá đơn bán vượt hạn mức nợ ở chế độ chặn — [[ar/credit]]) thì báo lỗi, chứng từ vẫn ở trạng thái đã duyệt, chưa ghi sổ.
 - Mỗi lần duyệt nhiều tối đa 500 mục.
 
 # Lưu ý

@@ -274,7 +274,7 @@ public static class ApprovalEndpoints
             }
             // Mọi cấp tự qua (người gửi là người duyệt, 116) → duyệt xong ngay; quy trình tự ghi sổ thì ghi sổ luôn.
             var (posted, err) = st.AutoPost && i.VoucherId is long vid
-                ? await AutoPostAsync(db, vs, ts, logs, companyId, ctx.UserId(), vid, st.DocNo) : (false, null);
+                ? await AutoPostAsync(db, vs, ts, logs, companyId, ctx.UserId(), ctx.User.HasPerm(Perm.CreditOverride), vid, st.DocNo) : (false, null);
             return Results.Ok(new { id = reqId, approved = true, posted, post_error = err });
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
@@ -419,13 +419,17 @@ public static class ApprovalEndpoints
         }
         await NotifyAsync(db, companyId, id, logs.CreateLogger("Approval"));
         if (!(r.Final && r.Approved && r.AutoPost && r.VoucherId is long vid)) return new(r.Final, false, null);
-        var (posted, err) = await AutoPostAsync(db, vs, ts, logs, companyId, userId, vid, r.DocNo);
+        var (posted, err) = await AutoPostAsync(db, vs, ts, logs, companyId, userId, ctx.User.HasPerm(Perm.CreditOverride), vid, r.DocNo);
         return new(true, posted, err);
     }
 
-    /// <summary>Ghi sổ chứng từ nháp vừa duyệt xong (quy trình tự ghi sổ). Lỗi ghi sổ không huỷ việc duyệt — trả lý do.</summary>
+    /// <summary>
+    /// Ghi sổ chứng từ nháp vừa duyệt xong (quy trình tự ghi sổ). Lỗi ghi sổ không huỷ việc duyệt — trả lý do.
+    /// Hoá đơn bán kiểm hạn mức nợ như ghi sổ tay (người dùng 15/12); không tự duyệt vượt — vượt hạn mức ở chế độ chặn thì để nháp,
+    /// người có quyền mở chứng từ ghi sổ với "Duyệt vượt".
+    /// </summary>
     private static async Task<(bool Posted, string? Error)> AutoPostAsync(Db db, VoucherService vs, TradeService ts, ILoggerFactory logs, int companyId, int userId,
-        long vid, string docNo)
+        bool canOverrideCredit, long vid, string docNo)
     {
         string? type;
         await using (var conn = await db.OpenAsync())
@@ -433,7 +437,9 @@ public static class ApprovalEndpoints
         if (type is null) return (false, null);
         try
         {
-            if (TradeTypes.IsTrade(type)) await ts.SetPostedAsync(companyId, userId, vid, true);
+            if (TradeTypes.IsTrade(type))
+                await ts.SetPostedAsync(companyId, userId, vid, true,
+                    (c, t, id) => CreditEndpoints.EnforceInvoiceAsync(c, t, companyId, userId, canOverrideCredit, false, id));
             else await vs.SetPostedAsync(companyId, userId, vid, true);
             return (true, null);
         }

@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Hạn mức nợ: kiểm cả khi tự ghi sổ sau duyệt; hoá đơn nháp theo đơn tính ở đơn mở
+- Người dùng: kiểm hạn mức nợ cả khi tự ghi sổ sau duyệt. `ApprovalEndpoints.AutoPostAsync` truyền EnforceInvoiceAsync vào TradeService.SetPostedAsync (quyền duyệt vượt của người duyệt chỉ để ghi thông báo; không tự duyệt vượt). Vượt ở chế độ chặn → duyệt vẫn xong, hoá đơn để nháp, post_error nêu lý do (màn phê duyệt / ApprovalPanel đã hiện post_error).
+- `CreditEndpoints.OpenOrdersAsync`: đã lập hoá đơn = hoá đơn đã ghi sổ (hoá đơn nháp theo đơn trước đây rơi khỏi cả dư nợ lẫn đơn mở); tham số invoicingVoucherId (StateAsync truyền excludeVoucherId) coi chứng từ đang kiểm là đã lập → xem trước / ghi sổ chính hoá đơn nháp không cộng hai lần.
+- Hướng dẫn ar/credit, sys/approval-rules, overview/approvals.
+- Kiểm: t047 thêm 5 bước (HĐ nháp theo đơn: dư 0, đơn mở 44; xem trước chính nó: đơn mở 0; ghi sổ: dư 44; tự ghi sổ sau duyệt vượt → nháp + báo; không vượt → ghi sổ) — 62/62 OK; hồi quy t024 48/48, t138 90/90, t156 71/71 — tất cả trên API tạm 5191 (5190 của phiên khác); tsc OK; guides-check OK.
+
 ## 2026-12-15 — Claude — "Đã giao" theo đơn bán không tính chứng từ nháp
 - Người dùng chốt: "Đã giao" cũng không tính hoá đơn nháp. `TradeEndpoints` danh sách / chi tiết đơn: delivered chỉ chứng từ đã ghi sổ, thêm draft_delivered_qty; `ReportEngineSources` sales/order-analysis: delivered chỉ đã ghi sổ (các nguồn khác — khả năng đáp ứng, MRP, giá thành theo đơn, gợi ý đặt hàng — vốn đã chỉ tính đã ghi sổ).
 - Web `OrderScreen`: cột "Giao trên CT nháp"; Lập phiếu giao hàng / Lập hoá đơn bán trừ đã giao + phần nháp (không lập trùng, báo mở chứng từ nháp để ghi sổ). Hướng dẫn sales/orders, sales/order-analysis.

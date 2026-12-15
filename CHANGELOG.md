@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-15 — Hạn mức nợ kiểm cả khi tự ghi sổ sau duyệt
+- Hoá đơn bán tự ghi sổ khi duyệt xong cũng kiểm hạn mức nợ. Vượt hạn mức ở chế độ chặn: việc duyệt vẫn hoàn tất nhưng hoá đơn để nháp và phần mềm báo lý do; người có quyền mở hoá đơn để ghi sổ với Duyệt vượt.
+- Hoá đơn nháp lập theo đơn bán nay vẫn được tính trong "đơn bán chưa lập hoá đơn" khi kiểm hạn mức (trước đây bị bỏ sót), không bị cộng hai lần khi ghi sổ chính hoá đơn đó.
+
 ## 2026-12-15 — Chứng từ nháp không tính là "đã giao"
 - Đơn đặt hàng, Đơn hàng phân tích: số đã giao chỉ tính phiếu giao hàng / hoá đơn xuất thẳng đã ghi sổ; phần trên chứng từ nháp hiện ở cột "Giao trên CT nháp".
 - Lập phiếu giao hàng, lập hoá đơn bán từ đơn không lấy lại phần đã nằm trên chứng từ nháp.

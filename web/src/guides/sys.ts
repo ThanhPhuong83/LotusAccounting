@@ -239,7 +239,7 @@ Khai quy trình phê duyệt: loại chứng từ / đề nghị / đơn hàng n
 
 # Các ô / cột chính
 - Các cấp duyệt: duyệt lần lượt từ cấp 1; một cấp có nhiều người / vai trò thì một người duyệt là xong cấp. Khoản không quá hạn mức của cấp thì duyệt xong ở cấp đó, không lên cấp trên.
-- Tự ghi sổ khi duyệt xong: duyệt xong cấp cuối thì chứng từ nháp ghi sổ luôn.
+- Tự ghi sổ khi duyệt xong: duyệt xong cấp cuối thì chứng từ nháp ghi sổ luôn. Hoá đơn bán vẫn kiểm hạn mức nợ ([[ar/credit]]); vượt ở chế độ chặn thì duyệt xong nhưng hoá đơn để nháp, phần mềm báo lý do.
 - Tự gửi duyệt khi lưu: bấm Lưu / Ghi sổ là tự lưu nháp và gửi duyệt.
 - Cấp mà người lập là người duyệt thì tự qua: ví dụ kế toán trưởng tự lập phiếu chi.
 - Tự duyệt chứng từ định kỳ: chứng từ lập từ [[gl/recurring-vouchers]] đúng số tiền của mẫu được duyệt tự động.

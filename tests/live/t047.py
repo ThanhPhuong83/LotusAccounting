@@ -234,10 +234,43 @@ if step == "run":
           == (100e6, "Dai ly", 71.5e6, 33e6, 104.5e6, -4.5e6, "over"), "tổng hợp KH01: dư 71,5 + đơn mở 33 = 104,5 > 100 → vượt")
     check((ov["KH02"]["limit_group"], ov["KH02"]["status"]) == (None, "over") and ov["KH03"]["credit_limit"] is None, "KH02 hạn mức riêng; KH03 không hạn mức")
 
+    # Hoá đơn nháp lập theo đơn (người dùng 15/12): chưa vào 131 nên phần đó vẫn là đơn chưa lập hoá đơn; xem trước / ghi sổ chính nó không cộng hai lần.
+    k4 = call("POST", "/partners", dict(next(p for p in call("GET", "/partners") if p["code"] == "KH03"), id=None, code="KH04", name="Dai ly C",
+                                        group_id=None, credit_limit=100_000_000))["id"]
+    so3 = so(k4, 40_000_000)["id"]
+    ol3 = int(sql(f"select id from order_lines where order_id = {so3}"))
+    v = tv("HD", "2026-03-05", k4, [ln(IT, 40_000_000, 10)])
+    v.update({"order_id": so3, "post": False}); v["lines"][0]["order_line_id"] = ol3
+    d1 = call("POST", "/trade-vouchers", v)["id"]
+    ov = {r["partner_code"]: r for r in call("GET", "/credit/overview")["rows"]}
+    check((ov["KH04"]["balance"], ov["KH04"]["open_orders"]) == (0, 44e6), f"HĐ nháp theo đơn: dư nợ 0, đơn chưa lập HĐ vẫn 44 tr ({ov['KH04']['open_orders']})")
+    c = check_(k4, 44_000_000, voucherId=d1)
+    check((c["open_orders"], c["after"]) == (0, 44e6), f"xem trước chính HĐ nháp đó: không cộng phần đơn lần nữa ({c['open_orders']}, {c['after']})")
+    call("POST", f"/trade-vouchers/{d1}/post", {})
+    ov = {r["partner_code"]: r for r in call("GET", "/credit/overview")["rows"]}
+    check((ov["KH04"]["balance"], ov["KH04"]["open_orders"]) == (44e6, 0), "ghi sổ HĐ nháp: dư nợ 44, hết đơn mở")
+
+    # Tự ghi sổ sau duyệt cũng kiểm hạn mức nợ (người dùng 15/12): vượt → duyệt xong nhưng để nháp, báo lý do.
+    admin = int(sql("select id from users where username = 'admin'"))
+    call("POST", "/approval-rules", {"id": None, "name": "Ban hang", "doc_kind": "voucher", "doc_types": ["HD"], "min_amount": 0, "is_active": True,
+                                     "note": None, "auto_post": True, "auto_submit": False, "skip_submitter": True, "auto_recurring": False,
+                                     "steps": [{"name": "Ke toan truong", "user_ids": [admin]}]})
+    def draft_hd(price):
+        x = tv("HD", "2026-03-06", k4, [ln(IT, price, 10)]); x["post"] = False
+        return call("POST", "/trade-vouchers", x)["id"]
+    d2 = draft_hd(60_000_000)
+    r = call("POST", "/approvals/submit", {"voucher_id": d2, "note": None})
+    check(r["approved"] and not r["posted"] and "hạn mức" in (r["post_error"] or "") and sql(f"select status from vouchers where id = {d2}") == "draft",
+          f"tự ghi sổ sau duyệt: 44 + 66 > 100 → duyệt xong, để nháp, báo vượt hạn mức ({r})")
+    d3 = draft_hd(40_000_000)
+    r = call("POST", "/approvals/submit", {"voucher_id": d3, "note": None})
+    check(r["approved"] and r["posted"] and sql(f"select status from vouchers where id = {d3}") == "posted", f"tự ghi sổ sau duyệt: 44 + 44 ≤ 100 → ghi sổ ({r})")
+
 elif step == "clean":
     cid = st.get("cid")
     if cid:
-        print(sql(f"delete from vouchers where company_id = {cid}; delete from orders where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
+        print(sql(f"delete from approval_requests where company_id = {cid}; delete from approval_rules where company_id = {cid}; "
+                  f"delete from vouchers where company_id = {cid}; delete from orders where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"),
           sql("select string_agg(voucher_type||count, ' ' order by voucher_type) from (select voucher_type, count(*) from vouchers group by 1) x"),
           sql("select count(*) from partners"), sql("select count(*) from orders"), sql("select count(*) from credit_settings"), sql("select count(*) from partner_groups"))

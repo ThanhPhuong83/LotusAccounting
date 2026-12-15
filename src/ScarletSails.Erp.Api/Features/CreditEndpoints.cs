@@ -134,21 +134,24 @@ public static class CreditEndpoints
     /// <summary>
     /// Phần chưa lập hoá đơn của đơn bán đang mở theo khách (VND, gồm thuế): số lượng chưa lập hoá đơn / số lượng đặt × thành tiền dòng.
     /// partnerId null = mọi khách; excludeOrderId = đơn đang sửa; onlyOrderId = chỉ một đơn.
+    /// Đã lập hoá đơn = hoá đơn đã ghi sổ (hoá đơn nháp chưa vào 131 nên phần đó vẫn là đơn chưa lập hoá đơn — người dùng 15/12);
+    /// riêng chứng từ đang kiểm <paramref name="invoicingVoucherId"/> coi như đã lập (số của nó đã tính ở phần tăng nợ — không cộng hai lần).
     /// </summary>
     public static async Task<Dictionary<int, decimal>> OpenOrdersAsync(IDbConnection conn, int companyId, int? partnerId, int? excludeOrderId, int? onlyOrderId,
-        IDbTransaction? tx = null)
+        IDbTransaction? tx = null, long? invoicingVoucherId = null)
         => (await conn.QueryAsync<(int PartnerId, decimal Amount)>("""
             select partner_id, sum(rest) from (
                 select o.partner_id, round(sum((ol.amount - ol.discount_amount + ol.vat_amount)
                                                * greatest(ol.quantity - coalesce(inv.q, 0), 0) / nullif(ol.quantity, 0)) * o.exchange_rate, 0) as rest
                 from orders o join order_lines ol on ol.order_id = o.id
-                left join lateral (select sum(t.quantity) as q from trade_lines t join vouchers tv on tv.id = t.voucher_id where t.order_line_id = ol.id and not tv.is_delivery) inv on true
+                left join lateral (select sum(t.quantity) as q from trade_lines t join vouchers tv on tv.id = t.voucher_id
+                                   where t.order_line_id = ol.id and not tv.is_delivery and (tv.status = 'posted' or tv.id = coalesce(@invoicingVoucherId, 0))) inv on true
                 where o.company_id = @companyId and o.kind = 'SO' and o.status = 'open'
                   and (@partnerId::int is null or o.partner_id = @partnerId) and o.id <> coalesce(@excludeOrderId, 0)
                   and (@onlyOrderId::int is null or o.id = @onlyOrderId)
                 group by o.id, o.partner_id, o.exchange_rate
             ) x group by partner_id
-            """, new { companyId, partnerId, excludeOrderId, onlyOrderId }, tx)).ToDictionary(x => x.PartnerId, x => x.Amount);
+            """, new { companyId, partnerId, excludeOrderId, onlyOrderId, invoicingVoucherId }, tx)).ToDictionary(x => x.PartnerId, x => x.Amount);
 
     /// <summary>
     /// Dư nợ 131 của khách (không tính chứng từ <paramref name="excludeVoucherId"/>), hạn mức (riêng, hoặc theo nhóm khi chưa đặt), nợ quá hạn đến hôm nay;
@@ -164,7 +167,7 @@ public static class CreditEndpoints
             from partners p left join partner_groups g on g.id = p.group_id where p.id = @partnerId and p.company_id = @companyId
             """, new { partnerId, companyId }, tx);
         var open = includeOrders
-            ? Math.Max(0, (await OpenOrdersAsync(conn, companyId, partnerId, excludeOrderId, null, tx)).GetValueOrDefault(partnerId) - orderOffset)
+            ? Math.Max(0, (await OpenOrdersAsync(conn, companyId, partnerId, excludeOrderId, null, tx, excludeVoucherId)).GetValueOrDefault(partnerId) - orderOffset)
             : 0;
         var balance = await conn.ExecuteScalarAsync<decimal>("""
             select coalesce((select sum(debit - credit) from opening_balances where company_id = @companyId and account like '131%' and partner_id = @partnerId), 0)
@@ -185,7 +188,7 @@ public static class CreditEndpoints
             if (includeOrders)
             {
                 var members = (await conn.QueryAsync<int>("select id from partners where company_id = @companyId and group_id = @gid", new { companyId, gid }, tx)).ToHashSet();
-                var orders = await OpenOrdersAsync(conn, companyId, null, excludeOrderId, null, tx);
+                var orders = await OpenOrdersAsync(conn, companyId, null, excludeOrderId, null, tx, excludeVoucherId);
                 groupExposure += Math.Max(0, orders.Where(o => members.Contains(o.Key)).Sum(o => o.Value) - orderOffset);
             }
         }
