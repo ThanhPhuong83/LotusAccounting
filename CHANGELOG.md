@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: tệp mẫu bảng lương theo bộ phận
+- Tệp mẫu "Mẫu theo bộ phận" đặt số thực lĩnh vào cột Đoàn phí; nay đúng cột. Màn nhập bảng lương có thêm cột Đoàn phí NLĐ và thực lĩnh trừ cả đoàn phí.
+
 ## 2026-12-15 — Hướng dẫn theo màn hình: Tài sản
 - Nút "?" trên 14 màn phân hệ Tài sản có hướng dẫn chi tiết: danh mục TSCĐ, CCDC và các nghiệp vụ, khai đầu kỳ, bảo trì, kiểm kê, khấu hao / phân bổ cuối tháng, các sổ và báo cáo tài sản.
 

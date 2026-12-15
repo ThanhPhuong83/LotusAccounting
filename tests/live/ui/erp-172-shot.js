@@ -27,7 +27,7 @@ const { chromium } = require('playwright');
   say(/03\/2026[\s\S]*Chi tiết NV|Chi tiết NV[\s\S]*03\/2026/.test(g) && /\b3\b/.test(g), 'danh sách bảng lương có cột Chi tiết NV');
   await p.setInputFiles('input[type=file]', 'C:/temp/uicheck/luong172.xlsx'); await p.waitForTimeout(1200);
   let d = await p.locator('.dlg').innerText();
-  say(d.includes('Kèm chi tiết 3 nhân viên') && !d.includes('Thêm bộ phận') && d.includes('30.000.000'), `nhập tệp nhân viên: khoá bảng bộ phận (${d.replace(/\s+/g, ' ').slice(0, 160)})`);
+  say(d.includes('Kèm chi tiết 3 nhân viên') && !d.includes('Thêm bộ phận') && d.includes('30.000.000') && d.includes('Đoàn phí NLĐ'), `nhập tệp nhân viên: khoá bảng bộ phận (${d.replace(/\s+/g, ' ').slice(0, 160)})`);
   await p.screenshot({ path: `erp/${name}-import.png` });
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
 

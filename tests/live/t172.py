@@ -151,6 +151,11 @@ if step == "run":
     check(raw_get("/payroll/pit-certificate?year=2026&from=1&to=12&code=KHONGCO")[0] == 404, "nhân viên không có lương: 404")
     code, tpl = raw_get("/payroll/template-employees")
     check(code == 200 and tpl[:2] == b"PK", "tệp mẫu theo nhân viên")
+    # Tệp mẫu theo bộ phận đọc lại đúng cột: đoàn phí 0, thực lĩnh = tổng thu nhập − khấu trừ (trước đây thực lĩnh rơi vào cột Đoàn phí).
+    code, tpl = raw_get("/payroll/template")
+    tl = call("POST", "/payroll/parse", files=("mau.xlsx", tpl))
+    check(len(tl) == 3 and all(float(x["emp_union"]) == 0 and float(x["net"]) == float(x["gross"]) - sum(float(x[k]) for k in ("emp_si", "emp_hi", "emp_ui", "pit", "other_deduct"))
+          for x in tl), f"tệp mẫu theo bộ phận đọc lại đúng ({[(x['department'], x['emp_union'], x['net']) for x in tl]})")
     # 4) Hạch toán lại T3 chỉ theo bộ phận → bỏ chi tiết cũ; xoá T4 → bỏ chi tiết.
     call("POST", "/payroll/batches", {"year": 2026, "month": 3, "lines": p["lines"]})
     call("DELETE", "/payroll/batches/2026/4")

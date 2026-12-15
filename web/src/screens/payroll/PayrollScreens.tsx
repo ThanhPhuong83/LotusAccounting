@@ -8,7 +8,7 @@ import { fmtDateTime, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 
 export type PayLine = {
-  department: string; headcount: number; gross: number; emp_si: number; emp_hi: number; emp_ui: number; pit: number; other_deduct: number;
+  department: string; headcount: number; gross: number; emp_si: number; emp_hi: number; emp_ui: number; pit: number; other_deduct: number; emp_union: number;
   co_si: number; co_hi: number; co_ui: number; co_union: number; net: number | null;
 };
 type Batch = {
@@ -27,13 +27,14 @@ const NUM_COLS: { key: keyof PayLine; title: string }[] = [
   { key: 'emp_ui', title: 'BHTN NLĐ' },
   { key: 'pit', title: 'Thuế TNCN' },
   { key: 'other_deduct', title: 'Khấu trừ khác' },
+  { key: 'emp_union', title: 'Đoàn phí NLĐ' },
   { key: 'co_si', title: 'BHXH DN' },
   { key: 'co_hi', title: 'BHYT DN' },
   { key: 'co_ui', title: 'BHTN DN' },
   { key: 'co_union', title: 'KPCĐ DN' },
 ];
-const blank = (): PayLine => ({ department: '', headcount: 0, gross: 0, emp_si: 0, emp_hi: 0, emp_ui: 0, pit: 0, other_deduct: 0, co_si: 0, co_hi: 0, co_ui: 0, co_union: 0, net: null });
-export const netOf = (l: PayLine) => l.gross - l.emp_si - l.emp_hi - l.emp_ui - l.pit - l.other_deduct;
+const blank = (): PayLine => ({ department: '', headcount: 0, gross: 0, emp_si: 0, emp_hi: 0, emp_ui: 0, pit: 0, other_deduct: 0, emp_union: 0, co_si: 0, co_hi: 0, co_ui: 0, co_union: 0, net: null });
+export const netOf = (l: PayLine) => l.gross - l.emp_si - l.emp_hi - l.emp_ui - l.pit - l.other_deduct - Number(l.emp_union ?? 0);
 
 // ================================================================ Bảng lương đã hạch toán
 
@@ -238,7 +239,7 @@ function PayrollEditor({ year, month: m0, lines: l0, employees, source, onClose,
       </div>
       <div className="muted small pay-note">
         Chi phí lương ghi Nợ theo tài khoản của bộ phận (màn <b>Bộ phận → TK chi phí</b>); trích BHXH/BHYT/BHTN/KPCĐ phần DN tính vào chi phí;
-        phần NLĐ, thuế TNCN và khấu trừ khác trừ vào 3341. Chi phí DN đóng: <b>{fmtMoney(total('co_si') + total('co_hi') + total('co_ui') + total('co_union'))}</b> đ.
+        phần NLĐ, thuế TNCN, khấu trừ khác và đoàn phí NLĐ (Có 3388) trừ vào 3341. Chi phí DN đóng: <b>{fmtMoney(total('co_si') + total('co_hi') + total('co_ui') + total('co_union'))}</b> đ.
       </div>
     </Dialog>
   );

@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: tệp mẫu bảng lương theo bộ phận lệch cột Đoàn phí / Thực lĩnh
+- `/payroll/template`: dòng mẫu thiếu ô Đoàn phí nên số thực lĩnh rơi vào cột Đoàn phí (đọc lại: đoàn phí = thực lĩnh, thực lĩnh 0, máy chủ vẫn nhận vì khấu trừ = tổng thu nhập). Thêm ô 0.
+- Màn Hạch toán tiền lương: thêm cột Đoàn phí NLĐ (nhập tay / xem), thực lĩnh trừ cả đoàn phí như máy chủ — trước đây hiện sai và báo lệch giả khi tệp có đoàn phí.
+- Kiểm: live t172 (thêm kiểm tệp mẫu đọc lại, 36 OK), t035, t173 OK; UI **erp-172** TẤT CẢ OK (thêm kiểm cột); tsc OK. t014 cần thư mục SMTP giả lập, t017 / t021 cần HRM — không chạy được ở máy này.
+
 ## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ Tài sản (14 màn)
 - `web/src/guides/assets.ts` — danh mục TSCĐ / CCDC (ghi tăng liên kết hoá đơn hoặc lập mới, ghi giảm, đánh giá lại, điều chỉnh, điều chuyển, tách theo số lượng, chuyển sở hữu thuê tài chính), khai đầu kỳ, bảo trì thiết bị, kiểm kê, tính khấu hao / phân bổ (cách tính theo mã `PeriodEnd.cs`), 7 báo cáo. Tổng 265 / 363.
 - Kiểm: `node tests/guides-check.mjs` OK; tsc OK.
