@@ -16,8 +16,10 @@ public sealed record SubcontractLineInput(int? Id, int ItemId, decimal Quantity,
 public sealed record SubcontractOrderInput(DateTime OrderDate, DateTime? DueDate, int PartnerId, int WarehouseId, int FinishedWarehouseId, int? FeeItemId,
     string? WipAccount, int? JobId, string? Description, List<SubcontractLineInput>? Lines);
 public sealed record SubcontractCancelInput(string? Reason);
+/// <param name="BinId">Vị trí lấy hàng trong kho xuất.</param>
+/// <param name="ToBinId">Vị trí để hàng trong kho nhận.</param>
 public sealed record SubcontractStockLineInput(int ItemId, decimal Quantity, long? SourceLineId = null, int? SourceOpeningId = null, List<string>? Serials = null,
-    int? BinId = null);
+    int? BinId = null, int? ToBinId = null);
 /// <param name="Direction">out: giao NVL từ <paramref name="WarehouseId"/> sang kho tại bên gia công; back: nhận lại NVL về <paramref name="WarehouseId"/>.</param>
 public sealed record SubcontractTransferInput(string Direction, DateTime Date, int WarehouseId, string? Note, bool Post, List<SubcontractStockLineInput>? Lines);
 public sealed record SubcontractUseInput(int MaterialId, decimal Quantity, long? SourceLineId = null, int? SourceOpeningId = null, List<string>? Serials = null);
@@ -28,7 +30,9 @@ public sealed record SubcontractReceiptLineInput(int OrderLineId, decimal Quanti
 public sealed record SubcontractCostInput(string? Description, string? Account, int? PartnerId, decimal Amount);
 public sealed record SubcontractReceiptInput(DateTime Date, int? WarehouseId, string? Note, bool Post, List<SubcontractReceiptLineInput>? Lines,
     List<SubcontractCostInput>? Costs = null);
-public sealed record SubcontractSettleLineInput(int MaterialId, string? Treatment, decimal Quantity);
+/// <param name="Serials">Serial của NVL theo dõi serial ứng với cách xử lý này.</param>
+/// <param name="ToBinId">Nhận lại kho: vị trí để hàng trong kho nhận lại.</param>
+public sealed record SubcontractSettleLineInput(int MaterialId, string? Treatment, decimal Quantity, List<string>? Serials = null, int? ToBinId = null);
 public sealed record SubcontractSettleInput(DateTime Date, string? Note, int? ReturnWarehouseId, bool Post, List<SubcontractSettleLineInput>? Lines);
 
 /// <summary>
@@ -48,7 +52,7 @@ public static class SubcontractEndpoints
     private sealed record ItemRow(int Id, string Code, string Name, string Unit, string ItemType, bool TrackSerial, bool Specific);
     /// <summary>Dòng xuất / chuyển kho trước khi lập phiếu; Tag = chỉ số dòng gốc (chia lô giữ Tag).</summary>
     private sealed record StockLine(int ItemId, decimal Quantity, int WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null,
-        List<string>? Serials = null, int? BinId = null, int Tag = 0);
+        List<string>? Serials = null, int? BinId = null, int Tag = 0, int? ToBinId = null);
     private sealed record CostRow(string? Description, string Account, int? PartnerId, decimal Amount);
 
     private const string OrderCols = """
@@ -474,7 +478,9 @@ public static class SubcontractEndpoints
                 if (serials.Count > 0 && !it.TrackSerial) throw new ErpException($"Dòng {k + 1}: {it.Code} không theo dõi serial.");
                 if (l.BinId is int b && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouse_bins where id = @b and warehouse_id = @from)", new { b, from }, tx))
                     throw new ErpException($"Dòng {k + 1}: vị trí không thuộc kho xuất.");
-                lines.Add(new StockLine(l.ItemId, l.Quantity, from, l.SourceLineId, l.SourceOpeningId, serials.Count > 0 ? serials : null, l.BinId, k));
+                if (l.ToBinId is int tb && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouse_bins where id = @tb and warehouse_id = @to)", new { tb, to }, tx))
+                    throw new ErpException($"Dòng {k + 1}: vị trí không thuộc kho nhận.");
+                lines.Add(new StockLine(l.ItemId, l.Quantity, from, l.SourceLineId, l.SourceOpeningId, serials.Count > 0 ? serials : null, l.BinId, k, l.ToBinId));
             }
             if (dir == "back")
             {
@@ -488,7 +494,7 @@ public static class SubcontractEndpoints
             var desc = Clean(i.Note, 500, "Ghi chú") ?? (dir == "out" ? $"Giao NVL gia công cho {partner} theo lệnh {o.OrderNo}" : $"Nhận lại NVL gia công từ {partner} theo lệnh {o.OrderNo}");
             var vid = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("CK", null, date, date, o.PartnerId, null, null, null, desc, null, null, null, null,
                 null, null, 0, i.Post, lines.Select(l => new TradeLineInput(l.ItemId, l.WarehouseId, to, null, l.Quantity, null, null, null, null, null, o.JobId, null,
-                    l.SourceLineId, l.SourceOpeningId, Serials: l.Serials, BinId: l.BinId)).ToList(), "VND", 1));
+                    l.SourceLineId, l.SourceOpeningId, Serials: l.Serials, BinId: l.BinId, ToBinId: l.ToBinId)).ToList(), "VND", 1));
             await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, vid);
             await SerialStore.EnsureAsync(conn, tx, companyId, vid, []);
             await conn.ExecuteAsync("update vouchers set subcontract_order_id = @id where id = @vid", new { id, vid }, tx);
@@ -1150,6 +1156,17 @@ public static class SubcontractEndpoints
             .Select(l => new SubcontractSettleLine(l.MaterialId, l.Treatment?.Trim().ToLowerInvariant() ?? "", l.Quantity)).ToList();
         var items = await ItemsAsync(conn, tx, companyId, bal.Select(b => b.MaterialId).Concat(lines.Select(l => l.MaterialId)));
         if (SubcontractRules.SettlementProblem(bal, lines, m => items.TryGetValue(m, out var it) ? it.Code : $"#{m}") is { } p) throw new ErpException(p);
+        // Serial, vị trí theo từng cách xử lý (kiểm đủ serial khi ghi sổ).
+        var extras = new Dictionary<(int, string), (List<string>? Serials, int? ToBin)>();
+        foreach (var grp in (i.Lines ?? []).Where(l => l.Quantity != 0).GroupBy(l => (l.MaterialId, l.Treatment?.Trim().ToLowerInvariant() ?? "")))
+        {
+            var it = items[grp.Key.MaterialId];
+            var serials = SerialRules.Normalize(it.Code, grp.SelectMany(l => l.Serials ?? []).ToList());
+            if (serials.Count > 0 && !it.TrackSerial) throw new ErpException($"{it.Code} không theo dõi serial.");
+            var bin = grp.Select(l => l.ToBinId).FirstOrDefault(b => b is not null);
+            if (bin is not null && grp.Key.Item2 != "return") throw new ErpException($"{it.Code}: chỉ chọn vị trí khi nhận lại kho.");
+            extras[grp.Key] = (serials.Count > 0 ? serials : null, bin);
+        }
         var (_, claimAccount) = await SettingsAsync(conn, tx, companyId);
         var partner = await conn.ExecuteScalarAsync<string>("select name from partners where id = @p", new { p = o.PartnerId }, tx);
         var label = $"quyết toán lệnh gia công {o.OrderNo}";
@@ -1176,7 +1193,8 @@ public static class SubcontractEndpoints
 
         async Task<long?> OutAsync(string treatment, Func<List<StockLine>, Task<long>> make)
         {
-            var part = lines.Where(l => l.Treatment == treatment).Select(l => new StockLine(l.MaterialId, l.Quantity, o.WarehouseId)).ToList();
+            var part = lines.Where(l => l.Treatment == treatment).Select(l => new StockLine(l.MaterialId, l.Quantity, o.WarehouseId,
+                Serials: extras[(l.MaterialId, treatment)].Serials, ToBinId: extras[(l.MaterialId, treatment)].ToBin)).ToList();
             if (part.Count == 0) return null;
             var split = await AutoLotsAsync(conn, tx, companyId, part, date, items);
             var vid = await make(split);
@@ -1187,15 +1205,15 @@ public static class SubcontractEndpoints
         var returnId = await OutAsync("return", split => trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("CK", null, date, date, o.PartnerId, null, null, null,
             $"Nhận lại NVL còn ở {partner} — {label}", null, null, null, null, null, null, 0, i.Post,
             split.Select(s => new TradeLineInput(s.ItemId, s.WarehouseId, returnWh, null, s.Quantity, null, null, null, null, null, o.JobId, null,
-                s.SourceLineId, s.SourceOpeningId)).ToList(), "VND", 1)));
+                s.SourceLineId, s.SourceOpeningId, Serials: s.Serials, ToBinId: s.ToBinId)).ToList(), "VND", 1)));
         var claimId = await OutAsync("claim", split => trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("XK", null, date, date, o.PartnerId, null, null, null,
             $"NVL thiếu / hỏng bắt {partner} bồi thường — {label}", claimAccount, null, null, null, null, null, 0, i.Post,
             split.Select(s => new TradeLineInput(s.ItemId, s.WarehouseId, null, null, s.Quantity, null, null, null, null, null, null, null,
-                s.SourceLineId, s.SourceOpeningId)).ToList(), "VND", 1)));
+                s.SourceLineId, s.SourceOpeningId, Serials: s.Serials)).ToList(), "VND", 1)));
         var outId = await OutAsync("cost", split => trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("XK", null, date, date, o.PartnerId, null, null, null,
             $"NVL hao hụt tính vào giá thành — {label}", o.WipAccount, null, null, null, null, null, 0, i.Post,
             split.Select(s => new TradeLineInput(s.ItemId, s.WarehouseId, null, null, s.Quantity, null, null, null, null, null, o.JobId, null,
-                s.SourceLineId, s.SourceOpeningId)).ToList(), "VND", 1)));
+                s.SourceLineId, s.SourceOpeningId, Serials: s.Serials)).ToList(), "VND", 1)));
         if (outId is long ov) await LotStore.EnsureNotRecalledAsync(conn, tx, companyId, ov, production: true);
         // NVL tính vào giá thành: chứng từ chi phí mua hàng (Có TK tập hợp) cộng giá trị vào các dòng nhập thành phẩm của lệnh theo giá trị nhập.
         long? costId = null;

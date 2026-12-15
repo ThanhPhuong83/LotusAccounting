@@ -408,15 +408,15 @@ Theo dõi việc thuê bên ngoài gia công: giao nguyên vật liệu (NVL), n
 3. Bấm Thêm thành phẩm: chọn Thành phẩm, SL đặt, Đơn giá phí. Định mức lấy theo mặt hàng; bấm vào ô định mức để sửa. Bấm Lập lệnh.
 
 # Giao NVL, nhận thành phẩm
-1. Mở lệnh, bấm Giao NVL: kiểm tra Kho xuất NVL, số lượng (gợi ý số còn phải giao), bấm Lập phiếu. NVL thừa trả về: bấm Nhận lại NVL.
-2. Hàng về: bấm Nhận thành phẩm. Ghi SL nhận, Phí gia công, Số lô, sửa NVL tiêu hao theo báo cáo của bên gia công.
+1. Mở lệnh, bấm Giao NVL: kiểm tra Kho xuất NVL, số lượng (gợi ý số còn phải giao), bấm Lập phiếu. NVL theo dõi serial thì bấm nút Serial để chọn đủ số; kho có khai vị trí thì chọn Lấy ở vị trí. NVL thừa trả về: bấm Nhận lại NVL, chọn serial và Để vào vị trí tương tự.
+2. Hàng về: bấm Nhận thành phẩm. Ghi SL nhận, Phí gia công, Số lô, hạn dùng, vị trí để hàng, serial thành phẩm (tuỳ mặt hàng); sửa NVL tiêu hao theo báo cáo của bên gia công, bấm nút Serial cạnh NVL theo dõi serial để chọn số đã dùng.
 3. Có chi phí vận chuyển, bốc xếp thì bấm Thêm chi phí. Bấm Ghi nhận.
 4. Sửa lần nhận: bấm số lần trong thẻ Lần nhận thành phẩm, sửa rồi bấm Lưu (lập lại chứng từ).
 5. Khi có hoá đơn phí gia công: ghi số hoá đơn và thuế ở [[purchase/invoice-receipts]].
 
 # Quyết toán
 1. Bấm Quyết toán, chọn Ngày quyết toán, Kho nhận lại NVL.
-2. Chia hết số còn ở bên gia công vào Nhận lại kho, Bắt bồi thường, Tính vào giá thành. Bấm Quyết toán: lệnh đóng.
+2. Chia hết số còn ở bên gia công vào Nhận lại kho, Bắt bồi thường, Tính vào giá thành; NVL theo dõi serial thì chọn serial cho từng ô. Bấm Quyết toán: lệnh đóng.
 3. Cần sửa thì bấm Huỷ quyết toán: chứng từ quyết toán bị xoá, lệnh mở lại.
 
 # Hạch toán phần mềm tự sinh
@@ -429,6 +429,7 @@ Theo dõi việc thuê bên ngoài gia công: giao nguyên vật liệu (NVL), n
 - Đã giao hoặc nhận thì không đổi bên gia công, kho tại bên gia công, TK tập hợp.
 - Không sửa, xoá lần nhận khi hoá đơn phí đã nhận hoá đơn, thành phẩm đã kết luận kiểm tra chất lượng hoặc kỳ đã khoá.
 - Huỷ lệnh: chưa nhận thành phẩm và không còn NVL ở bên gia công. Xoá lệnh: chưa giao, chưa nhận.
+- Ghi sổ giao, nhận, quyết toán phải chọn đủ serial bằng số lượng, đúng serial đang ở kho xuất. Nút Serial màu đỏ là chưa đủ.
 - Ngày quyết toán không trước lần giao, nhận cuối; mọi NVL còn lại phải xử lý đúng bằng số còn.
 
 # Lưu ý

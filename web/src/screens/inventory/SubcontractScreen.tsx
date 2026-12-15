@@ -7,7 +7,9 @@ import { del, errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
+import { useBinStock } from '../../lib/binStock';
 import { openVoucher } from '../cash/CashScreens';
+import { SerialPickDialog } from '../trade/SerialPickDialog';
 
 // ================================================================ Gia công ngoài (161)
 
@@ -48,6 +50,12 @@ type OrderRow = {
   warehouse_code: string; finished_warehouse_code: string; lines: number; ordered: number; received: number; receipts: number; transfers: number; fee: number;
   settle_date: string | null; overdue: boolean;
 };
+
+/** Nút chọn serial của một dòng: đỏ khi chưa đủ serial bằng số lượng. */
+function SerialButton({ serials, quantity, onClick, testId }: { serials: string[]; quantity: number | null; onClick: () => void; testId?: string }) {
+  return <button type="button" className={'link-btn small ' + (serials.length === Number(quantity ?? 0) ? 'link' : 'text-err')} title={serials.join(', ') || 'Chọn serial'}
+    onClick={onClick} data-testid={testId}>Serial {serials.length}/{qty(quantity ?? 0)}</button>;
+}
 
 function useOpts() {
   const items = useCatalog('items');
@@ -419,18 +427,25 @@ function TransferDialog({ order, direction, onClose, onDone }: { order: OrderDet
   const [wh, setWh] = useState<number | null>(order.finished_warehouse_id);
   const [postIt, setPostIt] = useState(can('voucher.post'));
   const [note, setNote] = useState('');
-  const [rows, setRows] = useState<{ item_id: number | null; quantity: number | null }[]>(() => {
+  const [rows, setRows] = useState<{ item_id: number | null; quantity: number | null; serials: string[]; bin_id: number | null }[]>(() => {
     const init = order.balances.filter((b) => (direction === 'out' ? b.to_send : b.remaining) > 0)
-      .map((b) => ({ item_id: b.material_id as number | null, quantity: (direction === 'out' ? b.to_send : b.remaining) as number | null }));
-    return init.length ? init : [{ item_id: null, quantity: null }];
+      .map((b) => ({ item_id: b.material_id as number | null, quantity: (direction === 'out' ? b.to_send : b.remaining) as number | null, serials: [] as string[], bin_id: null as number | null }));
+    return init.length ? init : [{ item_id: null, quantity: null, serials: [], bin_id: null }];
   });
+  const [serialOf, setSerialOf] = useState<number | null>(null);
+  const bs = useBinStock(date);
+  const hasBins = bs.whHasBins(wh);
+  const isSerial = (id: number | null) => !!id && !!o.items.find((i) => i.id === id)?.track_serial;
+  const anySerial = rows.some((r) => isSerial(r.item_id));
+  const set = (k: number, p: Partial<(typeof rows)[number]>) => setRows(rows.map((y, j) => (j === k ? { ...y, ...p } : y)));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   async function save() {
     setBusy(true);
     try {
       const r = await post<{ voucher_no: string }>(`/subcontract/orders/${order.id}/transfers`, { direction, date, warehouse_id: wh ?? 0, note: note.trim() || null, post: postIt,
-        lines: rows.filter((x) => x.item_id && x.quantity).map((x) => ({ item_id: x.item_id, quantity: x.quantity })) });
+        lines: rows.filter((x) => x.item_id && x.quantity).map((x) => ({ item_id: x.item_id, quantity: x.quantity, serials: isSerial(x.item_id) ? x.serials : [],
+          ...(direction === 'out' ? { bin_id: hasBins ? x.bin_id : null } : { to_bin_id: hasBins ? x.bin_id : null }) })) });
       toast(`Đã lập phiếu chuyển kho ${r.voucher_no}.`);
       onDone();
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
@@ -443,50 +458,65 @@ function TransferDialog({ order, direction, onClose, onDone }: { order: OrderDet
       <div className="form-grid">
         <label className="fld"><span>Ngày</span><DateInput value={date} onChange={setDate} /></label>
         <label className="fld span2"><span>{direction === 'out' ? 'Kho xuất NVL' : 'Kho nhận lại NVL'}</span>
-          <Combo value={wh ? String(wh) : null} options={o.ownWh} dropdownWidth={360} onChange={(x) => setWh(x ? Number(x) : null)} /></label>
+          <Combo value={wh ? String(wh) : null} options={o.ownWh} dropdownWidth={360} onChange={(x) => {
+            setWh(x ? Number(x) : null);
+            // Đổi kho: vị trí (và serial khi giao đi) thuộc kho cũ không còn đúng.
+            setRows(rows.map((y) => ({ ...y, bin_id: null, serials: direction === 'out' ? [] : y.serials })));
+          }} /></label>
         <label className="fld"><span>Ghi sổ</span><input type="checkbox" checked={postIt} disabled={!can('voucher.post')} onChange={(e) => setPostIt(e.target.checked)} /></label>
         <label className="fld span4"><span>Diễn giải</span><input className="inp" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></label>
       </div>
       <table className="lines-table" style={{ marginTop: 8 }} data-testid="sc-tr-lines">
-        <thead><tr><th>NVL</th><th style={{ width: 120 }}>{direction === 'out' ? 'Còn phải giao' : 'Còn ở bên GC'}</th><th style={{ width: 130 }}>Số lượng</th><th style={{ width: 36 }} /></tr></thead>
+        <thead><tr><th>NVL</th><th style={{ width: 120 }}>{direction === 'out' ? 'Còn phải giao' : 'Còn ở bên GC'}</th><th style={{ width: 130 }}>Số lượng</th>
+          {anySerial && <th style={{ width: 100 }}>Serial</th>}{hasBins && <th style={{ width: 170 }}>{direction === 'out' ? 'Lấy ở vị trí' : 'Để vào vị trí'}</th>}<th style={{ width: 36 }} /></tr></thead>
         <tbody>{rows.map((r, k) => (
           <tr key={k}>
-            <td><Combo value={r.item_id ? String(r.item_id) : null} options={o.stockItems} dropdownWidth={420} onChange={(x) => setRows(rows.map((y, j) => (j === k ? { ...y, item_id: x ? Number(x) : null } : y)))} /></td>
+            <td><Combo value={r.item_id ? String(r.item_id) : null} options={o.stockItems} dropdownWidth={420} onChange={(x) => set(k, { item_id: x ? Number(x) : null, serials: [], bin_id: null })} /></td>
             <td className="num">{qty(direction === 'out' ? bal(r.item_id)?.to_send : bal(r.item_id)?.remaining)}</td>
-            <td><MoneyInput value={r.quantity} decimals={3} onChange={(x) => setRows(rows.map((y, j) => (j === k ? { ...y, quantity: x } : y)))} /></td>
+            <td><MoneyInput value={r.quantity} decimals={3} onChange={(x) => set(k, { quantity: x })} /></td>
+            {anySerial && <td>{isSerial(r.item_id) ? <SerialButton serials={r.serials} quantity={r.quantity} onClick={() => setSerialOf(k)} testId={`sc-tr-serial-${k}`} /> : <span className="muted small">—</span>}</td>}
+            {hasBins && <td><Combo value={r.bin_id ? String(r.bin_id) : null} options={bs.options(wh, r.item_id, r.bin_id)} showValue allowClear dropdownWidth={300}
+              placeholder="Vị trí…" onChange={(x) => set(k, { bin_id: x ? Number(x) : null })} /></td>}
             <td><button className="icon-btn" onClick={() => setRows(rows.filter((_, j) => j !== k))}><Trash2 size={14} /></button></td>
           </tr>))}</tbody>
       </table>
-      <button className="btn" style={{ marginTop: 6 }} onClick={() => setRows([...rows, { item_id: null, quantity: null }])}><Plus size={14} /> Thêm NVL</button>
+      <button className="btn" style={{ marginTop: 6 }} onClick={() => setRows([...rows, { item_id: null, quantity: null, serials: [], bin_id: null }])}><Plus size={14} /> Thêm NVL</button>
+      {serialOf != null && rows[serialOf]?.item_id && (
+        <SerialPickDialog itemId={rows[serialOf].item_id!} itemLabel={o.items.find((i) => i.id === rows[serialOf].item_id)?.code ?? ''} mode="out"
+          warehouseId={direction === 'out' ? wh : order.warehouse_id} date={date} voucherId={null} partnerId={null} quantity={Number(rows[serialOf].quantity ?? 0)}
+          value={rows[serialOf].serials} onClose={() => setSerialOf(null)} onOk={(s) => { set(serialOf, { serials: s }); setSerialOf(null); }} />)}
     </Dialog>
   );
 }
 
 // ---------------------------------------------------------------- lần nhận thành phẩm
 
-type Use = { material_id: number; quantity: number | null };
-type RLine = { order_line_id: number; quantity: number | null; fee_amount: number | null; fee_edited: boolean; lot_no: string; serials: string; materials: Use[]; mat_edited: boolean };
+type Use = { material_id: number; quantity: number | null; serials: string[] };
+type RLine = { order_line_id: number; quantity: number | null; fee_amount: number | null; fee_edited: boolean; lot_no: string; expiry_date: string | null; bin_id: number | null; serials: string; materials: Use[]; mat_edited: boolean };
 type CostForm = { description: string; account: string | null; partner_id: number | null; amount: number | null };
 type ReceiptDetail = {
   id: number; receipt_no: number; receipt_date: string; warehouse_id: number; note: string | null; post: boolean;
-  lines: { id: number; line_no: number; order_line_id: number; quantity: number; fee_amount: number; lot_no: string | null; serials: string[]; unit_cost: number | null; value: number | null }[];
-  materials: { receipt_line_id: number; material_id: number; quantity: number; lot: string | null; cost_amount: number | null }[];
+  lines: { id: number; line_no: number; order_line_id: number; quantity: number; fee_amount: number; lot_no: string | null; expiry_date: string | null; bin_id: number | null; serials: string[]; unit_cost: number | null; value: number | null }[];
+  materials: { receipt_line_id: number; material_id: number; quantity: number; serials: string[]; lot: string | null; cost_amount: number | null }[];
   costs: { description: string | null; account: string; partner_id: number | null; amount: number }[];
 };
 
 function ReceiptDialog({ order, id, onClose, onDone }: { order: OrderDetail; id: number | null; onClose: () => void; onDone: () => void }) {
   const o = useOpts();
   const lineOf = (lid: number) => order.lines.find((l) => l.id === lid)!;
-  const normUses = (lid: number, q: number | null): Use[] => lineOf(lid).materials.map((m) => ({ material_id: m.material_id, quantity: r3(m.per_unit * (q ?? 0)) }));
+  const normUses = (lid: number, q: number | null): Use[] => lineOf(lid).materials.map((m) => ({ material_id: m.material_id, quantity: r3(m.per_unit * (q ?? 0)), serials: [] }));
   const [date, setDate] = useState<string | null>(isoToday());
   const [wh, setWh] = useState<number | null>(order.finished_warehouse_id);
   const [note, setNote] = useState('');
   const [postIt, setPostIt] = useState(can('voucher.post'));
   const [lines, setLines] = useState<RLine[]>(() => order.lines.filter((l) => l.remaining > 0).map((l) => ({
-    order_line_id: l.id, quantity: l.remaining, fee_amount: Math.round(l.remaining * l.fee_price), fee_edited: false, lot_no: '', serials: '',
+    order_line_id: l.id, quantity: l.remaining, fee_amount: Math.round(l.remaining * l.fee_price), fee_edited: false, lot_no: '', expiry_date: null, bin_id: null, serials: '',
     materials: normUses(l.id, l.remaining), mat_edited: false })));
   const [costs, setCosts] = useState<CostForm[]>([]);
   const [detail, setDetail] = useState<ReceiptDetail | null>(null);
+  const [serialOf, setSerialOf] = useState<{ line: number; mat: number } | null>(null);
+  const bs = useBinStock(date);
+  const hasBins = bs.whHasBins(wh);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -495,10 +525,14 @@ function ReceiptDialog({ order, id, onClose, onDone }: { order: OrderDetail; id:
       setDetail(r);
       setDate(r.receipt_date.slice(0, 10)); setWh(r.warehouse_id); setNote(r.note ?? ''); setPostIt(r.post);
       setLines(r.lines.map((l) => {
-        const uses = new Map<number, number>();
-        r.materials.filter((m) => m.receipt_line_id === l.id).forEach((m) => uses.set(m.material_id, r3((uses.get(m.material_id) ?? 0) + m.quantity)));
-        return { order_line_id: l.order_line_id, quantity: l.quantity, fee_amount: l.fee_amount, fee_edited: true, lot_no: l.lot_no ?? '', serials: (l.serials ?? []).join('\n'),
-          materials: [...uses].map(([m, q]) => ({ material_id: m, quantity: q })), mat_edited: true };
+        const uses = new Map<number, { q: number; s: string[] }>();
+        r.materials.filter((m) => m.receipt_line_id === l.id).forEach((m) => {
+          const u = uses.get(m.material_id) ?? { q: 0, s: [] };
+          uses.set(m.material_id, { q: r3(u.q + m.quantity), s: [...u.s, ...(m.serials ?? [])] });
+        });
+        return { order_line_id: l.order_line_id, quantity: l.quantity, fee_amount: l.fee_amount, fee_edited: true, lot_no: l.lot_no ?? '',
+          expiry_date: l.expiry_date?.slice(0, 10) ?? null, bin_id: l.bin_id, serials: (l.serials ?? []).join('\n'),
+          materials: [...uses].map(([m, u]) => ({ material_id: m, quantity: u.q, serials: u.s })), mat_edited: true };
       }));
       setCosts(r.costs.map((c) => ({ description: c.description ?? '', account: c.account, partner_id: c.partner_id, amount: c.amount })));
     }, (e) => setErr(errorText(e)));
@@ -509,7 +543,8 @@ function ReceiptDialog({ order, id, onClose, onDone }: { order: OrderDetail; id:
     setLines(lines.map((l, j) => {
       if (j !== k) return l;
       const ol = lineOf(l.order_line_id);
-      return { ...l, quantity: q, fee_amount: l.fee_edited ? l.fee_amount : Math.round((q ?? 0) * ol.fee_price), materials: l.mat_edited ? l.materials : normUses(l.order_line_id, q) };
+      return { ...l, quantity: q, fee_amount: l.fee_edited ? l.fee_amount : Math.round((q ?? 0) * ol.fee_price), materials: l.mat_edited ? l.materials
+        : normUses(l.order_line_id, q).map((u) => ({ ...u, serials: l.materials.find((m) => m.material_id === u.material_id)?.serials ?? [] })) };
     }));
   }
   async function save() {
@@ -517,8 +552,8 @@ function ReceiptDialog({ order, id, onClose, onDone }: { order: OrderDetail; id:
     try {
       const b = { date, warehouse_id: wh, note: note.trim() || null, post: postIt,
         lines: lines.filter((l) => l.quantity).map((l) => ({ order_line_id: l.order_line_id, quantity: l.quantity, fee_amount: l.fee_amount ?? 0, lot_no: l.lot_no.trim() || null,
-          expiry_date: null, serials: l.serials.split(/\r?\n/).map((s) => s.trim()).filter(Boolean), bin_id: null,
-          materials: l.materials.filter((m) => m.quantity).map((m) => ({ material_id: m.material_id, quantity: m.quantity })) })),
+          expiry_date: l.expiry_date, serials: l.serials.split(/\r?\n/).map((s) => s.trim()).filter(Boolean), bin_id: hasBins ? l.bin_id : null,
+          materials: l.materials.filter((m) => m.quantity).map((m) => ({ material_id: m.material_id, quantity: m.quantity, serials: m.serials })) })),
         costs: costs.map((c) => ({ ...c, amount: c.amount ?? 0, description: c.description.trim() || null })) };
       const r = id == null ? await post<{ receipt_no: number; in_voucher_no: string; warning: string | null }>(`/subcontract/orders/${order.id}/receipts`, b)
         : await put<{ receipt_no: number; in_voucher_no: string; warning: string | null }>(`/subcontract/receipts/${id}`, b);
@@ -538,7 +573,7 @@ function ReceiptDialog({ order, id, onClose, onDone }: { order: OrderDetail; id:
       <div className="form-grid">
         <label className="fld"><span>Ngày nhận</span><DateInput value={date} disabled={!editable} onChange={setDate} /></label>
         <label className="fld span2"><span>Kho nhận thành phẩm</span>
-          <Combo value={wh ? String(wh) : null} options={o.ownWh} disabled={!editable} dropdownWidth={360} onChange={(x) => setWh(x ? Number(x) : null)} /></label>
+          <Combo value={wh ? String(wh) : null} options={o.ownWh} disabled={!editable} dropdownWidth={360} onChange={(x) => { setWh(x ? Number(x) : null); setLines(lines.map((y) => ({ ...y, bin_id: null }))); }} /></label>
         <label className="fld"><span>Ghi sổ</span><input type="checkbox" checked={postIt} disabled={!editable || !can('voucher.post')} onChange={(e) => setPostIt(e.target.checked)} /></label>
         <label className="fld span4"><span>Ghi chú (biên bản giao nhận, báo cáo quyết toán của bên gia công…)</span>
           <input className="inp" value={note} disabled={!editable} maxLength={500} onChange={(e) => setNote(e.target.value)} /></label>
@@ -546,7 +581,7 @@ function ReceiptDialog({ order, id, onClose, onDone }: { order: OrderDetail; id:
       <div style={{ maxHeight: 360, overflow: 'auto', marginTop: 8 }}>
         <table className="lines-table" data-testid="sc-rc-lines">
           <thead><tr><th style={{ width: 210 }}>Thành phẩm</th><th style={{ width: 80 }}>Còn phải nhận</th><th style={{ width: 110 }}>SL nhận</th><th style={{ width: 120 }}>Phí gia công</th>
-            <th style={{ width: 120 }}>Số lô</th><th>NVL tiêu hao (định mức × SL, sửa theo báo cáo của bên gia công)</th></tr></thead>
+            <th style={{ width: 130 }}>Số lô, hạn dùng</th>{hasBins && <th style={{ width: 150 }}>Để vào vị trí</th>}<th>NVL tiêu hao (định mức × SL, sửa theo báo cáo của bên gia công)</th></tr></thead>
           <tbody>{lines.map((l, k) => {
             const ol = lineOf(l.order_line_id);
             const it = o.items.find((i) => i.id === ol.item_id);
@@ -558,19 +593,26 @@ function ReceiptDialog({ order, id, onClose, onDone }: { order: OrderDetail; id:
                 <td><MoneyInput value={l.quantity} decimals={3} disabled={!editable} onChange={(x) => setQty(k, x)} /></td>
                 <td><MoneyInput value={l.fee_amount} disabled={!editable} onChange={(x) => setLines(lines.map((y, j) => (j === k ? { ...y, fee_amount: x, fee_edited: true } : y)))} /></td>
                 <td>{it?.track_lot ? <input className="inp" value={l.lot_no} placeholder="Trống = tự sinh" disabled={!editable}
-                  onChange={(e) => setLines(lines.map((y, j) => (j === k ? { ...y, lot_no: e.target.value } : y)))} /> : <span className="muted small">—</span>}</td>
+                  onChange={(e) => setLines(lines.map((y, j) => (j === k ? { ...y, lot_no: e.target.value } : y)))} /> : !it?.track_expiry && <span className="muted small">—</span>}
+                  {it?.track_expiry && <span title="Hạn dùng" data-testid={`sc-rc-expiry-${k}`}><DateInput value={l.expiry_date} disabled={!editable}
+                    onChange={(x) => setLines(lines.map((y, j) => (j === k ? { ...y, expiry_date: x } : y)))} /></span>}</td>
+                {hasBins && <td><Combo value={l.bin_id ? String(l.bin_id) : null} options={bs.options(wh, ol.item_id, l.bin_id)} showValue allowClear disabled={!editable} dropdownWidth={300}
+                  placeholder="Vị trí…" onChange={(x) => setLines(lines.map((y, j) => (j === k ? { ...y, bin_id: x ? Number(x) : null } : y)))} /></td>}
                 <td>
                   {l.materials.map((m, n) => (
                     <span key={n} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 10 }}>
                       {itemCode(m.material_id)}
                       <span style={{ width: 90 }}><MoneyInput value={m.quantity} decimals={3} disabled={!editable}
                         onChange={(x) => setLines(lines.map((y, j) => (j === k ? { ...y, mat_edited: true, materials: y.materials.map((z, i) => (i === n ? { ...z, quantity: x } : z)) } : y)))} /></span>
+                      {o.items.find((i) => i.id === m.material_id)?.track_serial && (editable
+                        ? <SerialButton serials={m.serials} quantity={m.quantity} onClick={() => setSerialOf({ line: k, mat: n })} testId={`sc-rc-serial-${k}-${n}`} />
+                        : <span className="muted small">{m.serials.join(', ')}</span>)}
                     </span>))}
                   {l.materials.length === 0 && <span className="muted small">Không tiêu hao NVL</span>}
                 </td>
               </tr>);
           })}
-          {lines.length === 0 && <tr><td colSpan={6} className="muted small">Đã nhận đủ thành phẩm của lệnh.</td></tr>}</tbody>
+          {lines.length === 0 && <tr><td colSpan={7} className="muted small">Đã nhận đủ thành phẩm của lệnh.</td></tr>}</tbody>
         </table>
         <div className="muted small" style={{ margin: '8px 0 4px' }}>Chi phí khác của lần nhận (vận chuyển, bốc xếp…): ghi Nợ TK tập hợp / Có TK đối ứng, cộng vào giá trị thành phẩm.</div>
         <table className="lines-table" data-testid="sc-rc-costs">
@@ -592,6 +634,15 @@ function ReceiptDialog({ order, id, onClose, onDone }: { order: OrderDetail; id:
             Giá trị nhập: {detail.lines.map((l) => `${lineOf(l.order_line_id).item_code} ${qty(l.quantity)} × ${fmtMoney(l.unit_cost ?? 0, 2)} = ${fmtMoney(l.value ?? 0)}`).join(' · ')}
           </div>)}
       </div>
+      {serialOf && lines[serialOf.line]?.materials[serialOf.mat] && (() => {
+        const m = lines[serialOf.line].materials[serialOf.mat];
+        return <SerialPickDialog itemId={m.material_id} itemLabel={itemCode(m.material_id)} mode="out" warehouseId={order.warehouse_id} date={date}
+          voucherId={order.receipts.find((r) => r.id === id)?.out_voucher_id ?? null} partnerId={null} quantity={Number(m.quantity ?? 0)} value={m.serials}
+          onClose={() => setSerialOf(null)} onOk={(s) => {
+            setLines(lines.map((y, j) => (j === serialOf.line ? { ...y, materials: y.materials.map((z, i) => (i === serialOf.mat ? { ...z, serials: s } : z)) } : y)));
+            setSerialOf(null);
+          }} />;
+      })()}
     </Dialog>
   );
 }
@@ -608,12 +659,19 @@ function SettleDialog({ order, onClose, onDone }: { order: OrderDetail; onClose:
     () => Object.fromEntries(left.map((b) => [b.material_id, { return: b.remaining, claim: null, cost: null }])));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  type Treat = 'return' | 'claim' | 'cost';
+  const [serials, setSerials] = useState<Record<string, string[]>>({});
+  const [binOf, setBinOf] = useState<Record<number, number | null>>({});
+  const [serialOf, setSerialOf] = useState<{ m: number; t: Treat } | null>(null);
+  const bs = useBinStock(date);
+  const hasBins = bs.whHasBins(wh);
   const notFull = order.lines.some((l) => l.remaining > 0);
   async function save() {
     setBusy(true);
     try {
       const lines = left.flatMap((b) => (['return', 'claim', 'cost'] as const).filter((t) => plan[b.material_id]?.[t])
-        .map((t) => ({ material_id: b.material_id, treatment: t, quantity: plan[b.material_id][t] })));
+        .map((t) => ({ material_id: b.material_id, treatment: t, quantity: plan[b.material_id][t], serials: b.track_serial ? serials[`${b.material_id}:${t}`] ?? [] : [],
+          to_bin_id: t === 'return' && hasBins ? binOf[b.material_id] ?? null : null })));
       await post(`/subcontract/orders/${order.id}/settle`, { date, note: note.trim() || null, return_warehouse_id: wh, post: true, lines });
       toast(`Đã quyết toán lệnh ${order.order_no}.`);
       onDone();
@@ -627,7 +685,7 @@ function SettleDialog({ order, onClose, onDone }: { order: OrderDetail; onClose:
       <div className="form-grid">
         <label className="fld"><span>Ngày quyết toán</span><DateInput value={date} onChange={setDate} /></label>
         <label className="fld span2"><span>Kho nhận lại NVL</span>
-          <Combo value={wh ? String(wh) : null} options={o.ownWh} dropdownWidth={360} onChange={(x) => setWh(x ? Number(x) : null)} /></label>
+          <Combo value={wh ? String(wh) : null} options={o.ownWh} dropdownWidth={360} onChange={(x) => { setWh(x ? Number(x) : null); setBinOf({}); }} /></label>
         <label className="fld span4"><span>Ghi chú (biên bản quyết toán NVL)</span><input className="inp" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} /></label>
       </div>
       <table className="lines-table" style={{ marginTop: 8 }} data-testid="sc-st-lines">
@@ -637,7 +695,13 @@ function SettleDialog({ order, onClose, onDone }: { order: OrderDetail; onClose:
             <td>{b.item_code} — {b.item_name} ({b.unit})</td><td className="num"><b>{qty(b.remaining)}</b></td>
             {(['return', 'claim', 'cost'] as const).map((t) => (
               <td key={t}><MoneyInput value={plan[b.material_id]?.[t]} decimals={3}
-                onChange={(x) => setPlan({ ...plan, [b.material_id]: { ...plan[b.material_id], [t]: x } })} /></td>))}
+                onChange={(x) => setPlan({ ...plan, [b.material_id]: { ...plan[b.material_id], [t]: x } })} />
+                {b.track_serial && !!plan[b.material_id]?.[t] && <SerialButton serials={serials[`${b.material_id}:${t}`] ?? []} quantity={plan[b.material_id][t]}
+                  onClick={() => setSerialOf({ m: b.material_id, t })} testId={`sc-st-serial-${b.material_id}-${t}`} />}
+                {t === 'return' && hasBins && !!plan[b.material_id]?.return && <Combo value={binOf[b.material_id] ? String(binOf[b.material_id]) : null}
+                  options={bs.options(wh, b.material_id, binOf[b.material_id])} showValue allowClear dropdownWidth={300} placeholder="Vị trí…"
+                  onChange={(x) => setBinOf({ ...binOf, [b.material_id]: x ? Number(x) : null })} />}
+              </td>))}
           </tr>))}
           {left.length === 0 && <tr><td colSpan={5} className="muted small">Không còn NVL ở bên gia công — quyết toán chỉ đóng lệnh.</td></tr>}</tbody>
       </table>
@@ -645,6 +709,11 @@ function SettleDialog({ order, onClose, onDone }: { order: OrderDetail; onClose:
         Nhận lại kho: phiếu chuyển kho về kho đã chọn. Bắt bồi thường: phiếu xuất ghi Nợ TK phải thu bồi thường (tuỳ chọn) của bên gia công. Tính vào giá thành: phiếu xuất
         Nợ TK tập hợp + chứng từ chi phí mua cộng vào giá trị các phiếu nhập thành phẩm của lệnh (phần đã bán vào giá vốn).
       </div>
+      {serialOf && (
+        <SerialPickDialog itemId={serialOf.m} itemLabel={`${left.find((b) => b.material_id === serialOf.m)?.item_code ?? ''} — ${TREAT[serialOf.t]}`} mode="out"
+          warehouseId={order.warehouse_id} date={date} voucherId={null} partnerId={null} quantity={Number(plan[serialOf.m]?.[serialOf.t] ?? 0)}
+          value={serials[`${serialOf.m}:${serialOf.t}`] ?? []} onClose={() => setSerialOf(null)}
+          onOk={(s) => { setSerials({ ...serials, [`${serialOf.m}:${serialOf.t}`]: s }); setSerialOf(null); }} />)}
     </Dialog>
   );
 }

@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Gia công ngoài: ghi serial, hạn dùng, vị trí
+- Trước đây màn không có chỗ chọn serial NVL / hạn dùng → mặt hàng loại này không giao, nhận, quyết toán (ghi sổ) được. `SubcontractScreen.tsx`: nút Serial (giao, nhận lại, NVL tiêu hao, từng cách xử lý khi quyết toán), hạn dùng + vị trí thành phẩm, vị trí lấy / để NVL.
+- `SubcontractEndpoints.cs`: `ToBinId` ở dòng giao / nhận lại, `Serials` + `ToBinId` ở dòng quyết toán.
+- Kiểm: live t208 (thêm phần serial / hạn dùng / vị trí, 171 OK), UI erp-208, **erp-287** TẤT CẢ OK; tsc, guides-check OK.
+
 ## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ Thuế (21 màn)
 - `web/src/guides/tax.ts` — theo mã web + API, gồm giới hạn hiện có (chỉ tiêu chưa tính, khoản phải tự kiểm). Tổng 232 / 363. Phát hiện khi soạn ghi ở TODO_AI.
 - Kiểm: `node tests/guides-check.mjs` OK; tsc OK.

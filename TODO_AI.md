@@ -62,8 +62,7 @@
   biểu đồ mua hàng: "Hàng về chưa có hoá đơn" không giới hạn theo ngày cuối kỳ; biểu đồ / Mua hàng phân tích chưa trừ giảm giá hàng mua; đánh giá NCC cộng cả MH và NK cùng dòng đơn;
   Mua hàng phân tích kiểm chứng từ nháp gồm cả CP (nguồn chỉ MH, TM); gợi ý đặt hàng: giá lần trước theo mọi NCC, hiện ngày chứng từ nhưng sắp theo ngày hạch toán, đổi NCC không đổi giá.
   Phát hiện khi soạn Tồn kho (đọc mã, chưa chạy thử; chưa sửa): (đã sửa 15/12: phiếu kiểm kê — Huỷ xử lý, chặn xoá lẻ, báo rõ hàng serial / hạn dùng);
-  **gia công ngoài** không có chỗ ghi
-  serial / hạn dùng / vị trí (SubcontractScreen ~433, 520); **đổi mặt hàng sang giá Đích danh** khi đã xuất không lô → tính giá cả đơn vị dừng (TradeService.LotOf ~1233);
+  (đã sửa 15/12: gia công ngoài ghi serial / hạn dùng / vị trí; còn: chọn lô NVL bằng tay — hiện tự chọn nhập trước xuất trước); **đổi mặt hàng sang giá Đích danh** khi đã xuất không lô → tính giá cả đơn vị dừng (TradeService.LotOf ~1233);
   phiếu nháp của lệnh lắp ráp / gia công không ghi sổ được từ danh sách; kiểm kê / quyết toán gia công luôn ghi sổ → vướng quy trình duyệt; "Thêm" tồn đầu kỳ ghi đè im lặng dòng có sẵn;
   xếp hàng vào vị trí lùi ngày không kiểm tồn các ngày sau, nhập Excel xếp vị trí chỉ cần quyền danh mục; truy xuất lô / thu hồi hiện cả mặt hàng không theo dõi lô; màn Thu hồi, hai thẻ ở Kiểm tra chất lượng gọi API cần report.view;
   đối chiếu tồn đầu kỳ thiếu 154 / 157; tắt theo dõi serial không bị chặn; tra cứu serial giới hạn 5.000 dòng trước khi lọc trạng thái; Tính giá báo "Đã tính" khi 0 tháng; chữ trên màn Tính giá, gợi ý cột nhập, trợ giúp "Bắt buộc ghi vị trí" lệch mã;

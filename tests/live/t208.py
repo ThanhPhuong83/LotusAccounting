@@ -60,7 +60,7 @@ def tv(t, d, partner, lines, expect=200, header=None, wh=None):
          "lines": [{"item_id": l["item"], "warehouse_id": wh or st["wh"], "to_warehouse_id": None, "description": None,
                     "vat_rate": 10, "discount_rate": None, "discount_amount": None, "account": None, "job_id": None,
                     "quantity": l["qty"], "unit_price": l.get("price"), "order_line_id": None, "source_line_id": None,
-                    "source_opening_id": None, "lot_no": l.get("lot"), "expiry_date": None} for l in lines]}
+                    "source_opening_id": None, "lot_no": l.get("lot"), "expiry_date": None, "serials": l.get("serials")} for l in lines]}
     r = call("POST", "/trade-vouchers", b, expect=expect)
     return (r or {}).get("id") if expect == 200 else r
 
@@ -331,6 +331,57 @@ if step == "run":
     o3 = call("POST", "/subcontract/orders", order_body("2026-03-27", [L_QUAN]))
     call("DELETE", f"/subcontract/orders/{o3['id']}")
     check(sql(f"select count(*) from audit_log where company_id = {cid} and entity = 'subcontract-order'") >= "10", "nhật ký")
+
+    # ---- serial, hạn dùng, vị trí (giao, nhận lại, nhận thành phẩm, quyết toán)
+    CHIP = call("POST", "/items", dict(base, code="CHIP", name="Bo mach", unit="Cai", track_serial=True))["id"]
+    KIT = call("POST", "/items", dict(base, code="KIT", name="Bo kit", unit="Cai", item_type="finished", track_expiry=True))["id"]
+    S = [f"S{k}" for k in range(1, 9)]
+    tv("MH", "2026-03-02", NCC, [{"item": CHIP, "qty": 8, "price": 100_000, "serials": S}])
+    A1 = call("POST", "/warehouse-bins", {"warehouse_id": st["wh"], "code": "A1", "name": "Ke A1", "note": None, "is_active": True})["id"]
+    L_KIT = {"id": None, "item_id": KIT, "quantity": 4, "fee_price": 10_000, "note": None, "materials": [{"material_id": CHIP, "per_unit": 1}]}
+    O4 = call("POST", "/subcontract/orders", order_body("2026-03-05", [L_KIT]))["id"]
+    st["o4"] = O4; save()
+    LK = call("GET", f"/subcontract/orders/{O4}")["lines"][0]["id"]
+
+    def tr4(direction, dt, serials, expect=200, **kw):
+        return call("POST", f"/subcontract/orders/{O4}/transfers", {"direction": direction, "date": dt, "warehouse_id": st["wh"], "note": None, "post": True,
+                    "lines": [dict({"item_id": CHIP, "quantity": kw.pop("qty", len(serials)), "serials": serials}, **kw)]}, expect=expect)
+
+    def at(wh):
+        return sql(f"select string_agg(serial_no, ',' order by serial_no) from (select distinct on (s.id) s.serial_no, case when v.voucher_type = 'CK' then t.to_warehouse_id "
+                   f"when v.voucher_type = 'XK' then 0 else t.warehouse_id end as wh from serials s join trade_line_serials m on m.serial_id = s.id join trade_lines t on t.id = m.trade_line_id "
+                   f"join vouchers v on v.id = t.voucher_id where s.item_id = {CHIP} order by s.id, v.posting_date desc, v.id desc) x where wh = {wh}")
+
+    tr4("out", "2026-03-06", [], qty=6, expect=400)
+    tr4("out", "2026-03-06", S[:6])
+    check(at(KGC) == "S1,S2,S3,S4,S5,S6", f"giao 6 serial sang kho tại bên gia công ({at(KGC)})")
+    tr4("back", "2026-03-07", ["S6"], to_bin_id=999999999, expect=400)
+    back = tr4("back", "2026-03-07", ["S6"], to_bin_id=A1)
+    check(sql(f"select to_bin_id from trade_lines where voucher_id = {back['voucher_id']}") == str(A1) and at(KGC) == "S1,S2,S3,S4,S5", "nhận lại S6 để vào vị trí A1")
+
+    def kit(serials, expiry="2027-03-01", expect=200, rid=None):
+        b = {"date": "2026-03-10", "warehouse_id": None, "note": None, "post": True,
+             "lines": [{"order_line_id": LK, "quantity": 2, "fee_amount": None, "lot_no": None, "expiry_date": expiry, "serials": None, "bin_id": A1,
+                        "materials": [{"material_id": CHIP, "quantity": 2, "serials": serials}]}]}
+        return call("PUT" if rid else "POST", f"/subcontract/receipts/{rid}" if rid else f"/subcontract/orders/{O4}/receipts", b, expect=expect)
+    kit([], expect=400)
+    kit(["S1", "S8"], expect=400)
+    rk = kit(["S1", "S2"])
+    g = call("GET", f"/subcontract/receipts/{rk['id']}")
+    check((g["lines"][0]["expiry_date"][:10], g["lines"][0]["bin_id"], [m["serials"] for m in g["materials"]]) == ("2027-03-01", A1, [["S1", "S2"]]), "lần nhận giữ hạn dùng, vị trí, serial NVL")
+    kit(["S1", "S3"], rid=rk["id"])
+    check(at(KGC) == "S2,S4,S5", f"sửa lần nhận đổi serial tiêu hao ({at(KGC)})")
+
+    def settle4(lines, expect=200):
+        return call("POST", f"/subcontract/orders/{O4}/settle", {"date": "2026-03-20", "note": None, "return_warehouse_id": st["wh"], "post": True,
+                    "lines": [dict({"material_id": CHIP, "treatment": t, "quantity": len(s)}, serials=s if send else None, to_bin_id=b) for t, s, b, send in lines]}, expect=expect)
+    settle4([("return", ["S2", "S4", "S5"], None, False)], expect=400)
+    settle4([("return", ["S2", "S4"], None, True), ("claim", ["S5"], A1, True)], expect=400)
+    s4 = settle4([("return", ["S2"], A1, True), ("claim", ["S4"], None, True), ("cost", ["S5"], None, True)])
+    check(sql(f"select to_bin_id from trade_lines where voucher_id = {s4['return_voucher_id']}") == str(A1) and at(KGC) == "" and at(st["wh"]) == "S2,S6,S7,S8",
+          f"quyết toán theo serial: S2 về kho vị trí A1, S4 bồi thường, S5 vào giá thành ({at(st['wh'])})")
+    call("DELETE", f"/subcontract/orders/{O4}/settle")
+    check(at(KGC) == "S2,S4,S5", "huỷ quyết toán: serial trở lại bên gia công")
     print("TẤT CẢ OK")
 
 elif step == "clean":
@@ -342,7 +393,7 @@ elif step == "clean":
                   f"delete from subcontract_transfers where order_id in (select id from subcontract_orders where company_id = {cid}); "
                   f"delete from qc_inspections where company_id = {cid}; "
                   f"delete from vouchers where company_id = {cid}; delete from subcontract_orders where company_id = {cid}; "
-                  f"delete from item_boms where company_id = {cid}; delete from items where company_id = {cid}; delete from warehouses where company_id = {cid}; "
+                  f"delete from item_boms where company_id = {cid}; delete from warehouse_bins where company_id = {cid}; delete from items where company_id = {cid}; delete from warehouses where company_id = {cid}; "
                   f"delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))
     if (not cid or sql(f"select count(*) from companies where id = {cid}") == "0") and os.path.exists(SP):

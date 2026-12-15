@@ -29,10 +29,10 @@ const { chromium } = require('playwright');
   // 1) Danh sách lệnh.
   await p.goto(E + '/#/inventory/subcontract'); await p.waitForTimeout(2000);
   let txt = (await rows.allInnerTexts()).map(flat);
-  say(txt.length === 1 && txt[0].includes('GC2603-0002') && txt[0].includes('Đang gia công'), `đang gia công: GC2603-0002 (${txt.join(' | ')})`);
+  say(txt.length === 2 && txt.some((t) => t.includes('GC2603-0002') && t.includes('Đang gia công')), `đang gia công: GC2603-0002, 0003 (${txt.join(' | ')})`);
   await p.locator('[data-testid="sc-status"] button', { hasText: 'Tất cả' }).click(); await p.waitForTimeout(1200);
   txt = (await rows.allInnerTexts()).map(flat);
-  say(txt.length === 2 && txt.some((t) => t.includes('GC2603-0001') && t.includes('Đã quyết toán')), `tất cả: 2 lệnh (${txt.join(' | ')})`);
+  say(txt.length === 3 && txt.some((t) => t.includes('GC2603-0001') && t.includes('Đã quyết toán')), `tất cả: 3 lệnh (${txt.join(' | ')})`);
   await p.screenshot({ path: `erp/${name}-orders.png` });
 
   // 2) Lệnh đã quyết toán.
