@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn theo màn hình: Thuế
+- Nút "?" ở 21 màn phân hệ Thuế có hướng dẫn chi tiết: các bước, chỉ tiêu, phần mềm tự kiểm tra, lưu ý.
+
 ## 2026-12-15 — Sửa lỗi: cảnh báo lệch thuế GTGT khi đã nộp thuế
 - Tờ khai 01/GTGT và Đối chiếu thuế GTGT không còn báo lệch vì chứng từ nộp thuế; màn đối chiếu hiện riêng số đã nộp trong kỳ.
 - Khấu trừ thuế GTGT cuối kỳ nhắc khi TK 33311 lẫn thuế nộp thay nhà thầu nước ngoài.

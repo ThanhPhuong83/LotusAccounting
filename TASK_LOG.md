@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ Thuế (21 màn)
+- `web/src/guides/tax.ts` — theo mã web + API, gồm giới hạn hiện có (chỉ tiêu chưa tính, khoản phải tự kiểm). Tổng 232 / 363. Phát hiện khi soạn ghi ở TODO_AI.
+- Kiểm: `node tests/guides-check.mjs` OK; tsc OK.
+
 ## 2026-12-15 — Claude — Sửa: nộp thuế GTGT làm tờ khai, đối chiếu báo lệch TK 3331
 - `FinancialEndpoints.VatPaidAsync`: dòng Nợ 33311 / Có 11x không thuế suất, giá trị, hoá đơn = nộp thuế (bút toán huỷ mang dấu âm) → tờ khai 01/GTGT và đối chiếu GTGT không tính là lệch; đối chiếu trả `vat_paid`, màn hiện tổng đã nộp.
 - Đối chiếu theo tháng: bảng kê cũng xếp theo ngày hạch toán (trước theo ngày chứng từ).
