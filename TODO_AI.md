@@ -40,12 +40,18 @@
 - Phiên đăng nhập: quyền vẫn nằm trong token — đổi vai trò / quyền có hiệu lực khi người dùng đăng nhập lại (có thể kết thúc phiên ở màn Phiên đăng nhập).
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
-- [ ] ERP-GUIDES (15/12, người dùng: nút "?" mỗi màn phải có mô tả chức năng chi tiết, hướng người dùng): hạ tầng + Tiền 34/34 xong (240).
+- [ ] ERP-GUIDES (15/12, người dùng: nút "?" mỗi màn phải có mô tả chức năng chi tiết, hướng người dùng): hạ tầng + Tiền 34/34 + Tổng hợp 48/48 xong (240).
   Còn các phân hệ khác (`node tests/guides-check.mjs` in độ phủ) — theo docs/HUONG_DAN_MAN_HINH.md, viết theo mã thật. Khi viết hướng dẫn cho sys/sms phải sửa ui/erp-252-shot.js (đang dùng màn đó làm màn "chưa có hướng dẫn").
   Lỗi nhỏ phát hiện khi soạn Tiền (chưa sửa): ô lãi suất khế ước vay / cho vay hiện làm tròn (8,5 → 9); gợi ý ô số / ngày / tích ở CatalogScreen không hiện;
   giấy báo có / nợ đổi lại TK VND không trả loại tiền + máy chủ không kiểm loại tiền khớp TK ngoại tệ; Lệnh chi chọn sẵn giấy báo nợ nháp; Phiếu chi tạm ứng điền sẵn TK 141
   (lỗi khi 141 có TK con); bảng kê số dư tiền theo ngày nhấp đúp luôn mở sổ quỹ 111; lịch thu nợ cho vay còn chữ "trả nợ"; Báo cáo tiền vay mở sổ chi tiết không lọc khế ước;
   hộp tính lại tỷ giá ghi sổ ghi "kỳ đã khoá không tính lại" nhưng máy chủ dừng hẳn; tạo phiếu thu / chi từ hoá đơn, lập phiếu từ đề nghị chưa tự gửi duyệt như màn chứng từ (cần kiểm).
+  Lỗi nhỏ phát hiện khi soạn Tổng hợp (chưa sửa): **thứ tự Tính giá thành / Tính giá xuất kho** ở Thực hiện cuối kỳ ngược với gợi ý Danh mục khoá sổ (CloseChecklistEndpoints ~880) — cần người dùng xác nhận nghiệp vụ;
+  Phiếu kế toán: sửa bút toán huỷ ngoại tệ làm mất số VND cố định (nên chặn sửa chứng từ có reversal_of); Đánh lại số: nút Xem trước không khoá theo quyền ghi sổ;
+  AccountSummaryScreen ghi "bấm đúp xem sổ chi tiết" nhưng nhóm vụ việc / mã thống kê không mở; Báo cáo số dư TK / tiểu khoản bù trừ số dư lưỡng tính (khác bảng CĐPS);
+  số dư ban đầu dồn vào "(không vụ việc)"; S44 lọc vụ việc bỏ số dư ban đầu; Sổ nhật ký chung không mở chứng từ gốc; Sổ chữ T bấm TK đối ứng không lọc;
+  Lãi lỗ bộ phận bỏ hết ô chi phí chung vẫn phân bổ 641+642 (tham số rỗng bị bỏ); Excel theo tháng của so sánh kế hoạch thiếu cột khoản mục / bộ phận; RatioScreen lưu mẫu lọc dưới analysis/ratios;
+  B09 nút Excel / PDF không bọc ExportOnly; B01 mặc định đến 31/12 năm nay; PeriodsScreen ghi "Kế toán trưởng mới khoá" (thực tế theo quyền period.lock); ghi chú cột Hợp nhất đã cũ (FinancialCombinedEndpoints ~938).
 - [x] ERP-GAPS-3 (12/12, đợt 3 — người dùng đồng ý làm theo thứ tự 1→6, mỗi lần "tiếp" một mục): ~~(1) phạm vi dữ liệu theo người dùng (chi nhánh /
       bộ phận, kho, dự án) + báo cáo quyền xung đột~~ (xong 12/12, 164 — còn có thể: phạm vi cho sổ chi tiết / báo cáo theo bộ phận, dự án, hợp đồng,
       lệnh sản xuất, kiểm kê, tài sản; đề nghị mua theo bộ phận; quy tắc xung đột nhiều hơn hai quyền); ~~(2) kiểm soát ngân sách khi phát sinh (cam kết chi ở đề nghị mua / đơn mua / đề nghị chi, cảnh báo /

@@ -5,6 +5,7 @@ AGENTS.md, PROJECT_MEMORY.md, TASK_LOG.md, TODO_AI.md, CHANGELOG.md.
 
 - Trả lời người dùng bằng tiếng Việt.
 - Repo này độc lập với HRM (`D:\Aplication\Lotus-System`) — không sửa repo HRM khi làm ERP.
+- Màn hình mới phải có hướng dẫn chuẩn (nút "?") ở `web/src/guides/`; màn có thay đổi thì cập nhật hướng dẫn của màn đó — cùng commit (quy ước docs/HUONG_DAN_MAN_HINH.md, kiểm `node tests/guides-check.mjs`).
 - Mỗi tính năng một commit, không push. Không ghi tên phần mềm tham khảo vào repo. Đổi CSDL bằng tệp `Sql/NNN_*.sql` mới.
 
 Sau mỗi thay đổi: tóm tắt, liệt kê file đổi, test đã chạy; cập nhật TASK_LOG.md, CHANGELOG.md

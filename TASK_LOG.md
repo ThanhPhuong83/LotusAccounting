@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Hướng dẫn chuẩn theo màn hình: phân hệ Tổng hợp (240 tiếp)
+- `web/src/guides/gl.ts`: **48 / 48 màn** (chứng từ, sổ, báo cáo, danh mục, cuối kỳ, BCTC B01–B09, hợp nhất, khoá sổ) — viết theo mã màn web + API (bút toán cuối kỳ LN / KH / PB / DT / LV / CT / TG / KT / KC, kiểm tra trước khoá sổ…). Tổng 82 / 363.
+- Quy tắc người dùng (15/12): màn mới phải có hướng dẫn, màn thay đổi phải cập nhật hướng dẫn — ghi vào CLAUDE.md.
+- Đã sửa riêng khi soạn: số dư đầu kỳ ngoại tệ (erp-282), báo cáo chi phí theo khoản mục phí không trừ KC. Các điểm lệch nhỏ khác ghi TODO_AI (ERP-GUIDES).
+- Kiểm: guides-check OK.
+
 ## 2026-12-15 — Claude — Sửa: báo cáo chi phí theo khoản mục phí cộng cả bút toán kết chuyển cuối kỳ
 - `/reports/expense-items` cộng Nợ − Có TK 6, 8 gồm cả chứng từ kết chuyển (KC) → sau khi kết chuyển, dòng "Chưa gắn khoản mục phí" âm, tổng về gần 0. Thêm `voucher_type <> 'KC'` như các báo cáo cùng loại (lãi lỗ bộ phận, theo vụ việc, so sánh ngân sách, chi phí phân tích).
 - Kiểm: API trả đúng tổng = SQL không gồm KC trên đơn vị 1 (có KC tháng 12); live t131 OK. Phát hiện khi soạn hướng dẫn.
