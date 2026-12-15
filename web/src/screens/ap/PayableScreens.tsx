@@ -1,3 +1,4 @@
+import { DebtAccountPick, useDebtAccount } from '../../components/DebtAccountPick';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Printer, RefreshCw, Wallet } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
@@ -36,6 +37,7 @@ export function PaymentProposalScreen() {
   const { cashOpts, bankOpts } = useCashOptions();
   const [dueBy, setDueBy] = useState<string | null>(addDays(isoToday(), 7));
   const [groupId, setGroupId] = useState<number | null>(null);
+  const ap = useDebtAccount('331');
   const [data, setData] = useState<DueResult | null>(null);
   const [pick, setPick] = useState<Record<string, number | null>>({});
   const [loading, setLoading] = useState(false);
@@ -51,7 +53,7 @@ export function PaymentProposalScreen() {
     if (!dueBy) return;
     setLoading(true);
     try {
-      setData(await get<DueResult>('/ap/due-invoices', { dueBy, groupId }));
+      setData(await get<DueResult>('/ap/due-invoices', { dueBy, groupId, account: ap.account }));
       setPick({});
     } catch (e) {
       toast(errorText(e), 'error');
@@ -62,7 +64,7 @@ export function PaymentProposalScreen() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId]);
+  }, [groupId, ap.account]);
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
   const groups = useMemo(() => {
@@ -94,7 +96,7 @@ export function PaymentProposalScreen() {
     setBusy(true);
     try {
       const r = await post<PaidRow[]>('/ap/pay-batch', {
-        cash_account: cash, bank_account_id: isBank ? bankId : null, date, description: desc.trim() || null,
+        account: data?.account ?? ap.account, cash_account: cash, bank_account_id: isBank ? bankId : null, date, description: desc.trim() || null,
         items: picked.map((d) => ({ partner_id: d.partner_id, invoice_voucher_id: d.voucher_id, opening_invoice_id: d.opening_id, amount: pick[key(d)] })),
       });
       setPaid({ date, type: r[0]?.voucher_type ?? (isBank ? 'BN' : 'PC'), rows: r });
@@ -110,6 +112,7 @@ export function PaymentProposalScreen() {
     <div className="split">
       <div className="toolbar from-inv-bar">
         <label className="tb-field">Đến hạn đến ngày <DateInput value={dueBy} onChange={setDueBy} /></label>
+        <DebtAccountPick label="TK phải trả" of={ap} />
         <GroupFilter value={groupId} onChange={setGroupId} />
         <button className="btn" onClick={load}><RefreshCw size={14} /> Xem</button>
         <span className="toolbar-sep" />
@@ -176,7 +179,7 @@ export function PaymentProposalScreen() {
             </tbody>
             <tfoot><tr><td colSpan={7}><b>Tổng</b></td><td className="num"><b>{fmtMoney(rows.reduce((s, d) => s + Number(d.remaining), 0))}</b></td><td /><td className="num"><b>{fmtMoney(total)}</b></td></tr></tfoot>
           </table>
-          <div className="muted small pad">Mỗi nhà cung cấp một {isBank ? 'giấy báo nợ' : 'phiếu chi'} đã ghi sổ (Nợ 331 / Có TK tiền từng hoá đơn), đối trừ đích danh vào đúng hoá đơn đã chọn; lỗi ở một nhà cung cấp thì không lập phiếu nào.</div>
+          <div className="muted small pad">Mỗi nhà cung cấp một {isBank ? 'giấy báo nợ' : 'phiếu chi'} đã ghi sổ (Nợ {data?.account ?? ap.account} / Có TK tiền từng hoá đơn), đối trừ đích danh vào đúng hoá đơn đã chọn; lỗi ở một nhà cung cấp thì không lập phiếu nào.</div>
         </div>
       </div>
       {paid && <PaidDialog paid={paid} onClose={() => setPaid(null)} />}

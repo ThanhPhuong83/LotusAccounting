@@ -44,7 +44,7 @@ export function TAccountScreen() {
         <tbody>
           {rows.map((r) => (
             <tr key={r.contra} title={`${r.vouchers} chứng từ${r.inside ? ' — đối ứng nội bộ trong cùng tài khoản' : ''}`}>
-              <td><span className="link" onClick={ledger}>{r.contra || '—'}</span></td>
+              <td>{r.contra ? <span className="link" title="Xem chứng từ đối ứng với tài khoản này" onClick={() => drillTo('gl/register', { account: params.account, contra: r.contra, from: params.from, to: params.to })}>{r.contra}</span> : '—'}</td>
               <td className={r.inside ? 'muted' : undefined}>{r.contra_name}{r.inside ? ' (nội bộ)' : ''}</td>
               <td className="num">{fmtMoney(r.amount)}</td>
             </tr>

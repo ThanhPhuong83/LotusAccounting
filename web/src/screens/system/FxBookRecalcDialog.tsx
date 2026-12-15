@@ -114,7 +114,7 @@ export function FxBookRecalcDialog({ from: initFrom, currency: initCur, autoPrev
       <p className="muted small">
         Chạy lần lượt các chứng từ ngoại tệ (tiền, tổng hợp, mua, bán) từ ngày chọn theo thứ tự ngày hạch toán: quy đổi lại vế chi tiền ngoại tệ, thu hồi phải thu,
         trả nợ phải trả theo tỷ giá ghi sổ tại thời điểm đó, lập lại dòng chênh lệch 515 / 635 và ghi lại sổ cái. Dùng sau khi sửa, xoá hoặc thêm chứng từ ngoại tệ
-        có ngày cũ. Kỳ đã khoá sổ không tính lại.
+        có ngày cũ. Gặp chứng từ cần sửa thuộc kỳ đã khoá sổ thì phần mềm dừng, không ghi gì: mở khoá kỳ đó hoặc chọn từ ngày sau kỳ khoá sổ.
       </p>
       {res?.changed_from && (
         <div className="check-strip warn">

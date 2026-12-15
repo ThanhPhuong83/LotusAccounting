@@ -262,7 +262,7 @@ Theo dõi tiền tạm ứng của từng nhân viên (TK 141) đến một ngà
 - Đối trừ đích danh vào các khoản tạm ứng đã chọn, hạn sớm trước.
 
 # Việc khác
-- Phiếu chi tạm ứng: mở [[cash/payments]] với dòng Nợ 141 điền sẵn.
+- Phiếu chi tạm ứng: mở [[cash/payments]] với dòng Nợ 141 điền sẵn. Đơn vị chia 141 thành nhiều tài khoản con thì ô TK Nợ để trống cho người lập chọn.
 - Chuột phải khoản tạm ứng → Gia hạn / đặt hạn hoàn ứng: chỉ đổi cách tính quá hạn, không sửa bút toán.
 - Nhắc hoàn ứng: xem trước thư, sửa địa chỉ nhận, bấm Gửi thư; lịch sử gửi hiện bên dưới.
 - Trừ lương → HRM: chọn Tháng lương, ghi Mã khấu trừ (bắt buộc, theo danh mục khấu trừ HRM), bấm Tải tệp gán khấu trừ. Xuất lại cả tháng không cộng trùng.
@@ -372,7 +372,7 @@ Gom các giấy báo nợ chi từ một tài khoản ngân hàng thành một t
 # Các bước thực hiện
 1. Chọn Tài khoản, khoảng Chứng từ từ … đến, bấm Xem.
 2. Lưới liệt kê chứng từ chi từ tài khoản này (Có TK tiền gửi, cùng loại tiền): người nhận, số tài khoản, ngân hàng, số tiền, nội dung và cột Kiểm tra. Chứng từ nháp có ghi "(nháp)".
-3. Chứng từ hợp lệ, chưa xuất lần nào được chọn sẵn; bỏ chọn chứng từ chưa muốn chi.
+3. Chứng từ hợp lệ, đã ghi sổ, chưa xuất lần nào được chọn sẵn (chứng từ nháp phải tự chọn); bỏ chọn chứng từ chưa muốn chi.
 4. Chọn Ngày ngân hàng chi.
 5. Bấm Xuất lệnh chi — tải về tệp XML; nộp tệp ở ngân hàng điện tử.
 6. Phần Các lần đã xuất: mã lệnh, ngày chi, số giao dịch, tổng tiền, số đã khớp sao kê; bấm Tải để lấy lại tệp.
@@ -961,7 +961,7 @@ Bảng kê số dư tiền theo ngày: mỗi dòng là một ngày, mỗi cột 
 - Tổng số dư tiền: cộng mọi cột. Dòng có tổng âm được tô đỏ.
 
 # Thao tác
-- Nhấp đúp một ngày để mở [[cash/cash-book]] của ngày đó.
+- Nhấp đúp một ngày để mở [[gl/register]] gồm mọi chứng từ tiền (TK 11x) của ngày đó. Chuột phải để mở sổ từng tài khoản: [[cash/cash-book]], [[cash/bank-book]].
 - Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới.
 
 # Phần mềm tự kiểm tra
@@ -993,7 +993,7 @@ Báo cáo tiền vay: mỗi dòng là một khế ước vay, cho biết dư n�
 - Tình trạng: Đang vay, Sắp đáo hạn (≤ 30 ngày), Quá hạn, Đã trả hết; dòng (chưa ghi khế ước) là phần số dư TK 341 không gắn khế ước nào.
 
 # Thao tác
-- Nhấp đúp một dòng để mở [[gl/account-ledger]] của tài khoản vay. Chuột phải để chọn Lịch trả nợ, trả nợ vay hoặc Sổ chi tiết TK vay.
+- Nhấp đúp một dòng để mở [[gl/register]] chỉ gồm chứng từ của khế ước đó (dòng chưa ghi khế ước: các dòng TK vay chưa chọn khế ước). Chuột phải để chọn Lịch trả nợ, trả nợ vay hoặc Sổ chi tiết TK vay (mọi khế ước cùng tài khoản).
 - Dòng quá hạn và dòng chưa ghi khế ước được tô đỏ.
 - Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới.
 
@@ -1108,8 +1108,8 @@ Lịch thu nợ cho vay: xem lịch thu gốc, lãi từng kỳ của một kh�
 # Xem lịch
 1. Chọn Khế ước (chỉ khế ước đang dùng) và Đến ngày (mặc định hôm nay).
 2. Bấm Xem.
-3. Đầu trang: Dư nợ gốc, Gốc quá hạn, Tiền lãi quá hạn, Kỳ trả tới, Lãi dự thu chưa thu (1388).
-4. Lưới: Kỳ, Ngày trả, Dư nợ đầu kỳ, Gốc phải trả, Lãi dự kiến, Tổng phải trả, Dư nợ cuối kỳ, Tình trạng (Đã trả, Quá hạn, Trả một phần, Chưa đến hạn), Gốc còn phải trả, Lãi còn phải trả.
+3. Đầu trang: Dư nợ gốc, Gốc quá hạn, Tiền lãi quá hạn, Kỳ thu tới, Lãi dự thu chưa thu (1388).
+4. Lưới: Kỳ, Ngày thu, Dư nợ đầu kỳ, Gốc phải thu, Lãi dự kiến, Tổng phải thu, Dư nợ cuối kỳ, Tình trạng (Đã trả, Quá hạn, Trả một phần, Chưa đến hạn), Gốc còn phải thu, Lãi còn phải thu.
 
 # Thu nợ cho vay
 1. Bấm Thu nợ cho vay. Phần mềm gợi ý Thu gốc và Thu lãi — sửa theo số thực thu.

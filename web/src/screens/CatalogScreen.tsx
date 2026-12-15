@@ -251,12 +251,13 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
               {f.required && !(f.type === 'password' && row) && <i className="req">*</i>}
             </span>
           );
+          const hint = (helps[f.key] ?? f.help) ? <small className="muted">{helps[f.key] ?? f.help}</small> : null;
           switch (f.type) {
             case 'bool':
               return (
                 <label key={f.key} className={cls + ' fld-check'}>
                   <input type="checkbox" checked={!!v} onChange={(e) => set(f.key, e.target.checked)} />
-                  {f.label}
+                  {hint ? <span>{f.label}<br />{hint}</span> : f.label}
                 </label>
               );
             case 'textarea':
@@ -264,6 +265,7 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
                 <label key={f.key} className={cls}>
                   {label}
                   <textarea className="inp" rows={3} value={String(v ?? '')} onChange={(e) => set(f.key, e.target.value)} />
+                  {hint}
                 </label>
               );
             case 'money':
@@ -272,6 +274,7 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
                 <label key={f.key} className={cls}>
                   {label}
                   <MoneyInput value={v as number | null} decimals={f.decimals} onChange={(x) => set(f.key, x)} />
+                  {hint}
                 </label>
               );
             case 'date':
@@ -279,6 +282,7 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
                 <label key={f.key} className={cls}>
                   {label}
                   <DateInput value={v as string | null} disabled={disabled} onChange={(x) => set(f.key, x)} />
+                  {hint}
                 </label>
               );
             case 'select':
@@ -292,7 +296,7 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
                     allowClear={!f.required}
                     onChange={(x) => set(f.key, x === null ? null : /^\d+$/.test(x) && typeof spec.defaults[f.key] !== 'string' ? Number(x) : x)}
                   />
-                  {(helps[f.key] ?? f.help) && <small className="muted">{helps[f.key] ?? f.help}</small>}
+                  {hint}
                 </label>
               );
             case 'multi': {
@@ -315,6 +319,7 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
                       );
                     })}
                   </div>
+                  {hint}
                 </div>
               );
             }
@@ -331,7 +336,7 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
                     placeholder={f.type === 'password' && row ? 'Để trống nếu không đổi' : f.placeholder}
                     onChange={(e) => set(f.key, e.target.value)}
                   />
-                  {(helps[f.key] ?? f.help) && <small className="muted">{helps[f.key] ?? f.help}</small>}
+                  {hint}
                 </label>
               );
           }

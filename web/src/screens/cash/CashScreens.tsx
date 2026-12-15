@@ -585,12 +585,13 @@ export function LoanReportScreen() {
         <h2>BÁO CÁO TIỀN VAY</h2>
         <div className="muted">
           Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · Theo khế ước ghi ở dòng hạch toán TK 341 / 635 · Khế ước ngoại tệ: dư nợ cuối kỳ quy đổi tỷ giá
-          ngày đến, chênh lệch chưa đánh giá = phần chưa ghi ở bước Đánh giá tỷ giá cuối kỳ · Bấm đúp xem sổ chi tiết TK vay
+          ngày đến, chênh lệch chưa đánh giá = phần chưa ghi ở bước Đánh giá tỷ giá cuối kỳ · Bấm đúp xem chứng từ của khế ước
         </div>
       </div>
       <DataGrid rows={data ?? []} columns={columns} rowKey={(r) => r.loan_id ?? 0} totalsOnTop loading={loading}
-        onOpen={(r) => drillTo('gl/account-ledger', { account: r.account, from: params.from, to: params.to })}
+        onOpen={(r) => drillTo('gl/register', { account: r.account, loan_id: r.loan_id ?? 0, loan_label: r.code || 'chưa ghi khế ước', from: params.from, to: params.to })}
         rowMenu={(r) => [
+          { label: 'Chứng từ của khế ước', icon: <FileText size={14} />, onClick: () => drillTo('gl/register', { account: r.account, loan_id: r.loan_id ?? 0, loan_label: r.code || 'chưa ghi khế ước', from: params.from, to: params.to }) },
           { label: 'Lịch trả nợ, trả nợ vay', icon: <CalendarClock size={14} />, onClick: () => drillTo('cash/loan-schedule', { loan_id: r.loan_id }), disabled: !r.loan_id },
           { label: 'Sổ chi tiết TK vay', icon: <FileText size={14} />, onClick: () => drillTo('gl/account-ledger', { account: r.account, from: params.from, to: params.to }) },
         ]}
@@ -608,7 +609,7 @@ type DailyRow = { date: string; receipts: number; payments: number; moved: boole
 type DailyData = { columns: DailyCol[]; opening: Record<string, number>; opening_total: number; rows: DailyRow[] };
 type DailyGridRow = { key: string; date: string | null; receipts: number | null; payments: number | null; total: number; [col: string]: unknown };
 
-/** Số dư cuối từng ngày của mọi quỹ / tài khoản ngân hàng (VND) trong khoảng ngày; dòng đầu là số dư đầu kỳ. Bấm đúp một ngày: sổ quỹ / tiền gửi ngày đó. */
+/** Số dư cuối từng ngày của mọi quỹ / tài khoản ngân hàng (VND) trong khoảng ngày; dòng đầu là số dư đầu kỳ. Bấm đúp một ngày: mọi chứng từ tiền ngày đó. */
 export function CashDailyScreen() {
   const [params, setParams] = useState<Range & { movedOnly: boolean }>({ ...presetRange('month'), movedOnly: true });
   const { data, loading, ranAt, run } = useReport(() => get<DailyData>('/reports/cash-daily', { from: params.from, to: params.to }));
@@ -637,10 +638,18 @@ export function CashDailyScreen() {
       extra={<label className="tb-field"><input type="checkbox" checked={params.movedOnly} onChange={(e) => setParams({ ...params, movedOnly: e.target.checked })} /> Chỉ ngày có phát sinh</label>}>
       <div className="report-head">
         <h2>BẢNG KÊ SỐ DƯ TIỀN THEO NGÀY</h2>
-        <div className="muted">Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · số dư cuối ngày (VNĐ) của quỹ tiền mặt, từng tài khoản ngân hàng, tiền đang chuyển · bấm đúp xem sổ ngày đó</div>
+        <div className="muted">Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · số dư cuối ngày (VNĐ) của quỹ tiền mặt, từng tài khoản ngân hàng, tiền đang chuyển · bấm đúp xem chứng từ tiền ngày đó, chuột phải mở sổ từng tài khoản</div>
       </div>
       <DataGrid rows={rows} columns={columns} rowKey={(r) => r.key} loading={loading}
-        onOpen={(r) => r.date && drillTo('cash/cash-book', { account: '111', from: r.date, to: r.date })}
+        onOpen={(r) => r.date && drillTo('gl/register', { account: '11', from: r.date, to: r.date })}
+        rowMenu={(r) => (r.date === null ? [] : [
+          { label: 'Mọi chứng từ tiền trong ngày', icon: <FileText size={14} />, onClick: () => drillTo('gl/register', { account: '11', from: r.date, to: r.date }) },
+          // Mỗi quỹ / TK tiền gửi một mục; nhiều TK ngân hàng chung một TK kế toán thì chung một sổ.
+          ...[...new Set((data?.columns ?? []).map((c) => c.account))].map((a) => ({
+            label: `Sổ TK ${a} ngày này`, icon: <FileText size={14} />,
+            onClick: () => drillTo(a.startsWith('111') ? 'cash/cash-book' : a.startsWith('112') ? 'cash/bank-book' : 'gl/account-ledger', { account: a, from: r.date, to: r.date }),
+          })),
+        ])}
         rowClass={(r) => (Number(r.total) < 0 ? 'row-overdue' : undefined)}
         storageKey="cash-daily" exportName={`So du tien theo ngay ${params.from}_${params.to}`} emptyText="Không có số dư tiền" />
     </ReportFrame>

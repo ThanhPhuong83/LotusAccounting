@@ -295,6 +295,7 @@ Trừ số mình đang nợ nhà cung cấp (dư Có 331) vào số chính đố
 - Quyền: xem chứng từ để mở màn; ghi sổ chứng từ để bù trừ.
 
 # Các bước thực hiện
+- Đơn vị chia 131 hoặc 331 thành tài khoản con: chọn TK phải thu, TK phải trả trên thanh công cụ trước (ô chỉ hiện khi có từ hai tài khoản con). Mỗi lần bù trừ một cặp tài khoản.
 1. Tìm nhà cung cấp trong danh sách đối tượng có dư cả hai bên; bấm Tải lại để lấy số mới.
 2. Chọn dòng, bấm Bù trừ (hoặc nhấp đúp).
 3. Kiểm tra Số bù trừ — mặc định là số bù trừ được tối đa; giảm xuống nếu chỉ bù trừ một phần.
@@ -350,7 +351,7 @@ Chỉ rõ tiền đã trả nhà cung cấp (phiếu chi, giấy báo nợ) ho�
 - Nhãn Chặn TT: hoá đơn mua lệch đơn mua, chưa gỡ chặn.
 
 # Phần mềm tự kiểm tra
-- Hoá đơn có nhãn Chặn TT không đối trừ được; đối trừ tự động bỏ qua hoá đơn này. Khi phân bổ tay, xoá số ở dòng hoá đơn đó, hoặc gỡ chặn ở [[purchase/invoices]] trước.
+- Hoá đơn có nhãn Chặn TT không đối trừ được; đối trừ tự động bỏ qua hoá đơn này. Hộp phân bổ tay cũng không liệt kê và báo số hoá đơn đang bị chặn; muốn đối trừ thì gỡ chặn ở [[purchase/invoices]] trước.
 - Số đối trừ lớn hơn 0, tối đa 2 số lẻ, không vượt phần còn lại của chứng từ chi và của hoá đơn.
 - Tài khoản phải là tài khoản chi tiết theo dõi theo đối tượng.
 - Đối trừ tự động lấy chứng từ chi cũ trước, trả hoá đơn hạn sớm nhất; chứng từ gắn hợp đồng trả hoá đơn cùng hợp đồng trước.
@@ -445,6 +446,7 @@ Liệt kê hoá đơn mua còn nợ đến hạn đến ngày chọn, của mọ
 - Quyền: xem chứng từ để xem đề xuất; ghi sổ chứng từ để trả tiền.
 
 # Các bước thực hiện
+- Đơn vị chia 331 thành tài khoản con: chọn TK phải trả trên thanh công cụ trước; hoá đơn và phiếu chi theo đúng tài khoản đó.
 1. Chọn Đến hạn đến ngày (mặc định 7 ngày tới), chọn nhóm nhà cung cấp nếu cần, bấm Xem.
 2. Chọn TK tiền: 111x lập phiếu chi; 112x hiện ô Ngân hàng và lập giấy báo nợ (mặc định 1121). Chọn Ngày chi.
 3. Ghi Diễn giải, hoặc để trống để phần mềm ghi "Trả tiền N hoá đơn" kèm tên nhà cung cấp.

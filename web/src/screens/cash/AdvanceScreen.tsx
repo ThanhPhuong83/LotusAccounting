@@ -5,7 +5,7 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, download, errorText, get, openPdf, post } from '../../lib/api';
-import { useCatalog } from '../../lib/catalog';
+import { loadCatalog, useCatalog } from '../../lib/catalog';
 import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
@@ -42,14 +42,17 @@ export const printAdvanceSettlement = (id: number, no: string | null) =>
   openPdf(`/advances/settlements/${id}/pdf`, `Thanh_toan_tam_ung_${no ?? id}.pdf`).catch((e) => toast(errorText(e), 'error'));
 
 /** Phiếu chi tạm ứng mới (Nợ 141) cho nhân viên, mở ở màn Phiếu chi. */
-function newAdvancePayment(r: Row | null) {
+async function newAdvancePayment(r: Row | null) {
+  // TK 141 chia tài khoản con: chỉ điền sẵn khi có đúng một TK chi tiết, không thì để người dùng chọn.
+  const detail = await loadCatalog('accounts').then((l) => l.filter((a) => a.code.startsWith('141') && a.is_detail && a.is_active), () => []);
+  const acc = detail.length === 1 ? detail[0].code : null;
   const prefill = {
     header: {
       voucher_type: 'PC', voucher_no: '', partner_id: r?.partner_id ?? null, partner_name: r?.partner_name ?? null, partner_address: null,
       contact_person: r?.partner_name ?? null, description: 'Tạm ứng', currency: 'VND', exchange_rate: 1, bank_account_id: null, header_account: '1111',
       attachments_count: 0, status: 'draft',
     },
-    lines: [{ debit_account: '141', credit_account: null, amount: null, description: 'Tạm ứng', partner_id: null, job_id: null }],
+    lines: [{ debit_account: acc, credit_account: null, amount: null, description: 'Tạm ứng', partner_id: null, job_id: null }],
   } as unknown as VoucherDetail;
   drillTo('cash/payments', { prefill });
 }

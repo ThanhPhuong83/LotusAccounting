@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-15 — Mở đúng chứng từ từ báo cáo, chọn tài khoản con công nợ
+- Bấm đúp ở tổng hợp phát sinh theo vụ việc / mã thống kê, báo cáo tiền vay, số dư tiền theo ngày, sổ chữ T thì mở bảng kê chứng từ lọc đúng dòng đó. Sổ nhật ký chung bấm đúp mở chứng từ.
+- Bảng kê chứng từ lọc được theo mã thống kê và tìm được dòng chưa ghi đối tượng, vụ việc, mã thống kê.
+- Bù trừ công nợ, Đề xuất thanh toán dùng được khi đơn vị chia TK 131 / 331 thành tài khoản con.
+- Danh mục hiện đúng lãi suất, tỷ lệ có số lẻ (trước đây 8,5 hiện thành 9) và hiện gợi ý ở mọi ô.
+- Lệnh chi ngân hàng không chọn sẵn chứng từ nháp. Hộp phân bổ tay không điền hoá đơn mua đang bị chặn thanh toán.
+
 ## 2026-12-15 — Sửa lỗi phiếu thu chi, công nợ
 - Bù trừ công nợ làm được khi đối tượng có hoá đơn mua đang bị chặn thanh toán: phần mềm chỉ tính phần không bị chặn và hiện riêng số bị chặn.
 - Thư nhắc nợ gửi theo đúng ngày đã xem trước, không còn luôn tính theo hôm nay.

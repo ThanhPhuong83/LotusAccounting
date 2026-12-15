@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { DataGrid, gridParams, type Column, type GridPageResult } from '../../components/DataGrid';
 import { get } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
+import { openVoucher } from '../cash/CashScreens';
 import { ReportFrame, presetRange, useRemoteGrid, type Range } from './ReportFrame';
 
 type Row = {
@@ -18,7 +19,7 @@ export function JournalScreen() {
   const columns = useMemo<Column<Row>[]>(
     () => [
       { key: 'posting_date', title: 'Ngày ghi sổ', type: 'date', width: 96 },
-      { key: 'voucher_no', title: 'Số chứng từ', width: 120 },
+      { key: 'voucher_no', title: 'Số chứng từ', width: 120, render: (r) => <span className="link">{r.voucher_no}</span> },
       { key: 'voucher_date', title: 'Ngày CT', type: 'date', width: 92 },
       { key: 'description', title: 'Diễn giải', width: 340 },
       { key: 'debit_account', title: 'TK Nợ', width: 80, align: 'center' },
@@ -40,6 +41,7 @@ export function JournalScreen() {
         remote={remote}
         columns={columns}
         rowKey={(r) => r.key}
+        onOpen={(r) => openVoucher(r.voucher_type, r.voucher_id)}
         storageKey="journal"
         exportName={`So nhat ky chung ${ran.from}_${ran.to}`}
         defaultPageSize={100}

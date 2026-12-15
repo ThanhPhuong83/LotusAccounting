@@ -59,7 +59,7 @@ export function PeriodsScreen() {
         <span className="muted small">
           {canLock
             ? 'Trước khi khoá, phần mềm kiểm tra chứng từ nháp, giá xuất kho, tồn kho / công nợ khớp sổ cái và bút toán cuối kỳ.'
-            : 'Bạn chỉ có quyền xem. Kế toán trưởng mới khoá/mở khoá được.'}
+            : 'Bạn chỉ có quyền xem. Người có quyền khoá sổ mới khoá / mở khoá được.'}
         </span>
       </div>
       <div className="period-grid">

@@ -183,10 +183,14 @@ public static class ReportEndpoints
             return Results.Ok(new { head.account, head.account_name, head.opening, head.total_debit, head.total_credit, head.closing, rows });
         });
 
-        // Bảng kê chứng từ (từ sổ cái)
-        g.MapGet("/voucher-register", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? account, string? contra, string? type, int? partnerId, int? jobId) =>
+        // Bảng kê chứng từ (từ sổ cái). partnerId / jobId / loanId / stat = 0: dòng không ghi tiêu thức đó; stat = "g<id>": mã thống kê và mọi mã con.
+        g.MapGet("/voucher-register", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? account, string? contra, string? type, int? partnerId, int? jobId,
+            int? loanId, string? stat) =>
         {
             CheckRange(from, to);
+            var statTree = Blank(stat)?.StartsWith('g') == true;
+            int? statId = Blank(stat) is not { } sc ? null : int.TryParse(sc.TrimStart('g'), NumberStyles.None, CultureInfo.InvariantCulture, out var sid) ? sid
+                : throw new ErpException("Mã thống kê không hợp lệ.");
             await using var conn = await db.OpenAsync();
             var q = GridQuery.From(ctx.Request);
             var limit = q is null ? 50000 : PagedLimit;
@@ -202,12 +206,17 @@ public static class ReportEndpoints
                   and (@account::text is null or l.account like @account || '%')
                   and (@contra::text is null or l.contra_account like @contra || '%')
                   and (@type::text is null or l.voucher_type = @type)
-                  and (@partnerId::int is null or l.partner_id = @partnerId)
-                  and (@jobId::int is null or l.job_id = @jobId)
+                  and (@partnerId::int is null or coalesce(l.partner_id, 0) = @partnerId)
+                  and (@jobId::int is null or coalesce(l.job_id, 0) = @jobId)
+                  and (@loanId::int is null or coalesce(l.loan_id, 0) = @loanId)
+                  and (@statId::int is null or case when @statTree then l.stat_code_id in (
+                        with recursive t as (select id from stat_codes where company_id = @companyId and id = @statId
+                                             union select s.id from stat_codes s join t on s.parent_id = t.id) select id from t)
+                      else coalesce(l.stat_code_id, 0) = @statId end)
                 order by l.posting_date, l.voucher_no, l.id
                 limit @limit
                 """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date, account = Blank(account), contra = Blank(contra), type = Blank(type), partnerId, jobId,
-                       limit })).ToList();
+                       loanId, statId, statTree, limit })).ToList();
             if (q is null) return RowLimit.Ok(ctx, rows, limit);
             for (var k = 0; k < rows.Count; k++) rows[k].Key = k.ToString(CultureInfo.InvariantCulture);
             return Paged(ctx, q, rows, RegisterColumns, limit);

@@ -425,6 +425,7 @@ Tổng hợp phát sinh theo vụ việc: với một tài khoản (gồm các t
 - Dòng tổng ở đầu lưới cộng mọi vụ việc. Chỉ hiện vụ việc có số liệu.
 
 # Thao tác
+- Nhấp đúp một dòng để mở [[gl/register]] gồm các dòng hạch toán của đúng vụ việc đó trong kỳ; dòng (không vụ việc) cũng mở được.
 - Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
@@ -456,6 +457,7 @@ Tổng hợp phát sinh theo mã thống kê: với một tài khoản hoặc nh
 - Dòng tổng ở đầu lưới chỉ cộng các dòng thường, không cộng dòng nhóm, nên không bị tính trùng.
 
 # Thao tác
+- Nhấp đúp một dòng để mở [[gl/register]] gồm các dòng hạch toán của đúng mã thống kê đó trong kỳ (dòng nhóm gồm cả mã con); dòng (không mã thống kê) cũng mở được.
 - Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
@@ -572,7 +574,7 @@ Sổ nhật ký chung: liệt kê mọi chứng từ đã ghi sổ trong kỳ th
 
 # Lưu ý
 - Tổng Số tiền của sổ bằng tổng Phát sinh Nợ (và tổng Phát sinh Có) trên [[gl/trial-balance]] cùng kỳ.
-- Muốn mở chứng từ gốc từ một dòng: dùng [[gl/register]] hoặc [[gl/account-ledger]] (nhấp đúp mở chứng từ).
+- Nhấp đúp một dòng để mở chứng từ gốc. Cần lọc theo tài khoản, đối tượng: dùng [[gl/register]].
 - Sổ nhật ký thu tiền, chi tiền riêng: [[cash/journal-receipts]], [[cash/journal-payments]].
 
 # Liên quan
@@ -681,7 +683,7 @@ Bảng kê chứng từ: liệt kê mọi dòng sổ cái của chứng từ đ�
 
 # Các bước thực hiện
 1. Chọn kỳ ở ô Kỳ nhanh hoặc gõ Từ ngày, Đến ngày (mặc định cả năm nay).
-2. Lọc tuỳ chọn: TK (đầu số, vd 131 lấy cả tài khoản con), TK đ.ứng (đầu số), Đối tượng, Vụ việc, loại chứng từ (mặc định Mọi loại chứng từ).
+2. Lọc tuỳ chọn: TK (đầu số, vd 131 lấy cả tài khoản con), TK đ.ứng (đầu số), Đối tượng, Vụ việc, Mã thống kê (hiện khi đã khai ở [[gl/stat-codes]]; mã cha chọn được "gồm mã con" hoặc "chỉ mã này"), loại chứng từ (mặc định Mọi loại chứng từ). Ô đối tượng, vụ việc, mã thống kê có dòng "(không …)" để tìm dòng hạch toán chưa ghi tiêu thức đó.
 3. Bấm Xem. Màn tự chạy một lần khi mở.
 
 # Các ô / cột chính
@@ -693,7 +695,7 @@ Bảng kê chứng từ: liệt kê mọi dòng sổ cái của chứng từ đ�
 # Thao tác
 - Nhấp đúp một dòng (hoặc chuột phải, In chứng từ …): chứng từ mua bán thì mở màn chứng từ đó, chứng từ khác thì mở bản in.
 - Lưới phân trang ở máy chủ; lọc, sắp xếp theo cột trên lưới. Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
-- Từ [[gl/contra-summary]], nhấp đúp một cặp tài khoản sẽ mở màn này lọc sẵn TK, TK đ.ứng và kỳ.
+- Từ [[gl/contra-summary]], nhấp đúp một cặp tài khoản sẽ mở màn này lọc sẵn TK, TK đ.ứng và kỳ. Cũng mở lọc sẵn từ [[gl/summary-job]], [[gl/summary-stat]], [[gl/t-account]], [[cash/loans]] (lọc theo khế ước — bấm bỏ lọc để xem mọi khế ước), [[cash/daily-balances]].
 
 # Phần mềm tự kiểm tra
 - Từ ngày không sau Đến ngày; khoảng ngày tối đa 10 năm.
@@ -721,7 +723,7 @@ Sổ chữ T của một tài khoản: trình bày một tài khoản (gồm cá
 - Tên ghi (nội bộ), chữ mờ: đối ứng giữa các tài khoản con của chính tài khoản đang xem (vd 1121 với 1122 khi xem 112).
 
 # Thao tác
-- Bấm một TK đối ứng, hoặc nút Sổ chi tiết, để mở [[gl/account-ledger]] của tài khoản đang xem trong cùng kỳ.
+- Bấm một TK đối ứng để mở [[gl/register]] lọc đúng cặp tài khoản đó trong cùng kỳ. Nút Sổ chi tiết mở [[gl/account-ledger]] của tài khoản đang xem.
 - Nút Mẫu lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
@@ -934,7 +936,7 @@ So sánh kế hoạch, ngân sách với số thực hiện trên sổ cái theo
 - Đánh giá: Đạt khi doanh thu ≥ ngân sách hoặc chi phí ≤ ngân sách; ngược lại Chưa đạt (doanh thu) / Vượt chi (chi phí). Dòng thu có nhãn "thu".
 
 # Lưu ý
-- Excel theo tháng: xuất ngân sách (NS) và thực hiện (TH) từng tháng cả năm của mọi dòng. Lưới cũng xuất Excel được.
+- Excel theo tháng: xuất ngân sách (NS) và thực hiện (TH) từng tháng cả năm của mọi dòng, kèm vụ việc, khoản mục phí, bộ phận. Lưới cũng xuất Excel được.
 
 # Liên quan
 - [[gl/expense-report]], [[gl/expense-analysis]], [[gl/pl-by-job]].`;

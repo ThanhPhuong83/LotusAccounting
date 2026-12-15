@@ -383,6 +383,7 @@ Bù trừ công nợ với đối tượng vừa là khách hàng đang nợ mì
 - Quyền: xem chứng từ để mở màn; ghi sổ chứng từ để bù trừ.
 
 # Các bước thực hiện
+- Đơn vị chia 131 hoặc 331 thành tài khoản con: chọn TK phải thu, TK phải trả trên thanh công cụ trước (ô chỉ hiện khi có từ hai tài khoản con). Mỗi lần bù trừ một cặp tài khoản.
 1. Xem danh sách đối tượng có dư cả hai bên; bấm Tải lại để lấy số mới.
 2. Chọn đối tượng, bấm Bù trừ (hoặc nhấp đúp).
 3. Kiểm tra Số bù trừ — mặc định bằng số bù trừ được tối đa; giảm xuống nếu chỉ bù trừ một phần.

@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — TODO_AI đợt 3: mở đúng chứng từ, TK con 131 / 331, ô nhập danh mục
+- `GET /reports/voucher-register` nhận thêm `loanId`, `stat` ("g<id>" = gồm mã con); giá trị 0 = dòng không ghi tiêu thức. Màn Bảng kê chứng từ có ô Mã thống kê, nhận lọc khế ước khi mở từ báo cáo.
+- Bấm đúp: tổng hợp theo vụ việc / mã thống kê, báo cáo tiền vay, số dư tiền theo ngày, sổ chữ T → bảng kê lọc đúng dòng; sổ nhật ký chung → chứng từ gốc.
+- `components/DebtAccountPick.tsx`: chọn TK con 131 / 331 ở Bù trừ, Đề xuất thanh toán (chỉ hiện khi có từ 2 TK chi tiết).
+- Danh mục: ô % và tiền vay có 2 số lẻ; gợi ý hiện ở mọi loại ô. Lệnh chi không chọn sẵn chứng từ nháp; tạm ứng để trống TK khi 141 có TK con; hộp phân bổ tay bỏ hoá đơn bị chặn; nhãn lịch thu nợ; nút B09 theo quyền xuất; Excel ngân sách theo tháng thêm khoản mục, bộ phận.
+- Kiểm trên API tạm 5191: t289 (mới) 60 OK, ui/erp-296 11 OK (đã xem ảnh); t167, t047, t048 và các kịch bản dùng bảng kê không BAD; dotnet test 1604/1604; tsc, guides-check OK.
+
 ## 2026-12-15 — Claude — TODO_AI đợt 2: tiền, công nợ
 - Bù trừ công nợ: hoá đơn mua bị chặn thanh toán không tính vào số bù trừ tối đa (`OffsetRow.ApBlocked`, `Max`), không đối trừ vào hoá đơn đó; trước đây cả phiếu báo lỗi.
 - Thư nhắc nợ: `DebtReminderInput.Date` — gửi theo đúng ngày đã xem trước. `VoucherService.SaveAsync`: chặn sửa bút toán huỷ ngoại tệ; chứng từ trên tài khoản ngân hàng ngoại tệ phải đúng loại tiền.

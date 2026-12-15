@@ -483,9 +483,9 @@ export function BudgetCompareScreen() {
   function exportMonthly() {
     if (!data) return;
     exportXlsx(`Ngan sach thuc hien ${data.year}`, `Ngân sách – thực hiện năm ${data.year}`,
-      [{ title: 'TK', width: 70 }, { title: 'Chỉ tiêu', width: 220 }, { title: 'Vụ việc', width: 80 },
+      [{ title: 'TK', width: 70 }, { title: 'Chỉ tiêu', width: 220 }, { title: 'Vụ việc', width: 80 }, { title: 'Khoản mục phí', width: 100 }, { title: 'Bộ phận', width: 80 },
         ...MONTHS.flatMap((m) => [{ title: `T${m + 1} NS`, type: 'money', width: 100 }, { title: `T${m + 1} TH`, type: 'money', width: 100 }])],
-      data.rows.map((r) => [r.account, r.label, r.job_code, ...MONTHS.flatMap((m) => [r.budget_months[m], r.actual_months[m]])]),
+      data.rows.map((r) => [r.account, r.label, r.job_code, r.expense_item_code ?? null, r.stat_code ?? null, ...MONTHS.flatMap((m) => [r.budget_months[m], r.actual_months[m]])]),
     ).catch((e) => toast(errorText(e), 'error'));
   }
 

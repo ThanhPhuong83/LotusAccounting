@@ -935,8 +935,8 @@ export function FinancialNotesScreen() {
       actions={
         <>
           <button className="btn" disabled={!data || !can('voucher.post')} onClick={() => setEditing(true)}><FileText size={14} /> Soạn thuyết minh</button>
-          <button className="btn" disabled={!data} onClick={() => file('xlsx')}><Download size={14} /> Excel</button>
-          <button className="btn" disabled={!data} onClick={() => file('pdf')}><Printer size={14} /> PDF</button>
+          <ExportOnly><button className="btn" disabled={!data} onClick={() => file('xlsx')}><Download size={14} /> Excel</button>
+          <button className="btn" disabled={!data} onClick={() => file('pdf')}><Printer size={14} /> PDF</button></ExportOnly>
         </>
       }>
       <div className="page-pad fs-page">

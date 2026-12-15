@@ -181,7 +181,8 @@ export function DebtSettlementScreen({ account: defAccount }: { account: string 
       </div>
       {batch && <BatchSettleDialog mode={batch} account={account} payable={payable} onClose={() => setBatch(null)} onDone={() => { setBatch(null); if (partnerId) load(); }} />}
       {alloc && ws && partnerId && (
-        <AllocateDialog account={account} partnerId={partnerId} payment={alloc} invoices={ws.invoices.filter((i) => Number(i.remaining) > 0)}
+        <AllocateDialog account={account} partnerId={partnerId} payment={alloc} invoices={ws.invoices.filter((i) => Number(i.remaining) > 0 && !i.blocked_reason)}
+          blocked={ws.invoices.filter((i) => Number(i.remaining) > 0 && !!i.blocked_reason).length}
           onClose={() => setAlloc(null)} onSaved={() => { setAlloc(null); load(); }} />
       )}
       {auto && (
@@ -292,8 +293,8 @@ function BatchSettleDialog({ mode, account, payable, onClose, onDone }: {
   );
 }
 
-function AllocateDialog({ account, partnerId, payment, invoices, onClose, onSaved }: {
-  account: string; partnerId: number; payment: WsPayment; invoices: WsInvoice[]; onClose: () => void; onSaved: () => void;
+function AllocateDialog({ account, partnerId, payment, invoices, blocked, onClose, onSaved }: {
+  account: string; partnerId: number; payment: WsPayment; invoices: WsInvoice[]; blocked: number; onClose: () => void; onSaved: () => void;
 }) {
   // Gợi ý: số còn lại của chứng từ trả lần lượt hoá đơn hạn sớm nhất.
   const [amounts, setAmounts] = useState<Record<string, number | null>>(() => {
@@ -326,6 +327,7 @@ function AllocateDialog({ account, partnerId, payment, invoices, onClose, onSave
     <Dialog title={<>Phân bổ {payment.voucher_no} ({fmtDate(payment.voucher_date)}) — còn {fmtMoney(payment.available)}</>} onClose={onClose} width={760}
       footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">Đang phân bổ {fmtMoney(total)}</span>}
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={save}>Lưu đối trừ</button></>}>
+      {blocked > 0 && <div className="check-strip warn">{blocked} hoá đơn mua đang bị chặn thanh toán vì lệch đơn mua — không đối trừ được cho tới khi gỡ chặn.</div>}
       {invoices.length === 0 ? <div className="muted">Không còn hoá đơn nào chưa đối trừ.</div> : (
         <table className="plain-table">
           <thead><tr><th>Hoá đơn</th><th>Số HĐ</th><th>Ngày</th><th>Hạn</th><th className="num">Còn chưa đối trừ</th><th className="num" style={{ width: 160 }}>Trừ lần này</th></tr></thead>

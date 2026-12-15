@@ -228,13 +228,19 @@ export function AccountSummaryScreen(props: { screenKey: string; title: string; 
   function open(r: SumRow) {
     if (props.groupBy === 'account') drillTo('gl/account-ledger', { account: r.code, from: params.from, to: params.to });
     else if (props.groupBy === 'partner' && r.key) drillTo('gl/account-ledger', { account: params.account, partner_id: Number(r.key), from: params.from, to: params.to });
+    else {
+      // Vụ việc / mã thống kê / khế ước và dòng "(không …)": các dòng phát sinh của đúng nhóm đó ở Bảng kê chứng từ.
+      const by = props.groupBy === 'partner' ? { partner_id: 0 } : props.groupBy === 'job' ? { job_id: Number(r.key ?? 0) } : props.groupBy === 'stat' ? { stat: r.key ?? '0' }
+        : { loan_id: Number(r.key ?? 0), loan_label: r.code || r.name };
+      drillTo('gl/register', { account: params.account, from: params.from, to: params.to, ...by });
+    }
   }
   return (
     <ReportFrame screenKey={props.screenKey} params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
       extra={<label className="tb-field">Tài khoản <input className="inp w-80" value={params.account} placeholder={props.requireAccount ? '' : 'tất cả'} onChange={(e) => setParams({ ...params, account: e.target.value.trim() })} /></label>}>
       <div className="report-head">
         <h2>{props.title.toUpperCase()}</h2>
-        <div className="muted">{params.account ? `Tài khoản ${params.account}` : 'Mọi tài khoản'} · {props.closingOnly ? `Tại ngày ${fmtDate(params.to)}` : `Từ ${fmtDate(params.from)} đến ${fmtDate(params.to)}`} · Bấm đúp xem sổ chi tiết</div>
+        <div className="muted">{params.account ? `Tài khoản ${params.account}` : 'Mọi tài khoản'} · {props.closingOnly ? `Tại ngày ${fmtDate(params.to)}` : `Từ ${fmtDate(params.from)} đến ${fmtDate(params.to)}`} · Bấm đúp xem {props.groupBy === 'account' || props.groupBy === 'partner' ? 'sổ chi tiết' : 'bảng kê chứng từ'}</div>
       </div>
       <DataGrid rows={data ?? []} columns={columns} rowKey={(r) => r.key ?? '-'} totalsOnTop loading={loading} onOpen={open} externalTotals={groupTotals}
         storageKey={'acc-summary.' + props.screenKey} exportName={`${props.title} ${params.account} ${params.to}`} emptyText="Không có số liệu" />
@@ -446,7 +452,7 @@ export function RenumberScreen() {
           </select>
         </label>
         <label className="fld-check"><input type="checkbox" checked={includeManual} onChange={(e) => { setIncludeManual(e.target.checked); setData(null); }} /> Cả số gõ tay</label>
-        <button className="btn" onClick={preview} disabled={busy || !month || !toMonth}><Search size={14} /> Xem trước</button>
+        <button className="btn" onClick={preview} disabled={busy || !month || !toMonth || !can('voucher.post')}><Search size={14} /> Xem trước</button>
         <button className="btn btn-primary" onClick={apply} disabled={busy || !data || data.applied || data.changed === 0 || !can('voucher.post')}>
           <ArrowDown01 size={14} /> Đánh lại số{data && !data.applied ? ` ${data.changed} chứng từ` : ''}
         </button>

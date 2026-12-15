@@ -82,16 +82,16 @@ export function LoanScheduleScreen({ lend = false }: { lend?: boolean }) {
   const fm = (v: number) => (fx ? `${fmtMoney(v, dec)} ${data!.loan.currency}` : fmtMoney(v));
   const cols = useMemo<Column<Plan>[]>(() => [
     { key: 'seq', title: 'Kỳ', width: 84, value: (r) => String(r.seq) },
-    { key: 'due_date', title: 'Ngày trả', type: 'date', width: 100 },
+    { key: 'due_date', title: lend ? 'Ngày thu' : 'Ngày trả', type: 'date', width: 100 },
     { key: 'opening', title: 'Dư nợ đầu kỳ', type: 'money', decimals: dec, width: 140 },
-    { key: 'principal', title: 'Gốc phải trả', type: 'money', decimals: dec, width: 130, total: true },
+    { key: 'principal', title: lend ? 'Gốc phải thu' : 'Gốc phải trả', type: 'money', decimals: dec, width: 130, total: true },
     { key: 'interest', title: 'Lãi dự kiến', type: 'money', decimals: dec, width: 120, total: true },
-    { key: 'payment', title: 'Tổng phải trả', type: 'money', decimals: dec, width: 130, total: true },
+    { key: 'payment', title: lend ? 'Tổng phải thu' : 'Tổng phải trả', type: 'money', decimals: dec, width: 130, total: true },
     { key: 'closing', title: 'Dư nợ cuối kỳ', type: 'money', decimals: dec, width: 140 },
     { key: 'status', title: 'Tình trạng', width: 120, value: (r) => STATUS[r.status], cellClass: (r) => (r.status === 'overdue' ? 'text-err' : undefined) },
-    { key: 'principal_left', title: 'Gốc còn phải trả', type: 'money', decimals: dec, width: 130, total: true },
-    { key: 'interest_left', title: 'Lãi còn phải trả', type: 'money', decimals: dec, width: 130, total: true },
-  ], [dec]);
+    { key: 'principal_left', title: lend ? 'Gốc còn phải thu' : 'Gốc còn phải trả', type: 'money', decimals: dec, width: 130, total: true },
+    { key: 'interest_left', title: lend ? 'Lãi còn phải thu' : 'Lãi còn phải trả', type: 'money', decimals: dec, width: 130, total: true },
+  ], [dec, lend]);
   /** v là chuỗi: hiện nguyên (số VND của khế ước ngoại tệ). */
   const kpi = (label: string, v: number | string, hint?: string, err?: boolean) => (
     <div className="kpi" style={{ cursor: 'default' }}>
@@ -145,7 +145,7 @@ export function LoanScheduleScreen({ lend = false }: { lend?: boolean }) {
                     + (l.late_interest_rate ? `lãi chậm trả tháng này ${fm(data.month_late)}` : 'khế ước chưa khai lãi chậm trả')
                   : `lãi chậm trả ${fmtMoney(l.late_interest_rate ?? 0, 2)}%/năm`,
                 data.overdue_interest > 0)}
-              {kpi('Kỳ trả tới', data.next ? data.next.principal + data.next.interest : 0,
+              {kpi(lend ? 'Kỳ thu tới' : 'Kỳ trả tới', data.next ? data.next.principal + data.next.interest : 0,
                 data.next ? `kỳ ${data.next.seq} · ${fmtDate(data.next.due_date)} · gốc ${fmtMoney(data.next.principal)} + lãi ${fmtMoney(data.next.interest)}` : 'không còn kỳ nào')}
               {kpi(lend ? 'Lãi dự thu chưa thu (1388)' : 'Lãi đã trích chưa trả (335)', data.accrued_interest, `lãi tạm tính tháng này ${fm(data.month_interest + data.month_penalty + data.month_late)}`
                 + (data.month_penalty + data.month_late > 0
@@ -157,12 +157,12 @@ export function LoanScheduleScreen({ lend = false }: { lend?: boolean }) {
             <div style={{ flex: 1, minHeight: 280, display: 'flex', flexDirection: 'column' }}>
               <DataGrid rows={data.rows} columns={cols} rowKey={(r) => r.seq} totalsOnTop loading={loading}
                 rowClass={(r) => (r.status === 'overdue' ? 'row-overdue' : r.status === 'paid' ? 'muted' : undefined)}
-                storageKey="cash/loan-schedule" exportName={`Lich tra no ${l.code}`} emptyText="Chưa lập được lịch trả nợ — xem thông báo phía trên" />
+                storageKey="cash/loan-schedule" exportName={`Lich ${lend ? 'thu' : 'tra'} no ${l.code}`} emptyText={`Chưa lập được lịch ${lend ? 'thu' : 'trả'} nợ — xem thông báo phía trên`} />
             </div>
             <div className="muted small fs-note">
               Lãi dự kiến tính trên dư nợ theo lịch (trả góp đều: lãi suất / 12; cách khác: số ngày thực tế / 365). Lãi trích cuối tháng (chứng từ LV ở Thực hiện cuối kỳ)
               tính trên dư nợ gốc thực tế từng ngày, cộng lãi quá hạn = gốc quá hạn từng ngày × (lãi suất quá hạn − lãi suất trong hạn) / 365, cộng lãi chậm trả
-              trên tiền lãi = tiền lãi theo lịch đến hạn chưa trả từng ngày × lãi suất chậm trả (khai ở khế ước, tối đa 10%/năm) / 365; tiền lãi đã trả là các khoản
+              trên tiền lãi = tiền lãi theo lịch đến hạn chưa {lend ? 'thu' : 'trả'} từng ngày × lãi suất chậm trả (khai ở khế ước, tối đa 10%/năm) / 365; tiền lãi đã {lend ? 'thu' : 'trả'} là các khoản
               {lend ? 'thu lãi ghi đúng khế ước (Có 1388 / 515)' : 'trả lãi ghi đúng khế ước (Nợ 335 / 635)'}. {lend ? 'Đã cho vay' : 'Đã vay'} {fm(data.drawn)},
               {lend ? 'đã thu gốc' : 'đã trả gốc'} {fm(data.repaid)}, {lend ? 'lãi đã ghi doanh thu' : 'lãi đã ghi chi phí'} {fmtMoney(data.interest_expense)} VND.{fx ? ' Khế ước ngoại tệ: số theo nguyên tệ; chênh lệch tỷ giá ghi ở bước Đánh giá tỷ giá cuối kỳ, đánh giá riêng từng khế ước (bút toán mang mã khế ước).' : ''}
             </div>

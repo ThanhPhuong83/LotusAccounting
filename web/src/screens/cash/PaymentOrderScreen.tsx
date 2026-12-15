@@ -39,7 +39,7 @@ export function PaymentOrderScreen() {
       const [d, o] = await Promise.all([get<Data>('/payment-orders/candidates', { bankAccountId: bankId, from, to }), get<Order[]>('/payment-orders', { bankAccountId: bankId })]);
       setData(d);
       setOrders(o);
-      setPick(Object.fromEntries(d.rows.filter((r) => !r.problem && !r.last_msg_id).map((r) => [r.voucher_id, true])));
+      setPick(Object.fromEntries(d.rows.filter((r) => !r.problem && !r.last_msg_id && r.status !== 'draft').map((r) => [r.voucher_id, true])));
     } catch (e) {
       toast(errorText(e), 'error');
     }

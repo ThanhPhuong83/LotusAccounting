@@ -9,6 +9,7 @@ import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
 import { MailTemplateDialog, mailKindOf } from '../reports/MailTemplateDialog';
+import { DebtAccountPick, useDebtAccount } from '../../components/DebtAccountPick';
 import { ExportOnly } from '../../components/ExportOnly';
 
 /** Nhóm đối tượng cho ô lọc. */
@@ -40,10 +41,12 @@ export function OffsetScreen() {
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<Cand | null>(null);
   const [form, setForm] = useState<Cand | null>(null);
+  const ar = useDebtAccount('131');
+  const ap = useDebtAccount('331');
   const load = async () => {
     setLoading(true);
     try {
-      setRows(await get<Cand[]>('/ar/offset/candidates'));
+      setRows(await get<Cand[]>('/ar/offset/candidates', { arAccount: ar.account, apAccount: ap.account }));
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -51,34 +54,38 @@ export function OffsetScreen() {
     }
   };
   useEffect(() => {
+    setSel(null);
     load();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ar.account, ap.account]);
   const columns = useMemo<Column<Cand>[]>(() => [
     { key: 'code', title: 'Mã đối tượng', width: 120 },
     { key: 'name', title: 'Tên đối tượng', width: 300 },
-    { key: 'ar', title: 'Phải thu (131)', type: 'money', width: 150, total: true },
-    { key: 'ap', title: 'Phải trả (331)', type: 'money', width: 150, total: true },
+    { key: 'ar', title: `Phải thu (${ar.account})`, type: 'money', width: 150, total: true },
+    { key: 'ap', title: `Phải trả (${ap.account})`, type: 'money', width: 150, total: true },
     { key: 'max', title: 'Bù trừ được tối đa', type: 'money', width: 160, value: (r) => Number(r.max) },
     { key: 'ap_blocked', title: 'Phải trả đang bị chặn', type: 'money', width: 160, total: true },
-  ], []);
+  ], [ar.account, ap.account]);
   return (
     <div className="split">
       <div className="toolbar">
         <button className="btn btn-primary" disabled={!sel || !can('voucher.post')} onClick={() => sel && setForm(sel)}><ArrowLeftRight size={14} /> Bù trừ</button>
         <button className="btn" onClick={load}><RefreshCw size={14} /> Tải lại</button>
+        <DebtAccountPick label="TK phải thu" of={ar} />
+        <DebtAccountPick label="TK phải trả" of={ap} />
         <span className="toolbar-sep" />
-        <span className="muted small">Đối tượng vừa nợ mình (131) vừa là chủ nợ (331): lập phiếu kế toán Nợ 331 / Có 131, tự đối trừ vào hoá đơn còn lại hạn sớm nhất của cả hai bên.</span>
+        <span className="muted small">Đối tượng vừa nợ mình ({ar.account}) vừa là chủ nợ ({ap.account}): lập phiếu kế toán Nợ {ap.account} / Có {ar.account}, tự đối trừ vào hoá đơn còn lại hạn sớm nhất của cả hai bên.</span>
       </div>
       <div className="split-fill">
         <DataGrid rows={rows} columns={columns} rowKey={(r) => r.partner_id} loading={loading} selectedKey={sel?.partner_id ?? null} onSelect={setSel}
           onOpen={(r) => can('voucher.post') && setForm(r)} storageKey="ar-offset" exportName="Bu tru cong no" emptyText="Không có đối tượng vừa phải thu vừa phải trả" />
       </div>
-      {form && <OffsetDialog cand={form} onClose={() => setForm(null)} onDone={() => { setForm(null); load(); }} />}
+      {form && <OffsetDialog cand={form} ar={ar.account} ap={ap.account} onClose={() => setForm(null)} onDone={() => { setForm(null); load(); }} />}
     </div>
   );
 }
 
-function OffsetDialog({ cand, onClose, onDone }: { cand: Cand; onClose: () => void; onDone: () => void }) {
+function OffsetDialog({ cand, ar, ap, onClose, onDone }: { cand: Cand; ar: string; ap: string; onClose: () => void; onDone: () => void }) {
   const max = Number(cand.max);
   const [amount, setAmount] = useState<number | null>(max);
   const [date, setDate] = useState<string | null>(isoToday());
@@ -86,7 +93,7 @@ function OffsetDialog({ cand, onClose, onDone }: { cand: Cand; onClose: () => vo
   const [err, setErr] = useState('');
   async function go() {
     try {
-      const r = await post<{ voucher_no: string; settled: number }>('/ar/offset', { partner_id: cand.partner_id, amount: amount ?? 0, date, description: desc.trim() || null });
+      const r = await post<{ voucher_no: string; settled: number }>('/ar/offset', { partner_id: cand.partner_id, amount: amount ?? 0, date, description: desc.trim() || null, ar_account: ar, ap_account: ap });
       toast(`Đã lập ${r.voucher_no}, đối trừ ${fmtMoney(r.settled)} vào hoá đơn hai bên.`);
       onDone();
     } catch (e) {
