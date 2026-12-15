@@ -43,6 +43,9 @@ const TOOL_LABEL: Record<string, string> = {
   propose_item: 'Đề xuất thêm mặt hàng',
   propose_crm_activity: 'Đề xuất việc chăm sóc',
   propose_crm_case: 'Đề xuất phiếu yêu cầu',
+  propose_crm_opportunity_stage: 'Đề xuất chuyển giai đoạn cơ hội',
+  propose_crm_case_update: 'Đề xuất cập nhật phiếu yêu cầu',
+  propose_crm_lead: 'Đề xuất khách tiềm năng',
   crm_pipeline: 'Cơ hội bán hàng',
   crm_forecast: 'Dự báo doanh số',
   crm_targets: 'Chỉ tiêu doanh số',
@@ -259,7 +262,7 @@ export function AssistantScreen() {
           Câu hỏi và số liệu trợ lý tra được sẽ gửi tới {status ? `${status.provider_label} · mô hình ${status.model}` : 'nhà cung cấp AI'} để soạn câu trả lời{status?.privacy ? ' (thông tin nhận diện như MST, điện thoại, email, tên đối tượng được che trước khi gửi)' : ''}. Kiểm tra lại số liệu quan trọng trên sổ sách trước khi dùng.
           {status && <span data-testid="ai-quota"> · Tháng này đã dùng {fmtMoney(status.quota.used)} token{status.quota.limit > 0 ? ` / hạn mức ${fmtMoney(status.quota.limit)}` : ''}.</span>}
           {!!status?.knowledge?.documents && <span data-testid="ai-knowledge"> · Kho kiến thức: {status.knowledge.documents} tài liệu.</span>}
-          {status?.agent?.enabled && <span data-testid="ai-agent-on"> · Trợ lý được đề xuất lập chứng từ nháp ({status.agent.voucher_types.join(', ')}){status.agent.actions?.some((x) => x.code.endsWith('_create')) ? ', thêm danh mục' : ''} — chỉ thực hiện khi bạn bấm Duyệt.</span>}
+          {status?.agent?.enabled && <span data-testid="ai-agent-on"> · Trợ lý được đề xuất {agentScope(status.agent)} — chỉ thực hiện khi bạn bấm Duyệt.</span>}
           {status?.tools && status.tools.allowed < status.tools.total && <span data-testid="ai-tools-limited"> · Theo quyền của bạn, trợ lý dùng được {status.tools.allowed}/{status.tools.total} công cụ tra cứu.</span>}
         </div>
       </section>
@@ -384,4 +387,14 @@ export function renderMarkdown(src: string): ReactNode[] {
     out.push(<p key={k++}>{para.map((p, j) => <Fragment key={j}>{j > 0 && <br />}{inline(p, `p${k}-${j}`)}</Fragment>)}</p>);
   }
   return out;
+}
+
+/** Phạm vi đề xuất của trợ lý ghi ở chân màn hình: chứng từ nháp (loại được bật), danh mục, thao tác CRM. */
+function agentScope(a: { voucher_types: string[]; actions?: { code: string }[] }) {
+  const codes = (a.actions ?? []).map((x) => x.code);
+  const parts: string[] = [];
+  if (a.voucher_types.length) parts.push(`lập chứng từ nháp (${a.voucher_types.join(', ')})`);
+  if (codes.some((c) => !c.startsWith('crm_') && c.endsWith('_create'))) parts.push('thêm danh mục');
+  if (codes.some((c) => c.startsWith('crm_'))) parts.push('thao tác CRM (việc chăm sóc, phiếu yêu cầu, cơ hội, khách tiềm năng)');
+  return parts.length ? parts.join(', ') : 'thao tác';
 }

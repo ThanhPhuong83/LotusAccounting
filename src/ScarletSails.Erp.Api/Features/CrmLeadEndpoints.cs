@@ -16,7 +16,8 @@ public static class CrmLeadEndpoints
     public sealed record Duplicate(string Kind, int Id, string? Code, string Name, string Match, int? PartnerId);
 
     /// <summary>Bản ghi có thể trùng: so 9 chữ số cuối điện thoại (gộp 0… / +84…), email không phân biệt hoa thường, MST.</summary>
-    public static async Task<List<Duplicate>> DuplicatesAsync(NpgsqlConnection conn, int companyId, string? phone, string? email, string? tax, int? excludeLeadId)
+    public static async Task<List<Duplicate>> DuplicatesAsync(NpgsqlConnection conn, int companyId, string? phone, string? email, string? tax, int? excludeLeadId,
+        NpgsqlTransaction? tx = null)
     {
         var tail = CrmRules.PhoneTail(phone);
         var mail = string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLowerInvariant();
@@ -38,7 +39,7 @@ public static class CrmLeadEndpoints
             from crm_contacts c join partners p on p.id = c.partner_id
             where c.company_id = @companyId and ({Ph("c.phone")} or {Ph("c.mobile")} or lower(c.email) = @mail)
             limit 50
-            """, new { companyId, tail, mail, mst, excludeLeadId });
+            """, new { companyId, tail, mail, mst, excludeLeadId }, tx);
         return rows.ToList();
     }
 
@@ -150,18 +151,26 @@ public static class CrmLeadEndpoints
 
     private static async Task<object> SaveAsync(HttpContext ctx, Db db, int? id, LeadInput input)
     {
-        var companyId = ctx.CompanyId();
-        var i = CrmRules.ValidateLead(input);
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        var (rid, dups) = await SaveInTxAsync(conn, tx, CrmActor.Of(ctx), id, input);
+        await tx.CommitAsync();
+        return new { id = rid, duplicates = dups };
+    }
+
+    /// <summary>Lưu khách tiềm năng trong giao dịch của người gọi (màn CRM và trợ lý AI). Trả id + bản ghi có thể trùng (cảnh báo, không chặn).</summary>
+    public static async Task<(int Id, List<Duplicate> Duplicates)> SaveInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CrmActor actor, int? id, LeadInput input)
+    {
+        var companyId = actor.CompanyId;
+        var i = CrmRules.ValidateLead(input);
         if (i.OwnerId is int uid && !await CrmEndpoints.UserInCompany(conn, tx, uid, companyId))
             throw new ErpException("Người phụ trách phải là người dùng đang hoạt động, được vào đơn vị này.");
-        if (id is int lid) await CrmScope.EnsureLeadAsync(conn, ctx, lid, tx);
-        await CrmScope.EnsureAssignableAsync(conn, ctx, i.OwnerId, tx);
+        if (id is int lid) await CrmScope.EnsureLeadAsync(conn, actor, lid, tx);
+        await CrmScope.EnsureAssignableAsync(conn, actor, i.OwnerId, tx);
         var p = new
         {
             id, companyId, i.FullName, i.Title, i.CompanyName, i.TaxCode, i.Phone, i.Email, i.Address, i.Source, i.Interest, i.ExpectedValue,
-            owner = i.OwnerId ?? ctx.UserId(), i.Note, by = ctx.UserId(), code = i.Code,
+            owner = i.OwnerId ?? actor.UserId, i.Note, by = actor.UserId, code = i.Code,
         };
         if (id is null)
         {
@@ -184,10 +193,8 @@ public static class CrmLeadEndpoints
                 where id = @id
                 """, p, tx);
         }
-        await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "save", "crm_leads", id, i.CompanyName ?? i.FullName);
-        var dups = await DuplicatesAsync(conn, companyId, i.Phone, i.Email, i.TaxCode, id);
-        await tx.CommitAsync();
-        return new { id, duplicates = dups };
+        await Audit.WriteAsync(conn, tx, companyId, actor.UserId, "save", "crm_leads", id, i.CompanyName ?? i.FullName);
+        return (id.Value, await DuplicatesAsync(conn, companyId, i.Phone, i.Email, i.TaxCode, id, tx));
     }
 
     private sealed record LeadRow(int Id, string Code, string? FullName, string? Title, string? CompanyName, string? TaxCode, string? Phone, string? Email,

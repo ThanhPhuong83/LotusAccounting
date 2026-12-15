@@ -66,7 +66,7 @@ AGENT_TOOLS = {"propose_voucher", "propose_voucher_update", "propose_trade_invoi
                # (233) công cụ CRM chỉ đọc gọi bằng "GỌI …" → "Đọc: <kết quả>" / "Lỗi đề xuất: <lỗi>"
                "crm_pipeline", "crm_forecast", "crm_targets", "crm_customer_overview", "crm_service_queue",
                # (234) đề xuất CRM
-               "propose_crm_activity", "propose_crm_case"}
+               "propose_crm_activity", "propose_crm_case", "propose_crm_opportunity_stage", "propose_crm_case_update", "propose_crm_lead"}
 
 
 def agent_call(tools, text):

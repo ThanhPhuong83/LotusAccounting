@@ -26,7 +26,7 @@ export type AgentAction = {
 const STATUS_CLS: Record<string, string> = { pending: 'badge-warn', running: 'badge-warn', done: 'badge-ok', rejected: '', failed: 'badge-err', expired: '' };
 const CATALOG = ['partner_create', 'item_create'];
 /** Thao tác CRM (234): thẻ hiện bảng trường như danh mục. */
-const CRM = ['crm_activity_create', 'crm_case_create'];
+const CRM = ['crm_activity_create', 'crm_case_create', 'crm_opp_stage', 'crm_case_update', 'crm_lead_create'];
 const fmtAmt = (n: number, cur?: string) => (!cur || cur === 'VND' ? fmtMoney(n) : n.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
 function LinesTable({ lines, total, cur }: { lines: AgentLine[]; total?: number; cur?: string }) {
@@ -80,6 +80,17 @@ const APPROVE: Record<string, [string, string, string]> = {
   item_create: ['Duyệt — thêm vào danh mục', 'Thêm mặt hàng này vào danh mục?', 'Thêm'],
   crm_activity_create: ['Duyệt — tạo việc', 'Tạo việc chăm sóc khách hàng này?', 'Tạo việc'],
   crm_case_create: ['Duyệt — tạo phiếu', 'Tạo phiếu yêu cầu / khiếu nại này? Hạn xử lý tính từ lúc tạo.', 'Tạo phiếu'],
+  crm_opp_stage: ['Duyệt — chuyển giai đoạn', 'Chuyển cơ hội sang giai đoạn đề xuất?', 'Chuyển giai đoạn'],
+  crm_case_update: ['Duyệt — cập nhật phiếu', 'Ghi nội dung / đổi trạng thái phiếu theo đề xuất? Phần mềm không gửi gì cho khách.', 'Cập nhật phiếu'],
+  crm_lead_create: ['Duyệt — tạo khách tiềm năng', 'Tạo khách tiềm năng này?', 'Tạo'],
+};
+/** Thông báo / dòng kết quả sau khi duyệt thao tác CRM. */
+const CRM_DONE: Record<string, (no: string) => string> = {
+  crm_activity_create: () => 'Đã tạo việc chăm sóc.',
+  crm_case_create: (no) => `Đã tạo phiếu ${no}.`,
+  crm_opp_stage: (no) => `Đã chuyển giai đoạn cơ hội ${no}.`,
+  crm_case_update: (no) => `Đã cập nhật phiếu ${no}.`,
+  crm_lead_create: (no) => `Đã tạo khách tiềm năng ${no}.`,
 };
 
 export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: AgentAction) => void }) {
@@ -95,7 +106,7 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
       const r = await post<{ status: string; result_id: number; result_no: string }>(`/assistant/actions/${a.id}/approve`, {});
       onChange({ ...a, status: 'done', status_label: 'Đã lập', result_id: r.result_id, result_no: r.result_no });
       window.dispatchEvent(new Event('erp:ai-actions-changed'));
-      toast(crm ? (a.kind === 'crm_case_create' ? `Đã tạo phiếu ${r.result_no}.` : 'Đã tạo việc chăm sóc.') : catalog ? `Đã thêm ${r.result_no}.` : a.kind.endsWith('_update') ? `Đã sửa nháp ${r.result_no}.` : `Đã lập nháp ${r.result_no}.`);
+      toast(crm ? CRM_DONE[a.kind](r.result_no) : catalog ? `Đã thêm ${r.result_no}.` : a.kind.endsWith('_update') ? `Đã sửa nháp ${r.result_no}.` : `Đã lập nháp ${r.result_no}.`);
     } catch (e) {
       toast(errorText(e), 'error');
       // Trạng thái có thể đã đổi (hết hạn / không lập được) — đọc lại.
@@ -123,7 +134,7 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
       <div className="ai-action-head">
         <FileText size={14} /> <b>{d?.title ?? 'Đề xuất lập chứng từ nháp'}</b>
         <span className={'badge ' + (STATUS_CLS[a.status] ?? '')} data-testid={`ai-action-status-${a.id}`}>
-          {a.status === 'done' ? (crm ? 'Đã tạo' : catalog ? 'Đã thêm' : a.kind.endsWith('_update') ? 'Đã sửa' : 'Đã lập') : a.status_label}</span>
+          {a.status === 'done' ? (crm ? (a.kind === 'crm_opp_stage' ? 'Đã chuyển' : a.kind === 'crm_case_update' ? 'Đã cập nhật' : 'Đã tạo') : catalog ? 'Đã thêm' : a.kind.endsWith('_update') ? 'Đã sửa' : 'Đã lập') : a.status_label}</span>
       </div>
       {!d ? <div className="small">{a.summary}</div> : catalog || crm ? (
         <table className="mini-table" style={{ marginTop: 4 }} data-testid={`ai-action-fields-${a.id}`}>
@@ -161,8 +172,12 @@ export function ActionCard({ a, onChange }: { a: AgentAction; onChange: (a: Agen
         </div>
       )}
       {a.status === 'done' && a.result_id && (
-        crm ? (a.kind === 'crm_case_create'
-          ? <div className="small">Đã tạo phiếu <button className="link-btn" data-testid={`ai-action-open-${a.id}`} onClick={() => drillTo('crm/cases', { case_id: a.result_id })}>{a.result_no}</button>.</div>
+        crm ? (a.kind === 'crm_case_create' || a.kind === 'crm_case_update'
+          ? <div className="small">{a.kind === 'crm_case_create' ? 'Đã tạo phiếu' : 'Đã cập nhật phiếu'} <button className="link-btn" data-testid={`ai-action-open-${a.id}`} onClick={() => drillTo('crm/cases', { case_id: a.result_id })}>{a.result_no}</button>.</div>
+          : a.kind === 'crm_opp_stage'
+          ? <div className="small">Đã chuyển giai đoạn cơ hội <button className="link-btn" data-testid={`ai-action-open-${a.id}`} onClick={() => drillTo('crm/pipeline', {})}>{a.result_no}</button>.</div>
+          : a.kind === 'crm_lead_create'
+          ? <div className="small">Đã tạo khách tiềm năng <button className="link-btn" data-testid={`ai-action-open-${a.id}`} onClick={() => drillTo('crm/leads', {})}>{a.result_no}</button>.</div>
           : <div className="small">Đã tạo việc chăm sóc — xem ở <button className="link-btn" data-testid={`ai-action-open-${a.id}`} onClick={() => drillTo('crm/activities', {})}>Lịch chăm sóc khách hàng</button>.</div>)
         : catalog ? <div className="small">Đã thêm <b data-testid={`ai-action-open-${a.id}`}>{a.result_no}</b> vào danh mục.</div>
         : a.kind.startsWith('order_') ? <div className="small">{a.kind === 'order_update' ? 'Đã sửa nháp' : 'Đã lập nháp'} <b data-testid={`ai-action-open-${a.id}`}>{a.result_no}</b> — xem và xác nhận đơn trên màn đơn hàng / báo giá.</div> : (

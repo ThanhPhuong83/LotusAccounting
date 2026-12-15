@@ -33,6 +33,9 @@ public static class AssistantAgent
     public const string ProposeItem = "propose_item";
     public const string ProposeCrmActivity = "propose_crm_activity";
     public const string ProposeCrmCase = "propose_crm_case";
+    public const string ProposeCrmStage = "propose_crm_opportunity_stage";
+    public const string ProposeCrmCaseUpdate = "propose_crm_case_update";
+    public const string ProposeCrmLead = "propose_crm_lead";
     /// <summary>Đọc chứng từ (để sửa) — chỉ có khi được đề xuất sửa chứng từ nháp.</summary>
     public const string GetVoucher = "get_voucher";
     /// <summary>Tương thích 218.</summary>
@@ -44,6 +47,7 @@ public static class AssistantAgent
         [ProposeTrade] = AiAgentRules.TradeDraft, [ProposeTradeUpdate] = AiAgentRules.TradeUpdate, [ProposeOrder] = AiAgentRules.OrderDraft, [ProposeOrderUpdate] = AiAgentRules.OrderUpdate,
         [ProposePartner] = AiAgentRules.PartnerCreate, [ProposeItem] = AiAgentRules.ItemCreate,
         [ProposeCrmActivity] = AiAgentRules.CrmActivityCreate, [ProposeCrmCase] = AiAgentRules.CrmCaseCreate,
+        [ProposeCrmStage] = AiAgentRules.CrmOppStage, [ProposeCrmCaseUpdate] = AiAgentRules.CrmCaseUpdate, [ProposeCrmLead] = AiAgentRules.CrmLeadCreate,
     };
 
     public static bool IsAgentTool(string name) => ToolKinds.ContainsKey(name);
@@ -184,6 +188,41 @@ public static class AssistantAgent
                 ["voucher_no"] = S("Số chứng từ / hoá đơn liên quan (tuỳ chọn)."),
             },
             ["subject"]),
+        ProposeCrmStage => new(name,
+            "ĐỀ XUẤT chuyển một cơ hội bán hàng sang giai đoạn khác trong quy trình của cơ hội: won = thành công, lost = không thành (cần lý do do người dùng nêu), " +
+            "giai đoạn đang mở theo mã của quy trình (gọi sai mã thì công cụ trả danh sách mã hợp lệ). Mã cơ hội tra bằng crm_pipeline / crm_customer_overview nếu chưa chắc. " + ProposalNote,
+            new()
+            {
+                ["opportunity_code"] = S("Mã cơ hội, VD CH2612001."),
+                ["stage"] = S("Mã giai đoạn mới (won, lost hoặc mã giai đoạn đang mở của quy trình)."),
+                ["lost_reason"] = S("Lý do không thành — bắt buộc khi stage = lost."),
+            },
+            ["opportunity_code", "stage"]),
+        ProposeCrmCaseUpdate => new(name,
+            "ĐỀ XUẤT cập nhật một phiếu yêu cầu / khiếu nại: ghi nội dung trao đổi với khách (internal = false — lần đầu tính là phản hồi theo SLA) hoặc ghi chú nội bộ " +
+            "(internal = true), và / hoặc đổi trạng thái (in_progress, waiting_customer, resolved cần cách giải quyết, closed, cancelled cần lý do). " +
+            "Phần mềm chỉ GHI nội dung trao đổi vào phiếu, không gửi email / tin nhắn cho khách. " + ProposalNote,
+            new()
+            {
+                ["case_code"] = S("Mã phiếu, VD YC2612001."),
+                ["message"] = S("Nội dung trao đổi với khách hoặc ghi chú nội bộ (tuỳ chọn)."),
+                ["internal"] = B("true = ghi chú nội bộ; false (mặc định) = trao đổi với khách."),
+                ["status"] = new { type = "string", description = "Trạng thái mới (tuỳ chọn).", @enum = CaseRules.Statuses.Keys.Where(k => k != "new").ToArray() },
+                ["status_note"] = S("resolved: cách giải quyết (bắt buộc); cancelled: lý do huỷ (bắt buộc); khác: ghi chú (tuỳ chọn)."),
+            },
+            ["case_code"]),
+        ProposeCrmLead => new(name,
+            "ĐỀ XUẤT thêm một khách tiềm năng (lead) vào CRM — cần tên người liên hệ hoặc tên công ty. Khách đã có trong danh mục thì không tạo lead. " +
+            "Không dùng thông tin đã bị che (***…***): điện thoại / email bị che thì bỏ trống để người dùng nhập trên màn hình. Phần mềm báo nếu có thể trùng. " + ProposalNote,
+            new()
+            {
+                ["full_name"] = S("Họ tên người liên hệ."), ["company_name"] = S("Tên công ty."), ["title"] = S("Chức vụ (tuỳ chọn)."),
+                ["tax_code"] = S("Mã số thuế (tuỳ chọn)."), ["phone"] = S("Điện thoại (tuỳ chọn)."), ["email"] = S("Email (tuỳ chọn)."),
+                ["address"] = S("Địa chỉ (tuỳ chọn)."), ["source"] = S("Nguồn khách (tuỳ chọn), VD Website, Hội chợ, Giới thiệu."),
+                ["interest"] = S("Nhu cầu quan tâm (tuỳ chọn)."), ["expected_value"] = N("Giá trị dự kiến VND (tuỳ chọn)."),
+                ["owner_username"] = S("Tên đăng nhập người phụ trách (tuỳ chọn; trống = người hỏi)."), ["note"] = S("Ghi chú (tuỳ chọn)."),
+            },
+            []),
         _ => throw new ArgumentException(name),
     };
 
@@ -275,7 +314,8 @@ public static class AssistantAgent
         List<DisplayItem>? Items = null, List<DisplayField>? Fields = null, string? TargetNo = null, List<DisplayLine>? OldLines = null,
         decimal? Goods = null, decimal? Discount = null, decimal? Vat = null, List<DisplayItem>? OldItems = null);
     private sealed record Payload(VoucherInput? Input, Display Display, TradeInput? Trade = null, PartnerProposal? Partner = null, ItemProposal? Item = null,
-        OrderInput? Order = null, ActivityInput? CrmActivity = null, CaseInput? CrmCase = null);
+        OrderInput? Order = null, ActivityInput? CrmActivity = null, CaseInput? CrmCase = null, StageInput? CrmStage = null, CaseCommentInput? CrmComment = null,
+        CaseStatusInput? CrmStatus = null, LeadInput? CrmLead = null);
 
     /// <summary>Chạy công cụ trợ lý: đề xuất (lưu chờ duyệt) hoặc đọc chứng từ. Trả (nội dung cho mô hình, lỗi?, id đề xuất).</summary>
     public static async Task<(string Content, bool IsError, long? ActionId)> RunAsync(string tool, AgentCall c)
@@ -295,6 +335,9 @@ public static class AssistantAgent
                 ProposeItem => await ProposeCatalogAsync(c, partner: false),
                 ProposeCrmActivity => await ProposeCrmActivityAsync(c),
                 ProposeCrmCase => await ProposeCrmCaseAsync(c),
+                ProposeCrmStage => await ProposeCrmStageAsync(c),
+                ProposeCrmCaseUpdate => await ProposeCrmCaseUpdateAsync(c),
+                ProposeCrmLead => await ProposeCrmLeadAsync(c),
                 _ => ($"Không có công cụ \"{tool}\".", true, null),
             };
         }
@@ -856,6 +899,122 @@ public static class AssistantAgent
         return await SaveAsync(conn, c, kind, new Payload(null, display, CrmCase: input), summary, null);
     }
 
+    /// <summary>Dấu thời điểm của phiếu yêu cầu: sự kiện cuối (mọi trao đổi / ghi chú / trạng thái) — duyệt so lại để không ghi đè diễn biến mới.</summary>
+    private static Task<DateTime> CaseStampAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int id)
+        => conn.ExecuteScalarAsync<DateTime>("select coalesce((select max(at) from crm_case_events where case_id = @id), (select created_at from crm_cases where id = @id))", new { id }, tx);
+
+    private static async Task<(string, bool, long?)> ProposeCrmStageAsync(AgentCall c)
+    {
+        const string kind = AiAgentRules.CrmOppStage;
+        if (AiAgentRules.CheckLimits(kind, null, 0, c.Settings) is { } limit) throw new ErpException(limit);
+        var p = AiAgentRules.ParseCrmStage(c.Input);
+        var raw = AiAgentRules.ParseCrmStage(c.Raw);
+        await using var conn = await c.Db.OpenAsync();
+        await EnsurePendingRoomAsync(conn, c.UserId);
+        var actor = Actor(c);
+        var o = await CrmRefAsync(conn, c.CompanyId, "crm_opportunities", p.OpportunityCode, "cơ hội", "name") ?? throw new ErpException("Thiếu mã cơ hội.");
+        await CrmScope.EnsureOppAsync(conn, actor, o.Id);
+        var cur = await conn.QuerySingleAsync<(string Stage, int? Pipeline, DateTime Stamp, string? Partner)>("""
+            select x.stage, x.pipeline_id, coalesce(x.updated_at, x.created_at), coalesce(pa.name, x.company_name, x.contact_name)
+            from crm_opportunities x left join partners pa on pa.id = x.partner_id where x.id = @Id
+            """, new { o.Id });
+        var pid = cur.Pipeline ?? await CrmPipelineEndpoints.EnsureDefaultAsync(conn, null, c.CompanyId);
+        var stages = (await conn.QueryAsync<(string Code, string Name)>(
+            "select code, name from crm_stages where pipeline_id = @pid and is_active order by sort", new { pid })).ToList();
+        if (stages.All(x => x.Code != p.Stage))
+            throw new ErpException($"Giai đoạn \"{p.Stage}\" không có trong quy trình của cơ hội {o.Code}. Mã hợp lệ: {string.Join(", ", stages.Select(x => $"{x.Code} ({x.Name})"))}.");
+        if (cur.Stage == p.Stage) throw new ErpException($"Cơ hội {o.Code} đang ở giai đoạn này.");
+        var input = new StageInput(p.Stage, raw.LostReason is { } lr ? c.Unmask(lr) : null);
+        // Chạy thử: cùng đường lưu của màn cơ hội (phạm vi, giai đoạn đang dùng, lý do thua) rồi huỷ.
+        CrmPipelineEndpoints.Stage stg;
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            stg = await CrmEndpoints.SetStageAsync(conn, tx, actor, o.Id, input);
+            await tx.RollbackAsync();
+        }
+        string Name(string code) => stages.FirstOrDefault(x => x.Code == code).Name ?? code;
+        var fields = new List<DisplayField>
+        {
+            new("Cơ hội", $"{o.Code} — {o.Name}"), new("Giai đoạn hiện tại", Name(cur.Stage)), new("Chuyển sang", $"{stg.Name} (xác suất {stg.Probability}%)"),
+        };
+        if (cur.Partner is { } cp) fields.Insert(1, new("Khách", cp));
+        if (input.LostReason is { } why) fields.Add(new("Lý do không thành", why));
+        var display = new Display($"Đề xuất chuyển giai đoạn cơ hội {o.Code}", "CRM_STAGE", "Giai đoạn cơ hội", null, null, null, null, null, 0, null, Fields: fields,
+            TargetNo: o.Code);
+        var summary = $"Cơ hội {o.Code} — {o.Name}: {Name(cur.Stage)} → {stg.Name}{(input.LostReason is null ? "" : $" (lý do: {input.LostReason})")}";
+        return await SaveAsync(conn, c, kind, new Payload(null, display, CrmStage: input), summary, null, o.Id, cur.Stamp);
+    }
+
+    private static async Task<(string, bool, long?)> ProposeCrmCaseUpdateAsync(AgentCall c)
+    {
+        const string kind = AiAgentRules.CrmCaseUpdate;
+        if (AiAgentRules.CheckLimits(kind, null, 0, c.Settings) is { } limit) throw new ErpException(limit);
+        var p = AiAgentRules.ParseCrmCaseUpdate(c.Input);
+        var raw = AiAgentRules.ParseCrmCaseUpdate(c.Raw);
+        await using var conn = await c.Db.OpenAsync();
+        await EnsurePendingRoomAsync(conn, c.UserId);
+        var actor = Actor(c);
+        var k = await CrmRefAsync(conn, c.CompanyId, "crm_cases", p.CaseCode, "phiếu yêu cầu", "subject") ?? throw new ErpException("Thiếu mã phiếu.");
+        await CrmScope.EnsureCaseAsync(conn, actor, k.Id);
+        var status = await conn.ExecuteScalarAsync<string>("select status from crm_cases where id = @Id", new { k.Id });
+        var stamp = await CaseStampAsync(conn, null, k.Id);
+        var comment = raw.Message is { } m ? new CaseCommentInput(c.Unmask(m), p.Internal) : null;
+        var st = p.Status is { } s2 ? new CaseStatusInput(s2, raw.StatusNote is { } sn ? c.Unmask(sn) : null) : null;
+        // Chạy thử: trao đổi trước rồi đổi trạng thái — cùng đường lưu của màn phiếu (phạm vi, phiếu đã đóng, bảng chuyển trạng thái, lý do bắt buộc) rồi huỷ.
+        string after;
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            if (comment is not null) await CrmCaseEndpoints.CommentInTxAsync(conn, tx, actor, k.Id, comment);
+            if (st is not null) await CrmCaseEndpoints.StatusInTxAsync(conn, tx, actor, k.Id, st);
+            after = await conn.ExecuteScalarAsync<string>("select status from crm_cases where id = @Id", new { k.Id }, tx) ?? status!;
+            await tx.RollbackAsync();
+        }
+        var fields = new List<DisplayField> { new("Phiếu", $"{k.Code} — {k.Name}"), new("Trạng thái hiện tại", CaseRules.Statuses[status!]) };
+        if (comment is not null) fields.Add(new(comment.Internal ? "Ghi chú nội bộ" : "Trao đổi với khách (chỉ ghi vào phiếu)", comment.Body!));
+        if (after != status) fields.Add(new("Trạng thái sau khi duyệt", CaseRules.Statuses[after]));
+        if (st?.Note is { } note)
+            fields.Add(new(st.Status == "resolved" ? "Cách giải quyết" : st.Status == "cancelled" ? "Lý do huỷ" : "Ghi chú trạng thái", note));
+        var display = new Display($"Đề xuất cập nhật phiếu {k.Code}", "CRM_CASE_UPD", "Phiếu yêu cầu", null, null, null, null, null, 0, null, Fields: fields, TargetNo: k.Code);
+        var what = string.Join(", ", new[] { comment is null ? null : comment.Internal ? "ghi chú nội bộ" : "trao đổi với khách",
+            after != status ? $"{CaseRules.Statuses[status!]} → {CaseRules.Statuses[after]}" : null }.OfType<string>());
+        return await SaveAsync(conn, c, kind, new Payload(null, display, CrmComment: comment, CrmStatus: st), $"Phiếu {k.Code} — {k.Name}: {what}", null, k.Id, stamp);
+    }
+
+    private static async Task<(string, bool, long?)> ProposeCrmLeadAsync(AgentCall c)
+    {
+        const string kind = AiAgentRules.CrmLeadCreate;
+        if (AiAgentRules.CheckLimits(kind, null, 0, c.Settings) is { } limit) throw new ErpException(limit);
+        // Đọc từ tham số GỐC: giá trị đã che (***…***, [ĐT:mã]) không ghi vào CRM.
+        var p = AiAgentRules.ParseCrmLead(c.Raw);
+        await using var conn = await c.Db.OpenAsync();
+        await EnsurePendingRoomAsync(conn, c.UserId);
+        var owner = await UserAsync(conn, p.OwnerUsername);
+        var input = new LeadInput(null, p.FullName, p.Title, p.CompanyName, p.TaxCode, p.Phone, p.Email, p.Address, p.Source,
+            p.Interest is { } it ? c.Unmask(it) : null, p.ExpectedValue, owner?.Id, p.Note is { } n ? c.Unmask(n) : null);
+        // Chạy thử: kiểm như màn khách tiềm năng (MST, điện thoại, email, người phụ trách trong phạm vi) rồi huỷ — mã cấp khi duyệt; lấy danh sách có thể trùng.
+        List<CrmLeadEndpoints.Duplicate> dups;
+        string ownerName;
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            (var id, dups) = await CrmLeadEndpoints.SaveInTxAsync(conn, tx, Actor(c), null, input);
+            ownerName = await conn.ExecuteScalarAsync<string>(
+                "select coalesce(nullif(u.full_name, ''), u.username) from crm_leads l join users u on u.id = l.owner_id where l.id = @id", new { id }, tx) ?? "";
+            await tx.RollbackAsync();
+        }
+        var v = CrmRules.ValidateLead(input);
+        var fields = new List<DisplayField>();
+        void Add(string l, object? x) { if (x is not null) fields.Add(new(l, x is decimal d ? AiAgentRules.Money(d) + " đ" : x.ToString()!)); }
+        Add("Công ty", v.CompanyName); Add("Người liên hệ", v.FullName); Add("Chức vụ", v.Title); Add("MST", v.TaxCode); Add("Điện thoại", v.Phone); Add("Email", v.Email);
+        Add("Địa chỉ", v.Address); Add("Nguồn", v.Source); Add("Nhu cầu", v.Interest); Add("Giá trị dự kiến", v.ExpectedValue); Add("Người phụ trách", ownerName); Add("Ghi chú", v.Note);
+        if (dups.Count > 0)
+            fields.Add(new("Có thể trùng", string.Join("; ", dups.Take(5).Select(d => $"{(d.Kind == "lead" ? "khách tiềm năng" : d.Kind == "partner" ? "khách hàng" : "người liên hệ")} "
+                + $"{d.Code} {d.Name} (trùng {d.Match})"))));
+        var display = new Display("Đề xuất tạo khách tiềm năng", "CRM_LEAD", "Khách tiềm năng", null, null, null, null, null, 0, null, Fields: fields);
+        var summary = $"Khách tiềm năng: {v.CompanyName ?? v.FullName}{(v.CompanyName is not null && v.FullName is not null ? " — " + v.FullName : "")} — phụ trách {ownerName}"
+            + (dups.Count > 0 ? $" (có thể trùng {dups.Count})" : "");
+        return await SaveAsync(conn, c, kind, new Payload(null, display, CrmLead: input), summary, null);
+    }
+
     // ------------------------------------------------------------------ duyệt / từ chối
 
     private sealed record ActionRow(long Id, int CompanyId, int UserId, string Kind, string Payload, string Status, DateTime ExpiresAt, decimal? Amount,
@@ -966,6 +1125,22 @@ public static class AssistantAgent
             if (cur.Value.Stamp != a.TargetStamp)
                 throw new ErpException("Đơn đã được sửa sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo nội dung mới.", 409);
         }
+        if (a.Kind == AiAgentRules.CrmOppStage)
+        {
+            var oid = (int)(a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500));
+            var cur = await conn.ExecuteScalarAsync<DateTime?>("select coalesce(updated_at, created_at) from crm_opportunities where id = @oid and company_id = @companyId",
+                new { oid, companyId }) ?? throw new ErpException("Cơ hội đã bị xoá.", 409);
+            if (cur != a.TargetStamp)
+                throw new ErpException("Cơ hội đã được sửa sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo tình trạng mới.", 409);
+        }
+        if (a.Kind == AiAgentRules.CrmCaseUpdate)
+        {
+            var kid = (int)(a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500));
+            if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from crm_cases where id = @kid and company_id = @companyId)", new { kid, companyId }))
+                throw new ErpException("Phiếu yêu cầu đã bị xoá.", 409);
+            if (await CaseStampAsync(conn, null, kid) != a.TargetStamp)
+                throw new ErpException("Phiếu đã có trao đổi / thay đổi mới sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo diễn biến mới.", 409);
+        }
         if (a.Kind is AiAgentRules.VoucherUpdate or AiAgentRules.TradeUpdate)
         {
             var tid = a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500);
@@ -1044,6 +1219,34 @@ public static class AssistantAgent
                         var cid = await CrmCaseEndpoints.SaveInTxAsync(conn, tx, CrmActor.Of(ctx), null, payload.CrmCase!);
                         await tx.CommitAsync();
                         r = (cid, await conn.ExecuteScalarAsync<string>("select code from crm_cases where id = @cid", new { cid }) ?? "", "tạo phiếu yêu cầu");
+                        break;
+                    }
+                case AiAgentRules.CrmOppStage:
+                    {
+                        await using var tx = await conn.BeginTransactionAsync();
+                        var oid = (int)a.TargetId!.Value;
+                        var stg = await CrmEndpoints.SetStageAsync(conn, tx, CrmActor.Of(ctx), oid, payload.CrmStage!);
+                        await tx.CommitAsync();
+                        r = (oid, await conn.ExecuteScalarAsync<string>("select code from crm_opportunities where id = @oid", new { oid }) ?? "", "chuyển giai đoạn " + stg.Name);
+                        break;
+                    }
+                case AiAgentRules.CrmCaseUpdate:
+                    {
+                        await using var tx = await conn.BeginTransactionAsync();
+                        var kid = (int)a.TargetId!.Value;
+                        var actor = CrmActor.Of(ctx);
+                        if (payload.CrmComment is { } cm) await CrmCaseEndpoints.CommentInTxAsync(conn, tx, actor, kid, cm);
+                        if (payload.CrmStatus is { } cs) await CrmCaseEndpoints.StatusInTxAsync(conn, tx, actor, kid, cs);
+                        await tx.CommitAsync();
+                        r = (kid, await conn.ExecuteScalarAsync<string>("select code from crm_cases where id = @kid", new { kid }) ?? "", "cập nhật phiếu yêu cầu");
+                        break;
+                    }
+                case AiAgentRules.CrmLeadCreate:
+                    {
+                        await using var tx = await conn.BeginTransactionAsync();
+                        var (lid, _) = await CrmLeadEndpoints.SaveInTxAsync(conn, tx, CrmActor.Of(ctx), null, payload.CrmLead!);
+                        await tx.CommitAsync();
+                        r = (lid, await conn.ExecuteScalarAsync<string>("select code from crm_leads where id = @lid", new { lid }) ?? "", "tạo khách tiềm năng");
                         break;
                     }
                 default:

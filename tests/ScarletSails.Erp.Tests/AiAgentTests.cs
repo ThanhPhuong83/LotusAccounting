@@ -249,4 +249,34 @@ public class AiAgentTests
         Assert.Contains("việc chăm sóc", AiAgentRules.CheckLimits("crm_activity_create", null, 0, s));
         Assert.Equal(Perm.CrmEdit, AiAgentRules.KindPerms["crm_activity_create"]);
     }
+
+    [Fact]
+    public void Parse_crm_stage_case_update_lead()
+    {
+        var a = AiAgentRules.ParseCrmStage(J("""{"opportunity_code":"CH01","stage":"WON"}"""));
+        Assert.Equal(("CH01", "won", (string?)null), (a.OpportunityCode, a.Stage, a.LostReason));
+        Assert.Equal("Giá cao", AiAgentRules.ParseCrmStage(J("""{"opportunity_code":"CH01","stage":"lost","lost_reason":"Giá cao"}""")).LostReason);
+        string SErr(string json) => Assert.Throws<ErpException>(() => AiAgentRules.ParseCrmStage(J(json))).Message;
+        Assert.Contains("lost_reason", SErr("""{"opportunity_code":"CH01","stage":"lost"}"""));
+        Assert.Contains("chỉ dùng khi", SErr("""{"opportunity_code":"CH01","stage":"won","lost_reason":"x"}"""));
+        Assert.Contains("opportunity_code", SErr("""{"stage":"won"}"""));
+
+        var u = AiAgentRules.ParseCrmCaseUpdate(J("""{"case_code":"YC1","message":"Đã gửi bù hàng","status":"resolved","status_note":"Gửi bù 2 thùng"}"""));
+        Assert.Equal(("YC1", false, "resolved"), (u.CaseCode, u.Internal, u.Status));
+        Assert.True(AiAgentRules.ParseCrmCaseUpdate(J("""{"case_code":"YC1","message":"x","internal":true}""")).Internal);
+        string CErr(string json) => Assert.Throws<ErpException>(() => AiAgentRules.ParseCrmCaseUpdate(J(json))).Message;
+        Assert.Contains("message", CErr("""{"case_code":"YC1"}"""));
+        Assert.Contains("status", CErr("""{"case_code":"YC1","status":"done"}"""));
+        Assert.Contains("status_note", CErr("""{"case_code":"YC1","message":"x","status_note":"y"}"""));
+        Assert.Contains("internal", CErr("""{"case_code":"YC1","status":"closed","internal":true}"""));
+
+        var l = AiAgentRules.ParseCrmLead(J("""{"company_name":"Cty Moi","full_name":"Anh Nam","expected_value":50000000,"source":"Hội chợ","owner_username":"nv.a"}"""));
+        Assert.Equal(("Cty Moi", "Anh Nam", 50_000_000m, "nv.a"), (l.CompanyName, l.FullName, l.ExpectedValue, l.OwnerUsername));
+        string LErr(string json) => Assert.Throws<ErpException>(() => AiAgentRules.ParseCrmLead(J(json))).Message;
+        Assert.Contains("full_name", LErr("""{"source":"x"}"""));
+        Assert.Contains("company_name", LErr("""{"company_name":"[ĐT:KH01]"}"""));     // khách đã có trong danh mục
+        Assert.Contains("đã bị che", LErr("""{"full_name":"A","phone":"***SĐT***"}"""));
+        Assert.Contains("expected_value", LErr("""{"full_name":"A","expected_value":-1}"""));
+        Assert.All(new[] { "crm_opp_stage", "crm_case_update", "crm_lead_create" }, k => Assert.Equal(Perm.CrmEdit, AiAgentRules.KindPerms[k]));
+    }
 }

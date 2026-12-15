@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-15 — Trợ lý AI đề xuất chuyển giai đoạn cơ hội, cập nhật phiếu yêu cầu, tạo khách tiềm năng
+- Trợ lý AI đề xuất thêm ba thao tác CRM, người hỏi tự bấm **Duyệt** hoặc **Từ chối**: **chuyển giai đoạn cơ hội** (kể cả Thành công / Không thành — Không thành phải có lý do; thẻ hiện giai đoạn hiện tại và giai đoạn mới kèm xác suất), **cập nhật phiếu yêu cầu** (ghi trao đổi với khách hoặc ghi chú nội bộ, đổi trạng thái — Đã giải quyết cần cách giải quyết; phần mềm **chỉ ghi vào phiếu, không gửi gì cho khách**), **tạo khách tiềm năng** (thẻ báo khách có thể trùng theo điện thoại / email / mã số thuế).
+- Bật ở **Trợ lý AI › Quản trị AI › Trợ lý lập chứng từ**; cần quyền thao tác CRM, phạm vi như trên màn hình. Nếu cơ hội / phiếu được sửa hoặc có trao đổi mới trong lúc đề xuất chờ duyệt, phần mềm không cho duyệt — nhờ trợ lý đề xuất lại.
+- Mã số thuế, điện thoại, email mặc định bị che trước khi gửi AI nên trợ lý không ghi được vào khách tiềm năng — nhập trên màn Khách tiềm năng (hoặc quản trị bỏ che ở Quản trị AI › Bảo vệ dữ liệu).
+- Chân màn Trợ lý nêu đúng các loại đề xuất được bật (chứng từ nháp, danh mục, thao tác CRM).
+- Ví dụ: "Chuyển cơ hội CH001 sang Đã báo giá", "Đánh dấu CH002 không thành vì khách chọn bên khác", "Trả lời phiếu YC001 là đã nhận và chuyển Đang xử lý", "Thêm khách tiềm năng Cty Sen Vàng, chị Lan, hỏi giá quà Tết".
+
 ## 2026-12-15 — Trợ lý AI đề xuất việc chăm sóc và phiếu yêu cầu CRM
 - Trợ lý AI **đề xuất** được hai thao tác CRM, người hỏi xem thẻ đề xuất rồi tự bấm **Duyệt** hoặc **Từ chối** (trợ lý không tự tạo): **tạo việc chăm sóc khách hàng** (gọi điện, gặp mặt, email, công việc, ghi chú — hạn ngày giờ, gắn khách / cơ hội / khách tiềm năng, giao người thực hiện) và **tạo phiếu yêu cầu / khiếu nại** (khách trong danh mục hoặc khách lẻ, phân loại, mức ưu tiên, kênh, người xử lý, đơn hàng / chứng từ liên quan; thẻ hiện hạn phản hồi / giải quyết theo chính sách SLA của đơn vị).
 - Bật ở **Trợ lý AI › Quản trị AI › Trợ lý lập chứng từ** (hai ô thao tác CRM); người dùng cần quyền dùng trợ lý lập chứng từ và quyền thao tác CRM. Phạm vi CRM áp như trên màn hình: nhân viên chỉ gắn cơ hội / khách tiềm năng của mình và chỉ giao việc cho bản thân hoặc người trong nhóm mình quản lý; khi duyệt phần mềm kiểm lại bằng quyền hiện tại của người duyệt.

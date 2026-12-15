@@ -118,20 +118,8 @@ public static class CrmEndpoints
 
         g.MapPost("/opportunities/{id:int}/stage", async (HttpContext ctx, Db db, int id, StageInput input) =>
         {
-            if (input.Stage == "lost" && string.IsNullOrWhiteSpace(input.LostReason)) throw new ErpException("Nhập lý do không thành công.");
             await using var conn = await db.OpenAsync();
-            await CrmScope.EnsureOppAsync(conn, ctx, id);
-            var pid = await conn.ExecuteScalarAsync<int?>("select pipeline_id from crm_opportunities where id = @id and company_id = @companyId", new { id, companyId = ctx.CompanyId() })
-                ?? await CrmPipelineEndpoints.EnsureDefaultAsync(conn, null, ctx.CompanyId());
-            var stg = await CrmPipelineEndpoints.StageAsync(conn, null, pid, input.Stage);
-            if (stg is null || !stg.IsActive) throw new ErpException("Giai đoạn không có trong quy trình của cơ hội.");
-            var n = await conn.ExecuteAsync("""
-                update crm_opportunities set stage = @Stage, probability = @prob, lost_reason = case when @Stage = 'lost' then @LostReason else null end,
-                       closed_at = case when @Stage in ('won','lost') then coalesce(closed_at, now()) else null end, updated_at = now()
-                where id = @id and company_id = @companyId
-                """, new { input.Stage, prob = stg.Probability, input.LostReason, id, companyId = ctx.CompanyId() });
-            if (n == 0) throw new ErpException("Không tìm thấy cơ hội.", 404);
-            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "stage", "crm_opportunities", id, input.Stage);
+            await SetStageAsync(conn, null, CrmActor.Of(ctx), id, input);
             return Results.Ok();
         }).RequirePerm(Perm.CrmEdit);
 
@@ -420,5 +408,25 @@ public static class CrmEndpoints
                 """, p, tx) == 0)
             throw new ErpException("Không tìm thấy hoạt động.", 404);
         return id.Value;
+    }
+
+    /// <summary>Chuyển giai đoạn cơ hội (màn CRM và trợ lý AI): phạm vi CRM, giai đoạn đang dùng của quy trình của cơ hội, thua cần lý do. Trả giai đoạn mới.</summary>
+    public static async Task<CrmPipelineEndpoints.Stage> SetStageAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, CrmActor actor, int id, StageInput input)
+    {
+        if (input.Stage == "lost" && string.IsNullOrWhiteSpace(input.LostReason)) throw new ErpException("Nhập lý do không thành công.");
+        var companyId = actor.CompanyId;
+        await CrmScope.EnsureOppAsync(conn, actor, id, tx);
+        var pid = await conn.ExecuteScalarAsync<int?>("select pipeline_id from crm_opportunities where id = @id and company_id = @companyId", new { id, companyId }, tx)
+            ?? await CrmPipelineEndpoints.EnsureDefaultAsync(conn, tx, companyId);
+        var stg = await CrmPipelineEndpoints.StageAsync(conn, tx, pid, input.Stage);
+        if (stg is null || !stg.IsActive) throw new ErpException("Giai đoạn không có trong quy trình của cơ hội.");
+        var n = await conn.ExecuteAsync("""
+            update crm_opportunities set stage = @Stage, probability = @prob, lost_reason = case when @Stage = 'lost' then @LostReason else null end,
+                   closed_at = case when @Stage in ('won','lost') then coalesce(closed_at, now()) else null end, updated_at = now()
+            where id = @id and company_id = @companyId
+            """, new { input.Stage, prob = stg.Probability, input.LostReason, id, companyId }, tx);
+        if (n == 0) throw new ErpException("Không tìm thấy cơ hội.", 404);
+        await Audit.WriteAsync(conn, tx, companyId, actor.UserId, "stage", "crm_opportunities", id, input.Stage);
+        return stg;
     }
 }

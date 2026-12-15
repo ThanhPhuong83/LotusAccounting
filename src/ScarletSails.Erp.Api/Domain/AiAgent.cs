@@ -59,6 +59,16 @@ public sealed record CrmActivityProposal(string Kind, string Subject, DateTime? 
 public sealed record CrmCaseProposal(string Subject, string? Description, string? Category, string Priority, string Channel, string? PartnerCode,
     string? RequesterName, string? RequesterPhone, string? RequesterEmail, string? OwnerUsername, string? OrderNo, string? VoucherNo);
 
+/// <summary>Chuyển giai đoạn cơ hội (235). Stage = mã giai đoạn trong quy trình của cơ hội (won / lost cố định).</summary>
+public sealed record CrmStageProposal(string OpportunityCode, string Stage, string? LostReason);
+
+/// <summary>Cập nhật phiếu yêu cầu (235): trao đổi với khách / ghi chú nội bộ và / hoặc đổi trạng thái (trao đổi ghi trước).</summary>
+public sealed record CrmCaseUpdateProposal(string CaseCode, string? Message, bool Internal, string? Status, string? StatusNote);
+
+/// <summary>Khách tiềm năng mới (235).</summary>
+public sealed record CrmLeadProposal(string? FullName, string? CompanyName, string? Title, string? TaxCode, string? Phone, string? Email, string? Address,
+    string? Source, string? Interest, decimal? ExpectedValue, string? OwnerUsername, string? Note);
+
 /// <summary>
 /// Quy tắc trợ lý AI lập chứng từ: mô hình chỉ ĐỀ XUẤT; thao tác ghi chỉ chạy khi người hỏi bấm Duyệt, bằng quyền của chính người đó tại lúc duyệt.
 /// Chứng từ luôn lưu nháp — ghi sổ vẫn do người làm trên màn chứng từ.
@@ -75,9 +85,13 @@ public static class AiAgentRules
     public const string ItemCreate = "item_create";
     public const string CrmActivityCreate = "crm_activity_create";
     public const string CrmCaseCreate = "crm_case_create";
-    public static readonly string[] Kinds = [VoucherDraft, VoucherUpdate, TradeDraft, TradeUpdate, OrderDraft, OrderUpdate, PartnerCreate, ItemCreate, CrmActivityCreate, CrmCaseCreate];
-    /// <summary>Thao tác CRM (234) — không phải chứng từ / danh mục, không theo loại chứng từ và số tiền tối đa.</summary>
-    public static readonly string[] CrmKinds = [CrmActivityCreate, CrmCaseCreate];
+    public const string CrmOppStage = "crm_opp_stage";
+    public const string CrmCaseUpdate = "crm_case_update";
+    public const string CrmLeadCreate = "crm_lead_create";
+    public static readonly string[] Kinds = [VoucherDraft, VoucherUpdate, TradeDraft, TradeUpdate, OrderDraft, OrderUpdate, PartnerCreate, ItemCreate,
+        CrmActivityCreate, CrmCaseCreate, CrmOppStage, CrmCaseUpdate, CrmLeadCreate];
+    /// <summary>Thao tác CRM (234, 235) — không phải chứng từ / danh mục, không theo loại chứng từ và số tiền tối đa.</summary>
+    public static readonly string[] CrmKinds = [CrmActivityCreate, CrmCaseCreate, CrmOppStage, CrmCaseUpdate, CrmLeadCreate];
     public static readonly Dictionary<string, string> KindLabels = new()
     {
         [VoucherDraft] = "Lập chứng từ nháp (phiếu thu / chi, báo có / nợ, phiếu kế toán)",
@@ -90,6 +104,9 @@ public static class AiAgentRules
         [ItemCreate] = "Thêm mặt hàng",
         [CrmActivityCreate] = "Tạo việc chăm sóc khách hàng (CRM)",
         [CrmCaseCreate] = "Tạo phiếu yêu cầu / khiếu nại (CRM)",
+        [CrmOppStage] = "Chuyển giai đoạn cơ hội, kể cả thắng / thua (CRM)",
+        [CrmCaseUpdate] = "Trao đổi / ghi chú / đổi trạng thái phiếu yêu cầu (CRM)",
+        [CrmLeadCreate] = "Tạo khách tiềm năng (CRM)",
     };
     /// <summary>Quyền nghiệp vụ cần có (ngoài ai.agent) cho từng loại thao tác — kiểm lúc gửi công cụ và lúc duyệt.</summary>
     public static readonly Dictionary<string, string> KindPerms = new()
@@ -97,7 +114,7 @@ public static class AiAgentRules
         [VoucherDraft] = Perm.VoucherEdit, [VoucherUpdate] = Perm.VoucherEdit, [TradeDraft] = Perm.VoucherEdit, [TradeUpdate] = Perm.VoucherEdit,
         [OrderDraft] = Perm.VoucherEdit, [OrderUpdate] = Perm.VoucherEdit,
         [PartnerCreate] = Perm.CatEdit, [ItemCreate] = Perm.CatEdit,
-        [CrmActivityCreate] = Perm.CrmEdit, [CrmCaseCreate] = Perm.CrmEdit,
+        [CrmActivityCreate] = Perm.CrmEdit, [CrmCaseCreate] = Perm.CrmEdit, [CrmOppStage] = Perm.CrmEdit, [CrmCaseUpdate] = Perm.CrmEdit, [CrmLeadCreate] = Perm.CrmEdit,
     };
     /// <summary>Chứng từ tiền + phiếu kế toán (chứng từ thường) — không có hàng hoá, không phải chứng từ hệ thống.</summary>
     public static readonly string[] CashTypeCodes = ["PT", "PC", "BC", "BN", "PK"];
@@ -404,6 +421,45 @@ public static class AiAgentRules
         if (partner is null && name is null) throw new ErpException("Cần \"partner_code\" (khách trong danh mục) hoặc \"requester_name\" (khách lẻ).");
         return new CrmCaseProposal(subject, Str(input, "description", 8000, masked: true), category, priority, channel, partner, name,
             Str(input, "requester_phone", 50), Str(input, "requester_email", 150), Username(input, "owner_username"), Str(input, "order_no", 40), Str(input, "voucher_no", 40));
+    }
+
+    /// <summary>Đọc tham số propose_crm_opportunity_stage (235).</summary>
+    public static CrmStageProposal ParseCrmStage(IReadOnlyDictionary<string, JsonElement> input)
+    {
+        var opp = Str(input, "opportunity_code", 30) ?? throw new ErpException("Thiếu \"opportunity_code\" (mã cơ hội).");
+        var stage = (Str(input, "stage", 20) ?? throw new ErpException("Thiếu \"stage\" (mã giai đoạn; won = thành công, lost = không thành).")).ToLowerInvariant();
+        var reason = Str(input, "lost_reason", 500, masked: true);
+        if (stage == "lost" && reason is null) throw new ErpException("Chuyển sang lost (không thành) cần \"lost_reason\" — hỏi người dùng lý do, không tự đoán.");
+        if (stage != "lost" && reason is not null) throw new ErpException("\"lost_reason\" chỉ dùng khi stage = lost.");
+        return new CrmStageProposal(opp, stage, reason);
+    }
+
+    /// <summary>Đọc tham số propose_crm_case_update (235).</summary>
+    public static CrmCaseUpdateProposal ParseCrmCaseUpdate(IReadOnlyDictionary<string, JsonElement> input)
+    {
+        var code = Str(input, "case_code", 30) ?? throw new ErpException("Thiếu \"case_code\" (mã phiếu yêu cầu, VD YC2612001).");
+        var msg = Str(input, "message", 8000, masked: true);
+        var internalNote = Flag(input, "internal") ?? false;
+        var status = Str(input, "status", 20);
+        if (status is not null && !CaseRules.Statuses.ContainsKey(status)) throw new ErpException($"\"status\" chỉ nhận {string.Join(", ", CaseRules.Statuses.Keys)}.");
+        var note = Str(input, "status_note", 8000, masked: true);
+        if (msg is null && status is null) throw new ErpException("Cần \"message\" (nội dung trao đổi / ghi chú) hoặc \"status\" (trạng thái mới).");
+        if (status is null && note is not null) throw new ErpException("\"status_note\" chỉ dùng khi đổi \"status\".");
+        if (msg is null && internalNote) throw new ErpException("\"internal\" chỉ dùng khi có \"message\".");
+        return new CrmCaseUpdateProposal(code, msg, internalNote, status, note);
+    }
+
+    /// <summary>Đọc tham số propose_crm_lead (235). Đọc từ tham số GỐC: tên khách đã có ([ĐT:…]) / điện thoại / email đã che không ghi được.</summary>
+    public static CrmLeadProposal ParseCrmLead(IReadOnlyDictionary<string, JsonElement> input)
+    {
+        var name = NotMaskedName(Str(input, "full_name", 150), "full_name");
+        var company = NotMaskedName(Str(input, "company_name", 250), "company_name");
+        if (name is null && company is null) throw new ErpException("Cần \"full_name\" (người liên hệ) hoặc \"company_name\" (tên công ty).");
+        var value = Num(input, "expected_value", "Giá trị dự kiến");
+        if (value is < 0 || value is decimal v && (decimal.Round(v, 0) != v || v >= 1e15m)) throw new ErpException("\"expected_value\" là số tiền VND nguyên, không âm.");
+        return new CrmLeadProposal(name, company, Str(input, "title", 100), Str(input, "tax_code", 20), Str(input, "phone", 50), Str(input, "email", 150),
+            Str(input, "address", 500), Str(input, "source", 50), Str(input, "interest", 2000, masked: true), value, Username(input, "owner_username"),
+            Str(input, "note", 2000, masked: true));
     }
 
     /// <summary>Kiểm theo cấu hình đơn vị (lúc đề xuất và lại lúc duyệt): thao tác bật, loại chứng từ được phép, số tiền tối đa (VND).</summary>

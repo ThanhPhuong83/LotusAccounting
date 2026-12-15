@@ -129,45 +129,17 @@ public static class CrmCaseEndpoints
         g.MapPost("/{id:int}/status", async (HttpContext ctx, Db db, int id, CaseStatusInput input) =>
         {
             await using var conn = await db.OpenAsync();
-            await CrmScope.EnsureCaseAsync(conn, ctx, id);
             await using var tx = await conn.BeginTransactionAsync();
-            var from = await conn.ExecuteScalarAsync<string>("select status from crm_cases where id = @id for update", new { id }, tx);
-            if (CaseRules.CheckStatus(from, input.Status, input.Note) is { } err) throw new ErpException(err);
-            var note = input.Note?.Trim();
-            await conn.ExecuteAsync("""
-                update crm_cases set status = @to, updated_at = now(),
-                    resolution = case when @to = 'resolved' then @note else resolution end,
-                    resolved_at = case when @to = 'resolved' then now() when @to = 'in_progress' and status = 'resolved' then null else resolved_at end,
-                    first_responded_at = case when @to = 'resolved' then coalesce(first_responded_at, now()) else first_responded_at end,
-                    closed_at = case when @to in ('closed', 'cancelled') then now() else closed_at end
-                where id = @id
-                """, new { to = input.Status, note, id }, tx);
-            await conn.ExecuteAsync("insert into crm_case_events(case_id, kind, body, from_value, to_value, user_id) values (@id, 'status', @note, @from, @to, @uid)",
-                new { id, note, from, to = input.Status, uid = ctx.UserId() }, tx);
+            await StatusInTxAsync(conn, tx, CrmActor.Of(ctx), id, input);
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.CrmEdit);
 
         g.MapPost("/{id:int}/comment", async (HttpContext ctx, Db db, int id, CaseCommentInput input) =>
         {
-            var body = (input.Body ?? "").Trim();
-            if (body.Length is 0 or > 8000) throw new ErpException("Nội dung 1–8000 ký tự.");
             await using var conn = await db.OpenAsync();
-            await CrmScope.EnsureCaseAsync(conn, ctx, id);
             await using var tx = await conn.BeginTransactionAsync();
-            var st = await conn.ExecuteScalarAsync<string>("select status from crm_cases where id = @id for update", new { id }, tx);
-            if (st is "closed" or "cancelled") throw new ErpException("Phiếu đã đóng / huỷ.");
-            await conn.ExecuteAsync("insert into crm_case_events(case_id, kind, body, user_id) values (@id, @kind, @body, @uid)",
-                new { id, kind = input.Internal ? "note" : "reply", body, uid = ctx.UserId() }, tx);
-            // Trao đổi đầu tiên với khách = phản hồi lần đầu (SLA); phiếu mới chuyển sang đang xử lý.
-            if (!input.Internal)
-                await conn.ExecuteAsync("""
-                    update crm_cases set first_responded_at = coalesce(first_responded_at, now()), status = case when status = 'new' then 'in_progress' else status end,
-                        updated_at = now() where id = @id
-                    """, new { id }, tx);
-            if (!input.Internal && st == "new")
-                await conn.ExecuteAsync("insert into crm_case_events(case_id, kind, from_value, to_value, user_id) values (@id, 'status', 'new', 'in_progress', @uid)",
-                    new { id, uid = ctx.UserId() }, tx);
+            await CommentInTxAsync(conn, tx, CrmActor.Of(ctx), id, input);
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.CrmEdit);
@@ -253,5 +225,44 @@ public static class CrmCaseEndpoints
         }
         await Audit.WriteAsync(conn, tx, companyId, actor.UserId, "save", "crm_cases", id, i.Subject);
         return id.Value;
+    }
+
+    /// <summary>Đổi trạng thái phiếu (màn CRM và trợ lý AI) theo bảng chuyển trạng thái; ghi sự kiện.</summary>
+    public static async Task StatusInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CrmActor actor, int id, CaseStatusInput input)
+    {
+        await CrmScope.EnsureCaseAsync(conn, actor, id, tx);
+        var from = await conn.ExecuteScalarAsync<string>("select status from crm_cases where id = @id for update", new { id }, tx);
+        if (CaseRules.CheckStatus(from, input.Status, input.Note) is { } err) throw new ErpException(err);
+        var note = input.Note?.Trim();
+        await conn.ExecuteAsync("""
+            update crm_cases set status = @to, updated_at = now(),
+                resolution = case when @to = 'resolved' then @note else resolution end,
+                resolved_at = case when @to = 'resolved' then now() when @to = 'in_progress' and status = 'resolved' then null else resolved_at end,
+                first_responded_at = case when @to = 'resolved' then coalesce(first_responded_at, now()) else first_responded_at end,
+                closed_at = case when @to in ('closed', 'cancelled') then now() else closed_at end
+            where id = @id
+            """, new { to = input.Status, note, id }, tx);
+        await conn.ExecuteAsync("insert into crm_case_events(case_id, kind, body, from_value, to_value, user_id) values (@id, 'status', @note, @from, @to, @uid)",
+            new { id, note, from, to = input.Status, uid = actor.UserId }, tx);
+    }
+
+    /// <summary>Trao đổi với khách / ghi chú nội bộ (màn CRM và trợ lý AI). Trao đổi đầu tiên với khách = phản hồi lần đầu (SLA); phiếu mới chuyển sang đang xử lý.</summary>
+    public static async Task CommentInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CrmActor actor, int id, CaseCommentInput input)
+    {
+        var body = (input.Body ?? "").Trim();
+        if (body.Length is 0 or > 8000) throw new ErpException("Nội dung 1–8000 ký tự.");
+        await CrmScope.EnsureCaseAsync(conn, actor, id, tx);
+        var st = await conn.ExecuteScalarAsync<string>("select status from crm_cases where id = @id for update", new { id }, tx);
+        if (st is "closed" or "cancelled") throw new ErpException("Phiếu đã đóng / huỷ.");
+        await conn.ExecuteAsync("insert into crm_case_events(case_id, kind, body, user_id) values (@id, @kind, @body, @uid)",
+            new { id, kind = input.Internal ? "note" : "reply", body, uid = actor.UserId }, tx);
+        if (!input.Internal)
+            await conn.ExecuteAsync("""
+                update crm_cases set first_responded_at = coalesce(first_responded_at, now()), status = case when status = 'new' then 'in_progress' else status end,
+                    updated_at = now() where id = @id
+                """, new { id }, tx);
+        if (!input.Internal && st == "new")
+            await conn.ExecuteAsync("insert into crm_case_events(case_id, kind, from_value, to_value, user_id) values (@id, 'status', 'new', 'in_progress', @uid)",
+                new { id, uid = actor.UserId }, tx);
     }
 }
