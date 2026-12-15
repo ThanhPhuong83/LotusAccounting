@@ -1182,3 +1182,12 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .eng-multi-btn { text-align: left; min-width: 140px; cursor: pointer; }
 .eng-multi-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 220px; padding: 6px 8px; background: var(--panel);
   border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow); }
+
+/* Hướng dẫn theo màn hình (ScreenHelp / GuideText) */
+.guide-text { line-height: 1.55; }
+.guide-text h4 { margin: 14px 0 4px; font-size: 14px; color: var(--primary-dark); }
+.guide-text h4:first-child { margin-top: 0; }
+.guide-text p { margin: 4px 0; }
+.guide-text ul, .guide-text ol { margin: 4px 0; padding-left: 22px; }
+.guide-text li { margin: 2px 0; }
+.guide-text .guide-note { margin: 8px 0; padding: 6px 10px; border-left: 3px solid var(--warn); background: var(--warn-bg); border-radius: 4px; }

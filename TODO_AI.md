@@ -40,6 +40,12 @@
 - Phiên đăng nhập: quyền vẫn nằm trong token — đổi vai trò / quyền có hiệu lực khi người dùng đăng nhập lại (có thể kết thúc phiên ở màn Phiên đăng nhập).
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
+- [ ] ERP-GUIDES (15/12, người dùng: nút "?" mỗi màn phải có mô tả chức năng chi tiết, hướng người dùng): hạ tầng + Tiền 34/34 xong (240).
+  Còn các phân hệ khác (`node tests/guides-check.mjs` in độ phủ) — theo docs/HUONG_DAN_MAN_HINH.md, viết theo mã thật. Khi viết hướng dẫn cho sys/sms phải sửa ui/erp-252-shot.js (đang dùng màn đó làm màn "chưa có hướng dẫn").
+  Lỗi nhỏ phát hiện khi soạn Tiền (chưa sửa): ô lãi suất khế ước vay / cho vay hiện làm tròn (8,5 → 9); gợi ý ô số / ngày / tích ở CatalogScreen không hiện;
+  giấy báo có / nợ đổi lại TK VND không trả loại tiền + máy chủ không kiểm loại tiền khớp TK ngoại tệ; Lệnh chi chọn sẵn giấy báo nợ nháp; Phiếu chi tạm ứng điền sẵn TK 141
+  (lỗi khi 141 có TK con); bảng kê số dư tiền theo ngày nhấp đúp luôn mở sổ quỹ 111; lịch thu nợ cho vay còn chữ "trả nợ"; Báo cáo tiền vay mở sổ chi tiết không lọc khế ước;
+  hộp tính lại tỷ giá ghi sổ ghi "kỳ đã khoá không tính lại" nhưng máy chủ dừng hẳn; tạo phiếu thu / chi từ hoá đơn, lập phiếu từ đề nghị chưa tự gửi duyệt như màn chứng từ (cần kiểm).
 - [x] ERP-GAPS-3 (12/12, đợt 3 — người dùng đồng ý làm theo thứ tự 1→6, mỗi lần "tiếp" một mục): ~~(1) phạm vi dữ liệu theo người dùng (chi nhánh /
       bộ phận, kho, dự án) + báo cáo quyền xung đột~~ (xong 12/12, 164 — còn có thể: phạm vi cho sổ chi tiết / báo cáo theo bộ phận, dự án, hợp đồng,
       lệnh sản xuất, kiểm kê, tài sản; đề nghị mua theo bộ phận; quy tắc xung đột nhiều hơn hai quyền); ~~(2) kiểm soát ngân sách khi phát sinh (cam kết chi ở đề nghị mua / đơn mua / đề nghị chi, cảnh báo /

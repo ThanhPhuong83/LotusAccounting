@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Hướng dẫn chuẩn theo màn hình (nút "?") — hạ tầng + phân hệ Tiền (240)
+- Người dùng: mỗi màn có nút "?" nhưng "Hướng dẫn (chưa có)" — muốn nội dung mô tả chức năng chi tiết, hướng người dùng.
+- `web/src/guides/`: hướng dẫn chuẩn đóng gói cùng phần mềm, mỗi tiền tố mã màn một tệp (`cash.ts`…), tải khi cần (`import.meta.glob`); `builtinGuide(key)`.
+- `ScreenHelp`: nút sáng khi có bản chuẩn hoặc bản riêng; bản riêng (bảng screen_guides, quản trị soạn) thay bản chuẩn — "Soạn bản riêng" điền sẵn bản chuẩn, "Dùng lại hướng dẫn chuẩn" xoá bản riêng; ghi rõ "Hướng dẫn chuẩn của phần mềm" / "Hướng dẫn riêng của đơn vị". `GuideText` thêm "1. " bước đánh số, "! " ô lưu ý, "[[mã màn]]" liên kết mở màn (tên lấy từ registry qua Shell). CSS `.guide-text`.
+- `docs/HUONG_DAN_MAN_HINH.md`: cú pháp, khung nội dung (làm gì / trước khi bắt đầu / các bước / ô chính / phần mềm tự kiểm tra / lưu ý / liên quan), nguyên tắc (chỉ mô tả điều có trong mã).
+- `tests/guides-check.mjs`: mã màn có thật, liên kết trỏ màn có thật, đủ mục, không "${", độ phủ theo phân hệ.
+- Nội dung: phân hệ **Tiền 34 / 34 màn** (viết theo mã màn web + API: kiểm tra, hạch toán, mẫu chứng từ). Tổng 34 / 363.
+- Phát hiện khi soạn (chưa sửa, ghi TODO_AI): ô lãi suất khế ước hiện làm tròn (8,5 → 9); gợi ý ô số / ngày / tích ở danh mục không hiện; giấy báo có / nợ chọn lại TK VND không trả loại tiền về VND (máy chủ không kiểm loại tiền khớp TK ngoại tệ); Lệnh chi liệt kê + chọn sẵn giấy báo nợ nháp; Phiếu chi tạm ứng điền sẵn 141 (lỗi nếu 141 có TK con); bảng kê số dư tiền theo ngày nhấp đúp luôn mở sổ quỹ 111; màn lịch thu nợ cho vay còn chữ "trả nợ"; Báo cáo tiền vay mở sổ chi tiết không lọc khế ước. Đã sửa riêng: mã màn mẫu lọc sổ nhật ký thu / chi (commit trước, migration 238).
+- Kiểm: guides-check OK; tsc OK; UI **erp-281** TẤT CẢ OK (nút sáng, hiện bước / lưu ý, bản riêng thay bản chuẩn rồi dùng lại bản chuẩn, liên kết mở màn); đã xem ảnh.
+
 ## 2026-12-15 — Claude — Sửa: mẫu lọc của Sổ nhật ký thu / chi tiền lưu sai mã màn
 - `CashJournalScreen` truyền `ReportFrame screenKey` = cash/journal-receipt / cash/journal-payment (thiếu "s", khác mã màn) → mẫu lọc đã lưu mở từ Trung tâm báo cáo chuyển tới màn không tồn tại. Sửa thành mã màn đúng.
 - Migration **238** đổi `saved_filters.screen_key` cũ sang mã đúng.

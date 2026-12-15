@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn sử dụng ngay trên từng màn hình
+- Nút **"?"** ở đầu màn nay có **hướng dẫn chuẩn của phần mềm**: màn dùng để làm gì, cần chuẩn bị gì, các bước thực hiện, ý nghĩa các ô, phần mềm tự kiểm tra gì (để hiểu thông báo lỗi), lưu ý quan trọng và liên kết mở nhanh các màn liên quan.
+- Đã có cho toàn bộ phân hệ **Tiền** (34 màn); các phân hệ khác đang bổ sung dần.
+- Quản trị vẫn có thể soạn hướng dẫn riêng của công ty (điền sẵn từ bản chuẩn); bỏ bản riêng thì dùng lại bản chuẩn.
+
 ## 2026-12-15 — Sửa lỗi: mẫu lọc Sổ nhật ký thu / chi tiền
 - Mẫu lọc đã lưu của Sổ nhật ký thu tiền / chi tiền mở từ Trung tâm báo cáo nay mở đúng sổ (trước đây chuyển tới màn không tồn tại); mẫu đã lưu trước đây được chuyển tự động.
 
