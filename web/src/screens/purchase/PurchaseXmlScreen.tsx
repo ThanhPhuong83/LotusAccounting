@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { AlertTriangle, CheckCircle2, FileCode2, FilePlus2, Paperclip, Trash2, X } from 'lucide-react';
 import { AttachmentViewer, fmtSize, TypeIcon, type Attachment } from '../../components/Attachments';
-import { Combo, type ComboOption } from '../../components/inputs';
+import { Combo, DateInput, type ComboOption } from '../../components/inputs';
 import { Spinner, toast } from '../../components/ui';
 import { errorText, get, post, postForm, takeImportRun, uploadMany } from '../../lib/api';
 import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { takeDrill } from '../../lib/drill';
 import { openTradeVoucher } from '../trade/tradeTypes';
+import { SerialPickDialog } from '../trade/SerialPickDialog';
 import { ImportHistoryButton } from '../../components/ImportHistory';
 
 // ================================================================ Nhập hoá đơn mua vào từ tệp XML hoá đơn điện tử / gói ZIP
@@ -43,7 +44,9 @@ type Batch = {
   failed: { file: string; message: string }[];
   skipped: { path: string; reason: string }[];
 };
-type Map = { item_id: number | null; new_type: 'goods' | 'service'; expense_account: string };
+type Map = { item_id: number | null; new_type: 'goods' | 'service'; expense_account: string; lot_no?: string; expiry_date?: string; serials?: string[] };
+/** Mặt hàng: cần ghi lô / hạn dùng / serial khi nhập kho hay không. */
+type Item = { id: number; code: string; name: string; is_active: boolean; item_type: string; track_lot?: boolean; track_expiry?: boolean; track_serial?: boolean };
 type Done = { voucher_id: number; voucher_no: string; attachments_added: number; warnings: string[] };
 type Card = { file: string; data: Parsed; maps: Record<number, Map>; files: Staged[]; done?: Done; err?: string; busy?: boolean; run?: string | null };
 type Problem = { path: string; reason: string };
@@ -128,6 +131,8 @@ export function PurchaseXmlScreen() {
   const [view, setView] = useState<{ files: Staged[]; index: number } | null>(null);
   const [drag, setDrag] = useState(false);
   const [items, setItems] = useState<ComboOption[]>([]);
+  const [itemById, setItemById] = useState<globalThis.Map<number, Item>>(new globalThis.Map());
+  const [serialOf, setSerialOf] = useState<{ card: number; line: XLine } | null>(null);
   const [warehouses, setWarehouses] = useState<{ id: number; code: string; name: string }[]>([]);
   const [wh, setWh] = useState<number | null>(null);
   const [header, setHeader] = useState<'331' | '1111'>('331');
@@ -147,8 +152,10 @@ export function PurchaseXmlScreen() {
   }, []);
 
   useEffect(() => {
-    get<{ id: number; code: string; name: string; is_active: boolean }[]>('/items')
-      .then((l) => setItems(l.filter((x) => x.is_active).map((x) => ({ value: String(x.id), code: x.code, label: x.name }))), () => undefined);
+    get<Item[]>('/items').then((l) => {
+      setItems(l.filter((x) => x.is_active).map((x) => ({ value: String(x.id), code: x.code, label: x.name })));
+      setItemById(new globalThis.Map(l.map((x) => [x.id, x])));
+    }, () => undefined);
     get<{ id: number; code: string; name: string }[]>('/warehouses').then((w) => { setWarehouses(w); setWh((cur) => cur ?? w[0]?.id ?? null); }, () => undefined);
   }, []);
 
@@ -230,6 +237,9 @@ export function PurchaseXmlScreen() {
     setCards((c) => c.map((x, k) => (k === i ? { ...x, files: [...x.files, f] } : x)));
   }
 
+  /** Mặt hàng có sẵn nhập kho (không phải dịch vụ) — để biết cần ô lô / hạn dùng / serial. */
+  const stockItem = (m: Map) => { const it = m.item_id ? itemById.get(m.item_id) : undefined; return it && it.item_type !== 'service' ? it : undefined; };
+
   async function create(i: number) {
     const c = cardsRef.current[i];
     update(i, { busy: true, err: undefined });
@@ -238,7 +248,9 @@ export function PurchaseXmlScreen() {
         xml: c.data.xml, warehouse_id: wh, header_account: header, post: postNow && canPost, description: null,
         lines: c.data.lines.map((l) => ({ stt: l.stt, item_id: c.maps[l.stt].item_id, new_type: c.maps[l.stt].new_type, 
           // Mặt hàng có sẵn: ô TK chi phí ẩn — để máy chủ dùng TK chi phí của mặt hàng (không gửi 6427 mặc định).
-          expense_account: c.maps[l.stt].item_id ? null : c.maps[l.stt].expense_account || null })),
+          expense_account: c.maps[l.stt].item_id ? null : c.maps[l.stt].expense_account || null,
+          ...(stockItem(c.maps[l.stt])?.track_lot || stockItem(c.maps[l.stt])?.track_expiry ? { lot_no: c.maps[l.stt].lot_no || null, expiry_date: c.maps[l.stt].expiry_date || null } : {}),
+          ...(stockItem(c.maps[l.stt])?.track_serial ? { serials: c.maps[l.stt].serials ?? [] } : {}) })),
         attachment_tokens: c.files.map((f) => f.token),
       }, c.run ? { 'X-Import-Run': c.run } : undefined);
       update(i, { busy: false, done: r });
@@ -398,8 +410,22 @@ export function PurchaseXmlScreen() {
                         <td className="num">{fmtMoney(l.amount)}</td><td>{l.rate_label}</td>
                         <td>
                           <Combo value={m.item_id ? String(m.item_id) : null} options={items} allowClear dropdownWidth={420} disabled={!!c.done}
-                            placeholder="(tạo mặt hàng mới)" onChange={(v) => setMap(i, l.stt, { item_id: v ? Number(v) : null })} />
+                            placeholder="(tạo mặt hàng mới)" onChange={(v) => setMap(i, l.stt, { item_id: v ? Number(v) : null, lot_no: undefined, expiry_date: undefined, serials: undefined })} />
                           {l.matched_by && m.item_id === l.item_id && <div className="muted small">ghép {MATCHED[l.matched_by]}</div>}
+                          {!c.done && (stockItem(m)?.track_lot || stockItem(m)?.track_expiry) && (
+                            <div className="lot-pick" style={{ display: 'flex', gap: 4, marginTop: 4 }}>
+                              <input className="inp" style={{ width: 130 }} maxLength={60} value={m.lot_no ?? ''} aria-label={`Số lô dòng ${l.stt}`}
+                                placeholder={stockItem(m)?.track_lot ? 'Số lô (trống = tự sinh)' : 'Số lô'} onChange={(e) => setMap(i, l.stt, { lot_no: e.target.value })} />
+                              {stockItem(m)?.track_expiry && (
+                                <span style={{ width: 130 }} title="Hạn dùng của lô"><DateInput value={m.expiry_date ?? null} onChange={(v) => setMap(i, l.stt, { expiry_date: v ?? undefined })} /></span>
+                              )}
+                            </div>
+                          )}
+                          {!c.done && stockItem(m)?.track_serial && (
+                            <button type="button" className={'link-btn small serial-btn ' + ((m.serials ?? []).length === l.quantity ? 'link' : 'text-err')}
+                              title={(m.serials ?? []).join(', ') || 'Chưa ghi serial — ghi sổ cần đủ serial bằng số lượng'}
+                              onClick={() => setSerialOf({ card: i, line: l })}>Serial {(m.serials ?? []).length}/{l.quantity}</button>
+                          )}
                         </td>
                         <td>
                           {m.item_id ? <span className="muted small">—</span> : (
@@ -422,6 +448,15 @@ export function PurchaseXmlScreen() {
           );
         })}
       </div>
+      {serialOf && stockItem(cards[serialOf.card]?.maps[serialOf.line.stt] ?? { item_id: null, new_type: 'goods', expense_account: '' }) && (() => {
+        const m = cards[serialOf.card].maps[serialOf.line.stt];
+        const it = stockItem(m)!;
+        return (
+          <SerialPickDialog itemId={it.id} itemLabel={`${it.code} – ${it.name}`} mode="in" warehouseId={wh} date={cards[serialOf.card].data.invoice.date?.slice(0, 10) ?? null}
+            voucherId={null} partnerId={null} quantity={serialOf.line.quantity} value={m.serials ?? []} onClose={() => setSerialOf(null)}
+            onOk={(s) => { setMap(serialOf.card, serialOf.line.stt, { serials: s }); setSerialOf(null); }} />
+        );
+      })()}
       {view && (
         <AttachmentViewer files={view.files.map(asAttachment)} index={view.index} onIndex={(index) => setView({ ...view, index })} onClose={() => setView(null)} />
       )}

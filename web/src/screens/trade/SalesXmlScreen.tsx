@@ -9,6 +9,7 @@ import { can } from '../../lib/session';
 import { openTradeVoucher } from './tradeTypes';
 import { ImportHistoryButton } from '../../components/ImportHistory';
 import { saveWithCreditOverride } from './CreditNotice';
+import { SerialPickDialog } from './SerialPickDialog';
 
 type Line = {
   stt: number; code: string | null; name: string; unit: string | null; quantity: number; unit_price: number; discount: number; amount: number;
@@ -23,7 +24,12 @@ type Parsed = {
   warnings?: string[]; lines?: Line[];
 };
 /** Một hoá đơn trên màn: ghép dòng (mặt hàng / dịch vụ mới), khách lẻ, kết quả lập. */
-type Card = Parsed & { map: Record<number, string | null>; done?: { voucher_id: number; voucher_no: string; warnings: string[] }; error?: string; run?: string | null };
+type Card = Parsed & { map: Record<number, string | null>; lots: Record<number, string | null>; serials: Record<number, string[]>; done?: { voucher_id: number; voucher_no: string; warnings: string[] }; error?: string; run?: string | null };
+/** Lô còn tồn của mặt hàng (theo kho) tới ngày hoá đơn. */
+type Lot = { source_line_id: number | null; source_opening_id: number | null; voucher_type: string; voucher_no: string; warehouse_id: number; warehouse_remaining: number;
+  lot_no: string | null; expiry_date: string | null };
+const lotValue = (t: Lot) => (t.source_line_id ? `L${t.source_line_id}` : `O${t.source_opening_id}`);
+const lotsKey = (itemId: string, date: string | null) => `${itemId}|${date}`;
 const NEW_SERVICE = 'new-service';
 const BY: Record<string, string> = { remembered: 'ghép theo lần trước', code: 'ghép theo mã hàng', name: 'ghép theo tên hàng' };
 
@@ -41,6 +47,8 @@ export function SalesXmlScreen() {
   const [postNow, setPostNow] = useState(true);
   const [cards, setCards] = useState<Card[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [lots, setLots] = useState<Record<string, Lot[]>>({});
+  const [serialOf, setSerialOf] = useState<{ card: Card; line: Line } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const canEdit = can('voucher.edit');
   useEffect(() => { get<{ id: number; code: string; name: string }[]>('/warehouses').then((w) => { setWarehouses(w); setWh((c) => c ?? w[0]?.id ?? null); }, () => undefined); }, []);
@@ -49,6 +57,31 @@ export function SalesXmlScreen() {
     ...items.filter((x) => x.is_active).map((x) => ({ value: String(x.id), code: x.code, label: x.name })),
   ], [items]);
   const customerOpts = useMemo<ComboOption[]>(() => partners.filter((p) => p.is_active && p.is_customer).map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners]);
+
+  const itemOf = (c: Card, l: Line) => { const v = c.map[l.stt]; return v && v !== NEW_SERVICE ? items.find((x) => String(x.id) === v) : undefined; };
+  const needsLot = (c: Card, l: Line) => { const it = itemOf(c, l); return !!it && it.item_type !== 'service' && (!!it.track_lot || it.cost_method === 'specific'); };
+  const tracksSerial = (c: Card, l: Line) => { const it = itemOf(c, l); return !!it && it.item_type !== 'service' && !!it.track_serial; };
+  // Tải lô của các mặt hàng theo lô đang có trên màn (theo ngày hoá đơn).
+  useEffect(() => {
+    for (const c of cards) if (c.ok && !c.done && !c.duplicate) for (const l of c.lines ?? []) {
+      if (!needsLot(c, l)) continue;
+      const key = lotsKey(c.map[l.stt]!, c.invoice!.date);
+      if (lots[key]) continue;
+      setLots((m) => ({ ...m, [key]: [] }));
+      get<Lot[]>('/inventory/lots', { itemId: Number(c.map[l.stt]), date: c.invoice!.date?.slice(0, 10) }).then((rows) => setLots((m) => ({ ...m, [key]: rows })), () => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cards, items]);
+  const lotOpts = (c: Card, l: Line): ComboOption[] => (lots[lotsKey(c.map[l.stt] ?? '', c.invoice!.date)] ?? []).filter((t) => t.warehouse_id === wh).map((t) => ({
+    value: lotValue(t),
+    code: t.lot_no && t.voucher_type !== 'DK' ? `${t.lot_no} (${t.voucher_no})` : t.voucher_no,
+    label: `${t.expiry_date ? `HSD ${fmtDate(t.expiry_date)}${t.expiry_date.slice(0, 10) < (c.invoice!.date ?? '').slice(0, 10) ? ' — HẾT HẠN' : ''} · ` : ''}còn ${fmtMoney(t.warehouse_remaining, 3)}`,
+  }));
+  /** Đổi kho xuất: lô, serial đã chọn thuộc kho cũ — bỏ ở các hoá đơn chưa lập. */
+  function changeWh(id: number | null) {
+    setWh(id);
+    setCards((cs) => cs.map((c) => (c.done ? c : { ...c, lots: {}, serials: {} })));
+  }
 
   async function onFiles(list: File[]) {
     const xmls = list.filter((f) => f.name.toLowerCase().endsWith('.xml'));
@@ -59,7 +92,7 @@ export function SalesXmlScreen() {
       const run = takeImportRun();
       const known = new Set(cards.map((c) => `${c.invoice?.series}-${c.invoice?.number}`));
       const add = r.results.filter((x) => !x.ok || !known.has(`${x.invoice?.series}-${x.invoice?.number}`))
-        .map((x) => ({ ...x, run, map: Object.fromEntries((x.lines ?? []).map((l) => [l.stt, l.item_id ? String(l.item_id) : null])) }));
+        .map((x) => ({ ...x, run, lots: {}, serials: {}, map: Object.fromEntries((x.lines ?? []).map((l) => [l.stt, l.item_id ? String(l.item_id) : null])) }));
       setCards([...cards, ...add]);
       const bad = r.results.filter((x) => !x.ok).length;
       toast(`Đọc được ${r.results.length - bad} hoá đơn${bad ? `, ${bad} tệp lỗi` : ''}.`, bad ? 'error' : undefined);
@@ -77,10 +110,14 @@ export function SalesXmlScreen() {
       // Ghi sổ vượt hạn mức nợ: máy chủ chặn (409) — người có quyền được hỏi duyệt vượt rồi gửi lại.
       const r = await saveWithCreditOverride((credit_override) => post<{ voucher_id: number; voucher_no: string; warnings: string[] }>('/sales-xml/create', {
         xml: c.xml, customer_id: c.invoice?.buyer_tax_code ? null : retail ? Number(retail) : null, warehouse_id: wh, header_account: header, post: postNow,
-        lines: (c.lines ?? []).map((l) => ({ stt: l.stt, item_id: c.map[l.stt] && c.map[l.stt] !== NEW_SERVICE ? Number(c.map[l.stt]) : null, new_service: c.map[l.stt] === NEW_SERVICE })),
+        lines: (c.lines ?? []).map((l) => ({ stt: l.stt, item_id: c.map[l.stt] && c.map[l.stt] !== NEW_SERVICE ? Number(c.map[l.stt]) : null, new_service: c.map[l.stt] === NEW_SERVICE,
+          source_line_id: needsLot(c, l) && c.lots[l.stt]?.startsWith('L') ? Number(c.lots[l.stt]!.slice(1)) : null,
+          source_opening_id: needsLot(c, l) && c.lots[l.stt]?.startsWith('O') ? Number(c.lots[l.stt]!.slice(1)) : null,
+          serials: tracksSerial(c, l) ? c.serials[l.stt] ?? [] : null })),
         credit_override,
       }, c.run ? { 'X-Import-Run': c.run } : undefined));
       setCards((cs) => cs.map((x) => (x === c ? { ...x, done: r, error: undefined } : x)));
+      setLots({});   // tồn lô đã đổi — tải lại cho các hoá đơn còn lại
       return true;
     } catch (e) {
       setCards((cs) => cs.map((x) => (x === c ? { ...x, error: errorText(e) } : x)));
@@ -95,7 +132,7 @@ export function SalesXmlScreen() {
     setBusy(null);
     toast(`Đã lập ${ok}/${list.length} hoá đơn bán.`, ok < list.length ? 'error' : undefined);
   }
-  const setMap = (c: Card, stt: number, v: string | null) => setCards((cs) => cs.map((x) => (x === c ? { ...x, map: { ...x.map, [stt]: v } } : x)));
+  const setMap = (c: Card, stt: number, v: string | null) => setCards((cs) => cs.map((x) => (x === c ? { ...x, map: { ...x.map, [stt]: v }, lots: { ...x.lots, [stt]: null }, serials: { ...x.serials, [stt]: [] } } : x)));
 
   return (
     <div className="split">
@@ -104,7 +141,7 @@ export function SalesXmlScreen() {
         <button className="btn btn-primary" disabled={!canEdit || !!busy} onClick={() => fileRef.current?.click()}><FileUp size={14} /> Chọn tệp XML</button>
         <ImportHistoryButton source="sales-xml" title="Lịch sử nhập hoá đơn bán XML của tôi" />
         <label className="tb-field">Kho xuất
-          <select className="inp tb-select" value={wh ?? ''} onChange={(e) => setWh(e.target.value ? Number(e.target.value) : null)}>
+          <select className="inp tb-select" value={wh ?? ''} onChange={(e) => changeWh(e.target.value ? Number(e.target.value) : null)}>
             {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}
           </select>
         </label>
@@ -159,6 +196,17 @@ export function SalesXmlScreen() {
                         <Combo value={c.map[l.stt] ?? null} options={itemOpts} placeholder={l.looks_service ? 'Chọn mặt hàng hoặc tạo dịch vụ' : 'Chọn mặt hàng'} dropdownWidth={380}
                           onChange={(v) => setMap(c, l.stt, v)} />
                         {l.matched_by && c.map[l.stt] === String(l.item_id) && <small className="muted">{BY[l.matched_by]}</small>}
+                        {!c.done && !c.duplicate && needsLot(c, l) && (
+                          <div className="lot-pick" style={{ marginTop: 4 }}>
+                            <Combo value={c.lots[l.stt] ?? null} options={lotOpts(c, l)} allowClear showValue dropdownWidth={420} placeholder="Lô xuất: tự chọn (hạn dùng sớm trước)"
+                              onChange={(v) => setCards((cs) => cs.map((x) => (x === c ? { ...x, lots: { ...x.lots, [l.stt]: v } } : x)))} />
+                          </div>
+                        )}
+                        {!c.done && !c.duplicate && tracksSerial(c, l) && (
+                          <button type="button" className={'link-btn small serial-btn ' + ((c.serials[l.stt] ?? []).length === l.quantity ? 'link' : 'text-err')}
+                            title={(c.serials[l.stt] ?? []).join(', ') || 'Chưa chọn serial — ghi sổ cần đủ serial bằng số lượng'}
+                            onClick={() => setSerialOf({ card: c, line: l })}>Serial {(c.serials[l.stt] ?? []).length}/{l.quantity}</button>
+                        )}
                       </td>
                     </tr>
                   ))}</tbody>
@@ -168,6 +216,15 @@ export function SalesXmlScreen() {
           </div>
         ))}
       </div>
+      {serialOf && itemOf(serialOf.card, serialOf.line) && (
+        <SerialPickDialog itemId={itemOf(serialOf.card, serialOf.line)!.id} itemLabel={`${itemOf(serialOf.card, serialOf.line)!.code} – ${itemOf(serialOf.card, serialOf.line)!.name}`}
+          mode="out" warehouseId={wh} date={serialOf.card.invoice!.date?.slice(0, 10) ?? null} voucherId={null} partnerId={null} quantity={serialOf.line.quantity}
+          value={serialOf.card.serials[serialOf.line.stt] ?? []} onClose={() => setSerialOf(null)}
+          onOk={(s) => {
+            setCards((cs) => cs.map((x) => (x === serialOf.card ? { ...x, serials: { ...x.serials, [serialOf.line.stt]: s } } : x)));
+            setSerialOf(null);
+          }} />
+      )}
     </div>
   );
 }

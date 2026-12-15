@@ -6,7 +6,11 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record PurchaseXmlLineMap(int Stt, int? ItemId, string? NewType, string? ExpenseAccount);
+/// <param name="LotNo">Số lô của hàng theo dõi lô / hạn dùng (trống: hàng theo dõi lô tự sinh số lô).</param>
+/// <param name="ExpiryDate">Hạn dùng của lô — bắt buộc với mặt hàng theo dõi hạn dùng.</param>
+/// <param name="Serials">Serial nhập của dòng (mặt hàng theo dõi serial) — ghi sổ cần đủ bằng số lượng.</param>
+public sealed record PurchaseXmlLineMap(int Stt, int? ItemId, string? NewType, string? ExpenseAccount, string? LotNo = null, DateTime? ExpiryDate = null,
+    List<string>? Serials = null);
 /// <param name="AttachmentTokens">Tệp giữ tạm từ /purchase-xml/parse-batch (XML gốc, PDF) — đính kèm vào hoá đơn mua trong cùng giao dịch.</param>
 public sealed record PurchaseXmlCreateInput(string Xml, int? WarehouseId, string? HeaderAccount, bool Post, string? Description, List<PurchaseXmlLineMap>? Lines,
     List<Guid>? AttachmentTokens = null);
@@ -345,105 +349,123 @@ public static class PurchaseXmlEndpoints
             return Results.File(f.Content, f.Type, f.Name);
         }).RequirePerm(Perm.VoucherEdit);
 
-        g.MapPost("/create", async (HttpContext ctx, Db db, TradeService trade, AttachmentStore store, PurchaseXmlCreateInput i) =>
+        g.MapPost("/create", async (HttpContext ctx, Db db, TradeService trade, AttachmentStore store, ILoggerFactory logs, PurchaseXmlCreateInput i) =>
         {
             var companyId = ctx.CompanyId();
+            var userId = ctx.UserId();
             if (i.Post && !ctx.User.HasPerm(Perm.VoucherPost)) throw new ErpException("Bạn không có quyền ghi sổ chứng từ.", 403);
             var inv = EInvoiceReader.Parse(i.Xml ?? "");
             var header = (i.HeaderAccount ?? "331").Trim();
             if (header is not ("331" or "1111")) throw new ErpException("Thanh toán: công nợ (331) hoặc tiền mặt (1111).");
             var maps = (i.Lines ?? []).ToDictionary(x => x.Stt);
-            await using var conn = await db.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('purchase-xml:' || @companyId))", new { companyId }, tx);
-            if (await DuplicateAsync(conn, companyId, inv, tx) is { } dup) throw new ErpException($"Hoá đơn này đã nhập: chứng từ {dup.No}.", 409);
-            if (i.WarehouseId is int wid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @wid and company_id = @companyId)",
-                    new { wid, companyId }, tx))
-                throw new ErpException("Kho không thuộc đơn vị.");
-
-            // Nhà cung cấp: theo MST; chưa có thì tạo mới (mã = MST).
-            var partnerCreated = false;
-            int? partnerId = inv.SellerTaxCode is null ? null : await conn.ExecuteScalarAsync<int?>(
-                "select id from partners where company_id = @companyId and nullif(trim(tax_code), '') = @mst order by is_supplier desc, id limit 1",
-                new { companyId, mst = inv.SellerTaxCode }, tx);
-            if (partnerId is null)
+            Created? done = null;
+            // Ghi sổ ngay mà hoá đơn cần duyệt: quy trình bật tự gửi duyệt thì lưu nháp + gửi duyệt như màn hoá đơn mua; không bật thì báo lỗi, không lập gì.
+            var saved = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, companyId, userId, i.Post, async post => (done = await SaveAsync(post)).VoucherId,
+                id => trade.SetPostedAsync(companyId, userId, id, true), logs.CreateLogger("Approval"));
+            var r = done!;
+            if (saved.RequestId is not null) r.Warnings.Insert(0, saved.Message!);
+            return Results.Ok(new
             {
-                var code = inv.SellerTaxCode ?? $"NCC{DateTime.Now:yyMMddHHmmss}";
-                if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where company_id = @companyId and code = @code)", new { companyId, code }, tx))
-                    code = $"{code}-{DateTime.Now:HHmmss}";
-                partnerId = await conn.ExecuteScalarAsync<int>("""
-                    insert into partners(company_id, code, name, tax_code, address, is_supplier) values (@companyId, @code, @name, @mst, @addr, true) returning id
-                    """, new { companyId, code = code.Length > 30 ? code[..30] : code, name = inv.SellerName.Length > 250 ? inv.SellerName[..250] : inv.SellerName,
-                        mst = inv.SellerTaxCode, addr = inv.SellerAddress }, tx);
-                partnerCreated = true;
-            }
-            else
-                await conn.ExecuteAsync("update partners set is_supplier = true where id = @partnerId and not is_supplier", new { partnerId }, tx);
+                voucher_id = r.VoucherId, voucher_no = r.VoucherNo, partner_id = r.PartnerId, partner_created = r.PartnerCreated, items_created = r.ItemsCreated,
+                attachments_added = r.Attached, warnings = r.Warnings,
+                approval = saved.RequestId is null ? null : new { request_id = saved.RequestId, status = saved.Status, posted = saved.Posted, message = saved.Message },
+            });
 
-            var lines = new List<TradeLineInput>();
-            var itemsCreated = 0;
-            foreach (var l in inv.Lines)
+            async Task<Created> SaveAsync(bool post)
             {
-                maps.TryGetValue(l.Stt, out var m);
-                int itemId;
-                string? lineAccount = null;
-                bool service;
-                if (m?.ItemId is int id)
+                await using var conn = await db.OpenAsync();
+                await using var tx = await conn.BeginTransactionAsync();
+                await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('purchase-xml:' || @companyId))", new { companyId }, tx);
+                if (await DuplicateAsync(conn, companyId, inv, tx) is { } dup) throw new ErpException($"Hoá đơn này đã nhập: chứng từ {dup.No}.", 409);
+                if (i.WarehouseId is int wid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @wid and company_id = @companyId)",
+                        new { wid, companyId }, tx))
+                    throw new ErpException("Kho không thuộc đơn vị.");
+
+                // Nhà cung cấp: theo MST; chưa có thì tạo mới (mã = MST).
+                var partnerCreated = false;
+                int? partnerId = inv.SellerTaxCode is null ? null : await conn.ExecuteScalarAsync<int?>(
+                    "select id from partners where company_id = @companyId and nullif(trim(tax_code), '') = @mst order by is_supplier desc, id limit 1",
+                    new { companyId, mst = inv.SellerTaxCode }, tx);
+                if (partnerId is null)
                 {
-                    var t = await conn.QuerySingleOrDefaultAsync<string?>("select item_type from items where id = @id and company_id = @companyId", new { id, companyId }, tx)
-                        ?? throw new ErpException($"Dòng {l.Stt}: mặt hàng không thuộc đơn vị.");
-                    itemId = id;
-                    service = t == "service";
-                    if (service && !string.IsNullOrWhiteSpace(m.ExpenseAccount)) lineAccount = m.ExpenseAccount.Trim();
+                    var code = inv.SellerTaxCode ?? $"NCC{DateTime.Now:yyMMddHHmmss}";
+                    if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where company_id = @companyId and code = @code)", new { companyId, code }, tx))
+                        code = $"{code}-{DateTime.Now:HHmmss}";
+                    partnerId = await conn.ExecuteScalarAsync<int>("""
+                        insert into partners(company_id, code, name, tax_code, address, is_supplier) values (@companyId, @code, @name, @mst, @addr, true) returning id
+                        """, new { companyId, code = code.Length > 30 ? code[..30] : code, name = inv.SellerName.Length > 250 ? inv.SellerName[..250] : inv.SellerName,
+                            mst = inv.SellerTaxCode, addr = inv.SellerAddress }, tx);
+                    partnerCreated = true;
                 }
                 else
+                    await conn.ExecuteAsync("update partners set is_supplier = true where id = @partnerId and not is_supplier", new { partnerId }, tx);
+
+                var lines = new List<TradeLineInput>();
+                var itemsCreated = 0;
+                foreach (var l in inv.Lines)
                 {
-                    service = (m?.NewType ?? (EInvoiceReader.LooksLikeService(l) ? "service" : "goods")) == "service";
-                    var expense = service ? (string.IsNullOrWhiteSpace(m?.ExpenseAccount) ? "6427" : m.ExpenseAccount.Trim()) : null;
-                    var code = string.IsNullOrWhiteSpace(l.Code) ? null : l.Code.Trim();
-                    if (code is null || code.Length > 40 || await conn.ExecuteScalarAsync<bool>("select exists(select 1 from items where company_id = @companyId and code = @code)",
-                            new { companyId, code }, tx))
-                        code = $"X{await conn.ExecuteScalarAsync<int>("select count(*) + 1 from items where company_id = @companyId", new { companyId }, tx):00000}";
-                    itemId = await conn.ExecuteScalarAsync<int>("""
-                        insert into items(company_id, code, name, unit, item_type, expense_account, vat_rate, purchase_price)
-                        values (@companyId, @code, @name, @unit, @type, @expense, @vat, @price) returning id
-                        """, new { companyId, code, name = l.Name.Length > 300 ? l.Name[..300] : l.Name, unit = string.IsNullOrWhiteSpace(l.Unit) ? "Cái" : l.Unit,
-                            type = service ? "service" : "goods", expense, vat = l.VatRate, price = l.UnitPrice }, tx);
-                    itemsCreated++;
+                    maps.TryGetValue(l.Stt, out var m);
+                    int itemId;
+                    string? lineAccount = null;
+                    bool service;
+                    if (m?.ItemId is int id)
+                    {
+                        var t = await conn.QuerySingleOrDefaultAsync<string?>("select item_type from items where id = @id and company_id = @companyId", new { id, companyId }, tx)
+                            ?? throw new ErpException($"Dòng {l.Stt}: mặt hàng không thuộc đơn vị.");
+                        itemId = id;
+                        service = t == "service";
+                        if (service && !string.IsNullOrWhiteSpace(m.ExpenseAccount)) lineAccount = m.ExpenseAccount.Trim();
+                    }
+                    else
+                    {
+                        service = (m?.NewType ?? (EInvoiceReader.LooksLikeService(l) ? "service" : "goods")) == "service";
+                        var expense = service ? (string.IsNullOrWhiteSpace(m?.ExpenseAccount) ? "6427" : m.ExpenseAccount.Trim()) : null;
+                        var code = string.IsNullOrWhiteSpace(l.Code) ? null : l.Code.Trim();
+                        if (code is null || code.Length > 40 || await conn.ExecuteScalarAsync<bool>("select exists(select 1 from items where company_id = @companyId and code = @code)",
+                                new { companyId, code }, tx))
+                            code = $"X{await conn.ExecuteScalarAsync<int>("select count(*) + 1 from items where company_id = @companyId", new { companyId }, tx):00000}";
+                        itemId = await conn.ExecuteScalarAsync<int>("""
+                            insert into items(company_id, code, name, unit, item_type, expense_account, vat_rate, purchase_price)
+                            values (@companyId, @code, @name, @unit, @type, @expense, @vat, @price) returning id
+                            """, new { companyId, code, name = l.Name.Length > 300 ? l.Name[..300] : l.Name, unit = string.IsNullOrWhiteSpace(l.Unit) ? "Cái" : l.Unit,
+                                type = service ? "service" : "goods", expense, vat = l.VatRate, price = l.UnitPrice }, tx);
+                        itemsCreated++;
+                    }
+                    if (!service && i.WarehouseId is null) throw new ErpException($"Dòng {l.Stt} ({l.Name}) là hàng hoá — chọn kho nhập.");
+                    // Đơn giá theo hoá đơn; nếu số lượng × đơn giá − chiết khấu lệch thành tiền (làm tròn của người bán) thì lấy đơn giá = (thành tiền + chiết khấu) / số lượng.
+                    var price = Math.Abs(l.Quantity * l.UnitPrice - l.Discount - l.Amount) > 1 ? decimal.Round((l.Amount + l.Discount) / l.Quantity, 2) : l.UnitPrice;
+                    lines.Add(new TradeLineInput(itemId, service ? null : i.WarehouseId, null, l.Name, l.Quantity, price, null, l.Discount == 0 ? null : l.Discount,
+                        l.VatRate, lineAccount, null, null, LotNo: service ? null : m?.LotNo, ExpiryDate: service ? null : m?.ExpiryDate, Serials: service ? null : m?.Serials));
+                    if (inv.SellerTaxCode is not null)
+                        await conn.ExecuteAsync("""
+                            insert into purchase_xml_maps(company_id, seller_tax_code, line_key, item_id) values (@companyId, @mst, @key, @itemId)
+                            on conflict (company_id, seller_tax_code, line_key) do update set item_id = excluded.item_id, updated_at = now()
+                            """, new { companyId, mst = inv.SellerTaxCode, key = BankRecon.Norm(l.Name) is { Length: > 300 } k ? k[..300] : BankRecon.Norm(l.Name), itemId }, tx);
                 }
-                if (!service && i.WarehouseId is null) throw new ErpException($"Dòng {l.Stt} ({l.Name}) là hàng hoá — chọn kho nhập.");
-                // Đơn giá theo hoá đơn; nếu số lượng × đơn giá − chiết khấu lệch thành tiền (làm tròn của người bán) thì lấy đơn giá = (thành tiền + chiết khấu) / số lượng.
-                var price = Math.Abs(l.Quantity * l.UnitPrice - l.Discount - l.Amount) > 1 ? decimal.Round((l.Amount + l.Discount) / l.Quantity, 2) : l.UnitPrice;
-                lines.Add(new TradeLineInput(itemId, service ? null : i.WarehouseId, null, l.Name, l.Quantity, price, null, l.Discount == 0 ? null : l.Discount,
-                    l.VatRate, lineAccount, null, null));
-                if (inv.SellerTaxCode is not null)
-                    await conn.ExecuteAsync("""
-                        insert into purchase_xml_maps(company_id, seller_tax_code, line_key, item_id) values (@companyId, @mst, @key, @itemId)
-                        on conflict (company_id, seller_tax_code, line_key) do update set item_id = excluded.item_id, updated_at = now()
-                        """, new { companyId, mst = inv.SellerTaxCode, key = BankRecon.Norm(l.Name) is { Length: > 300 } k ? k[..300] : BankRecon.Norm(l.Name), itemId }, tx);
+                var date = inv.Date ?? DateTime.Today;
+                var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Mua hàng theo hoá đơn {inv.Series}-{inv.Number} của {inv.SellerName}" : i.Description.Trim();
+                if (desc.Length > 500) desc = desc[..500];
+                var vid = await trade.SaveCheckedInTxAsync(conn, tx, companyId, userId, null, new TradeInput("MH", null, date, date, partnerId, null, null, null, desc, header,
+                    inv.Series, inv.Number, inv.Date, null, null, 0, post, lines, inv.Currency, inv.ExchangeRate));
+                var v = await conn.QuerySingleAsync<(string No, decimal Net, decimal Vat)>("""
+                    select v.voucher_no, coalesce(sum(t.amount - t.discount_amount), 0), coalesce(sum(t.vat_amount), 0)
+                    from vouchers v left join trade_lines t on t.voucher_id = v.id where v.id = @vid group by v.voucher_no
+                    """, new { vid }, tx);
+                var warnings = new List<string>(inv.Warnings);
+                if (Math.Abs(v.Net - inv.TotalNet) > lines.Count) warnings.Add($"Tiền hàng trên chứng từ {DebtSettlementEndpoints.Vnd(v.Net)} lệch hoá đơn {DebtSettlementEndpoints.Vnd(inv.TotalNet)} — kiểm tra đơn giá.");
+                if (Math.Abs(v.Vat - inv.TotalVat) > lines.Count) warnings.Add($"Thuế GTGT trên chứng từ {DebtSettlementEndpoints.Vnd(v.Vat)} lệch hoá đơn {DebtSettlementEndpoints.Vnd(inv.TotalVat)} (làm tròn của người bán) — sửa dòng thuế nếu cần.");
+                await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "purchase-xml", vid, $"HĐ {inv.Series}-{inv.Number} MST {inv.SellerTaxCode}");
+                // Hộp hoá đơn đầu vào (119): lưu hoá đơn đã nhập để đối chiếu (đã có thì thôi).
+                if (!string.IsNullOrWhiteSpace(inv.SellerTaxCode) && !string.IsNullOrWhiteSpace(inv.Number))
+                    await InputInvoiceEndpoints.InsertAsync(conn, tx, companyId, ctx.UserId(), inv, i.Xml!, null, "xml-import");
+                var attached = await AttachStagedAsync(conn, tx, store, companyId, ctx.UserId(), vid, v.No, i.AttachmentTokens, warnings);
+                await tx.CommitAsync();
+                return new Created(vid, v.No, partnerId, partnerCreated, itemsCreated, attached, warnings);
             }
-            var date = inv.Date ?? DateTime.Today;
-            var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Mua hàng theo hoá đơn {inv.Series}-{inv.Number} của {inv.SellerName}" : i.Description.Trim();
-            if (desc.Length > 500) desc = desc[..500];
-            var vid = await trade.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new TradeInput("MH", null, date, date, partnerId, null, null, null, desc, header,
-                inv.Series, inv.Number, inv.Date, null, null, 0, i.Post, lines, inv.Currency, inv.ExchangeRate));
-            var v = await conn.QuerySingleAsync<(string No, decimal Net, decimal Vat)>("""
-                select v.voucher_no, coalesce(sum(t.amount - t.discount_amount), 0), coalesce(sum(t.vat_amount), 0)
-                from vouchers v left join trade_lines t on t.voucher_id = v.id where v.id = @vid group by v.voucher_no
-                """, new { vid }, tx);
-            var warnings = new List<string>(inv.Warnings);
-            if (Math.Abs(v.Net - inv.TotalNet) > lines.Count) warnings.Add($"Tiền hàng trên chứng từ {DebtSettlementEndpoints.Vnd(v.Net)} lệch hoá đơn {DebtSettlementEndpoints.Vnd(inv.TotalNet)} — kiểm tra đơn giá.");
-            if (Math.Abs(v.Vat - inv.TotalVat) > lines.Count) warnings.Add($"Thuế GTGT trên chứng từ {DebtSettlementEndpoints.Vnd(v.Vat)} lệch hoá đơn {DebtSettlementEndpoints.Vnd(inv.TotalVat)} (làm tròn của người bán) — sửa dòng thuế nếu cần.");
-            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "purchase-xml", vid, $"HĐ {inv.Series}-{inv.Number} MST {inv.SellerTaxCode}");
-            // Hộp hoá đơn đầu vào (119): lưu hoá đơn đã nhập để đối chiếu (đã có thì thôi).
-            if (!string.IsNullOrWhiteSpace(inv.SellerTaxCode) && !string.IsNullOrWhiteSpace(inv.Number))
-                await InputInvoiceEndpoints.InsertAsync(conn, tx, companyId, ctx.UserId(), inv, i.Xml!, null, "xml-import");
-            var attached = await AttachStagedAsync(conn, tx, store, companyId, ctx.UserId(), vid, v.No, i.AttachmentTokens, warnings);
-            await tx.CommitAsync();
-            return Results.Ok(new { voucher_id = vid, voucher_no = v.No, partner_id = partnerId, partner_created = partnerCreated, items_created = itemsCreated,
-                attachments_added = attached, warnings });
         }).RequirePerm(Perm.VoucherEdit).RecordImport("purchase-xml", ImportShape.XmlCreate);
     }
+
+    private sealed record Created(long VoucherId, string VoucherNo, int? PartnerId, bool PartnerCreated, int ItemsCreated, int Attached, List<string> Warnings);
 
     /// <summary>
     /// Chuyển tệp giữ tạm (của chính người dùng, cùng đơn vị) thành tệp đính kèm chứng từ, theo thứ tự token; bỏ tệp trùng nội dung, tối đa số tệp mỗi chứng từ.

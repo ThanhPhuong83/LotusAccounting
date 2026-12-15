@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Nhập hoá đơn XML (bán, mua): duyệt, lô, hạn dùng, serial như lưu trên màn hoá đơn
+- Lỗi cũ: `/sales-xml/create`, `/purchase-xml/create` gọi SaveInTxAsync nên bỏ qua kiểm serial (ghi sổ được khi thiếu serial); hàng theo lô / hạn dùng không có chỗ ghi nên không lập được; quy trình bật tự gửi duyệt không chạy (CSDL vẫn chặn ghi sổ khi chưa duyệt).
+- Nay dùng `TradeService.SaveCheckedInTxAsync` + `ApprovalEndpoints.SaveWithAutoSubmitAsync`; trả thêm `approval`, câu báo gửi duyệt đứng đầu `warnings`. Bán: dòng nhận source_line_id / source_opening_id / serials; không chọn lô → `LotStore.SellableAsync` (mới: bỏ lô hết hạn, đang thu hồi, trừ phần khoá kiểm tra chất lượng), chia nhiều dòng lô, chiết khấu chia theo số lượng, giữ chỗ lô đã chọn ở dòng khác. Mua: dòng nhận lot_no / expiry_date / serials.
+- Web: `SalesXmlScreen` ô Lô xuất + nút Serial; `PurchaseXmlScreen` ô Số lô, hạn dùng + nút Serial. Hướng dẫn sales/xml-import, purchase/xml-import.
+- Kiểm trên API tạm 5191: t282 (mới) 62 OK, t164 32, t056 35, t089 51, t104 90, t161 46, t206 132, t238 91 — không BAD; t119 dừng ở bước ảnh quét vì API tạm không thấy công cụ nhận dạng chữ (phần sau chưa chạy); ui/erp-291-shot.js (mới) TẤT CẢ OK; dotnet test, tsc, guides-check OK. Đã dọn dữ liệu thử, dừng API tạm.
+
 ## 2026-12-15 — Claude — Hạn mức nợ: kiểm khi đổi trạng thái đơn, nhập hoá đơn từ Excel / XML
 - `PUT /orders/{id}/status`: đơn bán chuyển sang Đang thực hiện thì kiểm hạn mức (OrderStatusInput.credit_override); chỉ tính phần chưa lập hoá đơn của đơn (OpenOrdersAsync theo đơn) — mở lại đơn đã lập hoá đơn không cộng hai lần. `SalesXmlEndpoints` /create có ghi sổ: EnforceInvoiceAsync, nhận credit_override. `TradeImportEndpoints` có ghi sổ: không có quyền duyệt vượt → dòng lỗi; có quyền → nhập, ghi nhật ký, dòng ghi "Duyệt vượt: …". Nhập nháp không kiểm. `CreditEndpoints.EnforceAsync` / `EnforceInvoiceAsync` trả câu báo vượt khi đã duyệt vượt (null = không vượt).
 - Web: `OrderScreen.changeStatus`, `SalesXmlScreen.create` hỏi Duyệt vượt (saveWithCreditOverride). Hướng dẫn ar/credit, sales/orders, sales/xml-import, sales/excel-import.

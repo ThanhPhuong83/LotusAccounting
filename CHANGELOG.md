@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-15 — Nhập hoá đơn từ XML: lô, hạn dùng, serial và phê duyệt
+- Nhập hoá đơn bán từ XML: hàng theo lô nay lập được — chọn lô hoặc để phần mềm tự chọn (hạn dùng sớm trước; bỏ lô hết hạn, đang thu hồi, chờ kiểm tra chất lượng). Hàng theo dõi serial có nút chọn serial.
+- Nhập hoá đơn mua từ XML: ghi số lô, hạn dùng, serial ngay trên màn.
+- Sửa lỗi: nhập XML có ghi sổ trước đây không kiểm serial, hoá đơn vào sổ mà thiếu serial. Nay chặn như màn hoá đơn.
+- Hoá đơn cần duyệt mà quy trình bật tự gửi duyệt: lưu nháp và gửi duyệt luôn thay vì báo lỗi.
+
 ## 2026-12-15 — Hạn mức nợ kiểm cả khi đổi trạng thái đơn và nhập hoá đơn từ tệp
 - Đơn đặt hàng: chuyển đơn sang Đang thực hiện ngay trên danh sách cũng kiểm hạn mức nợ; vượt thì chặn, người có quyền được hỏi Duyệt vượt. Chỉ tính phần đơn chưa lập hoá đơn.
 - Nhập hoá đơn bán từ XML, Excel có ghi sổ luôn cũng kiểm. XML: hỏi Duyệt vượt từng hoá đơn. Excel: không có quyền duyệt vượt thì dòng báo lỗi; có quyền thì nhập được, dòng ghi "Duyệt vượt" ngay từ bước Kiểm tra và lưu nhật ký.

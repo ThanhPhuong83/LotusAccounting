@@ -71,6 +71,28 @@ public static class LotStore
     }
 
     /// <summary>
+    /// Lô bán được của mặt hàng ở một kho tới ngày bán, kèm số còn bán được: bỏ lô hết hạn dùng, lô đang thu hồi, trừ phần khoá kiểm tra chất lượng
+    /// (chờ kiểm / không đạt). Thứ tự: hạn dùng sớm trước, rồi nhập trước — để tự chọn lô khi lập hoá đơn bán.
+    /// </summary>
+    internal static async Task<List<(TradeEndpoints.LotRow Lot, decimal Available)>> SellableAsync(IDbConnection conn, IDbTransaction tx, int companyId, int itemId,
+        DateTime date, int warehouseId)
+    {
+        var lots = (await TradeEndpoints.LotsAsync(conn, companyId, itemId, date, null, tx))
+            .Where(x => x.WarehouseId == warehouseId && (x.ExpiryDate is null || x.ExpiryDate.Value.Date >= date.Date)).ToList();
+        if (lots.Count == 0) return [];
+        var recalled = (await conn.QueryAsync<(long? Line, int? Opening)>("""
+            select lot_line_id, lot_opening_id from lot_recall_blocked where company_id = @companyId and item_id = @itemId and recall_date <= @date::date
+            """, new { companyId, itemId, date }, tx)).ToHashSet();
+        var hold = (await conn.QueryAsync<(long Line, decimal Qty)>("""
+            select t.id, sum(h.qty) from qc_hold_moves h join qc_inspections q on q.id = h.inspection_id
+            join trade_lines t on t.voucher_id = q.voucher_id and t.line_no = q.line_no
+            where h.company_id = @companyId and h.item_id = @itemId and h.warehouse_id = @warehouseId group by t.id
+            """, new { companyId, itemId, warehouseId }, tx)).ToDictionary(x => x.Line, x => x.Qty);
+        return lots.Where(x => !recalled.Contains((x.SourceLineId, x.SourceOpeningId)))
+            .Select(x => (x, Math.Min(x.Remaining, x.WarehouseRemaining - (x.SourceLineId is long sid ? hold.GetValueOrDefault(sid) : 0)))).ToList();
+    }
+
+    /// <summary>
     /// Chứng từ thuộc hồ sơ thu hồi đang mở: chứng từ nhập có lô trong phạm vi hồ sơ (theo mặt hàng + số lô, hoặc đúng dòng nhập), chứng từ bán / giao
     /// hàng đã chụp vào danh sách khách — không sửa / xoá / bỏ ghi sổ (đổi số lô, số lượng, khách làm sai hồ sơ).
     /// </summary>
