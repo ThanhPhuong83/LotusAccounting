@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, PackageCheck, PackageMinus, PackagePlus, Plus, RefreshCw, RotateCcw, Save, Settings, Trash2, XCircle } from 'lucide-react';
+import { BookCheck, CheckCircle2, PackageCheck, PackageMinus, PackagePlus, Plus, RefreshCw, RotateCcw, Save, Settings, Trash2, XCircle } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { confirmDialog, Dialog, toast } from '../../components/ui';
@@ -36,7 +36,7 @@ type Receipt = {
 type Settlement = {
   settle_date: string; note: string | null; return_warehouse_code: string | null; claim_account: string | null; return_voucher_id: number | null; return_voucher_no: string | null;
   claim_voucher_id: number | null; claim_voucher_no: string | null; out_voucher_id: number | null; out_voucher_no: string | null; cost_voucher_id: number | null;
-  cost_voucher_no: string | null; claim_value: number; cost_value: number;
+  cost_voucher_no: string | null; claim_value: number; cost_value: number; unposted: boolean;
 };
 type OrderDetail = {
   id: number; order_no: string; order_date: string; due_date: string | null; partner_id: number; warehouse_id: number; finished_warehouse_id: number; fee_item_id: number | null;
@@ -245,6 +245,9 @@ function OrderDialog({ id, onClose, onChanged }: { id: number | null; onClose: (
   async function act(fn: () => Promise<unknown>, msg: string) {
     try { await fn(); toast(msg); setErr(''); load(d?.id); onChanged(); } catch (e) { setErr(errorText(e)); }
   }
+  /** Ghi sổ cả bộ phiếu nháp của một lần giao / nhận / quyết toán (máy chủ ghi đúng thứ tự trong một giao dịch). */
+  const postBtn = (vid: number | null) => (vid && can('voucher.post')
+    ? <button className="link-btn" data-testid={`sc-post-${vid}`} onClick={() => void act(() => post(`/trade-vouchers/${vid}/post`), 'Đã ghi sổ.')}><BookCheck size={13} /> Ghi sổ</button> : null);
   const vno = (type: string, vid: number | null, no: string | null) => (vid && no ? <span className="link" onClick={() => openVoucher(type, vid)}>{no}</span> : '');
   return (
     <Dialog title={d ? `Lệnh gia công ${d.order_no} — ${d.partner_name}` : 'Lập lệnh gia công'} onClose={onClose} width={1200}
@@ -345,7 +348,7 @@ function OrderDialog({ id, onClose, onChanged }: { id: number | null; onClose: (
           <table className="lines-table" data-testid="sc-transfers">
             <thead><tr><th style={{ width: 88 }}>Ngày</th><th style={{ width: 120 }}>Loại</th><th style={{ width: 110 }}>Phiếu chuyển kho</th><th>NVL</th><th style={{ width: 110 }}>Giá trị</th><th style={{ width: 36 }} /></tr></thead>
             <tbody>{d.transfers.map((t) => (
-              <tr key={t.id}><td>{fmtDate(t.transfer_date)}</td><td>{t.direction === 'out' ? 'Giao NVL' : 'Nhận lại NVL'}</td><td>{vno('CK', t.voucher_id, t.voucher_no)}{t.status === 'draft' ? ' (nháp)' : ''}</td>
+              <tr key={t.id}><td>{fmtDate(t.transfer_date)}</td><td>{t.direction === 'out' ? 'Giao NVL' : 'Nhận lại NVL'}</td><td>{vno('CK', t.voucher_id, t.voucher_no)}{t.status === 'draft' ? <> (nháp) {postBtn(t.voucher_id)}</> : ''}</td>
                 <td>{t.summary}</td><td className="num">{fmtMoney(t.value)}</td>
                 <td>{isOpen && can('subcontract.edit') && <button className="icon-btn" title="Xoá lần giao / nhận" onClick={async () => {
                   if (await confirmDialog(`Xoá ${t.direction === 'out' ? 'lần giao' : 'lần nhận lại'} ${t.voucher_no ?? ''}? Phiếu chuyển kho sẽ bị xoá.`)) await act(() => del(`/subcontract/transfers/${t.id}`), 'Đã xoá.');
@@ -360,7 +363,7 @@ function OrderDialog({ id, onClose, onChanged }: { id: number | null; onClose: (
               <th style={{ width: 110 }}>Giá trị nhập</th><th style={{ width: 36 }} /></tr></thead>
             <tbody>{d.receipts.map((r) => (
               <tr key={r.id}><td className="num"><span className="link" onClick={() => setReceipt(r.id)}>{r.receipt_no}</span></td><td>{fmtDate(r.receipt_date)}</td><td className="num">{qty(r.quantity)}</td>
-                <td>{vno('NK', r.in_voucher_id, r.in_voucher_no)}{r.status === 'draft' ? ' (nháp)' : ''}</td><td>{vno('XK', r.out_voucher_id, r.out_voucher_no)}</td>
+                <td>{vno('NK', r.in_voucher_id, r.in_voucher_no)}{r.status === 'draft' ? <> (nháp) {postBtn(r.in_voucher_id)}</> : ''}</td><td>{vno('XK', r.out_voucher_id, r.out_voucher_no)}</td>
                 <td>{vno('MH', r.fee_voucher_id, r.fee_voucher_no)}{r.fee_voucher_id ? (r.invoice_received ? ` · HĐ ${r.fee_invoice_no}` : ' · chờ hoá đơn') : ''}</td>
                 <td>{vno('PK', r.cost_voucher_id, r.cost_voucher_no)}</td>
                 <td className="num">{fmtMoney(r.material_value)}</td><td className="num">{fmtMoney(r.fee)}</td><td className="num">{fmtMoney(r.extra)}</td><td className="num"><b>{fmtMoney(r.value)}</b></td>
@@ -378,6 +381,7 @@ function OrderDialog({ id, onClose, onChanged }: { id: number | null; onClose: (
               {d.settlement.claim_voucher_id ? <> · bồi thường Nợ {d.settlement.claim_account} {fmtMoney(d.settlement.claim_value)}: {vno('XK', d.settlement.claim_voucher_id, d.settlement.claim_voucher_no)}</> : ''}
               {d.settlement.out_voucher_id ? <> · tính vào giá thành {fmtMoney(d.settlement.cost_value)}: {vno('XK', d.settlement.out_voucher_id, d.settlement.out_voucher_no)}
                 {d.settlement.cost_voucher_id ? <> + {vno('CP', d.settlement.cost_voucher_id, d.settlement.cost_voucher_no)}</> : ''}</> : ''}
+              {d.settlement.unposted && <> · phiếu nháp, chưa ghi sổ {postBtn(d.settlement.return_voucher_id ?? d.settlement.claim_voucher_id ?? d.settlement.out_voucher_id)}</>}
             </div>
             <table className="lines-table">
               <thead><tr><th>NVL</th><th style={{ width: 60 }}>ĐVT</th><th style={{ width: 160 }}>Xử lý</th><th style={{ width: 100 }}>Số lượng</th></tr></thead>
@@ -655,6 +659,7 @@ function SettleDialog({ order, onClose, onDone }: { order: OrderDetail; onClose:
   const [date, setDate] = useState<string | null>(isoToday());
   const [wh, setWh] = useState<number | null>(order.finished_warehouse_id);
   const [note, setNote] = useState('');
+  const [postIt, setPostIt] = useState(can('voucher.post'));
   const [plan, setPlan] = useState<Record<number, { return: number | null; claim: number | null; cost: number | null }>>(
     () => Object.fromEntries(left.map((b) => [b.material_id, { return: b.remaining, claim: null, cost: null }])));
   const [err, setErr] = useState('');
@@ -672,7 +677,7 @@ function SettleDialog({ order, onClose, onDone }: { order: OrderDetail; onClose:
       const lines = left.flatMap((b) => (['return', 'claim', 'cost'] as const).filter((t) => plan[b.material_id]?.[t])
         .map((t) => ({ material_id: b.material_id, treatment: t, quantity: plan[b.material_id][t], serials: b.track_serial ? serials[`${b.material_id}:${t}`] ?? [] : [],
           to_bin_id: t === 'return' && hasBins ? binOf[b.material_id] ?? null : null })));
-      await post(`/subcontract/orders/${order.id}/settle`, { date, note: note.trim() || null, return_warehouse_id: wh, post: true, lines });
+      await post(`/subcontract/orders/${order.id}/settle`, { date, note: note.trim() || null, return_warehouse_id: wh, post: postIt, lines });
       toast(`Đã quyết toán lệnh ${order.order_no}.`);
       onDone();
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
@@ -686,6 +691,7 @@ function SettleDialog({ order, onClose, onDone }: { order: OrderDetail; onClose:
         <label className="fld"><span>Ngày quyết toán</span><DateInput value={date} onChange={setDate} /></label>
         <label className="fld span2"><span>Kho nhận lại NVL</span>
           <Combo value={wh ? String(wh) : null} options={o.ownWh} dropdownWidth={360} onChange={(x) => { setWh(x ? Number(x) : null); setBinOf({}); }} /></label>
+        <label className="fld" title="Bỏ chọn khi phiếu phải duyệt: lập nháp, gửi duyệt rồi ghi sổ"><span>Ghi sổ</span><input type="checkbox" checked={postIt} disabled={!can('voucher.post')} onChange={(e) => setPostIt(e.target.checked)} data-testid="sc-st-post" /></label>
         <label className="fld span4"><span>Ghi chú (biên bản quyết toán NVL)</span><input className="inp" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} /></label>
       </div>
       <table className="lines-table" style={{ marginTop: 8 }} data-testid="sc-st-lines">

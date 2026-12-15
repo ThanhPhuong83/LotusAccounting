@@ -86,6 +86,12 @@ public sealed class VoucherService(Db db)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        // Phiếu chi phí của lệnh lắp ráp / gia công: ghi sổ cả bộ phiếu của lần thực hiện.
+        if (post && await LinkedPosting.PostAsync(conn, tx, companyId, userId, id))
+        {
+            await tx.CommitAsync();
+            return;
+        }
         var v = await LoadHeaderForUpdate(conn, tx, companyId, id);
         RejectTrade(v.VoucherType);
         await EnsureNotAssemblyCost(conn, tx, id);

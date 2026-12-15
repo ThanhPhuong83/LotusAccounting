@@ -162,6 +162,9 @@ public static class ImportEndpoints
         g.MapPost("/{kind}", async (HttpContext ctx, Db db, string kind, IFormFile file, bool? apply, bool? replace) =>
         {
             var k = KindOf(kind);
+            // Xếp hàng vào vị trí lập phiếu điều chuyển vị trí — cần quyền sửa chứng từ như lập trên màn hình.
+            if (k.Code == "bin-placements" && !ctx.User.HasPerm(Perm.VoucherEdit))
+                throw new ErpException("Xếp hàng vào vị trí lập phiếu điều chuyển vị trí — cần thêm quyền sửa chứng từ.", 403);
             if (file.Length > 10 * 1024 * 1024) throw new ErpException("Tệp tối đa 10 MB.");
             await using var s = file.OpenReadStream();
             var (rows, columns) = Excel.ReadCells(s, Headers(k), MaxRows);

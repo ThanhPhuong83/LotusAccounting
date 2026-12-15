@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 15/12/2026 — Sửa lỗi TODO đợt 4 (kho, giá thành)
+- Phiếu nháp của lệnh lắp ráp, biên bản kiểm kê, lệnh gia công ngoài: ghi sổ một phiếu là ghi sổ cả bộ theo thứ tự (LinkedPosting.cs) — từ nút Ghi sổ ở màn, từ màn chứng từ hoặc tự ghi sổ sau duyệt; trình duyệt thì tính lại giá phiếu nháp để số duyệt = số ghi sổ.
+- Kiểm kê, quyết toán gia công: thêm tuỳ chọn không ghi sổ ngay (lập phiếu nháp để trình duyệt); danh sách hiện "Chờ ghi sổ".
+- Quyền: nhập Excel xếp vị trí cần lập / sửa chứng từ; truy xuất lô, thu hồi, hai thẻ Kiểm tra chất lượng dùng được với quyền xem chứng từ; ô chọn lô chỉ có mặt hàng theo lô / đích danh.
+- Tra cứu serial lọc tình trạng trên toàn bộ rồi mới giới hạn 5.000; Tính giá báo khi 0 tháng; trợ giúp "Bắt buộc ghi vị trí"; sơ đồ quy trình kho đủ gia công, chất lượng, thu hồi, kiểm kê luân phiên, serial, lô.
+- So sánh NVL thực tế – định mức: định mức theo thời kỳ tại ngày nhập kho, trừ NVL nhập lại (Có 621). MRP: chọn kho xuất NVL / kho nhập TP khi lập lệnh; bấm số lệnh mở đúng lệnh.
+- Kiểm thử: tests/live/t290.py (87 OK), tests/live/ui/erp-297-shot.js, 40 kịch bản live liên quan 0 BAD, dotnet test 1604/1604, tsc, guides-check.
+
 ## 2026-12-15 — Claude — TODO_AI đợt 3: mở đúng chứng từ, TK con 131 / 331, ô nhập danh mục
 - `GET /reports/voucher-register` nhận thêm `loanId`, `stat` ("g<id>" = gồm mã con); giá trị 0 = dòng không ghi tiêu thức. Màn Bảng kê chứng từ có ô Mã thống kê, nhận lọc khế ước khi mở từ báo cáo.
 - Bấm đúp: tổng hợp theo vụ việc / mã thống kê, báo cáo tiền vay, số dư tiền theo ngày, sổ chữ T → bảng kê lọc đúng dòng; sổ nhật ký chung → chứng từ gốc.

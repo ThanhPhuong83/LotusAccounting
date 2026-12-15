@@ -713,7 +713,7 @@ export const warehouseCatalog: CatalogSpec = {
     },
     {
       key: 'require_bin', label: 'Bắt buộc ghi vị trí (ngăn / kệ) trên phiếu nhập, xuất, chuyển', type: 'bool', span: 2,
-      help: 'Khai báo vị trí ở danh mục Vị trí trong kho. Chứng từ phần mềm tự lập (tính giá thành, lắp ráp, kiểm kê) không bị chặn — hàng vào "chưa xếp vị trí".',
+      help: 'Khai báo vị trí ở danh mục Vị trí trong kho. Chứng từ nhập từ Excel / XML và lệnh lắp ráp cũng phải ghi; phiếu tự lập của tính giá thành, kiểm kê, gia công ngoài không bị chặn — hàng vào "chưa xếp vị trí".',
     },
     {
       key: 'is_subcontract', label: 'Kho tại bên gia công (NVL giao gia công ngoài)', type: 'bool', span: 2,

@@ -627,6 +627,7 @@ export function RecalcCostScreen() {
       setResult({ ...r, at: new Date().toISOString() });
       invalidate();
       if (r.changed_from) toast(`Đã tính giá, nhưng có chứng từ kho thay đổi trong lúc tính (từ ${fmtDate(r.changed_from)}) — cần tính lại.`, 'error');
+      else if (r.months === 0) toast('Không có tháng nào được tính: khoảng tháng chọn nằm trước ngày bắt đầu dùng phần mềm.', 'error');
       else toast('Đã tính giá xuất kho.');
     } catch (e) {
       toast(errorText(e), 'error');
@@ -654,7 +655,8 @@ export function RecalcCostScreen() {
           <button className="btn btn-primary" disabled={busy || !canRun} onClick={runIt}><Calculator size={15} /> {busy ? 'Đang tính…' : 'Tính giá'}</button>
         </div>
         {!canRun && <div className="form-error">Cần quyền ghi sổ chứng từ để tính giá.</div>}
-        {result && (
+        {result && result.months === 0 && <div className="check-strip warn">Không có tháng nào được tính — khoảng tháng chọn nằm trước ngày bắt đầu dùng phần mềm của đơn vị.</div>}
+        {result && result.months > 0 && (
           <div className="check-strip ok">
             Đã tính {result.months} tháng · cập nhật {result.vouchers} chứng từ · {result.items} mặt hàng — lúc {new Date(result.at).toLocaleTimeString('vi-VN')}.
             <button className="link-btn" onClick={() => drillTo('inventory/stock-summary', {})}>Xem nhập xuất tồn</button>

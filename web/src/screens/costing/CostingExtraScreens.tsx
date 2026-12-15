@@ -298,7 +298,7 @@ export function MaterialUsageScreen() {
       <div className="report-head">
         <h2>SO SÁNH NGUYÊN VẬT LIỆU THỰC TẾ VỚI ĐỊNH MỨC</h2>
         <div className="muted">
-          Thực tế: phiếu xuất kho Nợ 621 đã ghi sổ · định mức: thành phẩm nhập kho (Có 154) trong kỳ:{' '}
+          Thực tế: phiếu xuất kho Nợ 621 trừ NVL nhập lại (Có 621) đã ghi sổ · định mức có hiệu lực tại ngày nhập × thành phẩm nhập kho (Có 154) trong kỳ:{' '}
           {(data?.products ?? []).map((p) => `${p.item_code} ${fmtMoney(p.quantity, 3)} ${p.unit}`).join(', ') || 'không có'}
           {noBom.length > 0 && <span className="text-err"> · chưa có định mức: {noBom.map((p) => p.item_code).join(', ')}</span>}
         </div>

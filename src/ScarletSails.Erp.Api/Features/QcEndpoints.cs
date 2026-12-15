@@ -377,7 +377,7 @@ public static class QcEndpoints
                 order by i.code, w.code
                 """, new { companyId = ctx.CompanyId(), d });
             return Results.Ok(new { date = d, rows });
-        }).RequirePerm(Perm.ReportView);
+        }).RequireAnyPerm(Perm.ReportView, Perm.VoucherView);   // thẻ của màn Kiểm tra chất lượng (quyền xem chứng từ)
 
         // Tỷ lệ không đạt theo nhà cung cấp (phiếu kết luận trong kỳ của hàng mua): theo số lượng và theo giá trị nhập.
         g.MapGet("/suppliers", async (HttpContext ctx, Db db, DateTime? from, DateTime? to) =>
@@ -388,7 +388,7 @@ public static class QcEndpoints
             await using var conn = await db.OpenAsync();
             var rows = await SupplierRatesAsync(conn, ctx.CompanyId(), f, t, null);
             return Results.Ok(new { from = f, to = t, rows });
-        }).RequirePerm(Perm.ReportView);
+        }).RequireAnyPerm(Perm.ReportView, Perm.VoucherView);
     }
 
     internal sealed record SupplierRate(int PartnerId, string PartnerCode, string PartnerName, int Inspections, int RejectedInspections, decimal InspectedValue,

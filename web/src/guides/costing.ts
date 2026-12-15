@@ -185,7 +185,7 @@ Tính xem từ nay đến cuối kỳ kế hoạch cần mua gì, sản xuất g
 
 # Lập chứng từ từ kết quả
 1. Tích các dòng cần lập; sửa Số lượng, Nhà cung cấp, Đơn giá ngay trên dòng. Đặt Ngày lập.
-2. Lập lệnh sản xuất: mỗi dòng Sản xuất thành một lệnh.
+2. Lập lệnh sản xuất: chọn Kho xuất NVL và Kho nhập TP rồi bấm; mỗi dòng Sản xuất thành một lệnh. Bấm số lệnh trong kết quả để mở đúng lệnh.
 3. Lập đơn mua: mỗi nhà cung cấp một đơn, ngày giao là ngày cần sớm nhất.
 4. Lập đề nghị mua: chọn Người đề nghị trước; gom tất cả vào một đề nghị.
 
@@ -205,7 +205,7 @@ Dòng đã lập hiện số chứng từ ở cột Đã lập và không lập 
 
 # Lưu ý
 ! Kết quả là ảnh chụp lúc chạy. Có thêm đơn hàng, nhập xuất kho thì chạy lại; chứng từ đã lập được tính là nguồn ở lần chạy sau.
-- Lệnh sản xuất lập từ đây chưa chọn kho, chưa có vụ việc: bổ sung ở [[costing/production-orders]].
+- Lệnh sản xuất lập từ đây chưa có vụ việc: bổ sung ở [[costing/production-orders]] nếu tính giá thành theo vụ việc.
 - Xoá lần chạy không xoá chứng từ đã lập.
 
 # Liên quan
@@ -355,14 +355,12 @@ So sánh nguyên vật liệu thực xuất cho sản xuất với định mức
 3. Vật tư ghi "ngoài ĐM" là có xuất nhưng không có trong định mức của thành phẩm nào hoàn thành trong kỳ.
 
 # Số liệu lấy từ đâu
-- Thực tế: phiếu xuất kho đã ghi sổ có TK Nợ 621 trong kỳ.
-- Định mức: thành phẩm nhập kho từ TK 154 trong kỳ × định mức đang áp dụng ở [[costing/boms]] × (1 + hao hụt %).
+- Thực tế: phiếu xuất kho đã ghi sổ có TK Nợ 621 trong kỳ, trừ vật tư thừa nhập lại kho (phiếu nhập TK Có 621).
+- Định mức: thành phẩm nhập kho từ TK 154 trong kỳ × định mức có hiệu lực tại ngày nhập kho ở [[costing/boms]] × (1 + hao hụt %).
 - Giá trị định mức: theo giá xuất bình quân thực tế của vật tư trong kỳ; vật tư chưa xuất lần nào thì theo giá mua trong danh mục.
 
 # Lưu ý
 ! Xem sau khi đã tính giá thành tháng ([[costing/run]]). Trước đó thành phẩm chưa nhập kho nên định mức bằng 0, mọi vật tư đều hiện vượt.
-! Vật tư thừa đã nhập lại kho chưa được trừ ở báo cáo này. Muốn số đã trừ, xem thẻ Nguyên vật liệu của từng lệnh ở [[costing/production-orders]].
-! Báo cáo dùng định mức hiện tại cho cả kỳ cũ: đổi định mức giữa chừng thì số của các tháng trước cũng đổi theo.
 - Có sản phẩm dở dang cuối kỳ thì vật tư đã xuất cho phần dở dang cũng hiện là vượt.
 - Thành phẩm chưa khai định mức được nêu tên bằng chữ đỏ và không tính vào định mức.
 

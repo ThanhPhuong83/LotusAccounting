@@ -91,7 +91,7 @@ public static class LotEndpoints
                 order by i.code, min(l.d) desc, l.lot
                 limit 500
                 """, new { companyId, itemId, like, types = TradeTypes.LotTypes }));
-        }).RequirePerm(Perm.ReportView);
+        }).RequireAnyPerm(Perm.ReportView, Perm.VoucherView);   // màn Thu hồi (quyền xem chứng từ) chọn lô cũng dùng
 
         g.MapGet("/trace", async (HttpContext ctx, Db db, int itemId, string lot, string? direction) =>
         {
@@ -100,7 +100,7 @@ public static class LotEndpoints
             if (dir is not ("forward" or "backward")) throw new ErpException("Hướng truy xuất là forward (xuôi) hoặc backward (ngược).");
             await using var conn = await db.OpenAsync();
             return Results.Ok(await TraceAsync(conn, null, companyId, itemId, lot, dir == "forward"));
-        }).RequirePerm(Perm.ReportView);
+        }).RequireAnyPerm(Perm.ReportView, Perm.VoucherView);
 
         MapRecalls(g);
     }

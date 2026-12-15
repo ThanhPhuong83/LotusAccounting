@@ -7,7 +7,8 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record StocktakeCreateInput(DateTime Date, int WarehouseId, string? Description, string? Members, int? GroupId, bool ByBin = false);
 public sealed record StocktakeLineInput(int ItemId, decimal? ActualQty, string? Note, int? BinId = null);
 public sealed record StocktakeUpdateInput(string? Description, string? Members, List<StocktakeLineInput> Lines);
-public sealed record StocktakeFinishInput(string? SurplusAccount, string? ShortageAccount);
+/// <param name="Post">false: lập phiếu thừa / thiếu ở trạng thái nháp (quy trình duyệt) — ghi sổ sau khi duyệt. Bỏ trống = ghi sổ ngay.</param>
+public sealed record StocktakeFinishInput(string? SurplusAccount, string? ShortageAccount, bool? Post = null);
 
 /// <summary>
 /// Kho: kiểm kê (biên bản theo kho tại ngày — chụp tồn sổ sách, nhập số thực tế, xử lý chênh lệch bằng phiếu nhập thừa / xuất thiếu đã ghi sổ),
@@ -102,7 +103,8 @@ public static class StockEndpoints
                     from li join items it on it.id = li.item_id group by li.stocktake_id
                 )
                 select s.id, s.stocktake_no, s.stocktake_date, s.warehouse_id, w.code as warehouse_code, w.name as warehouse_name, s.description, s.members,
-                       s.status, sv.voucher_no as surplus_voucher_no, s.surplus_voucher_id, xv.voucher_no as shortage_voucher_no, s.shortage_voucher_id,
+                       s.status, 'draft' in (coalesce(sv.status, ''), coalesce(xv.status, '')) as unposted,
+                       sv.voucher_no as surplus_voucher_no, s.surplus_voucher_id, xv.voucher_no as shortage_voucher_no, s.shortage_voucher_id,
                        s.by_bin, s.bin_move_id, bm.move_no as bin_move_no, count(l.id) as lines, count(l.actual_qty) as counted,
                        count(*) filter (where l.actual_qty is not null and l.actual_qty <> l.system_qty) as diff_lines,
                        coalesce(max(val.surplus_value), 0) as surplus_value, coalesce(max(val.shortage_value), 0) as shortage_value
@@ -111,7 +113,7 @@ public static class StockEndpoints
                 left join vouchers sv on sv.id = s.surplus_voucher_id left join vouchers xv on xv.id = s.shortage_voucher_id
                 left join bin_moves bm on bm.id = s.bin_move_id
                 where s.company_id = @companyId and s.stocktake_date between @fromDate::date and @toDate::date
-                group by s.id, w.code, w.name, sv.voucher_no, xv.voucher_no, bm.move_no
+                group by s.id, w.code, w.name, sv.voucher_no, xv.voucher_no, sv.status, xv.status, bm.move_no
                 order by s.stocktake_date desc, s.stocktake_no desc
                 """, new { companyId = ctx.CompanyId(), fromDate, toDate }));
         }).RequirePerm(Perm.VoucherView);
@@ -121,7 +123,7 @@ public static class StockEndpoints
             await using var conn = await db.OpenAsync();
             var header = await conn.QuerySingleOrDefaultAsync("""
                 select s.*, w.code as warehouse_code, w.name as warehouse_name, sv.voucher_no as surplus_voucher_no, xv.voucher_no as shortage_voucher_no,
-                       bm.move_no as bin_move_no
+                       bm.move_no as bin_move_no, 'draft' in (coalesce(sv.status, ''), coalesce(xv.status, '')) as unposted
                 from stocktakes s join warehouses w on w.id = s.warehouse_id
                 left join vouchers sv on sv.id = s.surplus_voucher_id left join vouchers xv on xv.id = s.shortage_voucher_id
                 left join bin_moves bm on bm.id = s.bin_move_id
@@ -285,11 +287,11 @@ public static class StockEndpoints
                         """, new { moveId, n = ++k, m.ItemId, m.From, m.To, m.Qty }, tx);
             }
             if (plus.Count > 0)
-                surplusId = await trade.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), Doc("NK", h, surplusAcc, $"{desc} — hàng thừa",
+                surplusId = await trade.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), Doc("NK", h, surplusAcc, $"{desc} — hàng thừa", i.Post ?? true,
                     plus.Select(x => new TradeLineInput(x.L.ItemId, h.WarehouseId, null, "Thừa khi kiểm kê", x.Qty, x.Cost, null, null, null, null, null, null,
                         BinId: x.Bin)).ToList()));
             if (minus.Count > 0)
-                shortageId = await trade.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), Doc("XK", h, shortageAcc, $"{desc} — hàng thiếu",
+                shortageId = await trade.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), Doc("XK", h, shortageAcc, $"{desc} — hàng thiếu", i.Post ?? true,
                     minus.Select(x => new TradeLineInput(x.L.ItemId, h.WarehouseId, null, "Thiếu khi kiểm kê", x.Qty, null, null, null, null, null, null, null,
                         BinId: x.Bin)).ToList()));
             await BinEndpoints.EnsureBinBalancesAsync(conn, tx, companyId, moves.Select(m => (m.ItemId, h.WarehouseId)));
@@ -404,8 +406,8 @@ public static class StockEndpoints
         return (id, no);
     }
 
-    private static TradeInput Doc(string type, Head h, string header, string desc, List<TradeLineInput> lines)
-        => new(type, null, h.StocktakeDate, h.StocktakeDate, null, null, null, null, desc, header, null, null, null, null, null, 0, true, lines);
+    private static TradeInput Doc(string type, Head h, string header, string desc, bool post, List<TradeLineInput> lines)
+        => new(type, null, h.StocktakeDate, h.StocktakeDate, null, null, null, null, desc, header, null, null, null, null, null, 0, post, lines);
 
     private static async Task<Head> HeadAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, int id)
         => await conn.QuerySingleOrDefaultAsync<Head>("""

@@ -111,15 +111,26 @@ public static class SubcontractEndpoints
     /// Sau khi tính lại giá xuất kho: phiếu nhập thành phẩm của lần nhận trong khoảng ngày lấy lại giá trị = NVL tiêu hao (giá xuất mới) + phí gia công +
     /// chi phí khác; chứng từ chi phí mua của quyết toán (NVL tính vào giá thành) lấy lại số tiền = giá trị NVL xuất. Trả true nếu có chứng từ thay đổi.
     /// </summary>
-    internal static async Task<bool> SyncAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, DateTime from, DateTime to)
+    internal static Task<bool> SyncAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, DateTime from, DateTime to)
+        => SyncCoreAsync(conn, tx, companyId, userId, from, to, null, null);
+
+    /// <summary>Một lần nhận / một quyết toán: lấy lại giá trị theo giá xuất hiện tại (trước khi ghi sổ bộ phiếu nháp).</summary>
+    internal static Task SyncReceiptAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, int receiptId)
+        => SyncCoreAsync(conn, tx, companyId, userId, null, null, receiptId, 0);
+
+    internal static Task SyncSettlementAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, int settlementId)
+        => SyncCoreAsync(conn, tx, companyId, userId, null, null, 0, settlementId);
+
+    private static async Task<bool> SyncCoreAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, DateTime? from, DateTime? to,
+        int? receiptId, int? settlementId)
     {
         var changed = false;
         var receipts = (await conn.QueryAsync<ReceiptRow>($"""
             select {ReceiptColsR}
             from subcontract_receipts r join subcontract_orders o on o.id = r.order_id join vouchers v on v.id = r.in_voucher_id
-            where o.company_id = @companyId and v.posting_date between @from::date and @to::date
+            where o.company_id = @companyId and (@from::date is null or v.posting_date between @from::date and @to::date) and (@receiptId::int is null or r.id = @receiptId)
             order by v.posting_date, r.id
-            """, new { companyId, from, to }, tx)).ToList();
+            """, new { companyId, from, to, receiptId }, tx)).ToList();
         foreach (var r in receipts)
         {
             var target = await ReceiptValuesAsync(conn, tx, r);
@@ -142,8 +153,9 @@ public static class SubcontractEndpoints
         var settlements = (await conn.QueryAsync<(long Out, long Cost)>("""
             select s.out_voucher_id, s.cost_voucher_id
             from subcontract_settlements s join subcontract_orders o on o.id = s.order_id join vouchers v on v.id = s.cost_voucher_id
-            where o.company_id = @companyId and s.out_voucher_id is not null and v.posting_date between @from::date and @to::date
-            """, new { companyId, from, to }, tx)).ToList();
+            where o.company_id = @companyId and s.out_voucher_id is not null and (@from::date is null or v.posting_date between @from::date and @to::date)
+              and (@settlementId::int is null or s.id = @settlementId)
+            """, new { companyId, from, to, settlementId }, tx)).ToList();
         foreach (var s in settlements)
         {
             var amount = decimal.Round(await conn.ExecuteScalarAsync<decimal>(
@@ -756,7 +768,8 @@ public static class SubcontractEndpoints
                    s.return_voucher_id, vr.voucher_no as return_voucher_no, s.claim_voucher_id, vk.voucher_no as claim_voucher_no,
                    s.out_voucher_id, vo.voucher_no as out_voucher_no, s.cost_voucher_id, vc.voucher_no as cost_voucher_no,
                    (select coalesce(sum(t.cost_amount), 0) from trade_lines t where t.voucher_id = s.claim_voucher_id) as claim_value,
-                   (select coalesce(sum(t.cost_amount), 0) from trade_lines t where t.voucher_id = s.out_voucher_id) as cost_value
+                   (select coalesce(sum(t.cost_amount), 0) from trade_lines t where t.voucher_id = s.out_voucher_id) as cost_value,
+                   'draft' in (coalesce(vr.status, ''), coalesce(vk.status, ''), coalesce(vo.status, ''), coalesce(vc.status, '')) as unposted
             from subcontract_settlements s left join warehouses w on w.id = s.return_warehouse_id
             left join vouchers vr on vr.id = s.return_voucher_id left join vouchers vk on vk.id = s.claim_voucher_id
             left join vouchers vo on vo.id = s.out_voucher_id left join vouchers vc on vc.id = s.cost_voucher_id
@@ -1188,7 +1201,6 @@ public static class SubcontractEndpoints
         {
             if (receiptIns.Count == 0) throw new ErpException("Lệnh chưa nhận thành phẩm — NVL còn lại không tính vào giá thành được (nhận lại kho hoặc bắt bồi thường).");
             if (receiptIns.Any(r => r.Status != "posted")) throw new ErpException("Có phiếu nhập thành phẩm của lệnh chưa ghi sổ — ghi sổ trước khi tính NVL còn lại vào giá thành.");
-            if (!i.Post) throw new ErpException("Tính NVL còn lại vào giá thành: chọn ghi sổ (chứng từ chi phí cộng vào giá trị thành phẩm đã nhập).");
         }
 
         async Task<long?> OutAsync(string treatment, Func<List<StockLine>, Task<long>> make)

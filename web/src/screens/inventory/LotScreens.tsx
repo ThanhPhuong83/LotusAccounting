@@ -32,8 +32,8 @@ type LotOption = { item_id: number; item_code: string; item_name: string; unit: 
 /** Chọn mặt hàng + lô (danh sách lô đã nhập của mặt hàng, mới nhất trước). */
 function LotPicker({ itemId, lot, onChange }: { itemId: number | null; lot: string | null; onChange: (itemId: number | null, lot: string | null) => void }) {
   const items = useCatalog('items');
-  const itemOpts = useMemo<ComboOption[]>(() => items.filter((i) => i.item_type !== 'service')
-    .map((i) => ({ value: String(i.id), code: i.code, label: i.name, sub: i.track_lot ? 'theo dõi lô' : i.cost_method === 'specific' ? 'đích danh' : undefined })), [items]);
+  const itemOpts = useMemo<ComboOption[]>(() => items.filter((i) => i.item_type !== 'service' && (i.track_lot || i.cost_method === 'specific' || i.id === itemId))
+    .map((i) => ({ value: String(i.id), code: i.code, label: i.name, sub: i.track_lot ? 'theo dõi lô' : i.cost_method === 'specific' ? 'đích danh' : undefined })), [items, itemId]);
   const [lots, setLots] = useState<LotOption[]>([]);
   useEffect(() => {
     if (!itemId) { setLots([]); return; }

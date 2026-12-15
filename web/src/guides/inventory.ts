@@ -241,7 +241,7 @@ Lập biên bản kiểm kê một kho: phần mềm chụp số tồn sổ sác
 - Hàng thừa: phiếu nhập kho Nợ TK kho / Có 3381 theo giá bình quân sổ sách; không có thì lấy giá mua của mặt hàng.
 - Hàng thiếu: phiếu xuất kho Nợ 1381 / Có TK kho theo giá xuất.
 - Kiểm kê theo vị trí: thừa ở ngăn này, thiếu ở ngăn kia thì lập phiếu điều chuyển vị trí, không hạch toán; chỉ phần thừa, thiếu thật của cả kho mới lập phiếu nhập, xuất.
-- Các phiếu mang ngày kiểm kê và ghi sổ ngay. Khi có quyết định xử lý, kết chuyển 3381, 1381 bằng [[gl/journal-vouchers]].
+- Các phiếu mang ngày kiểm kê. Giữ tick Ghi sổ phiếu ngay để ghi sổ luôn; bỏ tick khi phiếu phải qua duyệt: biên bản hiện Chờ ghi sổ, trình duyệt phiếu, duyệt xong hoặc bấm Ghi sổ thì phần mềm ghi sổ cả phiếu thừa và phiếu thiếu. Khi có quyết định xử lý, kết chuyển 3381, 1381 bằng [[gl/journal-vouchers]].
 
 # Phần mềm tự kiểm tra
 - Mọi dòng phải có số thực tế, không âm; còn sót thì báo số mặt hàng chưa nhập.
@@ -364,9 +364,10 @@ Ghép nhiều linh kiện thành một mặt hàng (lắp ráp) hoặc tháo m�
 5. Bấm Lưu lệnh. Lệnh ở trạng thái Chưa thực hiện, chưa ảnh hưởng kho.
 
 # Thực hiện, huỷ thực hiện
-1. Chọn lệnh, bấm Thực hiện, chọn Ngày hạch toán, giữ tick Ghi sổ luôn, bấm Thực hiện.
+1. Chọn lệnh, bấm Thực hiện, chọn Ngày hạch toán, giữ tick Ghi sổ luôn, bấm Thực hiện. Lệnh phải qua duyệt thì bỏ tick: các phiếu là phiếu nháp, lệnh hiện Chờ ghi sổ; trình duyệt phiếu xuất, duyệt xong phần mềm ghi sổ cả bộ.
 2. Số phiếu xuất, phiếu chi phí, phiếu nhập hiện trên lưới; bấm vào số để mở.
-3. Làm sai thì bấm Huỷ thực hiện: các phiếu đã lập bị xoá, lệnh trở về chưa thực hiện để sửa.
+3. Lệnh Chờ ghi sổ: bấm Ghi sổ để ghi sổ cả bộ phiếu theo thứ tự xuất → chi phí → nhập; giá trị phiếu nhập tính lại theo giá xuất lúc ghi sổ.
+4. Làm sai thì bấm Huỷ thực hiện: các phiếu đã lập bị xoá, lệnh trở về chưa thực hiện để sửa.
 
 # Các ô / cột chính
 - Lô xuất: linh kiện tính giá đích danh hoặc theo dõi lô; trống thì tự chọn lô nhập trước, thiếu thì lấy thêm lô sau. Lệnh tháo dỡ chọn ở Lô hàng tháo; mỗi lệnh chỉ tháo được hàng của một lô.
@@ -385,7 +386,7 @@ Ghép nhiều linh kiện thành một mặt hàng (lắp ráp) hoặc tháo m�
 - Huỷ thực hiện bị chặn khi kỳ đã khoá hoặc hàng nhập vào đã xuất tiếp làm tồn âm.
 
 # Lưu ý
-! Các phiếu do lệnh lập không sửa, xoá, ghi sổ riêng được ở màn phiếu nhập, phiếu xuất. Nếu đã bỏ tick Ghi sổ luôn thì phải Huỷ thực hiện rồi Thực hiện lại để ghi sổ.
+! Các phiếu do lệnh lập không sửa, xoá riêng được ở màn phiếu nhập, phiếu xuất. Ghi sổ một phiếu của bộ (ở màn chứng từ hoặc sau khi duyệt) sẽ ghi sổ cả bộ.
 ! Xoá lệnh đã thực hiện sẽ xoá luôn các phiếu của lệnh.
 - Sau khi chạy [[inventory/recalc-cost]], giá trị phiếu nhập tự cập nhật theo giá xuất mới.
 - Làm tròn đơn giá có thể lệch vài đồng; phần mềm báo để kiểm tra số dư TK 154.
@@ -417,7 +418,7 @@ Theo dõi việc thuê bên ngoài gia công: giao nguyên vật liệu (NVL), n
 
 # Quyết toán
 1. Bấm Quyết toán, chọn Ngày quyết toán, Kho nhận lại NVL.
-2. Chia hết số còn ở bên gia công vào Nhận lại kho, Bắt bồi thường, Tính vào giá thành; NVL theo dõi serial thì chọn serial cho từng ô. Bấm Quyết toán: lệnh đóng.
+2. Chia hết số còn ở bên gia công vào Nhận lại kho, Bắt bồi thường, Tính vào giá thành; NVL theo dõi serial thì chọn serial cho từng ô. Giữ tick Ghi sổ để ghi sổ luôn; bỏ tick khi chứng từ quyết toán phải qua duyệt. Bấm Quyết toán: lệnh đóng.
 3. Cần sửa thì bấm Huỷ quyết toán: chứng từ quyết toán bị xoá, lệnh mở lại.
 
 # Hạch toán phần mềm tự sinh
@@ -434,7 +435,8 @@ Theo dõi việc thuê bên ngoài gia công: giao nguyên vật liệu (NVL), n
 - Ngày quyết toán không trước lần giao, nhận cuối; mọi NVL còn lại phải xử lý đúng bằng số còn.
 
 # Lưu ý
-! Chứng từ do lệnh lập không sửa, xoá, ghi sổ được ở màn chứng từ. Lần giao lỡ bỏ tick Ghi sổ thì xoá rồi lập lại; lần nhận thì mở ra, tick Ghi sổ và lưu.
+! Chứng từ do lệnh lập không sửa, xoá được ở màn chứng từ. Chứng từ còn nháp hiện liên kết Ghi sổ trên thẻ của lệnh: bấm để ghi sổ cả bộ (lần nhận: xuất NVL, phí, chi phí rồi nhập thành phẩm). Trình duyệt một chứng từ của bộ, duyệt xong cũng ghi sổ cả bộ.
+- Phần Tính vào giá thành khi quyết toán chỉ ghi sổ được sau khi phiếu nhập thành phẩm của các lần nhận đã ghi sổ.
 - Thẻ NVL tại bên gia công đối chiếu số theo lệnh với tồn sổ kho; chênh lệch là hàng ở kho đó không qua lệnh hoặc chưa xử lý.
 - Sau khi chạy [[inventory/recalc-cost]], giá trị thành phẩm tự cập nhật theo giá NVL mới.
 
@@ -676,6 +678,7 @@ Khai hàng loạt vị trí trong kho và xếp hàng đang "chưa xếp vị tr
 - Các dòng cùng kho, cùng ngày được gom thành một phiếu điều chuyển vị trí; số phiếu hiện ở cột Ghi chú của kết quả.
 
 # Phần mềm tự kiểm tra
+- Nhập tệp Xếp hàng vào vị trí cần thêm quyền lập / sửa chứng từ vì phần mềm lập phiếu điều chuyển vị trí.
 - Tệp .xlsx tối đa 10 MB, 5.000 dòng; thiếu cột bắt buộc thì từ chối cả tệp.
 - Chỉ ghi khi không còn dòng lỗi nào: có một dòng lỗi là không dòng nào được ghi.
 - Kho, vị trí, mặt hàng phải có sẵn; dịch vụ không xếp vị trí được; trùng kho + mã vị trí trong tệp vị trí là lỗi.
@@ -743,7 +746,7 @@ Kiểm tra chất lượng hàng nhập kho: ghi kết quả từng chỉ tiêu,
 # Trước khi bắt đầu
 - Mặt hàng tick Kiểm tra chất lượng khi nhập ở [[inventory/items]].
 - Loại phiếu nhập phải kiểm chọn ở [[sys/settings]]: hoá đơn mua, nhập kho từ nhà cung cấp, thành phẩm sản xuất / lắp ráp, hàng bán bị trả lại.
-- Quyền: xem chứng từ để mở màn; ghi kết quả kiểm để lập kế hoạch, ghi kết quả; kết luận kiểm tra để kết luận, xử lý. Hai thẻ báo cáo cần quyền xem báo cáo.
+- Quyền: xem chứng từ để mở màn; ghi kết quả kiểm để lập kế hoạch, ghi kết quả; kết luận kiểm tra để kết luận, xử lý. Hai thẻ báo cáo cần quyền xem chứng từ hoặc xem báo cáo.
 
 # Lập kế hoạch kiểm
 1. Thẻ Kế hoạch kiểm, bấm Thêm kế hoạch kiểm.
@@ -794,7 +797,7 @@ Lập và theo dõi hồ sơ thu hồi sản phẩm theo lô. Hồ sơ chụp k�
 # Trước khi bắt đầu
 - Mặt hàng phải tick Theo dõi lô hoặc tính giá Đích danh ở [[inventory/items]], để phiếu xuất chỉ ra lô. Không thì hồ sơ không tìm được khách đã mua và không chặn được lô.
 - Nên xem trước ở [[inventory/lot-trace]]; nút Lập hồ sơ thu hồi ở đó mở sẵn mặt hàng và lô.
-- Quyền: xem chứng từ để mở màn; lập / cập nhật hồ sơ thu hồi để lập, sửa; đóng / mở lại / xoá hồ sơ là quyền riêng. Chọn lô khi lập hồ sơ cần thêm quyền xem báo cáo.
+- Quyền: xem chứng từ để mở màn; lập / cập nhật hồ sơ thu hồi để lập, sửa; đóng / mở lại / xoá hồ sơ là quyền riêng.
 
 # Lập hồ sơ
 1. Bấm Lập hồ sơ; chọn mặt hàng, số lô.
@@ -820,6 +823,7 @@ Lập và theo dõi hồ sơ thu hồi sản phẩm theo lô. Hồ sơ chụp k�
 - Bỏ tick Chặn lô rồi bấm Lưu thông tin để bỏ chặn mà chưa đóng hồ sơ.
 
 # Phần mềm tự kiểm tra
+- Ô chọn mặt hàng khi tìm lô chỉ có mặt hàng theo dõi lô hoặc tính giá đích danh.
 - Mỗi mặt hàng + lô chỉ một hồ sơ đang mở.
 - Đã thông báo, Đã thu hồi phải có ngày thông báo, không trước ngày lập hồ sơ; Không thu hồi được phải ghi lý do.
 - Đóng hồ sơ khi không còn khách ở Chưa liên hệ hoặc Đã thông báo; ngày đóng không trước ngày lập.
@@ -862,7 +866,7 @@ Tra cứu từng số serial: đang ở kho nào, đã bán cho khách nào, đ�
 - Giấy bảo hành chỉ in khi serial đang ở tình trạng Đã bán và lần bán có thời hạn bảo hành.
 
 # Lưu ý
-- Mỗi lần tìm đọc tối đa 5.000 serial rồi mới lọc theo tình trạng. Đơn vị có nhiều serial nên chọn mặt hàng trước, không thì kết quả lọc có thể thiếu.
+- Lọc theo tình trạng trên toàn bộ serial; mỗi lần tìm hiện tối đa 5.000 kết quả, nhiều hơn thì chọn mặt hàng hoặc gõ thêm số serial.
 - Hoá đơn bán lập từ phiếu giao hàng không ghi serial; serial nằm ở phiếu giao.
 - Muốn sửa serial ghi sai: sửa trên chứng từ gốc, hoặc ở tồn đầu kỳ nếu là hàng có sẵn.
 - Cả hai lưới xuất Excel được.
@@ -939,6 +943,7 @@ Tính lại giá xuất kho theo tháng. Khi ghi sổ phiếu xuất, hàng bìn
 - Số lượng, giá bán, doanh thu, thuế không đổi.
 
 # Phần mềm tự kiểm tra
+- Khoảng tháng chọn nằm trước ngày bắt đầu dùng phần mềm thì không có tháng nào được tính: phần mềm báo để chọn lại.
 - Mỗi lần tính tối đa 24 tháng; các tháng tính lần lượt vì tồn cuối tháng trước là đầu tháng sau.
 - Gặp tháng đã khoá sổ thì dừng và báo lỗi — [[gl/periods]]. Các tháng tính xong trước đó vẫn được giữ.
 - Mỗi đơn vị chỉ một người tính tại một thời điểm. Trong lúc tính, người khác sửa chứng từ đang được tính có thể bị báo thử lại sau.

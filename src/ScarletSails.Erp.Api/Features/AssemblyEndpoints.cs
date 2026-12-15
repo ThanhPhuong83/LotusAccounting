@@ -64,6 +64,7 @@ public static class AssemblyEndpoints
                        (select coalesce(sum(t.cost_amount), 0) from trade_lines t where t.voucher_id = o.out_voucher_id) as value,
                        (select coalesce(sum(c.amount), 0) from assembly_order_costs c where c.order_id = o.id) as extra_cost,
                        o.cost_voucher_id, vc.voucher_no as cost_voucher_no,
+                       (o.status = 'done' and 'draft' in (vo.status, vi.status, coalesce(vc.status, 'posted'))) as unposted,
                        o.done_date::timestamp as done_date
                 from assembly_orders o join items i on i.id = o.product_id join warehouses w on w.id = o.warehouse_id
                 left join vouchers vo on vo.id = o.out_voucher_id left join vouchers vi on vi.id = o.in_voucher_id left join vouchers vc on vc.id = o.cost_voucher_id
@@ -307,7 +308,20 @@ public static class AssemblyEndpoints
     /// </summary>
     internal static async Task<bool> SyncAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, DateTime from, DateTime to)
     {
-        var orders = (await conn.QueryAsync<OrderRow>("""
+        var orders = await DoneOrdersAsync(conn, tx, companyId, from, to, null);
+        var changed = false;
+        foreach (var o in orders) changed |= await SyncOrderAsync(conn, tx, companyId, userId, o);
+        return changed;
+    }
+
+    /// <summary>Một lệnh đã thực hiện: lấy lại giá trị phiếu nhập theo giá xuất hiện tại (trước khi ghi sổ bộ phiếu nháp của lệnh).</summary>
+    internal static async Task SyncOneAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, int orderId)
+    {
+        foreach (var o in await DoneOrdersAsync(conn, tx, companyId, null, null, orderId)) await SyncOrderAsync(conn, tx, companyId, userId, o);
+    }
+
+    private static async Task<List<OrderRow>> DoneOrdersAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, DateTime? from, DateTime? to, int? orderId)
+        => (await conn.QueryAsync<OrderRow>("""
             select o.id as "Id", o.kind as "Kind", o.order_no as "OrderNo", o.order_date::timestamp as "OrderDate", o.product_id as "ProductId",
                    o.quantity as "Quantity", o.warehouse_id as "WarehouseId", o.description as "Description", o.status as "Status",
                    o.out_voucher_id as "OutVoucherId", o.in_voucher_id as "InVoucherId", o.cost_voucher_id as "CostVoucherId",
@@ -315,34 +329,32 @@ public static class AssemblyEndpoints
                    array_to_string(o.serials, chr(10)) as "SerialText", o.lot_no as "LotNo", o.expiry_date::timestamp as "ExpiryDate"
             from assembly_orders o join vouchers v on v.id = o.in_voucher_id
             where o.company_id = @companyId and o.status = 'done' and o.out_voucher_id is not null
-              and v.posting_date between @from::date and @to::date
+              and (@from::date is null or v.posting_date between @from::date and @to::date) and (@orderId::int is null or o.id = @orderId)
             order by v.posting_date, o.id
-            """, new { companyId, from, to }, tx)).ToList();
-        var changed = false;
-        foreach (var o in orders)
-        {
-            var cost = await conn.ExecuteScalarAsync<decimal>("select coalesce(sum(cost_amount), 0) from trade_lines where voucher_id = @id", new { id = o.OutVoucherId }, tx);
-            // + chi phí thêm đã ghi Nợ 154 (phiếu kế toán của lệnh — không sửa riêng được).
-            if (o.CostVoucherId is long cv)
-                cost += await conn.ExecuteScalarAsync<decimal>("select coalesce(total_amount_vnd, 0) from vouchers where id = @cv", new { cv }, tx);
-            var lines = (await Lines(conn, tx, o.Id)).ToList();
-            var (target, _) = InLines(o, lines, cost);
-            var current = (await conn.QueryAsync<(long Id, decimal Price)>(
-                "select id, unit_price from trade_lines where voucher_id = @id order by line_no", new { id = o.InVoucherId }, tx)).ToList();
-            if (current.Count != target.Count) continue;
-            var diff = false;
-            for (var k = 0; k < current.Count; k++)
-                if (current[k].Price != target[k].UnitPrice)
-                {
-                    await conn.ExecuteAsync("update trade_lines set unit_price = @p where id = @id", new { p = target[k].UnitPrice, id = current[k].Id }, tx);
-                    diff = true;
-                }
-            if (!diff) continue;
-            var posted = await conn.ExecuteScalarAsync<string>("select status from vouchers where id = @id", new { id = o.InVoucherId }, tx) == "posted";
-            await TradeService.RebuildInTxAsync(conn, tx, companyId, userId, o.InVoucherId!.Value, posted);
-            changed = true;
-        }
-        return changed;
+            """, new { companyId, from, to, orderId }, tx)).ToList();
+
+    private static async Task<bool> SyncOrderAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, OrderRow o)
+    {
+        var cost = await conn.ExecuteScalarAsync<decimal>("select coalesce(sum(cost_amount), 0) from trade_lines where voucher_id = @id", new { id = o.OutVoucherId }, tx);
+        // + chi phí thêm đã ghi Nợ 154 (phiếu kế toán của lệnh — không sửa riêng được).
+        if (o.CostVoucherId is long cv)
+            cost += await conn.ExecuteScalarAsync<decimal>("select coalesce(total_amount_vnd, 0) from vouchers where id = @cv", new { cv }, tx);
+        var lines = (await Lines(conn, tx, o.Id)).ToList();
+        var (target, _) = InLines(o, lines, cost);
+        var current = (await conn.QueryAsync<(long Id, decimal Price)>(
+            "select id, unit_price from trade_lines where voucher_id = @id order by line_no", new { id = o.InVoucherId }, tx)).ToList();
+        if (current.Count != target.Count) return false;
+        var diff = false;
+        for (var k = 0; k < current.Count; k++)
+            if (current[k].Price != target[k].UnitPrice)
+            {
+                await conn.ExecuteAsync("update trade_lines set unit_price = @p where id = @id", new { p = target[k].UnitPrice, id = current[k].Id }, tx);
+                diff = true;
+            }
+        if (!diff) return false;
+        var posted = await conn.ExecuteScalarAsync<string>("select status from vouchers where id = @id", new { id = o.InVoucherId }, tx) == "posted";
+        await TradeService.RebuildInTxAsync(conn, tx, companyId, userId, o.InVoucherId!.Value, posted);
+        return true;
     }
 
     private static (List<TradeLineInput> Lines, bool Exact) InLines(OrderRow o, List<LineRow> lines, decimal cost)

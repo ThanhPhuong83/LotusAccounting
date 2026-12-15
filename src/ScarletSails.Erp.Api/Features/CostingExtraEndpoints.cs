@@ -133,7 +133,8 @@ public static class CostingExtraEndpoints
 
         var r = api.MapGroup("/reports").RequireAuthorization().CompanyScope();
 
-        // NVL thực tế (phiếu xuất kho ghi Nợ 621 đã ghi sổ) so với định mức của thành phẩm nhập kho trong kỳ (phiếu nhập kho ghi Có 154).
+        // NVL thực tế (phiếu xuất kho ghi Nợ 621 đã ghi sổ, trừ NVL dùng không hết nhập lại kho — phiếu nhập ghi Có 621) so với định mức của thành phẩm
+        // nhập kho trong kỳ (phiếu nhập kho ghi Có 154), theo định mức có hiệu lực tại ngày nhập kho (085).
         r.MapGet("/material-usage", async (HttpContext ctx, Db db, DateTime? from, DateTime? to) =>
         {
             var companyId = ctx.CompanyId();
@@ -148,14 +149,26 @@ public static class CostingExtraEndpoints
                   and v.posting_date between @fromDate::date and @toDate::date
                 group by t.item_id
                 """;
-            var actual = (await conn.QueryAsync<UsageRow>(string.Format(Lines, "t.cost_amount"), new { companyId, type = "XK", acc = "621%", fromDate, toDate })).ToList();
+            var issued = (await conn.QueryAsync<UsageRow>(string.Format(Lines, "t.cost_amount"), new { companyId, type = "XK", acc = "621%", fromDate, toDate })).ToList();
+            var returned = (await conn.QueryAsync<UsageRow>(string.Format(Lines, "t.quantity * t.unit_price"), new { companyId, type = "NK", acc = "621%", fromDate, toDate })).ToList();
+            var actual = issued.Concat(returned.Select(x => new UsageRow(x.ItemId, -x.Qty, -x.Value))).GroupBy(x => x.ItemId)
+                .Select(x => new UsageRow(x.Key, x.Sum(y => y.Qty), x.Sum(y => y.Value))).ToList();
             var output = (await conn.QueryAsync<UsageRow>(string.Format(Lines, "t.quantity * t.unit_price"), new { companyId, type = "NK", acc = "154%", fromDate, toDate })).ToList();
-            var bom = (await conn.QueryAsync<BomRow>("""
-                select product_id as "ProductId", material_id as "MaterialId", quantity as "Quantity", loss_rate as "LossRate"
-                from item_boms where company_id = @companyId
-                """, new { companyId })).ToList();
-            var std = bom.Where(b => output.Any(o => o.ItemId == b.ProductId)).GroupBy(b => b.MaterialId)
-                .ToDictionary(x => x.Key, x => x.Sum(b => output.First(o => o.ItemId == b.ProductId).Qty * b.Quantity * (1 + b.LossRate / 100)));
+            const string BomAtDate = """
+                join (select product_id, material_id, quantity, loss_rate, valid_from, null::date as valid_to from item_boms where company_id = @companyId
+                      union all
+                      select product_id, material_id, quantity, loss_rate, valid_from, valid_to from item_bom_history where company_id = @companyId) b
+                  on b.product_id = t.item_id and (b.valid_from is null or b.valid_from <= v.posting_date) and (b.valid_to is null or b.valid_to >= v.posting_date)
+                """;
+            var need = (await conn.QueryAsync<(int ProductId, int MaterialId, decimal Qty)>($"""
+                select t.item_id, b.material_id, round(sum(t.quantity * b.quantity * (1 + b.loss_rate / 100)), 6)
+                from trade_lines t join vouchers v on v.id = t.voucher_id
+                {BomAtDate}
+                where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = 'NK' and v.header_account like '154%'
+                  and v.posting_date between @fromDate::date and @toDate::date
+                group by t.item_id, b.material_id
+                """, new { companyId, fromDate, toDate })).ToList();
+            var std = need.GroupBy(x => x.MaterialId).ToDictionary(x => x.Key, x => x.Sum(y => y.Qty));
             var ids = actual.Select(a => a.ItemId).Concat(std.Keys).Concat(output.Select(o => o.ItemId)).Distinct().ToArray();
             var items = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit, decimal Price)>(
                 "select id, code, name, unit, purchase_price from items where id = any(@ids)", new { ids })).ToDictionary(x => x.Id);
@@ -180,7 +193,7 @@ public static class CostingExtraEndpoints
                 products = output.Select(o => new
                 {
                     item_id = o.ItemId, item_code = items[o.ItemId].Code, item_name = items[o.ItemId].Name, unit = items[o.ItemId].Unit,
-                    quantity = o.Qty, value = o.Value, has_bom = bom.Any(b => b.ProductId == o.ItemId),
+                    quantity = o.Qty, value = o.Value, has_bom = need.Any(b => b.ProductId == o.ItemId),
                 }).OrderBy(x => x.item_code),
             });
         }).RequirePerm(Perm.ReportView);

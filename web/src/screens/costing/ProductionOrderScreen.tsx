@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, CheckCircle2, ClipboardCheck, ListOrdered, PackageMinus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, XCircle } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
@@ -42,13 +42,15 @@ export type ProductionPrefill = { job_id: number | null; description: string; du
  * hoàn thành theo ngày; cuối kỳ màn Tính giá thành lấy SL hoàn thành trong tháng để nhập kho thành phẩm theo giá thành.
  */
 export function ProductionOrderScreen() {
-  const [status, setStatus] = useState<Status | ''>('open');
+  const [drill] = useState(() => takeDrill<{ prefill?: ProductionPrefill; open?: number }>('costing/production-orders'));
+  const openId = useRef(drill?.open ?? null);
+  const [status, setStatus] = useState<Status | ''>(drill?.open ? '' : 'open');
   const [rows, setRows] = useState<OrderRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<OrderRow | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [tab, setTab] = useState<Tab>('lines');
-  const [prefill] = useState(() => takeDrill<{ prefill?: ProductionPrefill }>('costing/production-orders')?.prefill ?? null);
+  const prefill = drill?.prefill ?? null;
   const [editing, setEditing] = useState<Detail | 'new' | null>(prefill ? 'new' : null);
   const [completing, setCompleting] = useState(false);
   const [selComp, setSelComp] = useState<Completion | null>(null);
@@ -74,7 +76,10 @@ export function ProductionOrderScreen() {
     try {
       const r = await get<OrderRow[]>('/production-orders', { status: status || undefined });
       setRows(r);
-      setSel((s) => (s ? r.find((x) => x.id === s.id) ?? null : null));
+      // Mở từ màn khác (hoạch định nhu cầu): chọn đúng lệnh được bấm.
+      const want = openId.current;
+      openId.current = null;
+      setSel((s) => (want ? r.find((x) => x.id === want) ?? null : s ? r.find((x) => x.id === s.id) ?? null : null));
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {

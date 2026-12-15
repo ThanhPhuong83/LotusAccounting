@@ -57,10 +57,13 @@ export function MrpScreen() {
   const [selItem, setSelItem] = useState<number | null>(null);
   const [orderDate, setOrderDate] = useState<string | null>(isoToday());
   const [requester, setRequester] = useState<number | null>(null);
+  /** Kho xuất NVL / kho nhập thành phẩm ghi vào lệnh sản xuất lập từ đây (phiếu Xuất NVL lấy theo lệnh). */
+  const [moWh, setMoWh] = useState<{ out: number | null; into: number | null }>({ out: null, into: null });
   const [busy, setBusy] = useState(false);
 
   const supplierOpts = useMemo<ComboOption[]>(
     () => partners.filter((x) => x.is_active && x.is_supplier).map((x) => ({ value: String(x.id), code: x.code, label: x.name })), [partners]);
+  const ownWh = useMemo<ComboOption[]>(() => warehouses.filter((w) => w.is_active && !w.is_subcontract).map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [warehouses]);
   const employeeOpts = useMemo<ComboOption[]>(
     () => partners.filter((x) => x.is_active && x.is_employee).map((x) => ({ value: String(x.id), code: x.code, label: x.name })), [partners]);
 
@@ -128,7 +131,8 @@ export function MrpScreen() {
       if (noSup.length) return toast(`Chưa chọn nhà cung cấp cho: ${noSup.join(', ')}.`, 'error');
     }
     if (kind === 'PR' && !requester) return toast('Chọn người đề nghị (nhân viên) trước khi lập đề nghị mua.', 'error');
-    const what = kind === 'MO' ? <>Lập <b>{list.length}</b> lệnh sản xuất (mỗi lệnh dự kiến một lệnh; ngày lệnh = ngày bắt đầu sản xuất)?</>
+    const what = kind === 'MO' ? <>Lập <b>{list.length}</b> lệnh sản xuất (mỗi lệnh dự kiến một lệnh; ngày lệnh = ngày bắt đầu sản xuất)?
+      {!moWh.out && <span className="muted"> Chưa chọn kho xuất NVL — phiếu Xuất NVL của lệnh phải chọn kho từng dòng.</span>}</>
       : kind === 'PO' ? <>Lập <b>{nSup}</b> đơn mua hàng cho {list.length} lệnh dự kiến (mỗi nhà cung cấp một đơn; ngày giao = ngày cần sớm nhất)?</>
         : <>Lập <b>một</b> đề nghị mua hàng gồm {list.length} lệnh dự kiến?</>;
     if (!(await confirmDialog(what, { title: 'Chuyển lệnh dự kiến', okText: 'Lập' }))) return;
@@ -136,6 +140,7 @@ export function MrpScreen() {
     try {
       const r = await post<{ kind: string; id: number; no: string }[]>(`/mrp/runs/${run.id}/convert`, {
         kind, order_date: orderDate, requester_id: kind === 'PR' ? requester : null,
+        warehouse_id: kind === 'MO' ? moWh.out : null, finished_warehouse_id: kind === 'MO' ? moWh.into : null,
         lines: list.map((o) => ({ id: o.id, quantity: pick[o.id].qty, supplier_id: pick[o.id].supplier, unit_price: pick[o.id].price })),
       });
       toast(`Đã lập: ${r.map((x) => x.no).join(', ')}.`);
@@ -148,9 +153,9 @@ export function MrpScreen() {
     }
   }
   function openDoc(o: Planned) {
-    if (o.production_order_id) drillTo('costing/production-orders', {});
-    else if (o.order_kind === 'PR') drillTo('purchase/requests', {});
-    else if (o.order_id) drillTo('purchase/orders', {});
+    if (o.production_order_id) drillTo('costing/production-orders', { open: o.production_order_id });
+    else if (o.order_kind === 'PR') drillTo('purchase/requests', { open: o.order_id });
+    else if (o.order_id) drillTo('purchase/orders', { open: o.order_id });
   }
 
   const itemCols = useMemo<Column<ItemSum>[]>(() => [
@@ -219,6 +224,14 @@ export function MrpScreen() {
               ))}
             </div>
             <label className="tb-field">Ngày lập <DateInput value={orderDate} onChange={setOrderDate} /></label>
+            <span className="tb-field" style={{ width: 150 }} title="Kho xuất nguyên vật liệu của lệnh sản xuất">
+              <Combo value={moWh.out ? String(moWh.out) : null} options={ownWh} placeholder="Kho xuất NVL" allowClear dropdownWidth={300}
+                onChange={(v) => setMoWh({ ...moWh, out: v ? Number(v) : null })} />
+            </span>
+            <span className="tb-field" style={{ width: 150 }} title="Kho nhập thành phẩm của lệnh sản xuất">
+              <Combo value={moWh.into ? String(moWh.into) : null} options={ownWh} placeholder="Kho nhập TP" allowClear dropdownWidth={300}
+                onChange={(v) => setMoWh({ ...moWh, into: v ? Number(v) : null })} />
+            </span>
             <button className="btn" disabled={busy || !canEdit || chosenMake.length === 0} onClick={() => convert('MO')}>
               <Factory size={14} /> Lập lệnh sản xuất{chosenMake.length ? ` (${chosenMake.length})` : ''}
             </button>

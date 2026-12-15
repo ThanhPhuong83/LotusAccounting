@@ -56,17 +56,24 @@ public static class SerialEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            var rows = (await conn.QueryAsync<SerialRow>("""
+            // Tình trạng tính từ các lần nhập / xuất nên lọc sau khi đọc: đọc từng đợt tới khi đủ số dòng trả về (không lọc trên 5.000 dòng đầu).
+            const int Max = 5000;
+            var list = new List<object>();
+            for (var offset = 0; list.Count < Max; offset += Max)
+            {
+                var rows = (await conn.QueryAsync<SerialRow>("""
                 select s.id, s.serial_no, i.id as item_id, i.code as item_code, i.name as item_name, i.warranty_months
                 from serials s join items i on i.id = s.item_id
                 where s.company_id = @companyId and (@itemId::int is null or s.item_id = @itemId)
                   and (@q::text is null or s.serial_no ilike '%' || @q || '%' or i.code ilike '%' || @q || '%')
                   and (exists(select 1 from trade_line_serials m where m.serial_id = s.id) or exists(select 1 from opening_serials o where o.serial_id = s.id))
-                order by i.code, s.serial_no limit 5000
-                """, new { companyId, itemId, q = string.IsNullOrWhiteSpace(q) ? null : q.Trim() })).ToList();
-            var list = await DescribeAsync(conn, companyId, rows, DateTime.Today);
-            if (!string.IsNullOrWhiteSpace(status)) list = list.Where(x => ((dynamic)x).status == status).ToList();
-            return Results.Ok(list);
+                order by i.code, s.serial_no, s.id limit @Max offset @offset
+                """, new { companyId, itemId, q = string.IsNullOrWhiteSpace(q) ? null : q.Trim(), Max, offset })).ToList();
+                var part = await DescribeAsync(conn, companyId, rows, DateTime.Today);
+                list.AddRange(string.IsNullOrWhiteSpace(status) ? part : part.Where(x => ((dynamic)x).status == status));
+                if (rows.Count < Max) break;
+            }
+            return Results.Ok(list.Take(Max));
         }).RequirePerm(Perm.VoucherView);
 
         // Lịch sử một serial: các lần nhập / xuất / chuyển (kể cả chứng từ chưa ghi sổ), phiếu bảo hành.

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 15/12/2026 — Sửa lỗi kho, giá thành (TODO đợt 4)
+- Lắp ráp, kiểm kê, gia công ngoài: phiếu nháp ghi sổ được (cả bộ), dùng được với quy trình duyệt.
+- Quyền xem truy xuất lô, thu hồi, kiểm tra chất lượng; nhập Excel xếp vị trí cần quyền lập chứng từ.
+- Tra cứu serial, Tính giá báo 0 tháng, sơ đồ quy trình kho.
+- So sánh NVL theo định mức thời kỳ, trừ NVL nhập lại; MRP lập lệnh có kho, mở đúng lệnh.
+
 ## 2026-12-15 — Mở đúng chứng từ từ báo cáo, chọn tài khoản con công nợ
 - Bấm đúp ở tổng hợp phát sinh theo vụ việc / mã thống kê, báo cáo tiền vay, số dư tiền theo ngày, sổ chữ T thì mở bảng kê chứng từ lọc đúng dòng đó. Sổ nhật ký chung bấm đúp mở chứng từ.
 - Bảng kê chứng từ lọc được theo mã thống kê và tìm được dòng chưa ghi đối tượng, vụ việc, mã thống kê.

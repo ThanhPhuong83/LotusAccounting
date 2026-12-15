@@ -262,6 +262,7 @@ public static class ApprovalEndpoints
             {
                 await using var tx = await conn.BeginTransactionAsync();
                 await DocScopeAsync(ctx, conn, tx, i.VoucherId, i.CashRequestId, i.OrderId);
+                if (i.VoucherId is long linked) await LinkedPosting.RefreshDraftAsync(conn, tx, companyId, ctx.UserId(), linked);
                 var d = await LoadDocAsync(conn, tx, companyId, i.VoucherId, i.CashRequestId, forUpdate: true, orderId: i.OrderId);
                 reqId = await SubmitAsync(conn, tx, companyId, ctx.UserId(), d, i.Note, BudgetOverride.Of(ctx, i.BudgetOverrideReason));
                 st = await conn.QuerySingleAsync<(string, bool, string)>("select status, auto_post, doc_no from approval_requests where id = @reqId", new { reqId }, tx);
@@ -447,6 +448,11 @@ public static class ApprovalEndpoints
         {
             logs.CreateLogger("Approval").LogWarning("Tự ghi sổ {No} sau khi duyệt lỗi: {Msg}", docNo, e.Message);
             return (false, $"Đã duyệt nhưng chưa ghi sổ được {docNo}: {e.Message}");
+        }
+        // Bộ phiếu của lệnh (lắp ráp, gia công, kiểm kê) ghi sổ cùng nhau: còn phiếu khác chưa duyệt thì chờ — duyệt xong phiếu cuối sẽ ghi sổ cả bộ.
+        catch (PostgresException e) when (e.SqlState == "ER001")
+        {
+            return (false, $"Đã duyệt {docNo}, chưa ghi sổ: {e.MessageText}");
         }
     }
 

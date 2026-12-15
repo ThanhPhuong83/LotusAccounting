@@ -96,11 +96,12 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     intro: 'Nhập kho, xuất kho, chuyển kho; định kỳ kiểm kê; cuối kỳ tính giá xuất kho rồi xem tổng hợp nhập xuất tồn.',
     stages: [
       { title: 'Nhập kho', nodes: ['inventory/receipts', 'inventory/opening'] },
-      { title: 'Xuất, chuyển kho', hint: 'Xuất NVL theo lệnh sản xuất', nodes: ['inventory/issues', 'inventory/transfers', 'inventory/production-orders', 'inventory/assembly'] },
-      { title: 'Kiểm kê, vị trí', hint: 'Xếp hàng vào ngăn / kệ', nodes: ['inventory/stocktakes', 'inventory/bin-moves'] },
+      { title: 'Xuất, chuyển kho', hint: 'Xuất NVL theo lệnh sản xuất', nodes: ['inventory/issues', 'inventory/transfers', 'inventory/production-orders', 'inventory/assembly', 'inventory/subcontract'] },
+      { title: 'Kiểm tra chất lượng', hint: 'Kết luận hàng nhập, xử lý hàng không đạt, thu hồi lô', nodes: ['inventory/quality', 'inventory/recalls'] },
+      { title: 'Kiểm kê, vị trí', hint: 'Xếp hàng vào ngăn / kệ', nodes: ['inventory/stocktakes', 'inventory/cycle-count', 'inventory/bin-moves'] },
       { title: 'Tính giá xuất', hint: 'Bình quân, FIFO, đích danh', nodes: ['inventory/recalc-cost'] },
     ],
-    reports: ['inventory/charts', 'inventory/stock-summary', 'inventory/stock-by-account', 'inventory/item-ledger', 'inventory/by-warehouse', 'inventory/lot-expiry', 'inventory/slow-moving', 'inventory/bin-stock'],
+    reports: ['inventory/charts', 'inventory/stock-summary', 'inventory/stock-by-account', 'inventory/item-ledger', 'inventory/by-warehouse', 'inventory/lot-expiry', 'inventory/lot-trace', 'inventory/serials', 'inventory/slow-moving', 'inventory/bin-stock'],
     catalogs: ['inventory/items', 'inventory/item-groups', 'inventory/warehouses', 'inventory/bins', 'inventory/excel-import'],
   },
   costing: {

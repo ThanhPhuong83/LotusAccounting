@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Boxes, ListRestart, Pencil, Play, Plus, RefreshCw, Trash2, Undo2, Unplug } from 'lucide-react';
+import { BookCheck, Boxes, ListRestart, Pencil, Play, Plus, RefreshCw, Trash2, Undo2, Unplug } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -19,7 +19,7 @@ type OrderRow = {
   id: number; kind: Kind; order_no: string; order_date: string; status: 'draft' | 'done'; quantity: number; description: string | null;
   product_code: string; product_name: string; unit: string; warehouse_code: string; bin_code: string | null; lines: number;
   out_voucher_id: number | null; out_voucher_no: string | null; in_voucher_id: number | null; in_voucher_no: string | null; value: number; done_date: string | null;
-  extra_cost: number; cost_voucher_id: number | null; cost_voucher_no: string | null;
+  extra_cost: number; cost_voucher_id: number | null; cost_voucher_no: string | null; unposted: boolean;
 };
 /** Chi phí thêm của lệnh (nhân công, thuê gia công, dịch vụ…): Nợ 154 / Có TK đối ứng khi thực hiện, cộng vào giá trị nhập kho. */
 type CostLine = { description: string; account: string | null; partner_id: number | null; amount: number | null };
@@ -198,6 +198,20 @@ export function AssemblyScreen() {
       setBusy(false);
     }
   }
+  /** Ghi sổ cả bộ phiếu nháp của lệnh (xuất, chi phí thêm, nhập) theo đúng thứ tự trong một lần. */
+  async function postDocs() {
+    if (!cur?.out_voucher_id) return;
+    setBusy(true);
+    try {
+      await post(`/trade-vouchers/${cur.out_voucher_id}/post`);
+      toast(`Đã ghi sổ phiếu của lệnh ${cur.order_no}.`);
+      await load(cur.id);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
   async function undo() {
     if (!cur || !(await confirmDialog(`Huỷ thực hiện lệnh ${cur.order_no}? Phiếu ${[cur.out_voucher_no, cur.cost_voucher_no, cur.in_voucher_no].filter(Boolean).join(', ')} sẽ bị xoá.`,
       { danger: true, okText: 'Huỷ thực hiện' }))) return;
@@ -233,8 +247,8 @@ export function AssemblyScreen() {
     { key: 'value', title: 'Giá trị linh kiện', width: 120, align: 'right', value: (r) => r.value, render: (r) => (r.status === 'done' ? fmtMoney(r.value) : ''), total: true },
     { key: 'extra_cost', title: 'Chi phí thêm', width: 110, align: 'right', value: (r) => r.extra_cost, render: (r) => (r.extra_cost ? fmtMoney(r.extra_cost) : ''), total: true },
     {
-      key: 'status', title: 'Trạng thái', width: 105, value: (r) => (r.status === 'done' ? 'Đã thực hiện' : 'Chưa thực hiện'),
-      render: (r) => <span className={'badge ' + (r.status === 'done' ? 'badge-ok' : '')}>{r.status === 'done' ? 'Đã thực hiện' : 'Chưa thực hiện'}</span>,
+      key: 'status', title: 'Trạng thái', width: 105, value: (r) => (r.status !== 'done' ? 'Chưa thực hiện' : r.unposted ? 'Chờ ghi sổ' : 'Đã thực hiện'),
+      render: (r) => <span className={'badge ' + (r.status !== 'done' ? '' : r.unposted ? 'badge-warn' : 'badge-ok')}>{r.status !== 'done' ? 'Chưa thực hiện' : r.unposted ? 'Chờ ghi sổ' : 'Đã thực hiện'}</span>,
     },
     {
       key: 'vouchers', title: 'Phiếu xuất / chi phí / nhập', width: 260, value: (r) => [r.out_voucher_no, r.cost_voucher_no, r.in_voucher_no].filter(Boolean).join(' / '),
@@ -260,6 +274,7 @@ export function AssemblyScreen() {
         <button className="btn" disabled={!canEdit || !cur || cur.status === 'done' || !detail} onClick={startEdit}><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!canEdit || !cur || cur.status === 'done'} onClick={() => cur && setExec({ id: cur.id, date: cur.order_date.slice(0, 10), post: true })}>
           <Play size={14} /> Thực hiện</button>
+        <button className="btn" disabled={busy || !canPost || !cur?.unposted} onClick={postDocs} title="Ghi sổ phiếu xuất, chi phí thêm, phiếu nhập đang nháp của lệnh"><BookCheck size={14} /> Ghi sổ</button>
         <button className="btn" disabled={!canEdit || !cur || cur.status !== 'done'} onClick={undo}><Undo2 size={14} /> Huỷ thực hiện</button>
         <button className="btn" disabled={!canEdit || !cur} onClick={remove}><Trash2 size={14} /> Xoá</button>
         <span className="grow" />
@@ -480,7 +495,7 @@ export function AssemblyScreen() {
           <div style={{ display: 'grid', gridTemplateColumns: '120px minmax(0, 1fr)', gap: 8, alignItems: 'center' }}>
             <label>Ngày hạch toán</label><DateInput value={exec.date} onChange={(v) => setExec({ ...exec, date: v ?? exec.date })} />
             <span />
-            <label className="tb-field"><input type="checkbox" checked={exec.post && canPost} disabled={!canPost} onChange={(e) => setExec({ ...exec, post: e.target.checked })} /> Ghi sổ luôn</label>
+            <label className="tb-field"><input type="checkbox" checked={exec.post && canPost} disabled={!canPost} onChange={(e) => setExec({ ...exec, post: e.target.checked })} /> Ghi sổ luôn (bỏ chọn khi phiếu phải duyệt)</label>
           </div>
         </Dialog>
       )}

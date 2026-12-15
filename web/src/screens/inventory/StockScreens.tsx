@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCheck, ClipboardCheck, Pencil, Plus, RefreshCw, Save, Trash2, Undo2 } from 'lucide-react';
+import { BookCheck, CheckCheck, ClipboardCheck, Pencil, Plus, RefreshCw, Save, Trash2, Undo2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -23,7 +23,7 @@ function GroupSelect({ value, onChange }: { value: number | null; onChange: (v: 
 
 type StRow = {
   id: number; stocktake_no: string; stocktake_date: string; warehouse_id: number; warehouse_code: string; warehouse_name: string;
-  description: string | null; members: string | null; status: 'draft' | 'done'; surplus_voucher_no: string | null; surplus_voucher_id: number | null;
+  description: string | null; members: string | null; status: 'draft' | 'done'; unposted?: boolean; surplus_voucher_no: string | null; surplus_voucher_id: number | null;
   shortage_voucher_no: string | null; shortage_voucher_id: number | null; lines: number; counted: number; diff_lines: number;
   surplus_value: number; shortage_value: number;
   /** Kiểm kê theo vị trí (149); phiếu điều chuyển vị trí tự lập khi xử lý chênh lệch. */
@@ -98,8 +98,8 @@ export function StocktakeScreen() {
       ),
     },
     {
-      key: 'status', title: 'Trạng thái', width: 120, align: 'center', value: (r) => (r.status === 'done' ? 'Đã xử lý' : 'Đang kiểm'),
-      render: (r) => <span className={'badge ' + (r.status === 'done' ? 'badge-ok' : 'badge-warn')}>{r.status === 'done' ? 'Đã xử lý' : 'Đang kiểm'}</span>,
+      key: 'status', title: 'Trạng thái', width: 120, align: 'center', value: (r) => (r.status !== 'done' ? 'Đang kiểm' : r.unposted ? 'Chờ ghi sổ' : 'Đã xử lý'),
+      render: (r) => <span className={'badge ' + (r.status === 'done' && !r.unposted ? 'badge-ok' : 'badge-warn')}>{r.status !== 'done' ? 'Đang kiểm' : r.unposted ? 'Chờ ghi sổ' : 'Đã xử lý'}</span>,
     },
   ], []);
 
@@ -254,18 +254,39 @@ export function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClos
     const nPlus = [...net.values()].filter((v) => v > 0).length;
     const nMinus = [...net.values()].filter((v) => v < 0).length;
     const nMoved = byBin ? [...net.keys()].filter((k) => lines.some((l) => l.item_id === k && diffQty(l) > 0) && lines.some((l) => l.item_id === k && diffQty(l) < 0)).length : 0;
+    let postNow = true;
     if (!(await confirmDialog(<>
       <p>Xử lý chênh lệch biên bản <b>{d?.header.stocktake_no}</b>:</p>
       <p>{nPlus > 0 ? <>Phiếu nhập kho hàng thừa ({nPlus} mặt hàng, khoảng {fmtMoney(surplus)}) — Nợ TK kho / Có 3381.</> : 'Không có hàng thừa.'}<br />
         {nMinus > 0 ? <>Phiếu xuất kho hàng thiếu ({nMinus} mặt hàng, khoảng {fmtMoney(shortage)}) — Nợ 1381 / Có TK kho.</> : 'Không có hàng thiếu.'}
         {byBin && <><br />{nMoved > 0 ? <>Phiếu điều chuyển vị trí cho {nMoved} mặt hàng thừa ở vị trí này, thiếu ở vị trí khác (không hạch toán).</> : 'Không có hàng để nhầm vị trí.'}</>}</p>
-      <p className="muted small">Phiếu được ghi sổ ngay; biên bản khoá lại sau khi xử lý.</p>
-    </>, { title: 'Xử lý chênh lệch kiểm kê', okText: 'Lập phiếu và ghi sổ' }))) return;
+      <p><label className="chk"><input type="checkbox" defaultChecked onChange={(e) => { postNow = e.target.checked; }} /> Ghi sổ phiếu ngay (bỏ chọn khi phiếu phải duyệt: lập nháp, gửi duyệt rồi ghi sổ)</label></p>
+      <p className="muted small">Biên bản khoá lại sau khi xử lý.</p>
+    </>, { title: 'Xử lý chênh lệch kiểm kê', okText: 'Lập phiếu' }))) return;
     setBusy(true);
     try {
       await save(true);
-      const r = await post<{ surplus_voucher_no: string | null; shortage_voucher_no: string | null; bin_move_no: string | null }>(`/stocktakes/${id}/finish`, {});
+      const r = await post<{ surplus_voucher_no: string | null; shortage_voucher_no: string | null; bin_move_no: string | null }>(`/stocktakes/${id}/finish`, { post: postNow });
       toast(`Đã xử lý: ${[r.surplus_voucher_no, r.shortage_voucher_no, r.bin_move_no].filter(Boolean).join(', ') || 'không có chênh lệch'}.`);
+      onChanged();
+      await load();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Ghi sổ cả phiếu thừa và phiếu thiếu đang nháp (máy chủ ghi sổ cả bộ khi ghi một phiếu). */
+  async function postDocs() {
+    const x = d?.header;
+    const vid = x?.surplus_voucher_id ?? x?.shortage_voucher_id;
+    if (!vid) return;
+    setErr('');
+    setBusy(true);
+    try {
+      await post(`/trade-vouchers/${vid}/post`);
+      toast('Đã ghi sổ phiếu xử lý chênh lệch.');
       onChanged();
       await load();
     } catch (e) {
@@ -297,11 +318,12 @@ export function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClos
 
   const h = d?.header;
   return (
-    <Dialog title={h ? `${h.cycle ? 'Kiểm kê luân phiên' : 'Kiểm kê'} ${h.stocktake_no} — kho ${h.warehouse_code}${byBin ? ' theo vị trí' : ''}${h.blind ? ' · đếm mù' : ''} · ${fmtDate(h.stocktake_date)}${done ? ' (đã xử lý)' : ''}` : 'Kiểm kê kho'} onClose={onClose}
+    <Dialog title={h ? `${h.cycle ? 'Kiểm kê luân phiên' : 'Kiểm kê'} ${h.stocktake_no} — kho ${h.warehouse_code}${byBin ? ' theo vị trí' : ''}${h.blind ? ' · đếm mù' : ''} · ${fmtDate(h.stocktake_date)}${done ? (h.unposted ? ' (đã lập phiếu, chờ ghi sổ)' : ' (đã xử lý)') : ''}` : 'Kiểm kê kho'} onClose={onClose}
       width="min(1180px, 96vw)" bodyClass="voucher-body"
       footer={<>
         {err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{hidden ? 'Đếm mù — số sổ sách hiện khi đã nhập đủ số thực tế và lưu' : <>Thừa {fmtMoney(surplus)} · thiếu {fmtMoney(shortage)}{todo > 0 ? ` · còn ${todo} dòng chưa đếm` : ''}{byBin ? ' · theo từng vị trí (cộng các vị trí mới là chênh lệch thật)' : ''}</>}{h?.cycle ? ' · dòng vượt dung sai của nhóm phải ghi nguyên nhân / kết quả đếm lại' : ''}</span>}
         <button className="btn" onClick={onClose}>Đóng</button>
+        {done && h?.unposted && <button className="btn btn-primary" disabled={busy || !can('voucher.post')} onClick={postDocs}><BookCheck size={15} /> Ghi sổ</button>}
         {done && <button className="btn btn-danger" disabled={busy || !can('voucher.post')} onClick={undo}><Undo2 size={15} /> Huỷ xử lý</button>}
         {!done && <button className="btn" disabled={busy || !can('voucher.edit')} onClick={doSave}><Save size={15} /> Lưu</button>}
         {!done && <button className="btn btn-primary" disabled={busy || !can('voucher.post')} onClick={finish}><ClipboardCheck size={15} /> Xử lý chênh lệch</button>}

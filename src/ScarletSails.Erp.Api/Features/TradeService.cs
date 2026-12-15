@@ -160,6 +160,12 @@ public sealed class TradeService(Db db)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        // Phiếu do lệnh lắp ráp / kiểm kê / gia công lập: ghi sổ cả bộ phiếu của lần thực hiện.
+        if (post && await LinkedPosting.PostAsync(conn, tx, companyId, userId, id))
+        {
+            await tx.CommitAsync();
+            return;
+        }
         var h = await LoadHeader(conn, tx, companyId, id);
         await EnsureNotPeriodEnd(conn, tx, id);
         await VoucherService.EnsurePeriodOpen(conn, tx, companyId, h.PostingDate);
