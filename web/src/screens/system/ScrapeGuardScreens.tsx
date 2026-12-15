@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw, RotateCcw, Save, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { Plus, RefreshCw, RotateCcw, Save, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { DateInput } from '../../components/inputs';
 import { confirmDialog, toast } from '../../components/ui';
-import { errorText, get, post, put } from '../../lib/api';
+import { del, errorText, get, post, put } from '../../lib/api';
 import { fmtDateTime, isoToday } from '../../lib/format';
 import { deviceOf } from './LoginSessionsScreen';
 
@@ -11,7 +11,7 @@ type Range = { range: string; note: string | null };
 type Guard = {
   enabled: boolean; user_per_minute: number; ip_per_minute: number; window_minutes: number; read_limit: number; detail_limit: number;
   end_session: boolean; notify: boolean; block_bots: boolean; bot_agents: string[]; exempt_ranges: Range[]; export_rows_per_day: number; export_stamp: boolean;
-  export_files_per_day: number; stamp_forms: boolean;
+  export_files_per_day: number; stamp_forms: boolean; honey_end_session: boolean; honey_entities: Record<string, string>;
   emergency_disabled: boolean; current_ip: string | null; last24h: Record<string, number>; kinds: Record<string, string>; actions: Record<string, string>;
   limits: { bots: number; ranges: number };
 };
@@ -98,7 +98,7 @@ export function ScrapeGuardPanel() {
         read_limit: d!.read_limit, detail_limit: d!.detail_limit, end_session: d!.end_session, notify: d!.notify, block_bots: d!.block_bots,
         bot_agents: lines(bots), exempt_ranges: lines(ranges).map((range) => ({ range, note: null })),
         export_rows_per_day: d!.export_rows_per_day, export_stamp: d!.export_stamp,
-        export_files_per_day: d!.export_files_per_day, stamp_forms: d!.stamp_forms,
+        export_files_per_day: d!.export_files_per_day, stamp_forms: d!.stamp_forms, honey_end_session: d!.honey_end_session,
       });
       toast(d!.enabled ? 'Đã lưu — chống quét dữ liệu đang bật.' : 'Đã lưu (chống quét dữ liệu đang tắt).');
       await load();
@@ -159,6 +159,8 @@ export function ScrapeGuardPanel() {
           Gửi email cảnh báo cho quản trị (người nhận như Nhật ký lỗi hệ thống; mỗi phút gom một thư)</label>
         <label className="fld-check" style={{ display: 'flex', marginTop: 6 }}><input type="checkbox" data-testid="sg-end-session" checked={d.end_session} onChange={(e) => set({ end_session: e.target.checked })} />
           Kết thúc phiên đăng nhập khi phát hiện (người dùng phải đăng nhập lại; lý do ghi ở Lịch sử đăng nhập)</label>
+        <label className="fld-check" style={{ display: 'flex', marginTop: 6 }}><input type="checkbox" data-testid="sg-honey-end" checked={d.honey_end_session} onChange={(e) => set({ honey_end_session: e.target.checked })} />
+          Mở bản ghi mồi (khai báo ở dưới) thì kết thúc phiên ngay — không chờ vượt ngưỡng</label>
       </div>
 
       <div className="card">
@@ -196,6 +198,9 @@ export function ScrapeGuardPanel() {
         <button className="btn" data-testid="sg-reset" onClick={reset}><RotateCcw size={14} /> Đặt lại bộ đếm</button>
       </div>
 
+      <RoleLimits ipPerMinute={d.ip_per_minute} general={d} />
+      <Honeytokens entities={d.honey_entities} onChange={loadEvents} />
+
       <div className="card">
         <div className="card-title">Nhật ký sự kiện</div>
         <div className="toolbar" style={{ padding: 0, marginBottom: 6 }}>
@@ -228,6 +233,137 @@ export function ScrapeGuardPanel() {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+type RoleRow = {
+  role_id: number; code: string; name: string; users: number; user_per_minute: number | null; export_rows_per_day: number | null; export_files_per_day: number | null;
+  updated_at: string | null; updated_by: string | null;
+};
+const numOrNull = (v: string) => (v.trim() === '' ? null : Number(v));
+const showNum = (v: number | null) => (v === null ? '' : String(v));
+
+/** Ngưỡng riêng theo vai trò (239): ô trống = theo mức chung, 0 = không giới hạn. */
+function RoleLimits({ ipPerMinute, general }: { ipPerMinute: number; general: Guard }) {
+  const [rows, setRows] = useState<RoleRow[]>([]);
+  const [edit, setEdit] = useState<Record<number, [string, string, string]>>({});
+  const load = () => get<RoleRow[]>('/admin/login-security/scrape-guard/role-limits').then((x) => {
+    setRows(x);
+    setEdit(Object.fromEntries(x.map((r) => [r.role_id, [showNum(r.user_per_minute), showNum(r.export_rows_per_day), showNum(r.export_files_per_day)]])));
+  }).catch((e) => toast(errorText(e), 'error'));
+  useEffect(() => { load(); }, []);
+  async function save(r: RoleRow) {
+    const [u, rw, f] = edit[r.role_id];
+    try {
+      await put(`/admin/login-security/scrape-guard/role-limits/${r.role_id}`, { user_per_minute: numOrNull(u), export_rows_per_day: numOrNull(rw), export_files_per_day: numOrNull(f) });
+      toast(u.trim() === '' && rw.trim() === '' && f.trim() === '' ? `Vai trò ${r.code} theo mức chung.` : `Đã lưu ngưỡng riêng của vai trò ${r.code}.`);
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  const cell = (r: RoleRow, i: 0 | 1 | 2, ph: string) => (
+    <input className="inp num" style={{ width: 120 }} data-testid={`sg-role-${r.role_id}-${i}`} placeholder={ph} value={edit[r.role_id]?.[i] ?? ''}
+      onChange={(e) => setEdit({ ...edit, [r.role_id]: Object.assign([...(edit[r.role_id] ?? ['', '', ''])], { [i]: e.target.value }) as [string, string, string] })} />
+  );
+  return (
+    <div className="card" data-testid="sg-roles">
+      <div className="card-title">Ngưỡng riêng theo vai trò</div>
+      <div className="muted small" style={{ marginBottom: 6 }}>
+        Ô trống = theo mức chung ở trên; 0 = không giới hạn. Ví dụ kế toán tổng hợp xuất nhiều báo cáo hơn nhân viên bán hàng. Lượt / phút của vai trò không vượt giới hạn theo IP
+        ({ipPerMinute > 0 ? n0(ipPerMinute) : 'không giới hạn'}). Tài khoản quản trị không có vai trò thì theo mức chung.
+      </div>
+      <table className="mini-table">
+        <thead><tr><th>Vai trò</th><th className="num">Người dùng</th><th>Lượt / phút</th><th>Dòng xuất / ngày</th><th>Tệp xuất / ngày</th><th>Cập nhật</th><th /></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.role_id}>
+              <td>{r.code} — {r.name}</td><td className="num">{r.users}</td>
+              <td>{cell(r, 0, `chung: ${n0(general.user_per_minute)}`)}</td>
+              <td>{cell(r, 1, `chung: ${n0(general.export_rows_per_day)}`)}</td>
+              <td>{cell(r, 2, `chung: ${n0(general.export_files_per_day)}`)}</td>
+              <td className="small muted">{r.updated_at ? `${fmtDateTime(r.updated_at)} · ${r.updated_by ?? ''}` : ''}</td>
+              <td><button className="btn btn-sm" data-testid={`sg-role-save-${r.role_id}`} onClick={() => save(r)}><Save size={13} /> Lưu</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+type HoneyRow = {
+  id: number; company_id: number; company_code: string; entity: string; entity_label: string; entity_id: number; label: string; note: string | null;
+  created_at: string; created_by: string | null; has_activity: boolean; hits: number; last_hit: string | null;
+};
+
+/** Bản ghi mồi (239): đối tượng / mặt hàng / khách tiềm năng không ai cần mở — mở chi tiết hoặc tra cứu theo mã thì ghi sự kiện, email cảnh báo. */
+function Honeytokens({ entities, onChange }: { entities: Record<string, string>; onChange: () => void }) {
+  const [rows, setRows] = useState<HoneyRow[]>([]);
+  const [companies, setCompanies] = useState<{ id: number; code: string; name: string }[]>([]);
+  const [f, setF] = useState({ company_id: 0, entity: 'partner', code: '', note: '' });
+  const load = () => get<HoneyRow[]>('/admin/login-security/scrape-guard/honeytokens').then(setRows).catch((e) => toast(errorText(e), 'error'));
+  useEffect(() => {
+    load();
+    get<{ id: number; code: string; name: string }[]>('/companies').then((c) => { setCompanies(c); if (c.length) setF((x) => ({ ...x, company_id: x.company_id || c[0].id })); },
+      (e) => toast(errorText(e), 'error'));
+  }, []);
+  async function add() {
+    try {
+      await post('/admin/login-security/scrape-guard/honeytokens', { company_id: f.company_id, entity: f.entity, code: f.code, note: f.note || null });
+      toast('Đã thêm bản ghi mồi.');
+      setF({ ...f, code: '', note: '' });
+      await load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  async function remove(r: HoneyRow) {
+    if (!(await confirmDialog(<>Bỏ bản ghi mồi <b>{r.label}</b>? Bản ghi gốc giữ nguyên, chỉ không theo dõi nữa.</>, { okText: 'Bỏ' }))) return;
+    try {
+      await del(`/admin/login-security/scrape-guard/honeytokens/${r.id}`);
+      await load();
+      onChange();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  return (
+    <div className="card" data-testid="sg-honey">
+      <div className="card-title">Bản ghi mồi</div>
+      <div className="muted small" style={{ marginBottom: 6 }}>
+        Tạo một đối tượng / mặt hàng / khách tiềm năng giả (tên giống thật, không phát sinh nghiệp vụ, nhân viên không cần mở) rồi khai báo ở đây. Bản ghi vẫn hiện trong danh sách như
+        mọi bản ghi khác; ai mở chi tiết hoặc tra cứu theo mã bản ghi này (thường là công cụ / AI đang dò từng bản ghi) thì phần mềm ghi sự kiện và email cảnh báo quản trị — áp cho mọi tài khoản (cả quản trị), kể cả từ dải IP miễn.
+        Bản ghi có phát sinh nghiệp vụ dễ bị mở nhầm khi làm việc bình thường — nên chọn bản ghi không phát sinh.
+      </div>
+      <div className="toolbar" style={{ padding: 0, marginBottom: 6, flexWrap: 'wrap' }}>
+        <select className="inp" style={{ width: 220 }} data-testid="sg-honey-company" value={f.company_id} onChange={(e) => setF({ ...f, company_id: Number(e.target.value) })}>
+          {companies.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}
+        </select>
+        <select className="inp" style={{ width: 240 }} data-testid="sg-honey-entity" value={f.entity} onChange={(e) => setF({ ...f, entity: e.target.value })}>
+          {Object.entries(entities).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <input className="inp" style={{ width: 140 }} placeholder="Mã" data-testid="sg-honey-code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} />
+        <input className="inp" style={{ width: 260 }} placeholder="Ghi chú (tuỳ chọn)" data-testid="sg-honey-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+        <button className="btn" data-testid="sg-honey-add" disabled={!f.code.trim() || !f.company_id} onClick={add}><Plus size={14} /> Thêm</button>
+      </div>
+      <table className="mini-table" data-testid="sg-honey-list">
+        <thead><tr><th>Đơn vị</th><th>Loại</th><th>Bản ghi</th><th>Ghi chú</th><th className="num">Lần bị mở</th><th>Lần cuối</th><th /></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td>{r.company_code}</td><td>{r.entity_label}</td>
+              <td>{r.label}{r.has_activity && <span className="badge badge-warn" style={{ marginLeft: 6 }} title="Bản ghi có phát sinh nghiệp vụ — dễ bị mở nhầm">có phát sinh</span>}</td>
+              <td>{r.note}</td>
+              <td className="num">{r.hits > 0 ? <span className="badge badge-err">{n0(r.hits)}</span> : 0}</td>
+              <td className="small">{r.last_hit ? fmtDateTime(r.last_hit) : ''}</td>
+              <td><button className="icon-btn" title="Bỏ bản ghi mồi" data-testid={`sg-honey-del-${r.id}`} onClick={() => remove(r)}><Trash2 size={14} /></button></td>
+            </tr>
+          ))}
+          {rows.length === 0 && <tr><td colSpan={7} className="muted">Chưa có bản ghi mồi.</td></tr>}
+        </tbody>
+      </table>
     </div>
   );
 }

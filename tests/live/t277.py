@@ -175,7 +175,7 @@ if step == "run":
         d = call("GET", "/admin/login-security/scrape-guard", token=A)
         g0 = json.loads(st["guard"])
         check(d["enabled"] == g0["enabled"] and d["user_per_minute"] == g0["user_per_minute"] and "GPTBot" in d["bot_agents"] and "ClaudeBot" in d["bot_agents"]
-              and set(d["kinds"]) == {"rate_user", "rate_ip", "read_volume", "detail_scan", "bot", "export_quota"} and not d["emergency_disabled"],
+              and set(d["kinds"]) == {"rate_user", "rate_ip", "read_volume", "detail_scan", "bot", "export_quota", "honeytoken"} and not d["emergency_disabled"],
               f"đọc cấu hình: {d['user_per_minute']}/{d['ip_per_minute']}/{d['read_limit']}/{d['detail_limit']}, {len(d['bot_agents'])} mẫu bot")
         check(sql("select enabled || '/' || user_per_minute || '/' || ip_per_minute || '/' || window_minutes || '/' || read_limit || '/' || detail_limit || '/' || "
                   "end_session || '/' || export_rows_per_day || '/' || export_stamp from scrape_guard_settings") in

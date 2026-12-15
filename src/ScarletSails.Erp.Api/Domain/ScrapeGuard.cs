@@ -24,12 +24,14 @@ public sealed class ScrapeSettings
     public int ExportFilesPerDay { get; set; }
     /// <summary>Đóng dấu người xuất cả lên biểu mẫu / báo cáo (BCTC, tờ khai, bảng kê). Mặc định tắt vì một số biểu mẫu nộp cơ quan nhà nước.</summary>
     public bool StampForms { get; set; }
+    /// <summary>Mở bản ghi mồi thì kết thúc phiên ngay (239).</summary>
+    public bool HoneyEndSession { get; set; }
 
     public const string SelectColumns = """
         enabled as "Enabled", user_per_minute as "UserPerMinute", ip_per_minute as "IpPerMinute", window_minutes as "WindowMinutes", read_limit as "ReadLimit",
         detail_limit as "DetailLimit", end_session as "EndSession", notify as "Notify", block_bots as "BlockBots", bot_agents as "BotAgents",
         exempt_ranges::text as "ExemptJson", export_rows_per_day as "ExportRowsPerDay", export_stamp as "ExportStamp",
-        export_files_per_day as "ExportFilesPerDay", stamp_forms as "StampForms"
+        export_files_per_day as "ExportFilesPerDay", stamp_forms as "StampForms", honey_end_session as "HoneyEndSession"
         """;
 }
 
@@ -47,7 +49,69 @@ public static class ScrapeRules
         ["detail_scan"] = "Mở lần lượt nhiều bản ghi (dò quét)",
         ["bot"] = "Bot / trình thu thập AI bị chặn",
         ["export_quota"] = "Vượt hạn mức xuất dữ liệu trong ngày",
+        ["honeytoken"] = "Mở bản ghi mồi (dấu hiệu dò dữ liệu)",
     };
+
+    /// <summary>Loại bản ghi mồi (239) → nhãn.</summary>
+    public static readonly IReadOnlyDictionary<string, string> HoneyEntities = new Dictionary<string, string>
+    {
+        ["partner"] = "Đối tượng (khách hàng / nhà cung cấp)",
+        ["item"] = "Mặt hàng",
+        ["lead"] = "Khách tiềm năng",
+    };
+
+    /// <summary>Đường dẫn API mở chi tiết theo mã số: /api/{tiền tố}/{id}/… (239).</summary>
+    private static readonly (string Prefix, string Entity)[] HoneyPaths =
+    [
+        ("/api/partners/", "partner"), ("/api/crm/customers/", "partner"), ("/api/pdp/subjects/partner/", "partner"),
+        ("/api/items/", "item"), ("/api/atp/items/", "item"), ("/api/routings/", "item"), ("/api/cycle-count/abc/", "item"),
+        ("/api/crm/leads/", "lead"),
+    ];
+
+    /// <summary>Tham số truy vấn lọc / tra cứu theo mã số (một hoặc nhiều, cách nhau dấu phẩy) (239).</summary>
+    private static readonly Dictionary<string, string> HoneyParams = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["partner_id"] = "partner", ["partnerId"] = "partner", ["partner_ids"] = "partner", ["partnerIds"] = "partner",
+        ["item_id"] = "item", ["itemId"] = "item", ["item"] = "item", ["item_ids"] = "item", ["itemIds"] = "item",
+        ["lead_id"] = "lead", ["leadId"] = "lead",
+    };
+
+    /// <summary>
+    /// Các bản ghi (loại, mã số) mà yêu cầu này mở hoặc tra cứu theo mã: đoạn số ngay sau tiền tố đường dẫn, hoặc giá trị tham số lọc theo mã.
+    /// Danh sách thường (không lọc theo mã) không tính — bản ghi mồi nằm lẫn trong danh sách là bình thường.
+    /// </summary>
+    public static HashSet<(string Entity, int Id)> HoneyRefs(string path, IEnumerable<KeyValuePair<string, string?>> query)
+    {
+        var refs = new HashSet<(string, int)>();
+        foreach (var (prefix, entity) in HoneyPaths)
+        {
+            if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            var seg = path[prefix.Length..].Split('/', 2)[0];
+            if (seg.Length is > 0 and <= 10 && seg.All(char.IsAsciiDigit) && int.TryParse(seg, out var id)) refs.Add((entity, id));
+        }
+        foreach (var (k, v) in query)
+        {
+            if (v is null || !HoneyParams.TryGetValue(k, out var entity)) continue;
+            foreach (var part in v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                if (part.Length <= 10 && part.All(char.IsAsciiDigit) && int.TryParse(part, out var id)) refs.Add((entity, id));
+        }
+        return refs;
+    }
+
+    /// <summary>Kiểm ngưỡng riêng của vai trò (null = theo mức chung; 0 = không giới hạn) — cùng mức tối thiểu như cấu hình chung.</summary>
+    public static List<string> ValidateRoleLimit(int? userPerMinute, int? rowsPerDay, int? filesPerDay, ScrapeSettings general)
+    {
+        var errs = new List<string>();
+        if (userPerMinute is < 0 or > 100_000) errs.Add("Số lượt gọi mỗi phút từ 0 (không giới hạn) đến 100.000.");
+        else if (userPerMinute is > 0 and < 60) errs.Add("Số lượt gọi mỗi phút tối thiểu 60 — mở một màn hình có thể gọi vài chục lượt.");
+        else if (userPerMinute is int u && general.IpPerMinute > 0 && (u == 0 || u > general.IpPerMinute))
+            errs.Add($"Số lượt gọi mỗi phút của vai trò không vượt giới hạn theo IP ({general.IpPerMinute:N0}) — vượt thì giới hạn IP chặn trước, ngưỡng vai trò không có tác dụng.");
+        if (rowsPerDay is < 0 or > 100_000_000) errs.Add("Số dòng xuất mỗi ngày từ 0 (không giới hạn) đến 100.000.000.");
+        else if (rowsPerDay is > 0 and < 100) errs.Add("Số dòng xuất mỗi ngày tối thiểu 100.");
+        if (filesPerDay is < 0 or > 100_000) errs.Add("Số tệp xuất mỗi ngày từ 0 (không giới hạn) đến 100.000.");
+        else if (filesPerDay is > 0 and < 10) errs.Add("Số tệp xuất mỗi ngày tối thiểu 10.");
+        return errs;
+    }
 
     public static readonly IReadOnlyDictionary<string, string> ActionLabels = new Dictionary<string, string>
     {

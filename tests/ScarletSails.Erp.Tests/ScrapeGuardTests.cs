@@ -118,4 +118,39 @@ public class ScrapeGuardTests
         // headerFooter đứng sau pageSetup (đúng thứ tự lược đồ — Excel mới mở được).
         Assert.True(with.IndexOf("<headerFooter", StringComparison.Ordinal) > with.IndexOf("<pageSetup", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Honeytoken_refs_from_path_and_query()
+    {
+        static KeyValuePair<string, string?> Q(string k, string v) => new(k, v);
+        Assert.Equal([("partner", 15)], ScrapeRules.HoneyRefs("/api/crm/customers/15/360", []));
+        Assert.Equal([("lead", 7)], ScrapeRules.HoneyRefs("/api/crm/leads/7", []));
+        Assert.Equal([("item", 3)], ScrapeRules.HoneyRefs("/api/items/3/units", []));
+        Assert.Equal([("item", 3)], ScrapeRules.HoneyRefs("/api/atp/items/3", []));
+        Assert.Equal([("item", 3)], ScrapeRules.HoneyRefs("/api/routings/3/standard-cost", []));
+        Assert.Equal([("partner", 15)], ScrapeRules.HoneyRefs("/api/pdp/subjects/partner/15/export", []));
+        Assert.Equal([("item", 8)], ScrapeRules.HoneyRefs("/api/inventory/card", [new("item", "8")]));
+        Assert.Empty(ScrapeRules.HoneyRefs("/api/partners", []));                       // danh sách thường không tính
+        Assert.Empty(ScrapeRules.HoneyRefs("/api/partners/groups", []));
+        Assert.Empty(ScrapeRules.HoneyRefs("/api/vouchers/15", []));
+        var q = ScrapeRules.HoneyRefs("/api/reports/partner-ledger", [Q("partnerId", "15"), Q("from", "2026-01-01"), Q("itemIds", "3, 4,x"), Q("lead_id", "abc")]);
+        Assert.Equal(new HashSet<(string, int)> { ("partner", 15), ("item", 3), ("item", 4) }, q);
+        Assert.Contains(("partner", 9), ScrapeRules.HoneyRefs("/api/crm/contacts", [Q("PARTNER_ID", "9")]));   // tên tham số không phân biệt hoa thường
+    }
+
+    [Fact]
+    public void Role_limit_validation()
+    {
+        var g = new ScrapeSettings { IpPerMinute = 3000 };
+        Assert.Empty(ScrapeRules.ValidateRoleLimit(null, null, null, g));
+        Assert.Empty(ScrapeRules.ValidateRoleLimit(2000, 0, 50, g));
+        Assert.Contains(ScrapeRules.ValidateRoleLimit(30, null, null, g), e => e.Contains("tối thiểu 60"));
+        Assert.Contains(ScrapeRules.ValidateRoleLimit(5000, null, null, g), e => e.Contains("không vượt giới hạn theo IP"));
+        Assert.Contains(ScrapeRules.ValidateRoleLimit(0, null, null, g), e => e.Contains("không vượt giới hạn theo IP"));   // 0 = không giới hạn > IP
+        Assert.Empty(ScrapeRules.ValidateRoleLimit(0, null, null, new ScrapeSettings { IpPerMinute = 0 }));
+        Assert.Contains(ScrapeRules.ValidateRoleLimit(null, 50, null, g), e => e.Contains("tối thiểu 100"));
+        Assert.Contains(ScrapeRules.ValidateRoleLimit(null, null, 5, g), e => e.Contains("tối thiểu 10"));
+        Assert.Contains("honeytoken", ScrapeRules.KindLabels.Keys);
+        Assert.True(ScrapeRules.Notifies("honeytoken"));
+    }
 }

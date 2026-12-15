@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-15 — Chống quét dữ liệu: ngưỡng riêng theo vai trò, bản ghi mồi
+- **Ngưỡng riêng theo vai trò** (Hệ thống › Phiên đăng nhập › Chống quét dữ liệu): đặt riêng số lượt gọi mỗi phút, số dòng và số tệp xuất mỗi ngày cho từng vai trò — ví dụ kế toán tổng hợp xuất nhiều hơn nhân viên bán hàng. Ô trống = theo mức chung, 0 = không giới hạn.
+- **Bản ghi mồi**: khai báo một đối tượng / mặt hàng / khách tiềm năng giả (không ai cần mở). Ai mở chi tiết hoặc tra cứu theo bản ghi này — dấu hiệu công cụ / AI đang dò từng bản ghi — thì phần mềm ghi sự kiện và email cảnh báo quản trị; tuỳ chọn kết thúc phiên ngay. Áp cho mọi tài khoản, kể cả từ dải IP miễn. Danh sách cho biết bản ghi có phát sinh nghiệp vụ không (nên chọn bản ghi không phát sinh) và số lần bị mở.
+
 ## 2026-12-15 — Trợ lý AI: người liên hệ theo tên, chuyển khách tiềm năng thành khách hàng
 - Khi nhờ trợ lý tạo việc chăm sóc hoặc phiếu yêu cầu, có thể nói tên người liên hệ ("gọi chị Lan bên Công ty Một") — trợ lý tìm đúng người liên hệ của khách (không phân biệt dấu, bỏ "anh / chị / ông / bà"); trùng nhiều người thì trợ lý hỏi lại.
 - Trợ lý đề xuất **chuyển khách tiềm năng thành khách hàng**: tạo khách mới hoặc gắn vào khách có sẵn, tạo người liên hệ, tuỳ chọn tạo cơ hội bán hàng (tên, giá trị, ngày dự kiến chốt). Thẻ đề xuất báo khách có thể trùng; người dùng bấm **Duyệt** mới thực hiện, lịch sử chăm sóc đi theo khách / cơ hội. Bật ở Quản trị AI › Trợ lý lập chứng từ.
