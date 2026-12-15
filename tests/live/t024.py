@@ -126,6 +126,11 @@ if step == "run":
           "admin duyệt vượt: lưu được + ghi nhật ký")
     call("POST", "/trade-vouchers", hd("2026-12-03", pid["KH02"], [ln(dv, 1, 500_000_000)]))
     check(True, "khách không hạn mức, không nợ quá hạn: không chặn")
+    # Hoá đơn ghi lùi ngày (hạn đã qua): chính nó không được tính là nợ quá hạn của khách — trước đây tự chặn mình.
+    call("POST", "/trade-vouchers", hd("2026-01-05", pid["KH02"], [ln(dv, 1, 1_000_000)]))
+    check(True, "hoá đơn lùi ngày đã quá hạn: không tự chặn chính nó")
+    call("POST", "/trade-vouchers", hd("2026-12-03", pid["KH02"], [ln(dv, 1, 1_000_000)]), expect=409)
+    check(True, "hoá đơn tiếp theo: bị chặn vì khách đã có nợ quá hạn")
 
     # Người dùng không có quyền duyệt vượt
     role = call("POST", "/roles", {"code": "T024KT", "name": "Ke toan thu 024", "permissions": ["voucher.view", "voucher.edit", "voucher.post", "cat.view", "report.view"]})["id"]

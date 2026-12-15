@@ -171,7 +171,7 @@ public static class CreditEndpoints
                  + coalesce((select sum(debit - credit) from ledger_entries where company_id = @companyId and account like '131%' and partner_id = @partnerId
                              and voucher_id <> coalesce(@ex, 0)), 0)
             """, new { companyId, partnerId, ex = excludeVoucherId }, tx);
-        var a = (await DebtEndpoints.AgingAsync(conn, companyId, Account, DateTime.Today, partnerId)).Partners.FirstOrDefault();
+        var a = (await DebtEndpoints.AgingAsync(conn, companyId, Account, DateTime.Today, partnerId, excludeVoucherId)).Partners.FirstOrDefault();
         decimal groupExposure = 0;
         if (groupLimit is > 0 && groupId is int gid)
         {

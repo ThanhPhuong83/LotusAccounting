@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: chặn bán khi khách nợ quá hạn
+- Ghi hoá đơn bán lùi ngày không còn bị chặn vì chính hoá đơn đó; chỉ xét nợ quá hạn đã có của khách.
+
 ## 2026-12-15 — Hướng dẫn trên màn hình: Tồn kho, Phải thu, Phải trả
 - Nút **"?"** của toàn bộ màn Tồn kho (31), Phải thu (17), Phải trả (13) nay có hướng dẫn chuẩn chi tiết.
 

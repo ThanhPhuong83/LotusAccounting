@@ -365,7 +365,7 @@ Theo dõi hạn mức nợ từng khách hàng và từng nhóm khách: dư nợ
 
 # Lưu ý
 ! Chế độ Chỉ cảnh báo không ngăn bán vượt — dải hạn mức trên đơn, hoá đơn chỉ nhắc người lập.
-- Chặn vì nợ quá hạn áp cho cả khách chưa đặt hạn mức.
+- Chặn vì nợ quá hạn áp cho cả khách chưa đặt hạn mức; chỉ xét nợ đã có, không tính chính hoá đơn đang ghi sổ.
 - Tiền đã thu nhưng phiếu còn nháp chưa làm giảm dư nợ.
 
 # Liên quan

@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: hoá đơn bán lùi ngày tự chặn vì "nợ quá hạn"
+- Kiểm hạn mức (`CreditEndpoints.StateAsync`) lấy nợ quá hạn từ tuổi nợ gồm cả hoá đơn đang ghi sổ → hoá đơn có hạn đã qua tự chặn chính nó. `DebtEndpoints.AgingAsync` thêm `excludeVoucherId`.
+- Kiểm: live t024 (thêm 2 bước), t047 OK.
+
 ## 2026-12-15 — Claude — Hướng dẫn chuẩn theo màn hình: Tồn kho, Phải thu, Phải trả (240 tiếp)
 - `web/src/guides/inventory.ts` (31), `ar.ts` (17), `ap.ts` (13) — theo mã web + API; ghi đúng hành vi mới của biên bản đối chiếu, trích lập dự phòng, hạn mức nợ. Tổng 211 / 363.
 - Các điểm lệch phát hiện khi soạn ghi TODO_AI (ERP-GUIDES). Kiểm: guides-check OK, tsc OK.

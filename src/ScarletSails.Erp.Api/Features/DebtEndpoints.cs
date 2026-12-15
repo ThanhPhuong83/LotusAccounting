@@ -147,7 +147,9 @@ public static class DebtEndpoints
     /// chứng từ thanh toán đã ghi sổ đến ngày) trừ đúng hoá đơn — không vượt số giảm của chứng từ thanh toán / số của hoá đơn;
     /// phần ghi giảm còn lại trừ theo hạn sớm nhất.
     /// </summary>
-    public static async Task<AgingReport> AgingAsync(IDbConnection conn, int companyId, string account, DateTime asOf, int? partnerId)
+    /// <param name="excludeVoucherId">Bỏ một chứng từ khỏi số liệu (kiểm hạn mức nợ: hoá đơn đang ghi sổ không tự tính là nợ quá hạn của khách).</param>
+    public static async Task<AgingReport> AgingAsync(IDbConnection conn, int companyId, string account, DateTime asOf, int? partnerId,
+        long? excludeVoucherId = null)
     {
         var prefix = account + "%";
         var credit = DebtAging.IncreasesOnCredit(account);
@@ -167,9 +169,9 @@ public static class DebtEndpoints
             from ledger_entries l left join voucher_lines dl on dl.id = l.line_id
             join vouchers v on v.id = coalesce(dl.debt_voucher_id, l.voucher_id)
             where l.company_id = @companyId and l.account like @prefix and l.posting_date <= @asOf::date and l.partner_id is not null
-              and (@partnerId::int is null or l.partner_id = @partnerId)
+              and (@partnerId::int is null or l.partner_id = @partnerId) and (@excludeVoucherId::bigint is null or v.id <> @excludeVoucherId)
             group by 1, 2, 3, 4, 5, 6, 7
-            """, new { companyId, prefix, asOf, credit, partnerId })).ToList();
+            """, new { companyId, prefix, asOf, credit, partnerId, excludeVoucherId })).ToList();
         var openings = (await conn.QueryAsync<(int PartnerId, decimal Net)>("""
             select partner_id, sum(case when @credit then credit - debit else debit - credit end)
             from opening_balances where company_id = @companyId and account like @prefix and partner_id is not null
