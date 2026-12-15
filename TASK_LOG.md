@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ CRM (15 màn)
+- `web/src/guides/crm.ts` — tổng quan, khách tiềm năng (trùng, chuyển thành khách), cơ hội (giai đoạn tự đổi khi gắn báo giá / đơn), phiếu yêu cầu + SLA, hồ sơ 360°, chỉ tiêu + dự báo, chiến dịch email / SMS (đồng ý trước, nhãn, khung giờ, giới hạn 24 giờ, tự tạm dừng khi thiếu cấu hình), quy tắc chăm sóc tự động, lịch chăm sóc, phân hạng khách (thứ tự xét hạng theo mã), hiệu quả bán hàng, người liên hệ, quy trình bán hàng, nhóm bán hàng + chuyển giao, khách hàng. Tổng 300 / 363.
+- Kiểm: `node tests/guides-check.mjs` OK; tsc OK.
+
 ## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ Dự án (9 màn)
 - `web/src/guides/project.ts` — danh mục dự án, dự toán chi phí, ngân sách + kiểm soát khi phát sinh (cam kết còn mở), so sánh ngân sách, tiến độ + kết chuyển giá vốn, lãi lỗ, phân tích theo vụ việc, hợp đồng xây dựng (chuẩn mực 15: dự toán, khoản thay đổi, kỳ ghi nhận, cách tính). Tổng 285 / 363.
 - Kiểm: `node tests/guides-check.mjs` OK; tsc OK.

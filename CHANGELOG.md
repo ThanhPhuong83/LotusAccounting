@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn theo màn hình: CRM
+- Nút "?" trên 15 màn phân hệ Quan hệ khách hàng có hướng dẫn chi tiết: khách tiềm năng, cơ hội, phiếu yêu cầu, hồ sơ 360°, chỉ tiêu, chiến dịch email / SMS, chăm sóc tự động, phân hạng khách, nhóm bán hàng.
+
 ## 2026-12-15 — Hướng dẫn theo màn hình: Dự án
 - Nút "?" trên 9 màn phân hệ Dự án có hướng dẫn chi tiết: dự án, dự toán, ngân sách và kiểm soát chi, tiến độ, lãi lỗ, hợp đồng xây dựng.
 
