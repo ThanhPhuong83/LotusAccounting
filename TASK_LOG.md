@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: nhập hoá đơn mua XML ghi 6427 cho dịch vụ đã có trong danh mục
+- `PurchaseXmlScreen` gửi expense_account '6427' (giá trị mặc định của ô) cho mọi dòng, kể cả dòng đã ghép mặt hàng có sẵn (ô TK chi phí ẩn) → máy chủ hạch toán 6427 thay TK chi phí khai ở mặt hàng dịch vụ. Nay chỉ gửi TK khi tạo mặt hàng mới; mặt hàng có sẵn → null, máy chủ dùng TK chi phí của mặt hàng (Trade.cs: Pick(input.Account) ?? item.ExpenseAcc).
+- Kiểm: tsc OK; đối chiếu mã máy chủ (API giữ nguyên — vẫn nhận TK chỉ định rõ). Chưa có kịch bản UI nhập XML tự động. Phát hiện khi soạn hướng dẫn Mua hàng.
+
 ## 2026-12-15 — Claude — Sửa: gợi ý đặt hàng theo tồn kho trừ cả chứng từ nháp và trừ hai lần phiếu giao
 - `/purchase/reorder`: số còn phải giao (đơn bán) / còn phải nhận (đơn mua) cộng mọi dòng chứng từ gắn dòng đơn — gồm chứng từ nháp (chưa xuất / nhập kho) và cả dòng hoá đơn lập từ phiếu giao (trừ hai lần). Nay chỉ chứng từ đã ghi sổ, bỏ dòng có delivery_line_id — như MRP / khả năng đáp ứng.
 - Kiểm: live t030 (thêm bước: hoá đơn bán nháp theo đơn không làm giảm đặt bán / gợi ý) OK. Phát hiện khi soạn hướng dẫn Mua hàng.

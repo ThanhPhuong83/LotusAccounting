@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: Nhập hoá đơn mua từ tệp XML
+- Dòng dịch vụ ghép với mặt hàng đã có trong danh mục nay hạch toán vào TK chi phí khai ở mặt hàng đó (trước đây luôn vào 6427).
+
 ## 2026-12-15 — Sửa lỗi: Gợi ý đặt hàng theo tồn kho
 - Số hàng đặt bán chưa giao / đặt mua chưa về không còn bị giảm bởi chứng từ nháp, và không bị trừ hai lần khi giao bằng phiếu giao rồi lập hoá đơn.
 

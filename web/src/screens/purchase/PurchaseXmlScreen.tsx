@@ -236,7 +236,9 @@ export function PurchaseXmlScreen() {
     try {
       const r = await post<Done>('/purchase-xml/create', {
         xml: c.data.xml, warehouse_id: wh, header_account: header, post: postNow && canPost, description: null,
-        lines: c.data.lines.map((l) => ({ stt: l.stt, item_id: c.maps[l.stt].item_id, new_type: c.maps[l.stt].new_type, expense_account: c.maps[l.stt].expense_account || null })),
+        lines: c.data.lines.map((l) => ({ stt: l.stt, item_id: c.maps[l.stt].item_id, new_type: c.maps[l.stt].new_type, 
+          // Mặt hàng có sẵn: ô TK chi phí ẩn — để máy chủ dùng TK chi phí của mặt hàng (không gửi 6427 mặc định).
+          expense_account: c.maps[l.stt].item_id ? null : c.maps[l.stt].expense_account || null })),
         attachment_tokens: c.files.map((f) => f.token),
       }, c.run ? { 'X-Import-Run': c.run } : undefined);
       update(i, { busy: false, done: r });
