@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-15 — Nhập hoá đơn mua, bán từ XML: ghi vị trí kho
+- Kho có khai báo vị trí thì mỗi dòng hàng có ô Vị trí, điền sẵn vị trí đang chứa mặt hàng, báo khi vị trí không đủ hàng hoặc không đủ chỗ.
+- Kho bắt buộc ghi vị trí: dòng thiếu vị trí thì không lập hoá đơn, kể cả lưu nháp. Trước đây nhập XML bỏ qua quy định này.
+
 ## 2026-12-15 — Nhập phiếu thu / chi / kế toán và chi phí mua từ Excel: báo trước chứng từ cần duyệt
 - Bước Kiểm tra báo ngay chứng từ thuộc quy trình duyệt, như màn nhập hoá đơn. Trước đây Kiểm tra báo hợp lệ nhưng nhập có ghi sổ thì cả tệp bị chặn.
 - Quy trình bật tự gửi duyệt: chứng từ cần duyệt lưu nháp và gửi duyệt, các chứng từ khác vẫn ghi sổ; không bật thì dòng báo lỗi.

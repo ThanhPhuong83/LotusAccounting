@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { AlertTriangle, CheckCircle2, FileCode2, FilePlus2, Paperclip, Trash2, X } from 'lucide-react';
 import { AttachmentViewer, fmtSize, TypeIcon, type Attachment } from '../../components/Attachments';
 import { Combo, DateInput, type ComboOption } from '../../components/inputs';
@@ -10,6 +10,8 @@ import { takeDrill } from '../../lib/drill';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import { SerialPickDialog } from '../trade/SerialPickDialog';
 import { ImportHistoryButton } from '../../components/ImportHistory';
+import { FileBinPick } from '../../components/FileBinPick';
+import { useBinStockByDate } from '../../lib/binStock';
 
 // ================================================================ Nhập hoá đơn mua vào từ tệp XML hoá đơn điện tử / gói ZIP
 // Máy chủ giải nén ZIP / RAR / 7z (cả tệp nén lồng nhau), đọc từng XML, ghép PDF với XML, giữ tạm tệp; lập hoá đơn mua thì XML gốc + PDF thành tệp đính kèm chứng từ.
@@ -44,7 +46,9 @@ type Batch = {
   failed: { file: string; message: string }[];
   skipped: { path: string; reason: string }[];
 };
-type Map = { item_id: number | null; new_type: 'goods' | 'service'; expense_account: string; lot_no?: string; expiry_date?: string; serials?: string[] };
+type Map = { item_id: number | null; new_type: 'goods' | 'service'; expense_account: string; lot_no?: string; expiry_date?: string; serials?: string[];
+  /** Vị trí để hàng: undefined = theo gợi ý; null = người dùng xoá. */
+  bin_id?: number | null };
 /** Mặt hàng: cần ghi lô / hạn dùng / serial khi nhập kho hay không. */
 type Item = { id: number; code: string; name: string; is_active: boolean; item_type: string; track_lot?: boolean; track_expiry?: boolean; track_serial?: boolean };
 type Done = { voucher_id: number; voucher_no: string; attachments_added: number; warnings: string[] };
@@ -240,6 +244,24 @@ export function PurchaseXmlScreen() {
   /** Mặt hàng có sẵn nhập kho (không phải dịch vụ) — để biết cần ô lô / hạn dùng / serial. */
   const stockItem = (m: Map) => { const it = m.item_id ? itemById.get(m.item_id) : undefined; return it && it.item_type !== 'service' ? it : undefined; };
 
+  const dates = useMemo(() => cards.map((c) => (c.done || c.data.duplicate ? null : c.data.invoice.date)), [cards]);
+  const bs = useBinStockByDate(dates);
+  /** Dòng nhập kho (mặt hàng có sẵn hoặc hàng hoá tạo mới) vào kho có khai báo vị trí. */
+  const usesBin = (m: Map) => bs.whHasBins(wh) && (m.item_id ? !!stockItem(m) : m.new_type === 'goods');
+  const binOf = (c: Card, l: XLine): number | null => {
+    const m = c.maps[l.stt];
+    if (!usesBin(m)) return null;
+    if (m.bin_id !== undefined) return m.bin_id;
+    return bs.suggest(c.data.invoice.date, m.item_id, wh, c.data.lines.filter((x) => m.item_id && c.maps[x.stt].item_id === m.item_id).reduce((s, x) => s + x.quantity, 0), true);
+  };
+  /** Sức chứa tính chung mọi mặt hàng: cộng các dòng cùng vị trí trên hoá đơn. */
+  const binNeed = (c: Card, l: XLine) => c.data.lines.filter((x) => binOf(c, x) === binOf(c, l)).reduce((s, x) => s + x.quantity, 0);
+  /** Đổi kho nhập: vị trí đã chọn thuộc kho cũ — bỏ ở các hoá đơn chưa lập. */
+  function changeWh(id: number | null) {
+    setWh(id);
+    setCards((cs) => cs.map((c) => (c.done ? c : { ...c, maps: Object.fromEntries(Object.entries(c.maps).map(([k, m]) => [k, { ...m, bin_id: undefined }])) })));
+  }
+
   async function create(i: number) {
     const c = cardsRef.current[i];
     update(i, { busy: true, err: undefined });
@@ -250,10 +272,11 @@ export function PurchaseXmlScreen() {
           // Mặt hàng có sẵn: ô TK chi phí ẩn — để máy chủ dùng TK chi phí của mặt hàng (không gửi 6427 mặc định).
           expense_account: c.maps[l.stt].item_id ? null : c.maps[l.stt].expense_account || null,
           ...(stockItem(c.maps[l.stt])?.track_lot || stockItem(c.maps[l.stt])?.track_expiry ? { lot_no: c.maps[l.stt].lot_no || null, expiry_date: c.maps[l.stt].expiry_date || null } : {}),
-          ...(stockItem(c.maps[l.stt])?.track_serial ? { serials: c.maps[l.stt].serials ?? [] } : {}) })),
+          ...(stockItem(c.maps[l.stt])?.track_serial ? { serials: c.maps[l.stt].serials ?? [] } : {}), bin_id: binOf(c, l) })),
         attachment_tokens: c.files.map((f) => f.token),
       }, c.run ? { 'X-Import-Run': c.run } : undefined);
       update(i, { busy: false, done: r });
+      bs.reload();
       toast(`Đã lập ${r.voucher_no}${r.attachments_added ? ` (đính kèm ${r.attachments_added} tệp)` : ''}.`);
     } catch (e) {
       update(i, { busy: false, err: errorText(e) });
@@ -293,7 +316,7 @@ export function PurchaseXmlScreen() {
         <ImportHistoryButton source="purchase-xml" title="Lịch sử nhập hoá đơn mua XML của tôi" />
         {loading && <span className="muted small"><Spinner /> {loading}</span>}
         <span className="toolbar-sep" />
-        <label className="tb-field">Kho nhập <select className="inp tb-select" value={wh ?? ''} onChange={(e) => setWh(e.target.value ? Number(e.target.value) : null)}>
+        <label className="tb-field">Kho nhập <select className="inp tb-select" value={wh ?? ''} onChange={(e) => changeWh(e.target.value ? Number(e.target.value) : null)}>
           {warehouses.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}
         </select></label>
         <label className="tb-field">Thanh toán <select className="inp tb-select" value={header} onChange={(e) => setHeader(e.target.value as '331' | '1111')}>
@@ -410,7 +433,7 @@ export function PurchaseXmlScreen() {
                         <td className="num">{fmtMoney(l.amount)}</td><td>{l.rate_label}</td>
                         <td>
                           <Combo value={m.item_id ? String(m.item_id) : null} options={items} allowClear dropdownWidth={420} disabled={!!c.done}
-                            placeholder="(tạo mặt hàng mới)" onChange={(v) => setMap(i, l.stt, { item_id: v ? Number(v) : null, lot_no: undefined, expiry_date: undefined, serials: undefined })} />
+                            placeholder="(tạo mặt hàng mới)" onChange={(v) => setMap(i, l.stt, { item_id: v ? Number(v) : null, lot_no: undefined, expiry_date: undefined, serials: undefined, bin_id: undefined })} />
                           {l.matched_by && m.item_id === l.item_id && <div className="muted small">ghép {MATCHED[l.matched_by]}</div>}
                           {!c.done && (stockItem(m)?.track_lot || stockItem(m)?.track_expiry) && (
                             <div className="lot-pick" style={{ display: 'flex', gap: 4, marginTop: 4 }}>
@@ -420,6 +443,10 @@ export function PurchaseXmlScreen() {
                                 <span style={{ width: 130 }} title="Hạn dùng của lô"><DateInput value={m.expiry_date ?? null} onChange={(v) => setMap(i, l.stt, { expiry_date: v ?? undefined })} /></span>
                               )}
                             </div>
+                          )}
+                          {!c.done && !c.data.duplicate && usesBin(m) && (
+                            <FileBinPick bs={bs} date={c.data.invoice.date} warehouseId={wh} itemId={m.item_id} value={binOf(c, l)} need={binNeed(c, l)} inbound
+                              label={`Vị trí dòng ${l.stt}`} onChange={(v) => setMap(i, l.stt, { bin_id: v })} />
                           )}
                           {!c.done && stockItem(m)?.track_serial && (
                             <button type="button" className={'link-btn small serial-btn ' + ((m.serials ?? []).length === l.quantity ? 'link' : 'text-err')}

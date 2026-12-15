@@ -337,13 +337,15 @@ Nhập hoá đơn bán từ tệp XML hoá đơn điện tử đơn vị đã xu
 3. Mỗi hoá đơn hiện một khung: ký hiệu, số, ngày, người mua, tiền hàng, thuế, tổng; khách hàng có sẵn theo MST hoặc "Sẽ tạo khách hàng mới theo MST".
 4. Cột Mặt hàng trong phần mềm: kiểm tra dòng đã ghép sẵn (theo lần trước, theo mã hàng, theo tên hàng); dòng chưa ghép thì chọn mặt hàng, hoặc chọn + Tạo dịch vụ mới theo tên dòng.
 5. Mặt hàng theo lô (theo dõi lô, tính giá đích danh): ô Lô xuất để trống thì phần mềm tự chọn, hoặc chọn một lô. Mặt hàng theo dõi serial: bấm Serial … dưới mặt hàng để chọn đủ serial.
-6. Bấm Lập hoá đơn bán ở từng khung, hoặc Lập tất cả. Khung đã lập hiện số chứng từ — bấm để mở hoá đơn.
+6. Kho xuất có khai báo vị trí ([[inventory/bins]]): ô Vị trí dưới mặt hàng điền sẵn vị trí đang chứa mặt hàng nhiều nhất tại ngày hoá đơn; kiểm tra hoặc chọn vị trí khác.
+7. Bấm Lập hoá đơn bán ở từng khung, hoặc Lập tất cả. Khung đã lập hiện số chứng từ — bấm để mở hoá đơn.
 
 # Các ô / cột chính
 - Khách hàng: hoá đơn có MST người mua thì theo MST (chưa có thì tự tạo khách hàng, mã = MST); không MST thì ghi cho Khách lẻ đã chọn.
 - Dịch vụ tạo mới: loại dịch vụ, tên theo dòng hoá đơn, thuế suất và đơn giá theo dòng.
 - Lô xuất để trống: lấy lô hạn dùng sớm trước, rồi nhập trước; bỏ qua lô hết hạn tại ngày hoá đơn, lô đang thu hồi, phần chờ kiểm tra chất lượng. Một dòng hoá đơn có thể thành nhiều dòng lô trên chứng từ, chiết khấu chia theo số lượng.
-- Serial 0/2: đã chọn / số lượng của dòng; chữ đỏ là chưa đủ. Đổi kho xuất hoặc mặt hàng thì lô, serial đã chọn bị bỏ.
+- Serial 0/2: đã chọn / số lượng của dòng; chữ đỏ là chưa đủ. Đổi kho xuất hoặc mặt hàng thì lô, serial, vị trí đã chọn bị bỏ.
+- Vị trí: danh sách kèm tồn mặt hàng tại ngày hoá đơn. Chữ đỏ "Vị trí còn … / cần …": vị trí không đủ hàng. Kho không bắt buộc ghi vị trí thì chỉ điền sẵn khi vị trí đủ hàng, và để trống được. Dòng chia nhiều lô thì mọi dòng lô dùng chung vị trí này.
 - Phần mềm nhớ cách ghép dòng cho lần nhập sau.
 
 # Phần mềm tự kiểm tra
@@ -353,6 +355,7 @@ Nhập hoá đơn bán từ tệp XML hoá đơn điện tử đơn vị đã xu
 - Dòng hàng hoá phải chọn mặt hàng và có kho xuất; hoá đơn không MST người mua phải chọn khách lẻ.
 - Chứng từ lập ra qua đủ kiểm tra của hoá đơn bán: khoá sổ, tồn kho khi ghi sổ, tồn lô, serial.
 - Các lô còn bán được ở kho xuất không đủ: báo số thiếu, không lập (kể cả lưu nháp). Ghi sổ ngay mà thiếu serial: không lập; lưu nháp được, chọn serial sau trên hoá đơn.
+- Kho bắt buộc ghi vị trí mà dòng hàng chưa có vị trí: không lập (kể cả lưu nháp). Ghi sổ ngay mà vị trí không đủ hàng: không lập. Một dòng cần lấy ở nhiều vị trí: bỏ tick Ghi sổ ngay, lập nháp với một vị trí, mở hoá đơn bấm chia theo vị trí rồi ghi sổ.
 - Hoá đơn thuộc quy trình phê duyệt ([[sys/approval-rules]]): quy trình bật tự gửi duyệt thì hoá đơn được lưu nháp và gửi duyệt luôn, khung hiện người duyệt; không bật thì báo lỗi và không lập gì — bỏ tick Ghi sổ ngay để lưu nháp rồi gửi duyệt trên chứng từ.
 - Ghi sổ ngay thì kiểm hạn mức nợ của khách ([[ar/credit]]): ở chế độ chặn mà vượt thì không lập; người có quyền được hỏi Duyệt vượt.
 - Tiền hàng / thuế trên chứng từ lệch tổng trên hoá đơn thì hiện cảnh báo vàng — sửa dòng thuế ở [[sales/invoices]] nếu cần.

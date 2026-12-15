@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Nhập hoá đơn XML mua / bán: vị trí kho
+- Lỗi cũ: `/sales-xml/create`, `/purchase-xml/create` không nhận vị trí và không gọi lưu với `enforceBins`, nên hàng vào / ra kho bắt buộc ghi vị trí mà không có vị trí.
+- Dòng ghép nhận `bin_id`; `BinEndpoints.EnsureFileLineBinAsync` kiểm trước khi chia lô để báo đúng số dòng hoá đơn; lưu với `enforceBins: true` như màn hoá đơn. Dòng chia nhiều lô giữ vị trí; dịch vụ bỏ qua vị trí.
+- Web: `useBinStockByDate` (tồn vị trí theo ngày từng hoá đơn), `components/FileBinPick.tsx`, dùng ở SalesXmlScreen, PurchaseXmlScreen. Hướng dẫn sales/xml-import, purchase/xml-import.
+- Kiểm trên API tạm 5191: t286 (mới), t056, t089, t104, t161, t164, t191, t192, t206, t238, t282 không BAD; ui/erp-294-shot.js (mới) TẤT CẢ OK; dotnet test 1604/1604; tsc, guides-check OK. Đã dọn dữ liệu thử, dừng API tạm.
+
 ## 2026-12-15 — Claude — Nhập Excel phiếu thu / chi / kế toán, chi phí mua: quy trình duyệt
 - Tách phần xét duyệt của `/trade-import` thành `ApprovalEndpoints.ImportGateAsync`, dùng chung cho `/voucher-import`, `/cost-import`; trả `pending`, gửi thư gộp. `/voucher-import`: `warnings` chỉ đếm chứng từ có thể trùng, ghi chú hiện cả hai lý do.
 - Hướng dẫn cash/voucher-import, purchase/cost-import. Giao diện dùng chung `VoucherImportScreen` nên không đổi.

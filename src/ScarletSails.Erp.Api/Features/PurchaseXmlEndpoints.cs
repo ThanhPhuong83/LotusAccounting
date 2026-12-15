@@ -10,7 +10,7 @@ namespace ScarletSails.Erp.Api.Features;
 /// <param name="ExpiryDate">Hạn dùng của lô — bắt buộc với mặt hàng theo dõi hạn dùng.</param>
 /// <param name="Serials">Serial nhập của dòng (mặt hàng theo dõi serial) — ghi sổ cần đủ bằng số lượng.</param>
 public sealed record PurchaseXmlLineMap(int Stt, int? ItemId, string? NewType, string? ExpenseAccount, string? LotNo = null, DateTime? ExpiryDate = null,
-    List<string>? Serials = null);
+    List<string>? Serials = null, int? BinId = null);
 /// <param name="AttachmentTokens">Tệp giữ tạm từ /purchase-xml/parse-batch (XML gốc, PDF) — đính kèm vào hoá đơn mua trong cùng giao dịch.</param>
 public sealed record PurchaseXmlCreateInput(string Xml, int? WarehouseId, string? HeaderAccount, bool Post, string? Description, List<PurchaseXmlLineMap>? Lines,
     List<Guid>? AttachmentTokens = null);
@@ -432,10 +432,12 @@ public static class PurchaseXmlEndpoints
                         itemsCreated++;
                     }
                     if (!service && i.WarehouseId is null) throw new ErpException($"Dòng {l.Stt} ({l.Name}) là hàng hoá — chọn kho nhập.");
+                    if (!service) await BinEndpoints.EnsureFileLineBinAsync(conn, tx, companyId, $"Dòng {l.Stt} ({l.Name})", i.WarehouseId!.Value, m?.BinId);
                     // Đơn giá theo hoá đơn; nếu số lượng × đơn giá − chiết khấu lệch thành tiền (làm tròn của người bán) thì lấy đơn giá = (thành tiền + chiết khấu) / số lượng.
                     var price = Math.Abs(l.Quantity * l.UnitPrice - l.Discount - l.Amount) > 1 ? decimal.Round((l.Amount + l.Discount) / l.Quantity, 2) : l.UnitPrice;
                     lines.Add(new TradeLineInput(itemId, service ? null : i.WarehouseId, null, l.Name, l.Quantity, price, null, l.Discount == 0 ? null : l.Discount,
-                        l.VatRate, lineAccount, null, null, LotNo: service ? null : m?.LotNo, ExpiryDate: service ? null : m?.ExpiryDate, Serials: service ? null : m?.Serials));
+                        l.VatRate, lineAccount, null, null, LotNo: service ? null : m?.LotNo, ExpiryDate: service ? null : m?.ExpiryDate, Serials: service ? null : m?.Serials,
+                        BinId: service ? null : m?.BinId));
                     if (inv.SellerTaxCode is not null)
                         await conn.ExecuteAsync("""
                             insert into purchase_xml_maps(company_id, seller_tax_code, line_key, item_id) values (@companyId, @mst, @key, @itemId)
@@ -446,7 +448,7 @@ public static class PurchaseXmlEndpoints
                 var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Mua hàng theo hoá đơn {inv.Series}-{inv.Number} của {inv.SellerName}" : i.Description.Trim();
                 if (desc.Length > 500) desc = desc[..500];
                 var vid = await trade.SaveCheckedInTxAsync(conn, tx, companyId, userId, null, new TradeInput("MH", null, date, date, partnerId, null, null, null, desc, header,
-                    inv.Series, inv.Number, inv.Date, null, null, 0, post, lines, inv.Currency, inv.ExchangeRate));
+                    inv.Series, inv.Number, inv.Date, null, null, 0, post, lines, inv.Currency, inv.ExchangeRate), enforceBins: true);
                 var v = await conn.QuerySingleAsync<(string No, decimal Net, decimal Vat)>("""
                     select v.voucher_no, coalesce(sum(t.amount - t.discount_amount), 0), coalesce(sum(t.vat_amount), 0)
                     from vouchers v left join trade_lines t on t.voucher_id = v.id where v.id = @vid group by v.voucher_no

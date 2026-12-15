@@ -364,6 +364,24 @@ public static class BinEndpoints
         return result;
     }
 
+    /// <summary>
+    /// Kiểm vị trí của một dòng hàng nhập từ tệp (XML hoá đơn) trước khi chia lô / lập chứng từ — báo theo tên dòng trên tệp (<paramref name="label"/>), vì số dòng chứng từ
+    /// có thể khác. Cùng quy tắc với <see cref="ResolveLineBinsAsync"/>: vị trí thuộc kho của đơn vị; kho bắt buộc ghi vị trí thì phải có.
+    /// </summary>
+    internal static async Task EnsureFileLineBinAsync(IDbConnection conn, IDbTransaction tx, int companyId, string label, int warehouseId, int? binId)
+    {
+        var (code, require) = await conn.QuerySingleAsync<(string Code, bool Require)>("select code, require_bin from warehouses where id = @warehouseId", new { warehouseId }, tx);
+        if (binId is null)
+        {
+            if (require) throw new ErpException($"{label}: kho {code} bắt buộc ghi vị trí (ngăn / kệ).");
+            return;
+        }
+        var bin = await conn.QuerySingleOrDefaultAsync<BinRef>(
+            "select id as \"Id\", warehouse_id as \"WarehouseId\", code as \"Code\" from warehouse_bins where company_id = @companyId and id = @binId", new { companyId, binId }, tx)
+            ?? throw new ErpException($"{label}: vị trí không thuộc đơn vị đang làm việc.");
+        if (bin.WarehouseId != warehouseId) throw new ErpException($"{label}: vị trí {bin.Code} không thuộc kho {code}.");
+    }
+
     private sealed record NegativeBin(DateTime Date, decimal Balance, string Bin, string Item, string Wh);
 
     /// <summary>Tồn từng vị trí (của các cặp mặt hàng × kho) không âm tại mọi ngày — trong ngày nhập trước xuất sau. Kho chưa có vị trí nào: bỏ qua.</summary>

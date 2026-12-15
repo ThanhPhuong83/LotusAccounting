@@ -9,7 +9,8 @@ namespace ScarletSails.Erp.Api.Features;
 /// <param name="SourceLineId">Lô xuất đã chọn (dòng nhập) của hàng theo dõi lô / tính giá đích danh; cả hai trống = tự chọn lô (hạn dùng sớm trước, rồi nhập trước).</param>
 /// <param name="SourceOpeningId">Lô xuất là lô tồn đầu kỳ.</param>
 /// <param name="Serials">Serial xuất bán của dòng (mặt hàng theo dõi serial) — ghi sổ cần đủ bằng số lượng.</param>
-public sealed record SalesXmlLineMap(int Stt, int? ItemId, bool NewService = false, long? SourceLineId = null, int? SourceOpeningId = null, List<string>? Serials = null);
+public sealed record SalesXmlLineMap(int Stt, int? ItemId, bool NewService = false, long? SourceLineId = null, int? SourceOpeningId = null, List<string>? Serials = null,
+    int? BinId = null);
 /// <param name="CustomerId">Khách hàng khi hoá đơn không có MST người mua (khách lẻ); có MST thì theo MST (chưa có thì tạo).</param>
 /// <param name="CreditOverride">Ghi sổ vượt hạn mức nợ (chế độ chặn) — cần quyền credit.override, ghi nhật ký.</param>
 public sealed record SalesXmlCreateInput(string Xml, int? CustomerId, int? WarehouseId, string? HeaderAccount, bool Post, List<SalesXmlLineMap>? Lines,
@@ -213,9 +214,11 @@ public static class SalesXmlEndpoints
                     }
                     else throw new ErpException($"Dòng {l.Stt} ({l.Name}): chọn mặt hàng (hàng hoá phải là mặt hàng có sẵn để xuất kho) hoặc tạo dịch vụ mới.");
                     if (!service && i.WarehouseId is null) throw new ErpException($"Dòng {l.Stt} ({l.Name}) là hàng hoá — chọn kho xuất.");
+                    if (!service) await BinEndpoints.EnsureFileLineBinAsync(conn, tx, companyId, $"Dòng {l.Stt} ({l.Name})", i.WarehouseId!.Value, m?.BinId);
                     var price = l.Quantity != 0 && Math.Abs(l.Quantity * l.UnitPrice - l.Discount - l.Amount) > 1 ? decimal.Round((l.Amount + l.Discount) / l.Quantity, 2) : l.UnitPrice;
                     var line = new TradeLineInput(itemId, service ? null : i.WarehouseId, null, l.Name, l.Quantity == 0 ? 1 : l.Quantity, l.Quantity == 0 ? l.Amount : price, null,
-                        l.Discount == 0 ? null : l.Discount, l.VatRate, null, null, null, m?.SourceLineId, m?.SourceOpeningId, Serials: m?.Serials);
+                        l.Discount == 0 ? null : l.Discount, l.VatRate, null, null, null, m?.SourceLineId, m?.SourceOpeningId, Serials: m?.Serials,
+                        BinId: service ? null : m?.BinId);
                     if (!needsLot || (line.SourceLineId ?? line.SourceOpeningId) is not null) lines.Add(line);
                     else
                     {
@@ -249,8 +252,8 @@ public static class SalesXmlEndpoints
                 var vid = await trade.SaveCheckedInTxAsync(conn, tx, companyId, userId, null, new TradeInput("HD", null, date, date, customerId,
                     buyerTax is null && !string.IsNullOrWhiteSpace(inv.BuyerName) ? inv.BuyerName.Trim() : null, null, null, desc, header,
                     inv.Series, inv.Number, inv.Date, null, null, 0, post, lines, inv.Currency, inv.ExchangeRate),
-                    // Đủ kiểm tra như lưu trên màn hoá đơn bán: tồn lô, serial; ghi sổ ngay thì thêm hạn mức nợ.
-                    post ? CreditAsync : null);
+                    // Đủ kiểm tra như lưu trên màn hoá đơn bán: vị trí kho, tồn lô, serial; ghi sổ ngay thì thêm hạn mức nợ.
+                    post ? CreditAsync : null, enforceBins: true);
                 // Hoá đơn đã xuất ngoài phần mềm (120): màn hoá đơn điện tử không phát hành lại.
                 await conn.ExecuteAsync("update vouchers set invoice_external = true where id = @vid", new { vid }, tx);
                 var v = await conn.QuerySingleAsync<(string No, decimal Net, decimal Vat)>("""

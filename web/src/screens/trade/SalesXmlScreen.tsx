@@ -10,6 +10,8 @@ import { openTradeVoucher } from './tradeTypes';
 import { ImportHistoryButton } from '../../components/ImportHistory';
 import { saveWithCreditOverride } from './CreditNotice';
 import { SerialPickDialog } from './SerialPickDialog';
+import { FileBinPick } from '../../components/FileBinPick';
+import { useBinStockByDate } from '../../lib/binStock';
 
 type Line = {
   stt: number; code: string | null; name: string; unit: string | null; quantity: number; unit_price: number; discount: number; amount: number;
@@ -24,7 +26,9 @@ type Parsed = {
   warnings?: string[]; lines?: Line[];
 };
 /** Một hoá đơn trên màn: ghép dòng (mặt hàng / dịch vụ mới), khách lẻ, kết quả lập. */
-type Card = Parsed & { map: Record<number, string | null>; lots: Record<number, string | null>; serials: Record<number, string[]>; done?: { voucher_id: number; voucher_no: string; warnings: string[] }; error?: string; run?: string | null };
+type Card = Parsed & { map: Record<number, string | null>; lots: Record<number, string | null>; serials: Record<number, string[]>;
+  /** Vị trí lấy hàng: chưa chọn (không có khoá) = theo gợi ý; null = người dùng xoá. */
+  bins: Record<number, number | null>; done?: { voucher_id: number; voucher_no: string; warnings: string[] }; error?: string; run?: string | null };
 /** Lô còn tồn của mặt hàng (theo kho) tới ngày hoá đơn. */
 type Lot = { source_line_id: number | null; source_opening_id: number | null; voucher_type: string; voucher_no: string; warehouse_id: number; warehouse_remaining: number;
   lot_no: string | null; expiry_date: string | null };
@@ -61,6 +65,19 @@ export function SalesXmlScreen() {
   const itemOf = (c: Card, l: Line) => { const v = c.map[l.stt]; return v && v !== NEW_SERVICE ? items.find((x) => String(x.id) === v) : undefined; };
   const needsLot = (c: Card, l: Line) => { const it = itemOf(c, l); return !!it && it.item_type !== 'service' && (!!it.track_lot || it.cost_method === 'specific'); };
   const tracksSerial = (c: Card, l: Line) => { const it = itemOf(c, l); return !!it && it.item_type !== 'service' && !!it.track_serial; };
+  const dates = useMemo(() => cards.map((c) => (c.ok && !c.done && !c.duplicate ? c.invoice?.date : null)), [cards]);
+  const bs = useBinStockByDate(dates);
+  const usesBin = (c: Card, l: Line) => { const it = itemOf(c, l); return !!it && it.item_type !== 'service' && bs.whHasBins(wh); };
+  const qtyOf = (l: Line) => l.quantity || 1;
+  const binOf = (c: Card, l: Line): number | null => {
+    if (!usesBin(c, l)) return null;
+    if (c.bins[l.stt] !== undefined) return c.bins[l.stt];
+    const id = itemOf(c, l)!.id;
+    return bs.suggest(c.invoice!.date, id, wh, (c.lines ?? []).filter((x) => itemOf(c, x)?.id === id).reduce((s, x) => s + qtyOf(x), 0), false);
+  };
+  /** Số lượng cần ở vị trí của dòng: mọi dòng cùng mặt hàng, cùng vị trí trên hoá đơn. */
+  const binNeed = (c: Card, l: Line) => { const id = itemOf(c, l)?.id; const b = binOf(c, l);
+    return (c.lines ?? []).filter((x) => itemOf(c, x)?.id === id && binOf(c, x) === b).reduce((s, x) => s + qtyOf(x), 0); };
   // Tải lô của các mặt hàng theo lô đang có trên màn (theo ngày hoá đơn).
   useEffect(() => {
     for (const c of cards) if (c.ok && !c.done && !c.duplicate) for (const l of c.lines ?? []) {
@@ -77,10 +94,10 @@ export function SalesXmlScreen() {
     code: t.lot_no && t.voucher_type !== 'DK' ? `${t.lot_no} (${t.voucher_no})` : t.voucher_no,
     label: `${t.expiry_date ? `HSD ${fmtDate(t.expiry_date)}${t.expiry_date.slice(0, 10) < (c.invoice!.date ?? '').slice(0, 10) ? ' — HẾT HẠN' : ''} · ` : ''}còn ${fmtMoney(t.warehouse_remaining, 3)}`,
   }));
-  /** Đổi kho xuất: lô, serial đã chọn thuộc kho cũ — bỏ ở các hoá đơn chưa lập. */
+  /** Đổi kho xuất: lô, serial, vị trí đã chọn thuộc kho cũ — bỏ ở các hoá đơn chưa lập. */
   function changeWh(id: number | null) {
     setWh(id);
-    setCards((cs) => cs.map((c) => (c.done ? c : { ...c, lots: {}, serials: {} })));
+    setCards((cs) => cs.map((c) => (c.done ? c : { ...c, lots: {}, serials: {}, bins: {} })));
   }
 
   async function onFiles(list: File[]) {
@@ -92,7 +109,7 @@ export function SalesXmlScreen() {
       const run = takeImportRun();
       const known = new Set(cards.map((c) => `${c.invoice?.series}-${c.invoice?.number}`));
       const add = r.results.filter((x) => !x.ok || !known.has(`${x.invoice?.series}-${x.invoice?.number}`))
-        .map((x) => ({ ...x, run, lots: {}, serials: {}, map: Object.fromEntries((x.lines ?? []).map((l) => [l.stt, l.item_id ? String(l.item_id) : null])) }));
+        .map((x) => ({ ...x, run, lots: {}, serials: {}, bins: {}, map: Object.fromEntries((x.lines ?? []).map((l) => [l.stt, l.item_id ? String(l.item_id) : null])) }));
       setCards([...cards, ...add]);
       const bad = r.results.filter((x) => !x.ok).length;
       toast(`Đọc được ${r.results.length - bad} hoá đơn${bad ? `, ${bad} tệp lỗi` : ''}.`, bad ? 'error' : undefined);
@@ -113,11 +130,12 @@ export function SalesXmlScreen() {
         lines: (c.lines ?? []).map((l) => ({ stt: l.stt, item_id: c.map[l.stt] && c.map[l.stt] !== NEW_SERVICE ? Number(c.map[l.stt]) : null, new_service: c.map[l.stt] === NEW_SERVICE,
           source_line_id: needsLot(c, l) && c.lots[l.stt]?.startsWith('L') ? Number(c.lots[l.stt]!.slice(1)) : null,
           source_opening_id: needsLot(c, l) && c.lots[l.stt]?.startsWith('O') ? Number(c.lots[l.stt]!.slice(1)) : null,
-          serials: tracksSerial(c, l) ? c.serials[l.stt] ?? [] : null })),
+          serials: tracksSerial(c, l) ? c.serials[l.stt] ?? [] : null, bin_id: binOf(c, l) })),
         credit_override,
       }, c.run ? { 'X-Import-Run': c.run } : undefined));
       setCards((cs) => cs.map((x) => (x === c ? { ...x, done: r, error: undefined } : x)));
       setLots({});   // tồn lô đã đổi — tải lại cho các hoá đơn còn lại
+      bs.reload();
       return true;
     } catch (e) {
       setCards((cs) => cs.map((x) => (x === c ? { ...x, error: errorText(e) } : x)));
@@ -132,7 +150,8 @@ export function SalesXmlScreen() {
     setBusy(null);
     toast(`Đã lập ${ok}/${list.length} hoá đơn bán.`, ok < list.length ? 'error' : undefined);
   }
-  const setMap = (c: Card, stt: number, v: string | null) => setCards((cs) => cs.map((x) => (x === c ? { ...x, map: { ...x.map, [stt]: v }, lots: { ...x.lots, [stt]: null }, serials: { ...x.serials, [stt]: [] } } : x)));
+  const setMap = (c: Card, stt: number, v: string | null) => setCards((cs) => cs.map((x) => (x === c ? { ...x, map: { ...x.map, [stt]: v }, lots: { ...x.lots, [stt]: null }, serials: { ...x.serials, [stt]: [] },
+    bins: Object.fromEntries(Object.entries(x.bins).filter(([k]) => Number(k) !== stt)) } : x)));
 
   return (
     <div className="split">
@@ -201,6 +220,10 @@ export function SalesXmlScreen() {
                             <Combo value={c.lots[l.stt] ?? null} options={lotOpts(c, l)} allowClear showValue dropdownWidth={420} placeholder="Lô xuất: tự chọn (hạn dùng sớm trước)"
                               onChange={(v) => setCards((cs) => cs.map((x) => (x === c ? { ...x, lots: { ...x.lots, [l.stt]: v } } : x)))} />
                           </div>
+                        )}
+                        {!c.done && !c.duplicate && usesBin(c, l) && (
+                          <FileBinPick bs={bs} date={c.invoice!.date} warehouseId={wh} itemId={itemOf(c, l)!.id} value={binOf(c, l)} need={binNeed(c, l)} inbound={false}
+                            label={`Vị trí dòng ${l.stt}`} onChange={(v) => setCards((cs) => cs.map((x) => (x === c ? { ...x, bins: { ...x.bins, [l.stt]: v } } : x)))} />
                         )}
                         {!c.done && !c.duplicate && tracksSerial(c, l) && (
                           <button type="button" className={'link-btn small serial-btn ' + ((c.serials[l.stt] ?? []).length === l.quantity ? 'link' : 'text-err')}

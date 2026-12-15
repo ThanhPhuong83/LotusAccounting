@@ -394,9 +394,10 @@ Lập hoá đơn mua hàng từ tệp XML hoá đơn điện tử nhà cung cấ
 3. Mỗi hoá đơn hiện một khung: người bán, MST, ký hiệu - số, ngày, tiền hàng, thuế, tổng; "Nhà cung cấp có sẵn: …" hoặc "Sẽ tạo nhà cung cấp mới".
 4. Cột Mặt hàng trong phần mềm: kiểm tra dòng đã ghép (theo lần trước, theo mã hàng, theo tên hàng). Dòng để trống sẽ tạo mặt hàng mới — chọn ở cột Nếu tạo mới: Hàng hoá hoặc Dịch vụ (dịch vụ ghi TK chi phí, mặc định 6427). Dòng ghép với mặt hàng có sẵn hạch toán theo TK khai ở mặt hàng đó.
 5. Mặt hàng có sẵn theo dõi lô / hạn dùng: ghi Số lô, hạn dùng dưới mặt hàng. Mặt hàng theo dõi serial: bấm Serial … để dán hoặc tạo dãy serial.
-6. Xem khung Đính kèm vào chứng từ; bấm tên tệp để xem, bấm X để bỏ. Tệp ở mục "tệp chưa gắn với hoá đơn" thì chọn Gắn vào hoá đơn…, không chọn thì tệp không được lưu.
-7. Bấm Lập hoá đơn mua ở từng khung, hoặc Lập tất cả. Khung đã lập hiện "Đã lập …" — bấm để mở hoá đơn mua.
-8. Bấm Xoá danh sách để làm lượt mới.
+6. Kho nhập có khai báo vị trí ([[inventory/bins]]): chọn Vị trí để hàng dưới mặt hàng (kể cả hàng hoá tạo mới). Mặt hàng đang có ở kho thì phần mềm điền sẵn vị trí chứa nhiều nhất còn chỗ.
+7. Xem khung Đính kèm vào chứng từ; bấm tên tệp để xem, bấm X để bỏ. Tệp ở mục "tệp chưa gắn với hoá đơn" thì chọn Gắn vào hoá đơn…, không chọn thì tệp không được lưu.
+8. Bấm Lập hoá đơn mua ở từng khung, hoặc Lập tất cả. Khung đã lập hiện "Đã lập …" — bấm để mở hoá đơn mua.
+9. Bấm Xoá danh sách để làm lượt mới.
 
 # Hạch toán phần mềm tự sinh
 - Hoá đơn mua lập theo ngày hoá đơn (ngày chứng từ = ngày hạch toán), số và ký hiệu theo hoá đơn, loại tiền và tỷ giá theo hoá đơn.
@@ -419,6 +420,7 @@ Lập hoá đơn mua hàng từ tệp XML hoá đơn điện tử nhà cung cấ
 - Tệp giữ tạm quá 1 ngày tự xoá; đơn vị giữ tạm tối đa 1 GB tệp chưa lập chứng từ; vượt số tệp đính kèm tối đa của một chứng từ hoặc hạn mức dung lượng thì tệp không được đính kèm (hoá đơn vẫn lập).
 - Mặt hàng theo dõi hạn dùng phải ghi hạn dùng (kể cả lưu nháp); theo dõi lô mà để trống số lô thì tự sinh số lô.
 - Ghi sổ ngay mà serial không đủ bằng số lượng: không lập; lưu nháp được, ghi serial sau trên hoá đơn.
+- Kho bắt buộc ghi vị trí mà dòng hàng chưa có vị trí: không lập (kể cả lưu nháp). Vị trí có sức chứa mà số lượng vượt chỗ trống: hiện chữ đỏ; vị trí đặt chặn khi vượt thì ghi sổ ngay không lập được. Đổi kho nhập thì vị trí đã chọn bị bỏ.
 - Hoá đơn thuộc quy trình phê duyệt ([[sys/approval-rules]]): quy trình bật tự gửi duyệt thì hoá đơn được lưu nháp và gửi duyệt luôn, khung hiện người duyệt; không bật thì báo lỗi và không lập gì — bỏ tick Ghi sổ ngay để lưu nháp rồi gửi duyệt trên chứng từ.
 - Chứng từ lập ra qua đủ kiểm tra khác của hoá đơn mua: khoá sổ, trùng serial…
 
