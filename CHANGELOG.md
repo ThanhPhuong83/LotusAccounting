@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn trên màn hình: Tồn kho, Phải thu, Phải trả
+- Nút **"?"** của toàn bộ màn Tồn kho (31), Phải thu (17), Phải trả (13) nay có hướng dẫn chuẩn chi tiết.
+
 ## 2026-12-15 — Sửa lỗi: hạn giao hàng của khoản khách trả trước
 - Sửa và lưu lại phiếu thu / giấy báo có của khách trả trước không còn làm mất hạn giao hàng đã đặt ở Tuổi nợ phải thu.
 

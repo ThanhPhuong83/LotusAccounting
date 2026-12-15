@@ -40,7 +40,7 @@
 - Phiên đăng nhập: quyền vẫn nằm trong token — đổi vai trò / quyền có hiệu lực khi người dùng đăng nhập lại (có thể kết thúc phiên ở màn Phiên đăng nhập).
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
-- [ ] ERP-GUIDES (15/12, người dùng: nút "?" mỗi màn phải có mô tả chức năng chi tiết, hướng người dùng): hạ tầng + Tiền 34/34 + Tổng hợp 48/48 + Bán hàng 41 màn (gồm các màn hoá đơn điện tử mã sales/) + Mua hàng 27 màn xong (240).
+- [ ] ERP-GUIDES (15/12, người dùng: nút "?" mỗi màn phải có mô tả chức năng chi tiết, hướng người dùng): hạ tầng + Tiền 34/34 + Tổng hợp 48/48 + Bán hàng 41 màn (gồm các màn hoá đơn điện tử mã sales/) + Mua hàng 27 màn + Tồn kho 31 + Phải thu 17 + Phải trả 13 xong (240); tiếp: Thuế → các phân hệ còn lại.
   Còn các phân hệ khác (`node tests/guides-check.mjs` in độ phủ) — theo docs/HUONG_DAN_MAN_HINH.md, viết theo mã thật. Khi viết hướng dẫn cho sys/sms phải sửa ui/erp-252-shot.js (đang dùng màn đó làm màn "chưa có hướng dẫn").
   Lỗi nhỏ phát hiện khi soạn Tiền (chưa sửa): ô lãi suất khế ước vay / cho vay hiện làm tròn (8,5 → 9); gợi ý ô số / ngày / tích ở CatalogScreen không hiện;
   giấy báo có / nợ đổi lại TK VND không trả loại tiền + máy chủ không kiểm loại tiền khớp TK ngoại tệ; Lệnh chi chọn sẵn giấy báo nợ nháp; Phiếu chi tạm ứng điền sẵn TK 141
@@ -61,6 +61,18 @@
   Đã nhận HĐ % đơn mua tính cả HĐ nháp (cam kết ngân sách chỉ đã ghi sổ) — như đơn bán, cần quyết định thống nhất; bảng kê hàng mua vào: hàng nhập khẩu cột Thuế GTGT + Giá trị mua ≠ Tổng thanh toán;
   biểu đồ mua hàng: "Hàng về chưa có hoá đơn" không giới hạn theo ngày cuối kỳ; biểu đồ / Mua hàng phân tích chưa trừ giảm giá hàng mua; đánh giá NCC cộng cả MH và NK cùng dòng đơn;
   Mua hàng phân tích kiểm chứng từ nháp gồm cả CP (nguồn chỉ MH, TM); gợi ý đặt hàng: giá lần trước theo mọi NCC, hiện ngày chứng từ nhưng sắp theo ngày hạch toán, đổi NCC không đổi giá.
+  Phát hiện khi soạn Tồn kho (đọc mã, chưa chạy thử; chưa sửa): **xoá được phiếu thừa / thiếu do kiểm kê lập** → biên bản "Đã xử lý" mất phiếu, không xử lý lại được (StockEndpoints ~280,
+  TradeService.EnsureNotPeriodEnd, BinEndpoints ~211 — cần thêm chức năng huỷ xử lý); **kiểm kê hàng theo serial** không ghi serial (lệch tồn), hàng theo hạn dùng thừa không hoàn tất được; **gia công ngoài** không có chỗ ghi
+  serial / hạn dùng / vị trí (SubcontractScreen ~433, 520); **đổi mặt hàng sang giá Đích danh** khi đã xuất không lô → tính giá cả đơn vị dừng (TradeService.LotOf ~1233);
+  phiếu nháp của lệnh lắp ráp / gia công không ghi sổ được từ danh sách; kiểm kê / quyết toán gia công luôn ghi sổ → vướng quy trình duyệt; "Thêm" tồn đầu kỳ ghi đè im lặng dòng có sẵn;
+  xếp hàng vào vị trí lùi ngày không kiểm tồn các ngày sau, nhập Excel xếp vị trí chỉ cần quyền danh mục; truy xuất lô / thu hồi hiện cả mặt hàng không theo dõi lô; màn Thu hồi, hai thẻ ở Kiểm tra chất lượng gọi API cần report.view;
+  đối chiếu tồn đầu kỳ thiếu 154 / 157; tắt theo dõi serial không bị chặn; tra cứu serial giới hạn 5.000 dòng trước khi lọc trạng thái; Tính giá báo "Đã tính" khi 0 tháng; chữ trên màn Tính giá, gợi ý cột nhập, trợ giúp "Bắt buộc ghi vị trí" lệch mã;
+  điều chuyển vị trí không theo khoá kỳ, nhật ký ghi "update" khi thêm mới; sơ đồ quy trình kho thiếu gia công, kiểm kê luân phiên, chất lượng, thu hồi, serial, lô.
+  Phát hiện khi soạn Phải thu / Phải trả — đã sửa: biên bản đối chiếu in / gửi khác lưới, TK trống; trích lập dự phòng khác ngày; mất hạn giao hàng khi sửa phiếu thu. Chưa sửa: **đề xuất thanh toán** không bao giờ hiện cảnh báo
+  ứng trước chưa trừ, đối trừ tay không chặn vượt "Còn nợ" khi đã được ứng trước bù → có thể trả trùng (PayableEndpoints ~57, SaveItemsAsync ~425); **hoá đơn lùi ngày tự chặn chính nó** vì tuổi nợ tính cả hoá đơn đang lưu (CreditEndpoints ~174);
+  hoá đơn nháp theo đơn không nằm trong dư nợ lẫn đơn mở (OpenOrdersAsync); thư nhắc nợ gửi theo hôm nay, xem trước theo ngày chọn (DebtSettlementEndpoints ~251); chi tiết tuổi nợ / in biên bản ở DebtAgingScreen theo ô đang gõ;
+  bù trừ công nợ dừng khi gặp hoá đơn bị chặn, phân bổ tay điền cả hoá đơn bị chặn; màn đề xuất thanh toán / bù trừ không chọn được TK con của 131 / 331; sửa, xoá, nhập thay công nợ đầu kỳ đã đối trừ không cảnh báo;
+  Đặt hạn hiện ở chứng từ API từ chối, chữ và số ngày trả trước sai cho 136 / 138; ô chọn TK sổ công nợ hiện cả 133 / 333 / 334, danh sách đối tượng theo vai trò; xoá nhóm đối tượng làm mất hạn mức nhóm không cảnh báo; in tối đa 300, gửi tối đa 200.
   Lỗi nhỏ phát hiện khi soạn Tổng hợp (chưa sửa): **thứ tự Tính giá thành / Tính giá xuất kho** ở Thực hiện cuối kỳ ngược với gợi ý Danh mục khoá sổ (CloseChecklistEndpoints ~880) — cần người dùng xác nhận nghiệp vụ;
   Phiếu kế toán: sửa bút toán huỷ ngoại tệ làm mất số VND cố định (nên chặn sửa chứng từ có reversal_of); Đánh lại số: nút Xem trước không khoá theo quyền ghi sổ;
   AccountSummaryScreen ghi "bấm đúp xem sổ chi tiết" nhưng nhóm vụ việc / mã thống kê không mở; Báo cáo số dư TK / tiểu khoản bù trừ số dư lưỡng tính (khác bảng CĐPS);

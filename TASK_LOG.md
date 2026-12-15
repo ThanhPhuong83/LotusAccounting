@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Hướng dẫn chuẩn theo màn hình: Tồn kho, Phải thu, Phải trả (240 tiếp)
+- `web/src/guides/inventory.ts` (31), `ar.ts` (17), `ap.ts` (13) — theo mã web + API; ghi đúng hành vi mới của biên bản đối chiếu, trích lập dự phòng, hạn mức nợ. Tổng 211 / 363.
+- Các điểm lệch phát hiện khi soạn ghi TODO_AI (ERP-GUIDES). Kiểm: guides-check OK, tsc OK.
+
 ## 2026-12-15 — Claude — Sửa: sửa phiếu thu khách trả trước làm mất hạn giao hàng
 - `VoucherEditor` chỉ gửi due_date khi phiếu có ô hạn; phiếu Có 131 không có ô → lưu lại gửi null, xoá hạn đã đặt ở Tuổi nợ phải thu (Đặt hạn). Nay giữ nguyên giá trị đã lưu.
 - Kiểm: tsc OK; UI **erp-285** OK (giả lập lệnh lưu); live t122 OK.

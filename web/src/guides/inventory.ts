@@ -1,0 +1,1218 @@
+/** Hướng dẫn chuẩn — phân hệ Tồn kho (inventory/...). Quy ước: docs/HUONG_DAN_MAN_HINH.md. */
+const g: Record<string, string> = {};
+
+g['inventory/flow'] = `# Màn này dùng để làm gì
+Sơ đồ quy trình của phân hệ Tồn kho: nhập kho → xuất, chuyển kho → kiểm kê, sắp xếp vị trí → cuối kỳ tính giá xuất kho → xem tổng hợp nhập xuất tồn. Bấm vào một ô để mở màn tương ứng; ô mờ là màn bạn chưa được cấp quyền.
+
+# Các bước thực hiện
+1. Đầu kỳ: khai [[inventory/warehouses]], [[inventory/item-groups]], [[inventory/items]], rồi nhập số tồn ở [[inventory/opening]].
+2. Nhập kho: [[inventory/receipts]] cho hàng nhập không qua hoá đơn mua. Hàng mua có hoá đơn nhập ở [[purchase/invoices]] — hoá đơn mua đã ghi nhập kho, không lập thêm phiếu nhập.
+3. Xuất, chuyển kho: [[inventory/issues]], [[inventory/transfers]]. Xuất nguyên vật liệu theo lệnh: [[inventory/production-orders]]. Ghép linh kiện thành hàng hoặc tháo hàng ra linh kiện: [[inventory/assembly]].
+4. Kiểm kê, vị trí: [[inventory/stocktakes]] (xử lý thừa, thiếu), [[inventory/bin-moves]] (chuyển hàng giữa các ngăn, kệ trong cùng kho).
+5. Tính giá xuất: cuối tháng chạy [[inventory/recalc-cost]] để giá vốn các phiếu xuất lấy theo phương pháp của đơn vị, sau khi đã nhập đủ chứng từ trong tháng.
+
+# Báo cáo, sổ sách
+- Tồn kho: [[inventory/stock-summary]], [[inventory/by-warehouse]], [[inventory/stock-by-account]], [[inventory/bin-stock]].
+- Chi tiết một mặt hàng: [[inventory/item-ledger]].
+- Theo dõi hàng: [[inventory/lot-expiry]], [[inventory/slow-moving]], [[inventory/charts]].
+
+# Danh mục, khai báo
+- [[inventory/items]], [[inventory/item-groups]], [[inventory/warehouses]], [[inventory/bins]].
+- Nhập nhiều phiếu kho một lần từ Excel: [[inventory/excel-import]].
+
+# Lưu ý
+! Chạy tính giá xuất kho khi còn thiếu phiếu nhập thì giá vốn chưa đúng; nhập bổ sung xong phải chạy lại trước khi khoá sổ ở [[gl/periods]].
+- Các nghiệp vụ không có trên sơ đồ, mở từ menu: [[inventory/subcontract]] (giao nguyên vật liệu cho bên ngoài gia công), [[inventory/cycle-count]] (đếm luân phiên theo nhóm ABC), [[inventory/quality]] (kiểm tra chất lượng khi nhập), [[inventory/recalls]] (thu hồi lô), [[inventory/serials]] và [[inventory/lot-trace]] (tra cứu serial, truy vết lô).
+- Quy trình mua hàng: [[purchase/flow]].`;
+
+g['inventory/receipts'] = `# Màn này dùng để làm gì
+Lập, sửa, ghi sổ và in phiếu nhập kho (NK) cho hàng nhập không qua hoá đơn mua: thành phẩm, nguyên vật liệu thừa nhập lại, hàng nhận góp vốn, hàng thừa… Khi ghi sổ, phiếu làm tăng tồn kho và ghi Nợ TK kho / Có TK đối ứng. Màn cũng hiện các phiếu nhập phần mềm tự lập từ kiểm kê, lắp ráp, gia công ngoài, tính giá thành.
+
+# Trước khi bắt đầu
+- Mặt hàng có theo dõi kho: [[inventory/items]]; kho: [[inventory/warehouses]]; ngăn, kệ nếu dùng: [[inventory/bins]].
+- Hàng mua có hoá đơn nhập ở [[purchase/invoices]], không nhập ở đây.
+- Số tồn có trước ngày bắt đầu sử dụng phần mềm nhập ở [[inventory/opening]].
+- Quyền: lập / sửa chứng từ; ghi sổ chứng từ để ghi sổ.
+
+# Thêm phiếu nhập
+1. Bấm Mới. Chọn Đối tượng nếu có (không bắt buộc), ghi Người giao / nhận, Diễn giải.
+2. Chọn TK Có (đối ứng), mặc định 154. Nếu nhập lại vật tư thừa của lệnh sản xuất: chọn 621 và chọn Lệnh sản xuất.
+3. Kiểm tra Ngày chứng từ, Ngày hạch toán, Kho mặc định cho dòng mới. Số chứng từ để trống thì tự cấp.
+4. Nhập từng dòng: Mặt hàng, Kho, Vị trí (nếu kho có khai ngăn kệ), Số lượng và đơn vị, Đơn giá.
+5. Mặt hàng theo dõi lô, hạn dùng: ghi Số lô, Hạn dùng. Mặt hàng theo dõi serial: bấm nút serial trên dòng, ghi đủ số serial.
+6. Đính kèm tệp nếu cần. Bấm Lưu và ghi sổ (Ctrl+S), Ghi sổ và in hoặc Lưu nháp.
+
+# Sửa, xoá, sao chép, in
+- Chọn phiếu rồi dùng các nút Sửa, Xoá, Sao chép, Ghi sổ / Bỏ ghi sổ, In; bấm chuột phải cũng có các lệnh này.
+- Bản sao lấy ngày hôm nay, số mới và không chép serial.
+- Thẻ Bút toán ở dưới hiện bút toán của phiếu; phiếu nháp hiện bút toán dự kiến, chưa vào sổ và kho.
+
+# Các ô / cột chính
+- Đơn giá: gợi ý theo giá mua của mặt hàng, sửa được. Thành tiền là giá trị ghi vào kho.
+- Số lô: mặt hàng theo dõi lô để trống thì tự sinh theo mẫu ở Tuỳ chọn đơn vị. Hạn dùng bắt buộc với mặt hàng theo dõi hạn dùng.
+- Lệnh sản xuất, Lệnh bảo trì: gắn phiếu với lệnh; mỗi phiếu chỉ gắn một trong hai.
+- Vụ việc, Mã thống kê, Khoản mục phí: để phân tích bút toán; mã thống kê và khoản mục phí chỉ hiện khi đã khai danh mục.
+
+# Hạch toán phần mềm tự sinh
+- Nợ TK kho / Có TK đối ứng theo thành tiền từng dòng.
+- TK kho lấy TK riêng của kho; kho không khai TK riêng thì lấy TK kho của mặt hàng (vật tư 152, công cụ 153, thành phẩm 155, hàng hoá 1561).
+
+# Phần mềm tự kiểm tra
+- Kỳ chưa khoá sổ; ngày hạch toán không trước ngày bắt đầu sử dụng.
+- Ít nhất một dòng, tối đa 500 dòng; số lượng lớn hơn 0, tối đa 3 số lẻ; đơn giá không âm, tối đa 2 số lẻ; không dùng mặt hàng dịch vụ.
+- Kho bắt buộc ghi vị trí thì dòng phải có vị trí; ngăn kệ bật chặn sức chứa thì không nhập vượt.
+- TK đối ứng là tài khoản chi tiết đang dùng; TK theo dõi đối tượng thì phải chọn đối tượng.
+- Bỏ ghi sổ hoặc xoá phiếu mà làm tồn kho âm thì bị chặn.
+
+# Lưu ý
+! Phiếu do tính giá thành, lắp ráp, gia công ngoài, xử lý kiểm tra chất lượng lập thì chỉ sửa, xoá từ màn đã lập ra nó. Dòng nhập đã được chứng từ khác dùng (chi phí mua, xuất đích danh) cũng không sửa, xoá được.
+- Mặt hàng đánh dấu kiểm tra chất lượng khi nhập: hàng nhập từ nhà cung cấp hoặc theo lệnh sản xuất có thể bị giữ, chưa xuất được cho đến khi kết luận ở [[inventory/quality]].
+- Phiếu thuộc quy trình phê duyệt ở [[sys/approval-rules]] phải được duyệt mới ghi sổ.
+
+# Liên quan
+- [[inventory/issues]], [[inventory/excel-import]], [[inventory/stock-summary]], [[inventory/item-ledger]], [[costing/run]].`;
+
+g['inventory/issues'] = `# Màn này dùng để làm gì
+Lập, sửa, ghi sổ và in phiếu xuất kho (XK): xuất nguyên vật liệu cho sản xuất, xuất dùng cho bộ phận, xuất huỷ, xuất khác không phải bán hàng. Giá vốn do phần mềm tính khi ghi sổ, không nhập tay. Phiếu ghi Nợ TK đối ứng / Có TK kho và làm giảm tồn kho.
+
+# Trước khi bắt đầu
+- Mặt hàng còn tồn ở đúng kho: xem [[inventory/by-warehouse]].
+- Xuất theo lệnh sản xuất: lệnh phải đang thực hiện ở [[inventory/production-orders]]. Xuất phụ tùng cho máy móc: lệnh bảo trì ở [[assets/maintenance]].
+- Bán hàng xuất kho ngay trên [[sales/invoices]]; giao hàng trước, lập hoá đơn sau dùng [[sales/deliveries]].
+- Quyền: lập / sửa chứng từ; ghi sổ chứng từ để ghi sổ.
+
+# Thêm phiếu xuất
+1. Bấm Mới. Chọn Đối tượng nếu có, ghi Người giao / nhận, Diễn giải.
+2. Chọn TK Nợ (đối ứng), mặc định 621: 621 nguyên vật liệu trực tiếp, 627 chi phí sản xuất chung, 641 bán hàng, 642 quản lý, 1381 tài sản thiếu chờ xử lý, 811 chi phí khác…
+3. Chọn Lệnh sản xuất hoặc Lệnh bảo trì nếu xuất cho lệnh.
+4. Kiểm tra Ngày chứng từ, Ngày hạch toán, kho mặc định.
+5. Nhập từng dòng: Mặt hàng, Kho (hiện số tồn, màu đỏ khi không đủ), Vị trí lấy hàng, Số lượng. Một ngăn không đủ hàng thì bấm Chia theo vị trí để tách dòng.
+6. Mặt hàng tính giá đích danh hoặc theo dõi lô: bấm Chọn lô xuất… và chọn lô còn hàng; lô quá hạn có dấu HẾT HẠN. Mặt hàng theo dõi serial: chọn đủ serial.
+7. Bấm Lưu và ghi sổ (Ctrl+S), Ghi sổ và in hoặc Lưu nháp.
+
+# Xuất nguyên vật liệu theo lệnh sản xuất
+- Mở [[inventory/production-orders]], chọn lệnh, bấm Xuất NVL: phiếu xuất mở ra đã điền TK Nợ 621, lệnh, vụ việc và số lượng còn phải xuất theo định mức.
+- Vật tư dùng không hết: lập [[inventory/receipts]] với TK Có 621 và cùng lệnh sản xuất.
+
+# Các ô / cột chính
+- Giá vốn: theo phương pháp tính giá của mặt hàng. Bình quân lấy giá bình quân đến ngày hạch toán khi ghi sổ và được tính lại cuối tháng ở [[inventory/recalc-cost]]; nhập trước xuất trước lấy theo thứ tự nhập; đích danh theo lô đã chọn.
+- Vụ việc, Khoản mục phí, Mã thống kê: đi theo bút toán chi phí của dòng.
+
+# Hạch toán phần mềm tự sinh
+- Nợ TK đối ứng / Có TK kho theo giá vốn. TK kho lấy TK riêng của kho, không có thì TK kho của mặt hàng.
+
+# Phần mềm tự kiểm tra
+- Tồn của mặt hàng trong từng kho không âm ở bất kỳ ngày nào; báo "Kho … không đủ hàng …" kèm ngày bị âm. Tồn từng vị trí cũng không được âm.
+- Hàng đang giữ để kiểm tra chất lượng thì chưa xuất được.
+- Lô phải đang ở đúng kho và đủ số lượng. Lô đang thu hồi không xuất cho sản xuất.
+- Khi ghi sổ, số serial bằng đúng số lượng và serial đang ở kho xuất.
+- Phiếu theo lệnh bảo trì phải ghi Nợ TK tập hợp chi phí của lệnh; lệnh đã hoàn thành thì khoá phiếu.
+- Kỳ chưa khoá sổ; TK đối ứng là tài khoản chi tiết đang dùng.
+
+# Lưu ý
+! Phần mềm kiểm tra tồn theo từng ngày, không chỉ số tồn hiện tại: hàng nhập ngày 10 thì không xuất được ngày 8.
+! Phiếu xuất do lắp ráp, gia công ngoài, kiểm kê lập cũng nằm trong danh sách này. Phiếu của lệnh lắp ráp, gia công chỉ bỏ được ở màn của lệnh.
+- Giá vốn trên phiếu in trước khi tính giá cuối tháng có thể thay đổi.
+- Phiếu thuộc quy trình phê duyệt ở [[sys/approval-rules]] phải được duyệt mới ghi sổ.
+
+# Liên quan
+- [[inventory/receipts]], [[inventory/transfers]], [[inventory/excel-import]], [[inventory/item-ledger]], [[costing/material-usage]].`;
+
+g['inventory/transfers'] = `# Màn này dùng để làm gì
+Lập, sửa, ghi sổ và in phiếu chuyển kho (CK) khi đưa hàng từ kho này sang kho khác trong cùng đơn vị, kể cả chuyển sang kho gửi bán đại lý. Phiếu giảm tồn kho xuất, tăng tồn kho nhận theo giá xuất, không làm thay đổi tổng giá trị hàng của đơn vị. Danh sách cũng có phiếu chuyển do [[inventory/subcontract]] lập khi giao, nhận lại nguyên vật liệu.
+
+# Trước khi bắt đầu
+- Khai cả hai kho ở [[inventory/warehouses]]. Kho gửi bán đại lý khai TK kho riêng 157.
+- Chuyển giữa các ngăn, kệ trong cùng một kho: dùng [[inventory/bin-moves]], không lập phiếu chuyển kho.
+- Quyền: lập / sửa chứng từ; ghi sổ chứng từ để ghi sổ.
+
+# Thêm phiếu chuyển kho
+1. Bấm Mới. Ghi Người giao / nhận, Diễn giải; chọn Đối tượng nếu cần.
+2. Kiểm tra Ngày chứng từ, Ngày hạch toán; chọn Kho xuất mặc định để các dòng mới lấy theo.
+3. Nhập từng dòng: Mặt hàng, kho xuất (hiện số tồn), Kho nhận, Số lượng. Kho có khai ngăn kệ thì chọn vị trí lấy hàng và vị trí để hàng; một ngăn không đủ thì bấm Chia theo vị trí.
+4. Mặt hàng tính giá đích danh hoặc theo dõi lô: bấm Chọn lô chuyển…. Mặt hàng theo dõi serial: chọn đủ serial đang ở kho xuất.
+5. Bấm Lưu và ghi sổ (Ctrl+S). Bấm Ghi sổ và in để in phiếu xuất kho kiêm vận chuyển nội bộ.
+
+# Sửa, xoá, sao chép
+- Sửa, Xoá, Sao chép, Ghi sổ / Bỏ ghi sổ, In nằm trên thanh công cụ và khi bấm chuột phải vào phiếu.
+- Lọc theo Từ / đến và trạng thái (Mọi trạng thái, Đã ghi sổ, Nháp).
+- Thẻ Dòng hàng xem chi tiết; thẻ Bút toán xem hạch toán nếu có.
+
+# Các ô / cột chính
+- Giá vốn: tính khi ghi sổ, không nhập tay. Phương pháp bình quân được tính lại cuối tháng ở [[inventory/recalc-cost]].
+- Vị trí: phần mềm gợi ý ngăn; sửa được.
+- Số lượng nhập theo đơn vị quy đổi được đổi về đơn vị cơ bản của mặt hàng.
+
+# Hạch toán phần mềm tự sinh
+- Hai kho cùng TK hàng: không phát sinh bút toán, chỉ đổi tồn kho theo kho.
+- Hai kho khác TK (vd chuyển sang kho gửi bán 157): Nợ TK kho nhận / Có TK kho xuất theo giá xuất.
+
+# Phần mềm tự kiểm tra
+- Dòng phải có kho nhận; kho xuất và kho nhận phải khác nhau.
+- Kho xuất đủ hàng ở mọi ngày kể từ ngày chuyển; vị trí lấy hàng không âm; vị trí nhận bật chặn sức chứa thì không vượt.
+- Hàng đang giữ để kiểm tra chất lượng thì chưa chuyển được.
+- Lô đủ số lượng và đang ở kho xuất; serial đủ bằng số lượng khi ghi sổ.
+- Kỳ chưa khoá sổ; số lượng lớn hơn 0, tối đa 3 số lẻ; tối đa 500 dòng.
+
+# Lưu ý
+! Bỏ ghi sổ hoặc xoá phiếu chuyển khi hàng ở kho nhận đã xuất tiếp thì bị chặn nếu kho nhận bị âm. Xử lý phiếu xuất sau trước.
+! Phiếu chuyển do lệnh gia công lập chỉ xoá được ở [[inventory/subcontract]].
+- Lô đang thu hồi vẫn chuyển được sang kho cách ly.
+- Phiếu thuộc quy trình phê duyệt ở [[sys/approval-rules]] phải được duyệt mới ghi sổ.
+
+# Liên quan
+- [[inventory/by-warehouse]], [[inventory/bin-stock]], [[inventory/issues]], [[inventory/excel-import]].`;
+
+g['inventory/excel-import'] = `# Màn này dùng để làm gì
+Nhập hàng loạt từ Excel phiếu nhập kho, phiếu xuất kho, phiếu chuyển kho (và cả hoá đơn bán, hoá đơn mua, hàng trả lại). Mỗi dòng Excel là một dòng hàng; phần mềm gộp thành phiếu, tính giá vốn, chia lô, kiểm tra tồn kho như khi lập tay, cho xem trước rồi mới ghi. Màn này dùng chung với [[sales/excel-import]] và [[purchase/excel-import]].
+
+# Trước khi bắt đầu
+- Mặt hàng [[inventory/items]], kho [[inventory/warehouses]], vị trí [[inventory/bins]], vụ việc [[gl/jobs]], mã thống kê [[gl/stat-codes]] ghi theo mã đã có.
+- Số tồn đầu kỳ nhập ở [[inventory/opening]], không nhập bằng phiếu nhập kho.
+- Quyền: lập / sửa chứng từ; Ghi sổ luôn cần quyền ghi sổ chứng từ.
+
+# Các bước thực hiện
+1. Bấm Tải tệp mẫu.
+2. Điền chứng từ. Cột bắt buộc: Loại chứng từ, Ngày chứng từ, Mã hàng, Số lượng.
+3. Bấm Chọn tệp Excel…, tick hoặc bỏ Ghi sổ luôn.
+4. Bấm Kiểm tra: phần mềm chạy thử rồi huỷ, hiện từng phiếu hợp lệ hoặc lỗi kèm số dòng Excel.
+5. Sửa tệp, chọn lại và Kiểm tra đến khi hết lỗi, rồi bấm Nhập vào phần mềm. Bấm số chứng từ ở bảng kết quả để mở phiếu.
+
+# Các ô / cột chính
+- Loại chứng từ: NK phiếu nhập kho, XK phiếu xuất kho, CK phiếu chuyển kho; ghi chữ "Nhập kho", "Xuất kho", "Chuyển kho" cũng được.
+- Số chứng từ: các dòng cùng loại, cùng số gộp thành một phiếu; để trống thì mỗi dòng một phiếu, số tự cấp.
+- TK công nợ / thanh toán: với phiếu kho là TK đối ứng. Nhập kho trống = 154, xuất kho trống = 621, chuyển kho bỏ trống.
+- Mã kho: kho của dòng, với phiếu chuyển là kho xuất; đơn vị chỉ có một kho đang dùng thì bỏ trống được. Mã kho nhận: chỉ phiếu chuyển kho, bắt buộc.
+- Đơn giá: bắt buộc với phiếu nhập; phiếu xuất và chuyển kho bỏ trống vì giá vốn tự tính.
+- Lô xuất: với XK, CK là lô lấy ra (số chứng từ nhập hoặc số lô); trống thì tự lấy lô nhập trước còn ở kho, thiếu thì lấy tiếp lô sau. Với NK là số lô nhập.
+- Hạn dùng: phiếu nhập của mặt hàng theo dõi hạn dùng, bắt buộc.
+- Vị trí, Vị trí kho nhận, Serial: cho kho có ngăn kệ, mặt hàng theo dõi serial; nhiều serial cách nhau bằng dấu phẩy.
+- Chứng từ gốc, Loại tiền, Tỷ giá, Chi phí mua: chỉ dùng cho hoá đơn và hàng trả lại.
+
+# Hạch toán phần mềm tự sinh
+- Giống phiếu lập tay: xem [[inventory/receipts]], [[inventory/issues]], [[inventory/transfers]].
+
+# Phần mềm tự kiểm tra
+- Tệp .xlsx tối đa 10 MB, tối đa 5.000 dòng, đủ cột bắt buộc, có dòng dữ liệu.
+- Các dòng cùng một phiếu phải cùng ngày, đối tượng, TK đối ứng.
+- Số chứng từ đã có trong phần mềm hoặc dài quá 30 ký tự: lỗi.
+- Mã hàng, kho, vị trí, đối tượng, vụ việc, mã thống kê không có trong danh mục: lỗi. Đơn vị có nhiều kho mà bỏ trống Mã kho: lỗi.
+- Phiếu kho chỉ lập bằng VND. Phiếu chuyển kho không ghi đối tượng, đơn giá.
+- Các lô còn ở kho không đủ số lượng: lỗi kèm số còn thiếu.
+- Cùng các kiểm tra như lập tay: khoá sổ, tồn kho khi ghi sổ, vị trí bắt buộc, sức chứa, serial.
+
+# Lưu ý
+! Chỉ cần một chứng từ lỗi là không ghi chứng từ nào; sửa hết lỗi rồi nhập lại cả tệp.
+! Bỏ tick Ghi sổ luôn thì phiếu lưu nháp, chưa vào sổ và kho.
+- Để trống Số chứng từ mà nhập lại cùng tệp thì sinh phiếu trùng, vì không có số để đối chiếu.
+- Xem các lần nhập bằng nút lịch sử trên thanh công cụ; toàn đơn vị ở [[sys/import-history]].
+
+# Liên quan
+- [[inventory/receipts]], [[inventory/issues]], [[inventory/transfers]], [[inventory/bin-import]], [[inventory/stock-summary]].`;
+
+g['inventory/stocktakes'] = `# Màn này dùng để làm gì
+Lập biên bản kiểm kê một kho: phần mềm chụp số tồn sổ sách tại ngày kiểm kê, thủ kho nhập số thực tế, phần mềm tính thừa, thiếu rồi lập phiếu xử lý chênh lệch. Dùng khi kiểm kê cuối kỳ hoặc đột xuất; đếm luân phiên từng nhóm hàng dùng [[inventory/cycle-count]], biên bản của màn đó cũng hiện ở đây.
+
+# Trước khi bắt đầu
+- Nhập và ghi sổ đủ phiếu nhập, xuất, chuyển kho đến hết ngày kiểm kê.
+- Kiểm kê đến từng ngăn, kệ: khai vị trí ở [[inventory/bins]].
+- Quyền: lập / sửa chứng từ để lập biên bản, nhập số đếm; thêm quyền ghi sổ chứng từ để xử lý chênh lệch.
+
+# Lập biên bản
+1. Bấm Kiểm kê mới.
+2. Chọn Ngày kiểm kê, Kho, Nhóm hàng (Mọi nhóm hoặc một nhóm); ghi Diễn giải, Thành phần kiểm kê.
+3. Tick Kiểm kê theo vị trí nếu đếm riêng từng ngăn, kệ (chỉ hiện khi kho có khai vị trí).
+4. Bấm Lập biên bản. Các mặt hàng còn số lượng hoặc giá trị đến hết ngày kiểm kê được đưa vào, số biên bản tự cấp.
+
+# Nhập số thực tế, xử lý chênh lệch
+1. Chọn biên bản, bấm Nhập số thực tế.
+2. Ghi cột Thực tế cho từng dòng. Bấm Dòng chưa đếm = sổ sách để điền nhanh các dòng còn lại khi đã chắc là khớp.
+3. Hàng có thật nhưng không có trong danh sách: thêm mặt hàng vào biên bản; kiểm kê theo vị trí thì chọn cả vị trí.
+4. Lọc Chưa đếm, Có chênh lệch để rà lại; ghi nguyên nhân ở Ghi chú. Bấm Lưu bất cứ lúc nào để làm tiếp sau.
+5. Đủ số thực tế, đã thống nhất kết quả thì bấm Xử lý chênh lệch.
+
+# Các ô / cột chính
+- Sổ sách: số tồn chụp lúc lập biên bản. Chênh lệch = Thực tế − Sổ sách.
+- Đơn giá vốn, Giá trị lệch: theo giá bình quân sổ sách của mặt hàng trong kho.
+- Danh sách biên bản: Đã đếm, Dòng lệch, Giá trị thừa, Giá trị thiếu, Phiếu xử lý (bấm để mở), Trạng thái Đang kiểm / Đã xử lý.
+
+# Hạch toán phần mềm tự sinh
+- Hàng thừa: phiếu nhập kho Nợ TK kho / Có 3381 theo giá bình quân sổ sách; không có thì lấy giá mua của mặt hàng.
+- Hàng thiếu: phiếu xuất kho Nợ 1381 / Có TK kho theo giá xuất.
+- Kiểm kê theo vị trí: thừa ở ngăn này, thiếu ở ngăn kia thì lập phiếu điều chuyển vị trí, không hạch toán; chỉ phần thừa, thiếu thật của cả kho mới lập phiếu nhập, xuất.
+- Các phiếu mang ngày kiểm kê và ghi sổ ngay. Khi có quyết định xử lý, kết chuyển 3381, 1381 bằng [[gl/journal-vouchers]].
+
+# Phần mềm tự kiểm tra
+- Mọi dòng phải có số thực tế, không âm; còn sót thì báo số mặt hàng chưa nhập.
+- Kỳ của ngày kiểm kê chưa khoá sổ; phiếu xuất hàng thiếu không được làm tồn âm ở ngày sau.
+- Thiếu mặt hàng tính giá đích danh hoặc theo dõi lô: phải lập [[inventory/issues]] bằng tay để chọn lô, rồi kiểm kê lại.
+- Biên bản đã xử lý không sửa, không xoá được.
+
+# Lưu ý
+! Sổ sách chỉ chụp một lần khi lập biên bản. Phiếu ghi thêm sau đó có ngày đến hết ngày kiểm kê không cập nhật vào biên bản: xoá biên bản đang kiểm và lập lại.
+! Không xoá phiếu xử lý chênh lệch ở màn phiếu nhập, phiếu xuất: biên bản vẫn ở trạng thái Đã xử lý và không lập lại phiếu được.
+
+# Liên quan
+- [[inventory/cycle-count]], [[inventory/by-warehouse]], [[inventory/bin-stock]], [[inventory/bin-moves]].`;
+
+g['inventory/cycle-count'] = `# Màn này dùng để làm gì
+Tổ chức đếm kho luân phiên quanh năm: hàng quan trọng đếm nhiều lần, hàng ít quan trọng đếm ít lần. Phần mềm xếp mặt hàng vào nhóm A, B, C, lập lịch đến hạn đếm, lập biên bản và đo độ chính xác tồn kho. Đếm luân phiên không thay thế kiểm kê cuối kỳ kế toán năm (Luật Kế toán 2015, Điều 40), vẫn làm ở [[inventory/stocktakes]].
+
+# Trước khi bắt đầu
+- Đã ghi sổ các phiếu xuất, hoá đơn bán của thời gian trước để có số liệu phân loại.
+- Quyền: lập / sửa chứng từ để lập biên bản, nhập số đếm; ghi sổ chứng từ để lưu chính sách và xử lý chênh lệch.
+
+# Khai chính sách (làm một lần)
+1. Mở thẻ Chính sách, chọn Tiêu chí: Giá trị xuất kho trong kỳ (giá vốn) hoặc Số lần xuất kho trong kỳ (số chứng từ); ghi Số tháng xét.
+2. Ghi ngưỡng luỹ kế của nhóm A, B (mặc định 80, 95) và số lần đếm mỗi năm (mặc định A 12, B 4, C 1).
+3. Ghi dung sai từng nhóm theo % và giá trị chênh lệch tối đa (0 = không xét).
+4. Chọn đếm mù mặc định, ngày bắt đầu lịch. Bấm Lưu chính sách.
+
+# Phân loại ABC
+1. Mở thẻ Phân loại ABC, chọn Phân loại đến ngày, bấm Phân loại lại. Mặt hàng không xuất trong kỳ vào nhóm C.
+2. Muốn xếp khác kết quả tính: bấm chuột phải vào mặt hàng, chọn gán nhóm A / B / C và ghi lý do từ 10 ký tự. Nhóm gán tay giữ nguyên qua các lần phân loại sau, cho đến khi bấm Bỏ gán tay.
+
+# Đếm theo lịch
+1. Mở thẻ Lịch đếm, chọn kho, Đến ngày, số ngày xem trước, bấm Nạp. Mỗi mặt hàng có trạng thái Quá hạn, Đến hạn hoặc Sắp tới.
+2. Tick các mặt hàng rồi bấm Lập biên bản, hoặc bấm Lập biên bản hàng đến hạn.
+3. Chọn Ngày đếm, Đếm mù (Theo chính sách / Có / Không), Đếm theo vị trí, ghi Diễn giải, Thành phần.
+4. Nhập số thực tế. Biên bản đếm mù ẩn số sổ sách: nhập đủ mọi dòng và bấm Lưu thì mới hiện chênh lệch.
+5. Đếm lại dòng vượt dung sai, ghi nguyên nhân hoặc kết quả đếm lại ở Ghi chú (từ 10 ký tự). Bấm Xử lý chênh lệch.
+
+# Các ô / cột chính
+- Chu kỳ đếm = 365 chia số lần đếm mỗi năm, làm tròn lên. Hạn đếm = lần đếm gần nhất + chu kỳ, rơi vào ngày nghỉ thì dời sang ngày làm việc kế tiếp; kiểm kê toàn kho cũng tính là một lần đếm.
+- Mặt hàng chưa đếm lần nào được rải đều từ ngày bắt đầu lịch, giá trị lớn đếm trước.
+- Thẻ Độ chính xác: Lượt đếm, Đúng, Độ chính xác theo lượt và theo giá trị, Tuân thủ lịch theo từng nhóm; gồm cả biên bản kiểm kê thường.
+
+# Hạch toán phần mềm tự sinh
+- Như kiểm kê kho: thừa Nợ TK kho / Có 3381; thiếu Nợ 1381 / Có TK kho.
+
+# Phần mềm tự kiểm tra
+- Số lần đếm mỗi năm từ 1 đến 365, nhóm A không ít hơn B, B không ít hơn C; số tháng xét từ 1 đến 36.
+- Phải lưu chính sách trước khi phân loại và lập biên bản.
+- Mặt hàng đang nằm trong biên bản chưa xử lý thì không đưa vào biên bản mới.
+- Dòng vượt dung sai chưa ghi đủ ghi chú thì không xử lý được.
+
+# Lưu ý
+! Trước khi lập biên bản, ghi sổ đủ chứng từ đến ngày đếm: số sổ sách chụp lúc lập, không tự cập nhật.
+- Mặt hàng chưa phân loại được xếp lịch như nhóm C. Nên phân loại lại định kỳ.
+- Thiếu hàng theo dõi lô hoặc tính giá đích danh phải xử lý bằng phiếu xuất tay, xem [[inventory/stocktakes]].
+
+# Liên quan
+- [[inventory/stocktakes]], [[inventory/slow-moving]], [[inventory/stock-analysis]], [[inventory/bins]].`;
+
+g['inventory/bin-moves'] = `# Màn này dùng để làm gì
+Ghi việc chuyển hàng giữa các vị trí (ngăn, kệ) trong cùng một kho, hoặc xếp hàng chưa có vị trí vào ngăn. Phiếu chỉ đổi số lượng theo vị trí; không đổi tồn kho, không hạch toán. Kết quả xem ở [[inventory/bin-stock]].
+
+# Trước khi bắt đầu
+- Khai vị trí của kho ở [[inventory/bins]], gồm mã, sức chứa và có chặn khi vượt sức chứa hay không.
+- Tồn đầu kỳ và các phiếu không ghi vị trí nằm ở "chưa xếp vị trí". Mới bắt đầu dùng ngăn kệ thì lập phiếu để xếp số hàng này vào ngăn; nhiều dòng thì dùng [[inventory/bin-import]].
+- Chuyển hàng sang kho khác: dùng [[inventory/transfers]].
+- Quyền: lập / sửa chứng từ.
+
+# Lập phiếu
+1. Bấm Lập phiếu. Số phiếu để trống thì tự cấp.
+2. Chọn Ngày, Kho (chỉ hiện kho đã khai vị trí), ghi Diễn giải.
+3. Nhập từng dòng: Mặt hàng, Từ vị trí, Đến vị trí, Số lượng, Ghi chú. Ô vị trí hiện số tồn của mặt hàng ở từng ngăn theo ngày của phiếu.
+4. Lưu phiếu. Phiếu có hiệu lực ngay, không có bước ghi sổ.
+
+# Sửa, xoá
+- Chọn Từ, Đến ngày, bấm Xem để lọc danh sách. Bấm đúp hoặc bấm Sửa để sửa, bấm Xoá để xoá phiếu.
+- Đổi kho trên phiếu thì các vị trí đã chọn bị xoá, phải chọn lại.
+
+# Các ô / cột chính
+- Từ vị trí để trống: lấy từ phần hàng chưa xếp vị trí.
+- Đến vị trí để trống: trả hàng về chưa xếp vị trí.
+- Số lượng: theo đơn vị cơ bản của mặt hàng.
+
+# Phần mềm tự kiểm tra
+- Ít nhất một dòng, tối đa 500 dòng; số lượng lớn hơn 0, tối đa 3 số lẻ.
+- Mỗi dòng phải có Từ vị trí hoặc Đến vị trí, hai vị trí phải khác nhau và cùng thuộc kho của phiếu.
+- Mặt hàng phải có theo dõi kho; ngày không trước ngày bắt đầu sử dụng.
+- Tồn từng vị trí không âm ở bất kỳ ngày nào; lấy từ phần chưa xếp vị trí thì phần này phải còn đủ tại ngày phiếu.
+- Vị trí bật chặn sức chứa thì không chuyển vượt.
+- Xoá phiếu mà làm một vị trí bị âm vì hàng đã lấy đi tiếp thì bị chặn.
+
+# Lưu ý
+! Ghi đúng ngày chuyển thực tế. Nếu hàng chuyển đến ngăn ngày 10 thì phiếu xuất ngày 8 không lấy được ở ngăn đó.
+- Kiểm kê theo vị trí ở [[inventory/stocktakes]] tự lập phiếu điều chuyển khi hàng để nhầm ngăn; các phiếu này cũng hiện trong danh sách. Không nên sửa, xoá chúng.
+- Muốn mọi phiếu nhập, xuất, chuyển kho phải ghi vị trí: bật Bắt buộc ghi vị trí của kho ở [[inventory/warehouses]].
+
+# Liên quan
+- [[inventory/bins]], [[inventory/bin-stock]], [[inventory/bin-import]], [[inventory/receipts]], [[inventory/issues]].`;
+
+g['inventory/assembly'] = `# Màn này dùng để làm gì
+Ghép nhiều linh kiện thành một mặt hàng (lắp ráp) hoặc tháo một mặt hàng thành các linh kiện (tháo dỡ). Lập lệnh trước, khi làm xong bấm Thực hiện: phần mềm lập phiếu xuất kho và phiếu nhập kho qua TK 154, giá trị nhập bằng giá trị xuất cộng chi phí thêm. Sản xuất có tính giá thành thì dùng [[inventory/production-orders]].
+
+# Trước khi bắt đầu
+- Hàng lắp ráp và linh kiện đều là mặt hàng có theo dõi kho ở [[inventory/items]], không phải dịch vụ.
+- Định mức linh kiện (nếu muốn tự lấy): [[costing/boms]].
+- Quyền: lập / sửa chứng từ; ghi sổ chứng từ để ghi sổ luôn khi thực hiện.
+
+# Lập lệnh
+1. Bấm Lệnh lắp ráp hoặc Lệnh tháo dỡ.
+2. Chọn Ngày, Kho nhập hàng (tháo dỡ: Kho xuất hàng), Hàng lắp ráp / Hàng tháo dỡ, Số lượng, vị trí nếu kho có ngăn kệ.
+3. Ở phần Linh kiện bấm Lấy theo định mức hoặc Thêm dòng; sửa số lượng, kho, vị trí từng dòng. Không nhập dòng nào thì khi lưu tự lấy theo định mức.
+4. Có nhân công, thuê gia công, chi tiền…: bấm Thêm chi phí, ghi TK Có, Đối tượng, Số tiền.
+5. Bấm Lưu lệnh. Lệnh ở trạng thái Chưa thực hiện, chưa ảnh hưởng kho.
+
+# Thực hiện, huỷ thực hiện
+1. Chọn lệnh, bấm Thực hiện, chọn Ngày hạch toán, giữ tick Ghi sổ luôn, bấm Thực hiện.
+2. Số phiếu xuất, phiếu chi phí, phiếu nhập hiện trên lưới; bấm vào số để mở.
+3. Làm sai thì bấm Huỷ thực hiện: các phiếu đã lập bị xoá, lệnh trở về chưa thực hiện để sửa.
+
+# Các ô / cột chính
+- Lô xuất: linh kiện tính giá đích danh hoặc theo dõi lô; trống thì tự chọn lô nhập trước, thiếu thì lấy thêm lô sau. Lệnh tháo dỡ chọn ở Lô hàng tháo; mỗi lệnh chỉ tháo được hàng của một lô.
+- Số lô hàng lắp ráp, Lô nhập: số lô của hàng nhập vào, trống thì tự sinh với mặt hàng theo dõi lô. Hạn dùng bắt buộc với mặt hàng theo dõi hạn dùng.
+- Serial: bấm số đếm để ghi; phải đủ bằng số lượng khi ghi sổ.
+
+# Hạch toán phần mềm tự sinh
+- Phiếu xuất: Nợ 154 / Có TK kho theo giá xuất.
+- Chi phí thêm: phiếu kế toán Nợ 154 / Có TK đối ứng (3341, 331, 1111…).
+- Phiếu nhập: Nợ TK kho / Có 154 bằng giá trị xuất + chi phí thêm. Tháo dỡ chia giá trị cho linh kiện theo số lượng × giá mua; chưa có giá mua thì theo giá vốn bình quân.
+
+# Phần mềm tự kiểm tra
+- Phải có linh kiện; linh kiện không trùng hàng lắp ráp; số lượng lớn hơn 0, tối đa 3 số lẻ.
+- Chi phí thêm tối đa 20 dòng, số tiền nguyên đồng lớn hơn 0, TK chi tiết và không phải TK 15x; TK theo dõi đối tượng phải chọn đối tượng.
+- Khi thực hiện: đủ tồn kho, đủ lô, kỳ chưa khoá sổ, kho bắt buộc vị trí thì phải có vị trí; lô đang thu hồi không dùng được.
+- Huỷ thực hiện bị chặn khi kỳ đã khoá hoặc hàng nhập vào đã xuất tiếp làm tồn âm.
+
+# Lưu ý
+! Các phiếu do lệnh lập không sửa, xoá, ghi sổ riêng được ở màn phiếu nhập, phiếu xuất. Nếu đã bỏ tick Ghi sổ luôn thì phải Huỷ thực hiện rồi Thực hiện lại để ghi sổ.
+! Xoá lệnh đã thực hiện sẽ xoá luôn các phiếu của lệnh.
+- Sau khi chạy [[inventory/recalc-cost]], giá trị phiếu nhập tự cập nhật theo giá xuất mới.
+- Làm tròn đơn giá có thể lệch vài đồng; phần mềm báo để kiểm tra số dư TK 154.
+
+# Liên quan
+- [[inventory/receipts]], [[inventory/issues]], [[inventory/subcontract]], [[inventory/item-ledger]].`;
+
+g['inventory/subcontract'] = `# Màn này dùng để làm gì
+Theo dõi việc thuê bên ngoài gia công: giao nguyên vật liệu (NVL), nhận thành phẩm, tính phí gia công và quyết toán NVL còn lại. NVL đã giao vẫn là hàng của đơn vị, nằm ở kho tại bên gia công. Mỗi lần giao, nhận, phần mềm tự lập phiếu kho, hoá đơn phí gia công và tính giá trị thành phẩm.
+
+# Trước khi bắt đầu
+- Bên gia công là nhà cung cấp: [[purchase/suppliers]].
+- Mỗi bên gia công một kho ở [[inventory/warehouses]]: đánh dấu Kho tại bên gia công và chọn đối tượng là bên đó.
+- Phí gia công: khai một mặt hàng loại dịch vụ ở [[inventory/items]]. Định mức NVL: [[costing/boms]].
+- Nút Tuỳ chọn TK (người quản trị hệ thống): TK tập hợp chi phí gia công, TK phải thu bồi thường.
+- Quyền: lập / sửa lệnh gia công ngoài; quyết toán lệnh gia công; ghi sổ chứng từ để ghi sổ.
+
+# Lập lệnh
+1. Bấm Lập lệnh. Chọn Bên gia công, Kho tại bên gia công, Kho nhận thành phẩm, Ngày lệnh, Ngày phải trả hàng.
+2. Chọn Dịch vụ phí gia công, Vụ việc nếu có.
+3. Bấm Thêm thành phẩm: chọn Thành phẩm, SL đặt, Đơn giá phí. Định mức lấy theo mặt hàng; bấm vào ô định mức để sửa. Bấm Lập lệnh.
+
+# Giao NVL, nhận thành phẩm
+1. Mở lệnh, bấm Giao NVL: kiểm tra Kho xuất NVL, số lượng (gợi ý số còn phải giao), bấm Lập phiếu. NVL thừa trả về: bấm Nhận lại NVL.
+2. Hàng về: bấm Nhận thành phẩm. Ghi SL nhận, Phí gia công, Số lô, sửa NVL tiêu hao theo báo cáo của bên gia công.
+3. Có chi phí vận chuyển, bốc xếp thì bấm Thêm chi phí. Bấm Ghi nhận.
+4. Sửa lần nhận: bấm số lần trong thẻ Lần nhận thành phẩm, sửa rồi bấm Lưu (lập lại chứng từ).
+5. Khi có hoá đơn phí gia công: ghi số hoá đơn và thuế ở [[purchase/invoice-receipts]].
+
+# Quyết toán
+1. Bấm Quyết toán, chọn Ngày quyết toán, Kho nhận lại NVL.
+2. Chia hết số còn ở bên gia công vào Nhận lại kho, Bắt bồi thường, Tính vào giá thành. Bấm Quyết toán: lệnh đóng.
+3. Cần sửa thì bấm Huỷ quyết toán: chứng từ quyết toán bị xoá, lệnh mở lại.
+
+# Hạch toán phần mềm tự sinh
+- Giao, nhận lại NVL: phiếu chuyển kho; chỉ có bút toán khi hai kho khác TK.
+- Nhận thành phẩm: Nợ TK tập hợp / Có TK kho (NVL tiêu hao); Nợ TK tập hợp / Có 331 (phí, chưa thuế); Nợ TK tập hợp / Có TK đối ứng (chi phí khác); Nợ TK kho / Có TK tập hợp bằng tổng ba khoản.
+- Quyết toán: bồi thường Nợ TK phải thu bồi thường / Có TK kho; tính vào giá thành Nợ TK tập hợp / Có TK kho rồi cộng vào giá trị thành phẩm đã nhập, phần đã bán vào giá vốn.
+
+# Phần mềm tự kiểm tra
+- Số nhận không vượt SL đặt; NVL tiêu hao, nhận lại không vượt số còn ở bên gia công của lệnh.
+- Đã giao hoặc nhận thì không đổi bên gia công, kho tại bên gia công, TK tập hợp.
+- Không sửa, xoá lần nhận khi hoá đơn phí đã nhận hoá đơn, thành phẩm đã kết luận kiểm tra chất lượng hoặc kỳ đã khoá.
+- Huỷ lệnh: chưa nhận thành phẩm và không còn NVL ở bên gia công. Xoá lệnh: chưa giao, chưa nhận.
+- Ngày quyết toán không trước lần giao, nhận cuối; mọi NVL còn lại phải xử lý đúng bằng số còn.
+
+# Lưu ý
+! Chứng từ do lệnh lập không sửa, xoá, ghi sổ được ở màn chứng từ. Lần giao lỡ bỏ tick Ghi sổ thì xoá rồi lập lại; lần nhận thì mở ra, tick Ghi sổ và lưu.
+- Thẻ NVL tại bên gia công đối chiếu số theo lệnh với tồn sổ kho; chênh lệch là hàng ở kho đó không qua lệnh hoặc chưa xử lý.
+- Sau khi chạy [[inventory/recalc-cost]], giá trị thành phẩm tự cập nhật theo giá NVL mới.
+
+# Liên quan
+- [[inventory/transfers]], [[inventory/receipts]], [[inventory/quality]], [[inventory/by-warehouse]].`;
+
+g['inventory/production-orders'] = `# Màn này dùng để làm gì
+Lập lệnh sản xuất và theo dõi từ lúc xuất nguyên vật liệu (NVL) đến khi hoàn thành: thành phẩm cần làm, NVL theo định mức, số đã xuất, số đã hoàn thành. Bản thân lệnh không hạch toán; NVL vào sổ bằng phiếu xuất kho, thành phẩm nhập kho khi tính giá thành cuối tháng. Màn này cùng số liệu với [[costing/production-orders]].
+
+# Trước khi bắt đầu
+- Thành phẩm, NVL: [[inventory/items]]. Định mức NVL: [[costing/boms]]. Quy trình công nghệ nếu theo dõi công đoạn: [[costing/operations]].
+- Vụ việc dùng làm đối tượng tính giá thành: [[gl/jobs]].
+- Quyền: lập / sửa chứng từ.
+
+# Lập lệnh
+1. Bấm Thêm lệnh. Số lệnh để trống thì tự cấp.
+2. Chọn Ngày lệnh, Hoàn thành dự kiến, Vụ việc, Kho xuất NVL, Kho nhập thành phẩm, ghi Diễn giải.
+3. Thêm dòng Thành phẩm, Số lượng, Ghi chú rồi lưu. Định mức và quy trình công nghệ được chép vào lệnh lúc lưu.
+
+# Xuất nguyên vật liệu
+1. Chọn lệnh, bấm Xuất NVL: [[inventory/issues]] mở ra với TK Nợ 621, vụ việc, kho và số lượng còn phải xuất.
+2. Kiểm tra số lượng, lô, vị trí rồi ghi sổ phiếu.
+3. NVL thừa nhập lại bằng [[inventory/receipts]]: TK Có 621 và chọn cùng lệnh.
+
+# Báo hoàn thành, kết thúc
+1. Bấm Báo hoàn thành: chọn Ngày hoàn thành, ghi số lượng từng thành phẩm (gợi ý số còn lại), Số lô, Hạn dùng nếu mặt hàng có theo dõi.
+2. Thành phẩm có công đoạn: mở thẻ Công đoạn, bấm Báo cáo ở từng công đoạn; công đoạn cuối tự ghi số hoàn thành.
+3. Xong lệnh thì bấm Kết thúc lệnh. Không làm nữa thì bấm Huỷ lệnh; cần làm tiếp thì bấm Mở lại.
+
+# Các ô / cột chính
+- Đã xuất: phiếu xuất đã ghi sổ của lệnh trừ phần nhập lại Có 621.
+- Còn phải xuất: định mức theo kế hoạch trừ đã xuất.
+- Định mức theo SL hoàn thành, Chênh lệch: so NVL đã dùng với định mức của lượng đã hoàn thành; dòng vượt được đánh dấu.
+- Thẻ Phiếu kho: phiếu xuất, nhập gắn với lệnh, bấm đúp để mở.
+
+# Phần mềm tự kiểm tra
+- Ít nhất một thành phẩm, mỗi mặt hàng một dòng, số lượng lớn hơn 0; ngày dự kiến không trước ngày lệnh; số lệnh không trùng, tối đa 30 ký tự.
+- Số hoàn thành không vượt kế hoạch; ngày hoàn thành không trước ngày lệnh; kỳ chưa khoá và tháng đó chưa tính giá thành.
+- Đã báo hoàn thành thì không đổi thành phẩm, không giảm số lượng dưới số đã hoàn thành.
+- Không xoá lệnh đã có phiếu kho, lần báo hoàn thành hoặc báo cáo công đoạn; không huỷ lệnh đã báo hoàn thành.
+- Lần báo đã nhập kho thành phẩm hoặc do báo cáo công đoạn sinh ra thì không xoá trực tiếp được.
+
+# Lưu ý
+! Báo hoàn thành không nhập kho thành phẩm. Hàng chỉ vào kho khi chạy [[costing/run]], lấy số lượng hoàn thành của tháng.
+! Sửa định mức ở danh mục không đổi lệnh đã lập, vì lệnh giữ định mức lúc lưu.
+- Lệnh cũng có thể lập từ [[sales/orders]] hoặc [[costing/mrp]].
+
+# Liên quan
+- [[inventory/assembly]], [[inventory/subcontract]], [[costing/material-usage]], [[costing/material-plan]].`;
+
+g['inventory/items'] = `# Màn này dùng để làm gì
+Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng cụ và dịch vụ. Đối với kho, màn này quyết định tài khoản kho, cách tính giá xuất, việc theo dõi lô, hạn dùng, serial, kiểm tra chất lượng khi nhập và mức tồn tối thiểu / tối đa. Danh mục dùng chung với [[sales/items]], [[purchase/items]] — sửa ở màn nào cũng là một dữ liệu.
+
+# Trước khi bắt đầu
+- Nhóm hàng: [[inventory/item-groups]]. Nhà cung cấp: [[purchase/suppliers]]. Tài khoản chi tiết: [[gl/accounts]].
+- Quyết định trước cách tính giá xuất và việc theo dõi lô, serial: khi mặt hàng đã có phát sinh kho thì nhiều ô không đổi được nữa.
+- Quyền: xem danh mục để mở màn; sửa danh mục để thêm, sửa, xoá.
+
+# Thêm mặt hàng
+1. Bấm Thêm.
+2. Ghi Mã hàng, Tên hàng (bắt buộc); chọn Loại: Hàng hoá, Nguyên vật liệu, Thành phẩm, Công cụ dụng cụ, Dịch vụ.
+3. Ghi Đơn vị tính (bắt buộc, mặc định Cái) — đơn vị cơ bản, tồn kho và giá vốn tính theo đơn vị này.
+4. Chọn Nhóm hàng; ghi Giá bán, Giá mua, Thuế suất GTGT, Tồn tối thiểu, Tồn tối đa.
+5. Chọn Tính giá xuất kho (mặc định Bình quân).
+6. Tick phần cần theo dõi: hạn dùng theo lô, lô, số serial, Kiểm tra chất lượng khi nhập.
+7. Ghi thông số hoạch định, Mã vạch, các tài khoản nếu không dùng tài khoản mặc định.
+8. Bấm Lưu (Ctrl+Enter).
+- Sửa: chọn dòng, bấm Sửa hoặc nhấp đúp. Xoá: bấm Xoá. Nút Lịch sử: xem ai sửa gì, lúc nào.
+
+# Đơn vị quy đổi
+1. Chọn mặt hàng (không phải dịch vụ), bấm Đơn vị quy đổi, rồi Thêm đơn vị.
+2. Ghi tên đơn vị (vd Thùng), số đơn vị cơ bản tương ứng (vd 24); tick Mặc định bán, Mặc định mua; ghi Mã vạch riêng nếu có.
+3. Bấm Lưu. Chứng từ đã lập giữ đơn vị và hệ số lúc lập.
+
+# Các ô ảnh hưởng đến kho
+- TK kho: trống thì theo loại — Nguyên vật liệu 152, Công cụ dụng cụ 153, Thành phẩm 155, còn lại 1561. Kho có TK kho riêng ở [[inventory/warehouses]] thì lấy TK của kho.
+- Tính giá xuất kho: Bình quân; Nhập trước xuất trước; Đích danh (khi xuất, chuyển kho phải chọn lô nhập). Chi tiết ở [[inventory/recalc-cost]].
+- Giá mua: dùng làm giá xuất khi mặt hàng chưa có tồn để tính giá vốn.
+- Theo dõi hạn dùng theo lô: nhập phải ghi hạn dùng; hoá đơn bán đã chọn lô thì không bán được lô hết hạn. Xem [[inventory/lot-expiry]].
+- Theo dõi lô: mỗi lần nhập là một lô có số lô (trống thì tự sinh theo mẫu ở [[sys/settings]]); mọi lần xuất, chuyển kho phải chọn lô. Giá xuất vẫn theo cách tính đã chọn. Cần cho [[inventory/lot-trace]], [[inventory/recalls]].
+- Theo dõi số serial: nhập, xuất, chuyển, trả lại phải ghi đủ serial mới ghi sổ được. Tra ở [[inventory/serials]].
+- Kiểm tra chất lượng khi nhập: ghi sổ phiếu nhập sinh phiếu kiểm ở [[inventory/quality]]; hàng bị khoá đến khi kết luận.
+- Tồn tối thiểu, Tồn tối đa: dùng cho [[purchase/reorder]].
+
+# Phần mềm tự kiểm tra
+- Mã hàng tối đa 40 ký tự, không trùng; Tên hàng tối đa 300; Đơn vị tính tối đa 30.
+- Giá, tồn tối thiểu, tồn tối đa không âm; tồn tối đa (khác 0) không nhỏ hơn tồn tối thiểu.
+- Bảo hành 0–240 tháng; thời gian mua / sản xuất 0–365 ngày.
+- Tài khoản phải là tài khoản chi tiết đang dùng.
+- Đã có phát sinh nhập xuất: không bật theo dõi serial. Đã có phát sinh hoặc tồn đầu kỳ: không bật / tắt theo dõi lô, không chuyển thành Dịch vụ — lập mã hàng mới.
+- Đơn vị quy đổi: tối đa 10 đơn vị; hệ số lớn hơn 0, khác 1, tối đa 6 số lẻ; chỉ một mặc định bán, một mặc định mua.
+- Mặt hàng đã dùng trên chứng từ không xoá được — bỏ tick Đang sử dụng.
+
+# Lưu ý
+! Đổi cách tính giá xuất kho ảnh hưởng mọi tháng chưa khoá: phải chạy lại [[inventory/recalc-cost]]. Nên chọn Đích danh ngay từ đầu — các phiếu xuất lập trước khi đổi không chỉ ra lô.
+- Nhập nhiều mặt hàng từ Excel: [[sys/import]], loại Mặt hàng, vật tư, dịch vụ.
+
+# Liên quan
+- [[inventory/opening]], [[inventory/stock-summary]], [[inventory/item-ledger]], [[sales/price-lists]], [[purchase/price-lists]].`;
+
+g['inventory/item-groups'] = `# Màn này dùng để làm gì
+Danh mục nhóm hàng để phân loại hàng hoá, nguyên vật liệu, thành phẩm, dịch vụ. Nhóm hàng dùng để lọc và xem số liệu kho theo nhóm, và là phạm vi áp dụng cho kế hoạch kiểm chất lượng, chương trình khuyến mại, chính sách hoa hồng, chiết khấu theo doanh số. Nhóm không chứa tài khoản: tài khoản kho, doanh thu, giá vốn khai ở từng mặt hàng.
+
+# Trước khi bắt đầu
+- Thống nhất cách phân nhóm (theo ngành hàng, theo công dụng…) vì mỗi mặt hàng chỉ thuộc một nhóm.
+- Quyền: xem danh mục để mở màn; sửa danh mục để thêm, sửa, xoá.
+
+# Các bước thực hiện
+1. Bấm Thêm.
+2. Ghi Mã nhóm, Tên nhóm (bắt buộc).
+3. Giữ tick Đang sử dụng. Bấm Lưu (Ctrl+Enter).
+4. Gắn nhóm cho mặt hàng ở ô Nhóm hàng trên [[inventory/items]].
+
+# Sửa, xoá
+- Chọn dòng, bấm Sửa hoặc nhấp đúp. Chuột phải vào dòng có Sửa, Xoá, Lịch sử thay đổi….
+- Không dùng nhóm nữa: bỏ tick Đang sử dụng. Nhóm không còn hiện khi chọn cho mặt hàng, dòng hiện mờ trên lưới.
+
+# Các ô / cột chính
+- Số mặt hàng: số mặt hàng đang gắn với nhóm, gồm cả mặt hàng đã ngưng dùng.
+
+# Phần mềm tự kiểm tra
+- Mã nhóm tối đa 30 ký tự, không trùng; Tên nhóm tối đa 200 ký tự.
+- Nhóm đang gắn với mặt hàng, chương trình khuyến mại, chính sách hoa hồng hoặc chiết khấu theo doanh số thì không xoá được.
+
+# Lưu ý
+! Xoá nhóm thì kế hoạch kiểm chất lượng áp cho nhóm đó cũng bị xoá theo. Kiểm tra thẻ Kế hoạch kiểm ở [[inventory/quality]] trước khi xoá.
+- Nhập nhiều nhóm từ Excel: [[sys/import]], loại Nhóm hàng (ghép theo mã nhóm). Khi nhập danh mục mặt hàng, mã nhóm chưa có được tự tạo.
+- Lưới lọc, xuất Excel được.
+
+# Liên quan
+- [[inventory/items]], [[inventory/stock-summary]], [[inventory/bin-stock]], [[sales/promotions]], [[sales/commission-rules]], [[sales/rebates]].`;
+
+g['inventory/warehouses'] = `# Màn này dùng để làm gì
+Danh mục kho: kho của đơn vị, kho hàng gửi bán ở đại lý, kho tại bên nhận gia công. Kho là thông tin bắt buộc trên dòng hàng tồn kho của chứng từ mua, bán, nhập, xuất, chuyển kho. Nếu kho có tài khoản kho riêng thì mọi bút toán nhập xuất của kho ghi vào tài khoản đó thay cho tài khoản của mặt hàng.
+
+# Trước khi bắt đầu
+- Kho gửi đại lý, kho gia công: khai đối tượng trước ở [[sales/customers]] hoặc [[purchase/suppliers]].
+- Kho có TK riêng: bật Tính giá xuất kho theo từng kho ở [[sys/companies]].
+- Quyền: xem danh mục để mở màn; sửa danh mục để thêm, sửa, xoá.
+
+# Thêm kho
+1. Bấm Thêm.
+2. Ghi Mã kho, Tên kho (bắt buộc); Địa chỉ, Thủ kho.
+3. Chọn TK kho riêng nếu cần; để trống = theo mặt hàng.
+4. Chọn Đối tượng với kho đại lý hoặc kho tại bên gia công.
+5. Tick Bắt buộc ghi vị trí nếu kho quản lý theo ngăn / kệ.
+6. Tick Kho tại bên gia công nếu kho chứa nguyên vật liệu giao gia công ngoài.
+7. Bấm Lưu (Ctrl+Enter).
+- Sửa: bấm Sửa hoặc nhấp đúp. Xoá: bấm Xoá. Nút Vị trí trong kho mở [[inventory/bins]].
+
+# Các ô / cột chính
+- TK kho riêng: tài khoản chi tiết đầu 15. Kho hàng gửi bán đại lý chọn 157: chuyển kho sang đây ghi Nợ 157 / Có TK kho đi, bán từ kho này giá vốn ghi Có 157.
+- Kho tại bên gia công: dùng cho [[inventory/subcontract]]. TK kho riêng để trống (giữ TK của nguyên vật liệu) hoặc chọn TK 154 theo quy định của đơn vị.
+- Bắt buộc ghi vị trí: phiếu nhập, xuất, chuyển lập tay phải ghi vị trí từng dòng. Chứng từ phần mềm tự lập (tính giá thành, lắp ráp, kiểm kê) không bị chặn; hàng nhập không ghi vị trí nằm ở "chưa xếp vị trí".
+- Số vị trí: số ngăn / kệ đã khai của kho.
+
+# Phần mềm tự kiểm tra
+- Mã kho tối đa 30 ký tự, không trùng; Tên kho tối đa 200 ký tự.
+- TK kho riêng phải đầu 15, có trong hệ thống tài khoản, là tài khoản chi tiết và đơn vị phải bật tính giá theo từng kho.
+- Kho đã có phát sinh hoặc tồn đầu kỳ: không đổi TK kho riêng được — lập kho mới.
+- Kho tại bên gia công phải chọn đối tượng là nhà cung cấp. Kho đang dùng cho lệnh gia công: không bỏ đánh dấu, không đổi bên gia công.
+- Kho đã dùng trên chứng từ, tồn đầu kỳ… không xoá được — bỏ tick Đang sử dụng.
+
+# Lưu ý
+! Quyết định TK kho riêng trước khi nhập tồn đầu kỳ hoặc lập chứng từ đầu tiên của kho.
+! Xoá kho chưa có phát sinh thì các vị trí đã khai của kho cũng bị xoá theo.
+- Nhập nhiều kho từ Excel: [[sys/import]], loại Kho. Tệp này không có cột TK kho riêng, đối tượng, kho gia công — sửa tiếp ở đây.
+
+# Liên quan
+- [[inventory/opening]], [[inventory/by-warehouse]], [[inventory/transfers]], [[inventory/recalc-cost]].`;
+
+g['inventory/bins'] = `# Màn này dùng để làm gì
+Khai báo vị trí (ngăn, kệ, ô) trong từng kho và xem mỗi vị trí đang chứa bao nhiêu mặt hàng, tổng số lượng, còn trống bao nhiêu. Vị trí chỉ quản lý số lượng: không ảnh hưởng giá vốn, không sinh bút toán. Thủ kho dùng vị trí để biết hàng nằm ở đâu khi nhập, xuất, chuyển và kiểm kê.
+
+# Trước khi bắt đầu
+- Khai kho ở [[inventory/warehouses]]. Muốn buộc người lập phiếu ghi vị trí: tick Bắt buộc ghi vị trí ở kho đó.
+- Thống nhất cách đặt mã, vd K1-T2-O3 = kệ 1, tầng 2, ô 3.
+- Quyền: xem danh mục để mở màn; sửa danh mục để thêm, sửa, xoá.
+
+# Thêm vị trí
+1. Bấm Thêm.
+2. Chọn Kho, ghi Mã vị trí (bắt buộc); ghi Tên / mô tả.
+3. Ghi Sức chứa nếu muốn theo dõi chỗ trống; tick Chặn khi vượt sức chứa nếu không cho xếp quá.
+4. Bấm Lưu (Ctrl+Enter).
+- Nhiều vị trí một lúc: bấm Nhập từ Excel để mở [[inventory/bin-import]].
+- Sửa, xoá: chọn dòng rồi bấm Sửa, Xoá. Nút Lịch sử xem các lần thay đổi.
+
+# Đưa hàng lên vị trí
+- Tồn đầu kỳ và hàng nhập không ghi vị trí nằm ở "chưa xếp vị trí". Xếp lên kệ bằng nút Điều chuyển vị trí ([[inventory/bin-moves]]) hoặc tệp Excel.
+- Hàng nhập mới: ghi vị trí ngay trên dòng phiếu nhập.
+
+# Các ô / cột chính
+- Số mặt hàng, Tổng số lượng: theo chứng từ đã ghi sổ và phiếu điều chuyển vị trí, cộng mọi mặt hàng theo đơn vị cơ bản.
+- Sức chứa: tổng số lượng tối đa của mọi mặt hàng; trống = không giới hạn.
+- Còn trống, % đầy: tính từ Sức chứa, chỉ có khi đã khai sức chứa.
+- Chặn khi đầy: có tick thì chứng từ, phiếu điều chuyển làm vị trí vượt sức chứa bị từ chối; không tick thì chỉ hiện còn trống / đầy. Kiểm kê không bị chặn vì ghi theo thực tế.
+
+# Phần mềm tự kiểm tra
+- Mã vị trí tối đa 30 ký tự, tự đổi thành chữ hoa, không trùng trong cùng kho (kho khác được trùng).
+- Sức chứa lớn hơn 0, tối đa 3 số lẻ. Không khai sức chứa thì phần mềm tự bỏ tick chặn.
+- Vị trí đã có chứng từ không đổi sang kho khác được — lập vị trí mới ở kho kia.
+- Vị trí đã dùng trên chứng từ không xoá được — bỏ tick Đang sử dụng.
+- Khi lập chứng từ: vị trí phải thuộc đúng kho của dòng; tồn của từng vị trí không được âm ở bất kỳ ngày nào.
+
+# Lưu ý
+- Hạ sức chứa dưới số đang có không làm sai chứng từ cũ; chỉ những lần xếp thêm hàng sau đó mới bị chặn.
+- Lưới lọc theo kho, xuất Excel được.
+
+# Liên quan
+- [[inventory/bin-stock]], [[inventory/bin-moves]], [[inventory/stocktakes]], [[inventory/receipts]].`;
+
+g['inventory/bin-import'] = `# Màn này dùng để làm gì
+Khai hàng loạt vị trí trong kho và xếp hàng đang "chưa xếp vị trí" lên kệ bằng tệp Excel. Thường dùng khi bắt đầu quản lý theo vị trí, hoặc sau khi nhập tồn đầu kỳ. Màn này là màn nhập dữ liệu chung, mở sẵn ở loại Vị trí trong kho (ngăn / kệ). Chỉ thay đổi số lượng theo vị trí, không thay đổi tồn của kho, không sinh bút toán.
+
+# Trước khi bắt đầu
+- Kho đã có ở [[inventory/warehouses]]; xếp hàng thì mặt hàng đã có ở [[inventory/items]].
+- Tồn đầu kỳ đã nhập ở [[inventory/opening]], các phiếu nhập đã ghi sổ.
+- Quyền: sửa danh mục.
+
+# Các bước thực hiện
+1. Ở danh sách bên trái chọn loại: Vị trí trong kho (ngăn / kệ) trước, Xếp hàng vào vị trí sau.
+2. Bấm Tải tệp mẫu, điền dữ liệu, giữ nguyên tên cột.
+3. Bấm Chọn tệp Excel…, rồi bấm Kiểm tra. Lưới hiện kết quả từng dòng: Thêm mới, Cập nhật hoặc Lỗi.
+4. Còn dòng lỗi thì sửa tệp, chọn lại và kiểm tra lại.
+5. Hết lỗi, bấm Nhập vào phần mềm.
+6. Kiểm kết quả ở [[inventory/bins]], [[inventory/bin-stock]].
+
+# Cột của tệp Vị trí trong kho
+- Mã kho, Mã vị trí: bắt buộc. Ghép theo hai cột này: đã có thì cập nhật, chưa có thì thêm. Mã vị trí tự đổi thành chữ hoa.
+- Tên / mô tả, Ghi chú: ô trống giữ nguyên giá trị cũ.
+- Sức chứa: lớn hơn 0, tối đa 3 số lẻ. Vị trí đã có mà để trống thì giữ sức chứa cũ; muốn bỏ sức chứa thì sửa ở danh mục.
+- Chặn khi vượt sức chứa: ghi x để chặn; phải có Sức chứa.
+- Đang dùng: ghi 0 hoặc không để ngưng dùng. Vị trí mới để trống = đang dùng; vị trí đã có để trống = giữ nguyên.
+
+# Cột của tệp Xếp hàng vào vị trí
+- Mã kho, Mã vị trí, Mã hàng, Số lượng: bắt buộc. Số lượng theo đơn vị cơ bản, lớn hơn 0, tối đa 3 số lẻ.
+- Ngày: trống = ngày bắt đầu dùng phần mềm (xếp tồn đầu kỳ).
+- Ghi chú: không bắt buộc.
+- Các dòng cùng kho, cùng ngày được gom thành một phiếu điều chuyển vị trí; số phiếu hiện ở cột Ghi chú của kết quả.
+
+# Phần mềm tự kiểm tra
+- Tệp .xlsx tối đa 10 MB, 5.000 dòng; thiếu cột bắt buộc thì từ chối cả tệp.
+- Chỉ ghi khi không còn dòng lỗi nào: có một dòng lỗi là không dòng nào được ghi.
+- Kho, vị trí, mặt hàng phải có sẵn; dịch vụ không xếp vị trí được; trùng kho + mã vị trí trong tệp vị trí là lỗi.
+- Ngày không trước ngày bắt đầu dùng phần mềm.
+- Hàng chưa xếp vị trí của kho tại ngày đó phải đủ; thiếu thì cả nhóm cùng kho, cùng ngày báo lỗi và ghi rõ số thiếu.
+- Vị trí bật chặn mà vượt sức chứa thì báo lỗi.
+
+# Lưu ý
+! Mỗi lần nhập tệp Xếp hàng vào vị trí lập phiếu mới, không ghép với lần trước. Nhập lại cùng một tệp sẽ xếp thêm lần nữa nếu hàng chưa xếp còn đủ.
+! Lần nhập ở màn này không hoàn tác được. Xếp nhầm thì xoá phiếu ở [[inventory/bin-moves]]; khai nhầm vị trí thì sửa ở [[inventory/bins]].
+- Khung Đối chiếu số dư đầu kỳ bên phải dùng cho việc nhập số dư ban đầu, không liên quan vị trí.
+- Nút Lịch sử nhập: xem các lần nhập trước của bạn.
+
+# Liên quan
+- [[inventory/bins]], [[inventory/bin-moves]], [[inventory/bin-stock]], [[sys/import]].`;
+
+g['inventory/opening'] = `# Màn này dùng để làm gì
+Nhập số lượng và giá trị hàng tồn kho tại ngày bắt đầu dùng phần mềm, theo từng mặt hàng, kho và lô (nếu có). Đây là số đầu để tính giá xuất kho, thẻ kho, nhập xuất tồn. Màn này không ghi sổ cái: số dư Nợ của TK 152, 153, 155, 156 nhập riêng ở [[gl/opening]]; dải đối chiếu phía trên cho biết hai bên đã khớp chưa.
+
+# Trước khi bắt đầu
+- Mặt hàng: [[inventory/items]] — chọn đúng cách tính giá, theo dõi lô, hạn dùng, serial trước khi nhập tồn.
+- Kho: [[inventory/warehouses]]. Ngày bắt đầu sử dụng hiện trên thanh công cụ, khai ở [[sys/companies]].
+- Quyền: xem danh mục để mở màn; sửa danh mục để thêm, sửa, xoá.
+
+# Thêm dòng tồn
+1. Bấm Thêm.
+2. Chọn Mặt hàng (không có dịch vụ), Kho.
+3. Hàng theo lô: ghi Số lô, Ngày nhập lô; ghi Hạn dùng nếu mặt hàng theo dõi hạn dùng.
+4. Ghi Số lượng (đơn vị cơ bản) và Giá trị (VND). Đơn giá bình quân tự tính để kiểm tra.
+5. Bấm Lưu.
+6. Mặt hàng theo dõi serial: chọn dòng, bấm Serial, dán mỗi dòng một số serial hoặc dùng Tạo dãy, bấm Chọn. Cột Serial hiện số đã khai / số lượng, chữ đỏ khi chưa đủ.
+- Nhập nhiều dòng: [[sys/import]], loại Tồn kho đầu kỳ.
+
+# Sửa, xoá
+- Chọn dòng, bấm Sửa hoặc nhấp đúp. Mặt hàng, Kho, Số lô không sửa được — nhập sai thì xoá dòng và thêm lại.
+
+# Các ô / cột chính
+- Số lô: trống = không theo lô. Mặt hàng theo dõi lô để trống thì phần mềm tự sinh số lô theo mẫu ở [[sys/settings]] và lấy ngày nhập lô là ngày bắt đầu sử dụng.
+- Ngày nhập lô: hàng nhập trước xuất trước xuất lô có ngày cũ trước. Chỉ ghi được khi có số lô.
+- TK kho: TK kho riêng của kho, không có thì TK của mặt hàng, không có nữa thì theo loại hàng.
+
+# Đối chiếu với sổ cái
+- Dải xanh: giá trị tồn bằng số dư đầu kỳ của từng TK. Dải vàng: chưa khớp, kèm số lệch.
+- Dải này chỉ xét các TK đầu 152, 153, 155, 156. Kho có TK riêng khác (vd 157) phải tự so với [[gl/opening]].
+
+# Phần mềm tự kiểm tra
+- Số lượng, giá trị không âm; số lượng tối đa 3 số lẻ; giá trị là số nguyên.
+- Số lô tối đa 60 ký tự. Mặt hàng theo dõi hạn dùng phải có hạn dùng.
+- Không nhập, sửa, xoá khi tháng của ngày bắt đầu sử dụng đã khoá sổ — [[gl/periods]].
+- Số lượng không nhỏ hơn số đã xuất theo lô này hoặc số serial đã khai; số serial không nhiều hơn số lượng.
+- Lô đã được chọn trên chứng từ xuất thì không xoá; lô thuộc hồ sơ thu hồi đang mở thì không sửa, không xoá.
+- Sau khi đổi, tồn kho không được âm ở bất kỳ ngày nào; serial đã xuất thì không bỏ được.
+
+# Lưu ý
+! Bấm Thêm cho mặt hàng + kho + số lô đã có thì phần mềm ghi đè số lượng và giá trị cũ, không cộng thêm.
+! Sửa tồn đầu kỳ khi đã có chứng từ xuất thì phải chạy lại [[inventory/recalc-cost]] từ tháng đầu.
+- Hàng tồn đầu kỳ nằm ở "chưa xếp vị trí"; xếp lên kệ ở [[inventory/bin-import]].
+
+# Liên quan
+- [[gl/opening]], [[inventory/stock-summary]], [[inventory/item-ledger]], [[inventory/lot-expiry]].`;
+
+g['inventory/quality'] = `# Màn này dùng để làm gì
+Kiểm tra chất lượng hàng nhập kho: ghi kết quả từng chỉ tiêu, kết luận số đạt / không đạt, xử lý hàng không đạt (trả nhà cung cấp, nhận có điều kiện, xuất huỷ, chuyển kho hàng lỗi). Trong lúc chờ kiểm, hàng đã vào sổ kho nhưng bị khoá: không bán, xuất, chuyển kho được. Phần không đạt khoá tiếp đến khi xử lý xong.
+
+# Trước khi bắt đầu
+- Mặt hàng tick Kiểm tra chất lượng khi nhập ở [[inventory/items]].
+- Loại phiếu nhập phải kiểm chọn ở [[sys/settings]]: hoá đơn mua, nhập kho từ nhà cung cấp, thành phẩm sản xuất / lắp ráp, hàng bán bị trả lại.
+- Quyền: xem chứng từ để mở màn; ghi kết quả kiểm để lập kế hoạch, ghi kết quả; kết luận kiểm tra để kết luận, xử lý. Hai thẻ báo cáo cần quyền xem báo cáo.
+
+# Lập kế hoạch kiểm
+1. Thẻ Kế hoạch kiểm, bấm Thêm kế hoạch kiểm.
+2. Ghi Mã, Tên; chọn Áp cho một mặt hàng hoặc một nhóm hàng; ghi Cách lấy mẫu.
+3. Thêm chỉ tiêu: Định tính (người kiểm chọn đạt / không đạt) hoặc Định lượng (ghi giới hạn dưới / trên, phần mềm tự xét đạt).
+4. Bấm Lưu. Kế hoạch của mặt hàng được ưu tiên hơn kế hoạch của nhóm. Sửa kế hoạch không đổi phiếu kiểm đã lập.
+
+# Kiểm và kết luận
+1. Ghi sổ phiếu nhập: phần mềm tự lập mỗi dòng hàng phải kiểm một phiếu kiểm, hiện ở thẻ Phiếu kiểm tra, mục Chờ kiểm.
+2. Nhấp đúp phiếu. Ghi Cỡ mẫu, Người kiểm, Ngày kiểm, kết quả từng chỉ tiêu; bấm Lưu kết quả. Bấm Biên bản, tệp để đính kèm biên bản.
+3. Ghi Số đạt, Số không đạt, Ngày kết luận; có hàng không đạt thì ghi Lý do không đạt (hàng theo serial: chọn đúng serial không đạt).
+4. Bấm Kết luận. Phần đạt được giải phóng.
+
+# Xử lý hàng không đạt
+1. Mở phiếu (mục Còn hàng không đạt), bấm Xử lý hàng không đạt.
+2. Chọn Cách xử lý, Hàng đang ở, Ngày xử lý, Số lượng; ghi thêm các ô theo cách xử lý. Có thể chia nhiều lần.
+3. Bấm Xử lý. Phần mềm lập và ghi sổ chứng từ tương ứng.
+- Trả lại NCC: phiếu trả lại hàng mua. Hàng từ hoá đơn mua trả theo đơn giá, chiết khấu, thuế suất của hoá đơn — Nợ 331 / Có TK kho, giảm thuế đầu vào. Hàng từ phiếu nhập kho trả theo đơn giá phiếu nhập, không thuế, TK đối ứng như phiếu nhập.
+- Nhận có điều kiện: giải phóng hàng để dùng. Ghi số tiền Giảm giá hàng mua thì lập thêm chứng từ giảm giá, giảm giá trị kho và thuế đầu vào.
+- Xuất huỷ: phiếu xuất kho Nợ TK bạn chọn / Có TK kho theo giá xuất.
+- Chuyển kho hàng lỗi: phiếu chuyển kho; hàng vẫn khoá ở kho đến, xử lý tiếp từ đó.
+
+# Huỷ kết luận, huỷ xử lý
+- Huỷ xử lý: bấm nút ở cuối dòng xử lý — chứng từ đã lập bị xoá, hàng khoá trở lại.
+- Huỷ kết luận: chỉ khi không còn lần xử lý nào và phần đạt chưa xuất, chưa bán.
+
+# Thẻ báo cáo
+- Tồn chờ kiểm / không đạt: hàng đang khoá đến ngày chọn theo kho, giá trị theo đơn giá nhập. Tồn trên sổ kho vẫn gồm số này.
+- Tỷ lệ không đạt theo NCC: giá trị không đạt / giá trị kiểm của các phiếu kết luận trong kỳ; dùng cho [[purchase/supplier-evaluation]].
+
+# Phần mềm tự kiểm tra
+- Số đạt + số không đạt phải bằng số lượng nhập; phải ghi đủ kết quả mọi chỉ tiêu mới kết luận được.
+- Cỡ mẫu không lớn hơn số lượng nhập. Ngày kiểm, ngày kết luận không trước ngày nhập; ngày xử lý không trước ngày kết luận; tháng phải chưa khoá sổ.
+- Trả lại NCC và giảm giá hàng mua chỉ áp cho hàng nhập từ nhà cung cấp. Số lượng xử lý không vượt phần còn khoá ở chỗ chọn.
+- Mỗi mặt hàng hoặc nhóm chỉ một kế hoạch đang dùng, có ít nhất một chỉ tiêu.
+
+# Lưu ý
+! Phiếu nhập có dòng đã kết luận thì không sửa, xoá, bỏ ghi sổ được — huỷ xử lý và huỷ kết luận trước.
+- Phiếu nhập còn chờ kiểm được sửa thì phiếu kiểm tự cập nhật theo; bỏ ghi sổ thì phiếu chờ kiểm bị bỏ.
+- Mặt hàng không có kế hoạch kiểm vẫn có phiếu kiểm, chỉ kết luận số lượng.
+
+# Liên quan
+- [[purchase/invoices]], [[inventory/receipts]], [[purchase/returns]], [[purchase/allowances]], [[inventory/transfers]].`;
+
+g['inventory/recalls'] = `# Màn này dùng để làm gì
+Lập và theo dõi hồ sơ thu hồi sản phẩm theo lô. Hồ sơ chụp kết quả truy xuôi của lô lỗi: các lô liên quan (lô gốc, thành phẩm làm từ lô, hàng khách trả lại) và từng lần bán, giao hàng. Trong lúc hồ sơ mở, phần mềm có thể chặn các lô này và giúp theo dõi đã liên hệ, đã thu hồi của khách nào. Hồ sơ không tự sinh bút toán; hàng trả lại, xuất huỷ lập bằng chứng từ riêng.
+
+# Trước khi bắt đầu
+- Mặt hàng phải tick Theo dõi lô hoặc tính giá Đích danh ở [[inventory/items]], để phiếu xuất chỉ ra lô. Không thì hồ sơ không tìm được khách đã mua và không chặn được lô.
+- Nên xem trước ở [[inventory/lot-trace]]; nút Lập hồ sơ thu hồi ở đó mở sẵn mặt hàng và lô.
+- Quyền: xem chứng từ để mở màn; lập / cập nhật hồ sơ thu hồi để lập, sửa; đóng / mở lại / xoá hồ sơ là quyền riêng. Chọn lô khi lập hồ sơ cần thêm quyền xem báo cáo.
+
+# Lập hồ sơ
+1. Bấm Lập hồ sơ; chọn mặt hàng, số lô.
+2. Ghi Ngày lập hồ sơ, Lý do thu hồi (bắt buộc), Mô tả.
+3. Giữ tick Chặn lô nếu phải dừng bán ngay.
+4. Bấm Lập hồ sơ. Số hồ sơ tự cấp dạng TH + năm tháng + số thứ tự.
+
+# Theo dõi thu hồi
+1. Nhấp đúp hồ sơ. Thẻ Lô trong hồ sơ: bỏ tick lô không cần thu hồi (lô gốc luôn thuộc phạm vi).
+2. Thẻ Khách hàng: nhấp đúp từng lần bán, chọn Tình trạng (Chưa liên hệ, Đã thông báo, Đã thu hồi, Không thu hồi được), ghi Ngày thông báo, Người liên hệ, Ghi chú; bấm Lưu.
+3. Khách trả hàng: lập [[sales/returns]] từ đúng chứng từ bán — cột Đã trả lại tự cập nhật. Tình trạng của khách vẫn do bạn chọn.
+4. Có chứng từ mới sau khi lập hồ sơ: bấm Cập nhật theo truy xuất để thêm lô, lần bán mới. Lô đã bỏ khỏi phạm vi được giữ nguyên.
+5. Xử lý hàng còn trong kho: trả nhà cung cấp, chuyển kho cách ly hoặc xuất huỷ.
+
+# Đóng, mở lại, xoá
+- Đóng hồ sơ: ghi Ngày đóng, Kết quả thu hồi. Lô còn tồn thì phải xử lý trước, hoặc tick Giải phóng lô khi đánh giá lại là dùng được. Đóng xong lô hết bị chặn.
+- Mở lại: hồ sơ đã đóng, nếu lô chưa có hồ sơ khác đang mở.
+- Xoá: chỉ khi mọi khách còn ở Chưa liên hệ.
+
+# Chặn lô nghĩa là gì
+- Từ ngày lập hồ sơ: không lập được hoá đơn bán, phiếu giao hàng, phiếu xuất cho sản xuất, lắp ráp, chi phí sản xuất (621, 154) với lô trong phạm vi.
+- Vẫn được: trả lại nhà cung cấp, chuyển kho, xuất khác (xuất huỷ).
+- Bỏ tick Chặn lô rồi bấm Lưu thông tin để bỏ chặn mà chưa đóng hồ sơ.
+
+# Phần mềm tự kiểm tra
+- Mỗi mặt hàng + lô chỉ một hồ sơ đang mở.
+- Đã thông báo, Đã thu hồi phải có ngày thông báo, không trước ngày lập hồ sơ; Không thu hồi được phải ghi lý do.
+- Đóng hồ sơ khi không còn khách ở Chưa liên hệ hoặc Đã thông báo; ngày đóng không trước ngày lập.
+
+# Lưu ý
+! Khi hồ sơ mở, chứng từ nhập của các lô và chứng từ bán trong hồ sơ không sửa, xoá, bỏ ghi sổ được; dòng tồn đầu kỳ của lô cũng vậy.
+- Chỉ xét chứng từ đã ghi sổ: ghi sổ hết phiếu nháp trước khi lập hồ sơ.
+- Tiến độ % = số lần bán Đã thu hồi hoặc Không thu hồi được / tổng số lần bán.
+
+# Liên quan
+- [[inventory/lot-trace]], [[sales/returns]], [[purchase/returns]], [[inventory/issues]], [[inventory/transfers]].`;
+
+g['inventory/serials'] = `# Màn này dùng để làm gì
+Tra cứu từng số serial: đang ở kho nào, đã bán cho khách nào, đã xuất dùng hay đã trả nhà cung cấp, kèm toàn bộ lịch sử nhập – xuất – chuyển kho và các lần bảo hành. Thủ kho dùng để xác định đường đi của một thiết bị; bộ phận bảo hành dùng để kiểm tra hạn bảo hành. Màn chỉ xem, không ghi sổ.
+
+# Trước khi bắt đầu
+- Mặt hàng tick Theo dõi số serial ở [[inventory/items]].
+- Serial được ghi trên dòng chứng từ nhập, xuất, chuyển kho, bán, trả lại; hàng có sẵn khai ở nút Serial của [[inventory/opening]].
+- Quyền: xem chứng từ; lập / sửa chứng từ để lập phiếu bảo hành.
+
+# Các bước thực hiện
+1. Gõ serial hoặc mã hàng vào ô tìm, nhấn Enter. Có thể gõ một phần của số serial.
+2. Lọc thêm theo mặt hàng (chỉ hiện mặt hàng theo dõi serial) và tình trạng.
+3. Chọn một dòng: khung Lịch sử bên dưới liệt kê các chứng từ theo ngày. Bấm số chứng từ để mở.
+4. Cần tiếp nhận sửa chữa: bấm Lập phiếu bảo hành — mở [[sales/warranty]] với serial đang chọn.
+5. Serial đã bán: bấm In giấy bảo hành để in theo chứng từ bán gần nhất.
+
+# Các ô / cột chính
+- Tình trạng: Trong kho; Đã bán (lần ra kho gần nhất là hoá đơn bán hoặc phiếu giao hàng); Đã xuất (phiếu xuất kho khác); Đã trả NCC. Serial chỉ mới có trên phiếu nháp hiện Chưa nhập.
+- Kho: kho đang giữ serial, trống khi serial đã ra khỏi kho.
+- Khách hàng, Ngày bán: theo lần bán gần nhất; khách trả lại hàng thì hai ô này trống trở lại.
+- Bảo hành đến: ngày bán + số tháng bảo hành lúc bán, trừ 1 ngày; chữ đỏ khi đã hết hạn.
+- Ghi sổ (khung Lịch sử): Nháp = chứng từ chưa ghi sổ, chưa được tính vào tình trạng.
+- Kho nhận: kho đến của phiếu chuyển kho.
+
+# Phần mềm tự kiểm tra khi ghi chứng từ
+- Số serial phải bằng số lượng của dòng mới ghi sổ được; serial tối đa 60 ký tự, không ghi trùng trong một dòng.
+- Serial đang ở kho thì không nhập lại; chưa nhập hoặc đã ra khỏi kho thì không xuất; phải xuất đúng kho đang giữ.
+- Serial đang chờ kiểm hoặc không đạt kiểm tra chất lượng thì không xuất được — xem [[inventory/quality]].
+- Giấy bảo hành chỉ in khi serial đang ở tình trạng Đã bán và lần bán có thời hạn bảo hành.
+
+# Lưu ý
+- Mỗi lần tìm đọc tối đa 5.000 serial rồi mới lọc theo tình trạng. Đơn vị có nhiều serial nên chọn mặt hàng trước, không thì kết quả lọc có thể thiếu.
+- Hoá đơn bán lập từ phiếu giao hàng không ghi serial; serial nằm ở phiếu giao.
+- Muốn sửa serial ghi sai: sửa trên chứng từ gốc, hoặc ở tồn đầu kỳ nếu là hàng có sẵn.
+- Cả hai lưới xuất Excel được.
+
+# Liên quan
+- [[sales/serials]], [[sales/warranty]], [[inventory/receipts]], [[inventory/issues]], [[inventory/transfers]].`;
+
+g['inventory/lot-trace'] = `# Màn này dùng để làm gì
+Truy xuất đường đi của một lô hàng theo hai chiều. Truy xuôi: lô đã xuất đi đâu, làm ra thành phẩm nào, khách hàng nào đã nhận và đã trả lại bao nhiêu. Truy ngược: lô này làm từ những lô nguyên vật liệu nào, của nhà cung cấp nào. Dùng khi hàng có lỗi, khi khách khiếu nại hoặc khi cần chứng minh nguồn gốc. Màn chỉ xem, không ghi sổ.
+
+# Trước khi bắt đầu
+- Mặt hàng tick Theo dõi lô, hoặc tính giá Đích danh, ở [[inventory/items]]. Phiếu xuất phải chọn lô thì mới nối được lô với nơi nhận.
+- Chứng từ nhập, xuất, bán đã ghi sổ. Chứng từ nháp không được xét.
+- Quyền: xem báo cáo; lập hồ sơ thu hồi cần thêm quyền lập / cập nhật hồ sơ thu hồi.
+
+# Các bước thực hiện
+1. Chọn Mặt hàng, rồi chọn Số lô. Danh sách lô ghi sẵn ngày nhập, hạn dùng, số tồn, lô đang thu hồi.
+2. Chọn Truy xuôi (đi đâu) hoặc Truy ngược (từ đâu).
+3. Bấm Truy xuất. Dòng tóm tắt cho biết số lô liên quan, số khách đã nhận, số đã trả lại, tồn hiện tại.
+4. Xem từng thẻ; nhấp đúp dòng chứng từ để mở chứng từ, nhấp đúp một lô ở thẻ Lô liên quan để truy tiếp từ lô đó.
+5. Truy xuôi thấy cần thu hồi: bấm Lập hồ sơ thu hồi — xem [[inventory/recalls]].
+
+# Các thẻ kết quả
+- Lô liên quan: lô truy xuất, thành phẩm dùng lô, hàng khách trả lại, lô nguồn. Bậc = số lần chuyển tiếp tính từ lô truy xuất.
+- Khách hàng: từng lần bán, giao hàng; Còn ở khách = SL đã nhận − Đã trả lại.
+- Các lần xuất: mọi phiếu xuất của lô kèm loại xuất (bán, giao hàng, sản xuất, lắp ráp, gia công ngoài, trả nhà cung cấp, chuyển kho, khác).
+- Nhà cung cấp (truy ngược): chứng từ nhập của các lô nguồn. Bên dưới liệt kê nguyên vật liệu không theo dõi lô đã dùng — không truy tiếp được.
+- Mối nối: lô vào, lô ra và lệnh sản xuất / chứng từ nối hai lô.
+
+# Phần mềm nối lô như thế nào
+- Một lô = mặt hàng + số lô: các lần nhập cùng số lô được gộp. Lô không có số lô thì nhận theo số chứng từ nhập.
+- Lệnh sản xuất: nguyên vật liệu xuất cho lệnh nối với thành phẩm của các lần báo hoàn thành lệnh đó.
+- Lắp ráp, tháo dỡ, gia công ngoài: nối theo lệnh.
+- Thành phẩm tính giá thành theo tháng, không theo lần báo hoàn thành: nối với mọi nguyên vật liệu xuất vào chi phí sản xuất cùng tháng (cùng vụ việc nếu có ghi).
+- Hàng khách trả lại: nối với lần bán khi phiếu trả lại chỉ ra dòng bán gốc.
+
+# Lưu ý
+! Thành phẩm nối theo tháng có thể rộng hơn thực tế. Muốn truy chính xác, dùng [[inventory/production-orders]], báo hoàn thành theo lệnh và ghi số lô.
+! Mặt hàng có số lô nhưng không theo dõi lô, không đích danh: phiếu xuất không ghi lô nên truy xuôi không thấy nơi nhận.
+- Thấy dòng chữ đỏ "kết quả chưa đầy đủ": đã vượt 30 bậc hoặc 5.000 lô — truy từ một lô ở giữa chuỗi.
+- Tồn hiện tại của lô đã trừ cả phiếu xuất nháp đang giữ hàng.
+- Các lưới xuất Excel được để gửi khách hàng, nhà cung cấp.
+
+# Liên quan
+- [[inventory/recalls]], [[inventory/lot-expiry]], [[inventory/production-orders]], [[inventory/assembly]], [[inventory/subcontract]].`;
+
+g['inventory/recalc-cost'] = `# Màn này dùng để làm gì
+Tính lại giá xuất kho theo tháng. Khi ghi sổ phiếu xuất, hàng bình quân được tạm tính theo bình quân đến ngày chứng từ; cuối tháng chạy màn này để lấy đúng bình quân gia quyền cả tháng. Phần mềm cập nhật giá vốn trên chứng từ đã ghi sổ và dựng lại bút toán, thẻ kho, sổ cái theo giá mới.
+
+# Trước khi bắt đầu
+- Ghi sổ hết chứng từ mua, nhập, xuất, bán, chuyển kho, chi phí mua trong tháng: chứng từ nháp không được tính.
+- Tồn đầu kỳ đã đúng ở [[inventory/opening]]. Cách tính giá của từng mặt hàng: [[inventory/items]].
+- Tính chung toàn đơn vị hay theo từng kho: ô Tính giá xuất kho theo từng kho ở [[sys/companies]].
+- Quyền: xem chứng từ để mở màn; ghi sổ chứng từ để tính giá.
+
+# Các bước thực hiện
+1. Chọn Từ tháng, đến tháng. Chọn ngày nào cũng lấy trọn tháng đó.
+2. Bấm Tính giá, xác nhận.
+3. Xem kết quả: số tháng, số chứng từ, số mặt hàng. Bấm Xem nhập xuất tồn để kiểm tra.
+4. Có dải vàng (chứng từ kho bị sửa trong lúc tính): tính lại từ tháng đó khi không còn ai nhập liệu.
+
+# Cách tính theo từng mặt hàng
+- Bình quân: đơn giá = (giá trị tồn đầu tháng + nhập mua, nhập khác, chi phí mua − trả lại hàng mua) ÷ số lượng tương ứng, lấy 4 số lẻ. Mọi lần xuất trong tháng dùng chung đơn giá này. Số lượng không dương thì dùng Giá mua khai ở mặt hàng.
+- Nhập trước xuất trước: lấy giá lần lượt từ lô cũ nhất, bắt đầu từ tồn đầu kỳ, theo ngày chứng từ.
+- Đích danh: lấy giá của đúng lô đã chọn trên chứng từ xuất.
+- Hàng bán bị trả lại có chỉ ra dòng bán gốc: nhập lại theo giá vốn đã xuất của dòng đó.
+- Hoá đơn lập từ phiếu giao hàng: lấy giá vốn của phiếu giao.
+- Tính theo từng kho: mỗi kho có đơn giá riêng; hàng chuyển đến tính theo đơn giá của kho đi. Không bật thì cả đơn vị chung một đơn giá mỗi mặt hàng.
+
+# Những gì được cập nhật
+- Hoá đơn bán, hàng bán trả lại, phiếu xuất kho, chuyển kho, trả lại hàng mua đã ghi sổ: đơn giá, giá vốn, bút toán (vd Nợ 632 / Có 1561).
+- Chi phí mua hàng: tính lại phần vào giá trị kho và phần vào giá vốn của hàng đã xuất.
+- Lắp ráp, tháo dỡ, gia công ngoài: giá trị phiếu nhập được lấy lại theo giá xuất mới.
+- Số lượng, giá bán, doanh thu, thuế không đổi.
+
+# Phần mềm tự kiểm tra
+- Mỗi lần tính tối đa 24 tháng; các tháng tính lần lượt vì tồn cuối tháng trước là đầu tháng sau.
+- Gặp tháng đã khoá sổ thì dừng và báo lỗi — [[gl/periods]]. Các tháng tính xong trước đó vẫn được giữ.
+- Mỗi đơn vị chỉ một người tính tại một thời điểm. Trong lúc tính, người khác sửa chứng từ đang được tính có thể bị báo thử lại sau.
+- Kiểm tra trước khi khoá sổ và [[gl/close-checklist]] nhắc khi kho thay đổi sau lần tính gần nhất.
+
+# Lưu ý
+! Sửa, thêm, xoá chứng từ kho của tháng đã tính thì phải tính lại từ tháng đó đến tháng hiện tại, không chỉ riêng tháng đó.
+! Theo thứ tự gợi ý ở [[gl/close-checklist]]: tính giá xuất kho trước khi tính giá thành, kết chuyển lãi lỗ. Nguyên vật liệu đổi giá sau khi tính giá thành thì phải tính lại giá thành — [[costing/run]].
+- Đổi cách tính giá của mặt hàng, bật / tắt tính theo từng kho hoặc sửa tồn đầu kỳ: tính lại từ tháng đầu chưa khoá.
+
+# Liên quan
+- [[inventory/stock-summary]], [[inventory/item-ledger]], [[costing/run]], [[gl/period-end]], [[gl/periods]].`;
+
+g['inventory/lot-expiry'] = `# Màn này dùng để làm gì
+Liệt kê các lô hàng còn tồn của mặt hàng theo dõi hạn dùng hoặc theo dõi lô, xếp theo hạn dùng sớm nhất trước, kèm tình trạng Đã hết hạn / Sắp hết hạn / Còn hạn / Chưa ghi hạn. Thủ kho, kế toán kho dùng để xử lý hàng hết hạn kịp thời và ưu tiên xuất lô hết hạn sớm. Màn chỉ để xem, không ghi sổ.
+
+# Trước khi bắt đầu
+- Mặt hàng phải bật Theo dõi hạn dùng theo lô hoặc Theo dõi lô (truy xuất, thu hồi) trên [[inventory/items]]; khi nhập hàng ghi số lô và hạn dùng.
+- Số ngày báo trước mặc định lấy ở ô Báo trước lô hàng sắp hết hạn dùng (ngày) của [[sys/settings]].
+
+# Các bước thực hiện
+1. Mở màn: danh sách tự tải với mọi kho và số ngày báo trước của đơn vị.
+2. Chọn Kho để chỉ xem lô đang nằm ở kho đó (để trống là Tất cả kho).
+3. Sửa ô Báo trước … ngày nếu muốn đổi ngưỡng "sắp hết hạn" cho lần xem này (tối thiểu 1 ngày). Danh sách tự tải lại khi đổi Kho hoặc số ngày.
+4. Tick Chỉ lô hết hạn / sắp hết hạn để ẩn các lô còn hạn và lô chưa ghi hạn.
+5. Đọc dòng tóm tắt phía trên lưới: số lô đã hết hạn kèm giá trị, số lô sắp hết hạn trong số ngày báo trước.
+
+# Các ô / cột chính
+- Kho: kho đang giữ lô. Mặt hàng không tính giá đích danh và không theo dõi lô: cột Kho ghi "Mọi kho".
+- Số lô: số lô ghi trên dòng nhập; dòng nhập không ghi số lô thì lấy số chứng từ nhập; tồn đầu kỳ không ghi lô thì hiện "Tồn đầu kỳ".
+- Ngày nhập: ngày chứng từ nhập lô (tồn đầu kỳ lấy ngày lô khai ở tồn đầu kỳ, không có thì ngày bắt đầu dùng phần mềm).
+- Còn (ngày) = Hạn dùng − hôm nay; số âm là đã quá hạn.
+- Tình trạng: Đã hết hạn khi còn dưới 0 ngày; Sắp hết hạn khi còn từ 0 đến số ngày báo trước; Còn hạn; Chưa ghi hạn khi lô không có hạn dùng.
+- Số lượng: phần còn lại của lô, theo đơn vị tính chính của mặt hàng.
+- Giá trị: giá trị nhập của lô chia theo tỷ lệ số lượng còn lại.
+- Dòng tô đỏ: đã hết hạn; dòng tô vàng: sắp hết hạn.
+
+# Cách tính số còn lại của lô
+- Mặt hàng tính giá đích danh hoặc theo dõi lô: lô sinh từ hoá đơn mua hàng, phiếu nhập kho, hàng bán bị trả lại đã ghi sổ và tồn đầu kỳ; trừ các lần xuất, trả lại hàng mua, chuyển kho có chọn lô; chuyển kho đã ghi sổ cộng lô sang kho đến.
+- Phần trừ đi gồm cả chứng từ xuất chưa ghi sổ (đang giữ chỗ lô).
+- Mặt hàng theo dõi hạn dùng nhưng tính giá cách khác: phần mềm lấy tổng tồn mọi kho rồi suy lô còn tồn theo nguyên tắc nhập trước xuất trước. Các dòng này chỉ hiện khi Kho để trống.
+
+# Lưu ý
+! Lô đã hết hạn: lập phiếu xuất kho để xuất huỷ, hoặc trả lại nhà cung cấp. Hoá đơn bán hàng không xuất được lô đã hết hạn.
+- Lưới lọc, sắp xếp theo cột; dòng tổng cộng Số lượng, Giá trị. Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải).
+- Lô hết hạn và sắp hết hạn cũng được nhắc ở Việc cần làm.
+- Người dùng bị giới hạn phạm vi dữ liệu theo kho không mở được báo cáo này.
+
+# Liên quan
+- [[inventory/items]], [[inventory/issues]], [[purchase/returns]], [[inventory/lot-trace]], [[inventory/recalls]], [[inventory/by-warehouse]].`;
+
+g['inventory/charts'] = `# Màn này dùng để làm gì
+Tổng quan kho trên một trang: giá trị tồn kho tại ngày cuối kỳ, nhập và xuất kho trong kỳ, hàng chậm luân chuyển, số mặt hàng dưới tồn tối thiểu, biểu đồ nhập — xuất 12 tháng, tồn theo kho, mặt hàng tồn giá trị lớn nhất. Giám đốc, thủ kho, kế toán kho dùng để xem nhanh tình hình. Số liệu lấy từ sổ kho (chứng từ đã ghi sổ) cộng tồn đầu kỳ.
+
+# Các bước thực hiện
+1. Chọn Kỳ … đến … (mặc định từ đầu năm đến hôm nay). Số liệu tự tải khi đổi ngày; nút Tải lại để lấy số mới nhất.
+2. Bấm vào một ô số liệu để xem chi tiết: Giá trị tồn kho, Nhập kho trong kỳ, Xuất kho trong kỳ mở [[inventory/stock-summary]]; Hàng chậm luân chuyển mở [[inventory/slow-moving]]; Dưới tồn tối thiểu mở [[purchase/reorder]] để lập đơn mua.
+3. Mỗi biểu đồ có nút chuyển sang dạng bảng (và ngược lại) để xem số chính xác.
+
+# Các ô / biểu đồ
+- Giá trị tồn kho: tồn đầu kỳ cộng nhập, trừ xuất đến hết ngày cuối kỳ, mọi kho, theo giá xuất kho đã tính; kèm số mặt hàng còn tồn (số lượng lớn hơn 0).
+- Nhập kho trong kỳ, Xuất kho trong kỳ: giá trị nhập / xuất từ ngày đầu đến ngày cuối kỳ, không tính phiếu chuyển kho giữa các kho. Chi phí mua hàng phân bổ sau (và giảm giá hàng mua) làm thay đổi giá trị nhập.
+- Hàng chậm luân chuyển: mặt hàng còn tồn mà từ 90 ngày trở lên không xuất (tính đến ngày cuối kỳ); chưa xuất lần nào thì tính từ lần nhập gần nhất hoặc ngày bắt đầu dùng phần mềm. Chuyển kho không tính là xuất hay nhập.
+- Dưới tồn tối thiểu: số mặt hàng đang dùng, không phải dịch vụ, có khai tồn tối thiểu, mà tồn mọi kho tại ngày cuối kỳ nhỏ hơn mức đó.
+- Nhập — xuất kho 12 tháng: 12 tháng tính đến tháng của ngày cuối kỳ (không phụ thuộc ngày đầu kỳ), không tính chuyển kho.
+- Giá trị tồn theo kho: giá trị tồn từng kho tại ngày cuối kỳ.
+- Mặt hàng tồn giá trị lớn nhất, Hàng chậm luân chuyển: 10 mặt hàng đứng đầu theo giá trị tồn; phần còn lại gộp một dòng.
+
+# Lưu ý
+- Số liệu theo ngày hạch toán; chứng từ nháp không được tính.
+- Giá trị xuất là giá vốn đã ghi trên chứng từ — nếu chưa chạy [[inventory/recalc-cost]] sau khi sửa chứng từ nhập, giá trị tồn và xuất có thể chưa đúng.
+- Ô Dưới tồn tối thiểu xét tồn thực tế tại ngày cuối kỳ; màn Gợi ý đặt hàng xét lượng khả dụng (cộng đang đặt mua, trừ đã nhận đặt bán) đến hôm nay nên số mặt hàng có thể khác.
+- Người dùng bị giới hạn phạm vi dữ liệu theo kho không mở được màn này.
+
+# Liên quan
+- [[inventory/stock-summary]], [[inventory/by-warehouse]], [[inventory/slow-moving]], [[purchase/reorder]], [[inventory/recalc-cost]].`;
+
+g['inventory/stock-summary'] = `# Màn này dùng để làm gì
+Báo cáo tổng hợp nhập – xuất – tồn: mỗi mặt hàng (vật tư, hàng hoá, thành phẩm — không gồm dịch vụ) một dòng với tồn đầu kỳ, nhập, xuất, tồn cuối kỳ theo số lượng và giá trị. Thủ kho, kế toán kho dùng để kiểm tra tồn kho cuối kỳ, đối chiếu với kiểm kê và rà mặt hàng dưới mức tồn tối thiểu. Số liệu lấy từ sổ kho, chỉ gồm chứng từ đã ghi sổ.
+
+# Các bước thực hiện
+1. Chọn kỳ ở ô Kỳ nhanh hoặc gõ Từ ngày, Đến ngày (mặc định năm nay) — theo ngày hạch toán.
+2. Chọn Kho (để trống là Tất cả kho) và Nhóm hàng nếu cần.
+3. Ẩn hàng không phát sinh: mặc định tick — ẩn mặt hàng không có tồn đầu, nhập, xuất, tồn cuối. Đổi ô này không cần bấm Xem lại.
+4. Bấm Xem. Màn tự chạy một lần khi mở.
+5. Nhấp đúp một dòng để mở [[inventory/item-ledger]] của mặt hàng đó, cùng kỳ và cùng kho.
+
+# Các ô / cột chính
+- Số lượng theo đơn vị tính chính (ĐVT) của mặt hàng; chứng từ nhập / xuất bằng đơn vị tính khác đã được quy đổi.
+- Tồn đầu: tồn đầu kỳ khai ở [[inventory/opening]] cộng nhập, trừ xuất của các ngày trước Từ ngày.
+- Nhập, Xuất: phát sinh từ Từ ngày đến Đến ngày — hoá đơn mua hàng, phiếu nhập kho, hàng bán bị trả lại, hoá đơn bán hàng hoặc phiếu giao hàng, trả lại hàng mua, phiếu xuất kho, phiếu chuyển kho.
+- Chi phí mua hàng phân bổ sau chỉ làm tăng Nhập giá trị (không có số lượng); giảm giá hàng mua làm tăng Xuất giá trị.
+- Tồn cuối = Tồn đầu + Nhập − Xuất (cả số lượng và giá trị).
+- Tồn cuối SL tô đỏ khi nhỏ hơn tồn tối thiểu khai trên danh mục mặt hàng.
+
+# Lưu ý
+! Chứng từ nháp không có trong báo cáo — ghi sổ trước khi chốt số liệu.
+- Xem Tất cả kho thì phiếu chuyển kho vừa ghi nhập (kho đến) vừa ghi xuất (kho đi) nên cột Nhập, Xuất gồm cả hàng luân chuyển nội bộ; tồn cuối không đổi.
+- Giá trị xuất theo giá vốn đã tính trên chứng từ. Sửa / thêm chứng từ nhập có ngày trước đó thì chạy [[inventory/recalc-cost]] rồi xem lại.
+- Lọc một kho thì cảnh báo tồn tối thiểu vẫn so với mức tối thiểu chung của mặt hàng.
+- Lưới lọc, sắp xếp theo cột; dòng tổng ở đầu lưới. Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc.
+- Đối chiếu tổng giá trị với sổ cái từng TK kho: [[inventory/stock-by-account]].
+
+# Liên quan
+- [[inventory/item-ledger]], [[inventory/by-warehouse]], [[inventory/stock-by-account]], [[inventory/stock-analysis]], [[inventory/opening]], [[inventory/recalc-cost]], [[inventory/charts]].`;
+
+g['inventory/stock-by-account'] = `# Màn này dùng để làm gì
+Bảng tổng hợp chi tiết vật liệu, dụng cụ, sản phẩm, hàng hoá (mẫu S11-DN): nhóm theo tài khoản kho, mỗi tài khoản liệt kê từng mặt hàng với tồn đầu, nhập, xuất, tồn cuối (số lượng và giá trị), rồi đối chiếu tổng giá trị của tài khoản với sổ cái. Kế toán dùng khi khoá sổ để chắc chắn sổ kho khớp số dư TK 152, 153, 155, 156…
+
+# Các bước thực hiện
+1. Chọn kỳ ở ô Kỳ nhanh hoặc gõ Từ ngày, Đến ngày (mặc định tháng này).
+2. Gõ TK kho nếu chỉ muốn xem một tài khoản — lọc theo đầu số (gõ 156 lấy cả 1561, 1562…). Để trống là tất cả.
+3. Bấm Xem. Màn tự chạy một lần khi mở.
+4. Đọc dải đối chiếu phía trên lưới: mỗi TK ghi "chi tiết … / sổ cái …"; xanh là khớp, đỏ là lệch kèm số lệch đầu kỳ, cuối kỳ. Rê chuột vào từng TK để xem số dư đầu kỳ, phát sinh Nợ, Có, số dư cuối kỳ trên sổ cái.
+5. Nhấp đúp một dòng mặt hàng để mở [[inventory/item-ledger]] (mọi kho, cùng kỳ).
+
+# Mặt hàng được xếp vào tài khoản nào
+- Kho có khai tài khoản kho riêng (ví dụ kho hàng gửi bán 157): lấy tài khoản của kho.
+- Không có thì lấy tài khoản kho khai trên mặt hàng.
+- Vẫn trống thì theo loại mặt hàng: nguyên vật liệu 152, công cụ dụng cụ 153, thành phẩm 155, còn lại 1561 — đúng tài khoản phần mềm ghi sổ.
+
+# Các ô / cột chính
+- Dòng in đậm là dòng tài khoản (cộng các mặt hàng bên dưới); dòng tổng đầu lưới cộng mọi tài khoản.
+- Tồn đầu kỳ: tồn đầu kỳ khai ở [[inventory/opening]] cộng phát sinh trước Từ ngày. Nhập, Xuất trong kỳ, Tồn cuối kỳ tính như [[inventory/stock-summary]].
+- Số sổ cái: số dư đầu kỳ khai ở [[gl/opening]] cộng phát sinh Nợ trừ Có đến Đến ngày của đúng tài khoản đó.
+- Chỉ hiện mặt hàng có tồn hoặc phát sinh. Tài khoản 151, 152, 153, 155, 156, 157, 158 có số trên sổ cái mà không có mặt hàng nào cũng hiện để thấy chênh lệch.
+
+# Lưu ý
+! Lệch sổ cái thường do hạch toán thẳng vào tài khoản hàng tồn kho bằng phiếu kế toán, đổi tài khoản kho của mặt hàng / kho sau khi đã phát sinh, hoặc tồn đầu kỳ kho khác số dư đầu kỳ tài khoản. Tìm bút toán ở [[gl/account-ledger]].
+- Chỉ chứng từ đã ghi sổ. Giá trị xuất theo giá vốn đã tính — chạy [[inventory/recalc-cost]] trước khi đối chiếu.
+- Báo cáo tính trên mọi kho; người dùng bị giới hạn phạm vi dữ liệu theo kho không mở được.
+- Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc.
+
+# Liên quan
+- [[inventory/stock-summary]], [[inventory/item-ledger]], [[gl/trial-balance]], [[gl/account-ledger]], [[inventory/recalc-cost]], [[gl/close-checklist]].`;
+
+g['inventory/item-ledger'] = `# Màn này dùng để làm gì
+Thẻ kho (sổ chi tiết vật tư, hàng hoá) của một mặt hàng: tồn đầu kỳ, rồi từng lần nhập, xuất theo thứ tự ngày, kèm số lượng, giá trị và tồn luỹ kế sau mỗi dòng. Thủ kho, kế toán kho dùng để tra lịch sử nhập xuất, kiểm tra đơn giá xuất và tìm nguyên nhân chênh lệch tồn.
+
+# Các bước thực hiện
+1. Chọn kỳ ở ô Kỳ nhanh hoặc gõ Từ ngày, Đến ngày (mặc định năm nay) — theo ngày hạch toán.
+2. Chọn Mặt hàng (bắt buộc; danh sách không có dịch vụ).
+3. Chọn Kho nếu chỉ xem một kho; để trống là Tất cả kho.
+4. Bấm Xem. Khi mở từ [[inventory/stock-summary]] hoặc [[inventory/stock-by-account]] (nhấp đúp mặt hàng), màn tự điền mặt hàng, kỳ, kho và chạy luôn.
+5. Nhấp đúp một dòng chứng từ để mở chứng từ gốc.
+
+# Các ô / cột chính
+- Dòng Tồn đầu kỳ: tồn đầu kỳ khai ở [[inventory/opening]] cộng nhập, trừ xuất của các ngày trước Từ ngày (theo kho đang lọc).
+- Ngày: ngày hạch toán. Trong cùng ngày, dòng nhập xếp trước dòng xuất.
+- Kho: kho của dòng. Phiếu chuyển kho xem Tất cả kho hiện hai dòng: xuất ở kho đi, nhập ở kho đến.
+- Đối tượng: đối tượng ghi trên chứng từ. Diễn giải: diễn giải dòng hàng, trống thì lấy diễn giải chứng từ.
+- Đơn giá = giá trị ÷ số lượng của dòng (làm tròn đồng); dòng chỉ có giá trị không có số lượng thì để trống.
+- Nhập SL, Nhập giá trị, Xuất SL, Xuất giá trị: số lượng theo đơn vị tính chính của mặt hàng.
+- Tồn SL, Tồn giá trị: tồn luỹ kế sau dòng đó. Tiêu đề báo cáo ghi tồn cuối số lượng và giá trị.
+
+# Lưu ý
+- Chỉ chứng từ đã ghi sổ. Chứng từ nháp chưa lên thẻ kho.
+- Chi phí mua hàng phân bổ sau hiện dòng chỉ có Nhập giá trị; giảm giá hàng mua hiện dòng chỉ có Xuất giá trị.
+- Giá trị xuất là giá vốn đã tính; nếu đơn giá xuất bất thường, chạy [[inventory/recalc-cost]] rồi xem lại.
+- Dòng tổng đầu lưới cộng nhập, xuất trong kỳ (không gồm tồn đầu). Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc.
+
+# Liên quan
+- [[inventory/stock-summary]], [[inventory/by-warehouse]], [[inventory/bin-stock]], [[inventory/stock-analysis]], [[inventory/recalc-cost]].`;
+
+g['inventory/bin-stock'] = `# Màn này dùng để làm gì
+Tồn kho theo vị trí (ngăn, kệ, ô) trong kho tại một ngày: mỗi dòng là một kho × vị trí × mặt hàng với số lượng đang nằm ở đó. Thủ kho dùng để biết hàng đang ở đâu, kiểm tra trước khi đếm kiểm kê hoặc sắp xếp lại kho; xem sổ chi tiết từng vị trí. Báo cáo chỉ theo số lượng, không có giá trị.
+
+# Trước khi bắt đầu
+- Khai báo vị trí ở [[inventory/bins]] (hoặc nhập từ Excel ở [[inventory/bin-import]]).
+- Chứng từ nhập, xuất, chuyển kho ghi vị trí trên dòng hàng; đổi chỗ hàng trong cùng kho bằng [[inventory/bin-moves]].
+
+# Các bước thực hiện
+1. Chọn Đến ngày (mặc định hôm nay).
+2. Chọn kho (Mọi kho), vị trí (Mọi vị trí — chỉ liệt kê vị trí của kho đã chọn), mặt hàng (Mọi mặt hàng) nếu cần lọc.
+3. Bấm Xem. Màn tự chạy một lần khi mở.
+4. Chọn một dòng rồi bấm Sổ chi tiết vị trí, hoặc nhấp đúp dòng, để mở sổ chi tiết.
+
+# Các ô / cột chính
+- Vị trí "Chưa xếp vị trí": tồn đầu kỳ khai ở [[inventory/opening]], hàng nhập / xuất không ghi vị trí.
+- Số lượng: tổng nhập trừ xuất của chứng từ kho đã ghi sổ, cộng phiếu điều chuyển vị trí (vị trí đến cộng, vị trí đi trừ), đến hết Đến ngày; theo đơn vị tính chính. Số âm tô đỏ — thường do xuất ghi vị trí mà hàng chưa được xếp vào vị trí đó.
+- Chỉ hiện dòng có số lượng khác 0.
+
+# Sổ chi tiết vị trí
+- Mở cho đúng mặt hàng × kho × vị trí của dòng đã chọn. Ô Từ mặc định đầu năm, Đến lấy theo Đến ngày của báo cáo; đổi ngày sổ tự tải lại.
+- Cột: Ngày, Chứng từ, Diễn giải, Nhập, Xuất, Tồn (luỹ kế); dòng Tồn đầu kỳ đầu bảng, Tồn cuối kỳ cuối bảng.
+- Bấm số chứng từ để mở chứng từ; bấm phiếu điều chuyển vị trí để mở màn điều chuyển vị trí.
+
+# Lưu ý
+- Tổng các vị trí của một mặt hàng trong kho bằng tồn kho số lượng của kho đó ở [[inventory/by-warehouse]].
+- Lưới lọc, sắp xếp theo cột; dòng tổng ở đầu lưới. Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải).
+- Người dùng bị giới hạn phạm vi dữ liệu theo kho không mở được báo cáo này.
+
+# Liên quan
+- [[inventory/bins]], [[inventory/bin-moves]], [[inventory/bin-import]], [[inventory/stocktakes]], [[inventory/by-warehouse]].`;
+
+g['inventory/by-warehouse'] = `# Màn này dùng để làm gì
+Tồn kho từng mặt hàng tại một ngày, mỗi kho một cột số lượng, kèm Tổng tồn và Giá trị. Thủ kho, kế toán, nhân viên bán hàng dùng để biết hàng đang nằm ở kho nào khi điều chuyển hoặc giao hàng, và phát hiện tồn âm ở từng kho. Số liệu gồm tồn đầu kỳ và chứng từ kho đã ghi sổ.
+
+# Các bước thực hiện
+1. Chọn Đến ngày (mặc định hôm nay) — tồn tính đến hết ngày này theo ngày hạch toán.
+2. Chọn nhóm hàng ở ô Mọi nhóm hàng nếu chỉ xem một nhóm.
+3. Bấm Xem. Màn tự chạy một lần khi mở.
+
+# Các ô / cột chính
+- Mỗi kho một cột (mã kho), chỉ hiện kho có tồn hoặc giá trị khác 0 tại ngày xem; ô trống là kho đó không có hàng.
+- Số lượng theo đơn vị tính chính của mặt hàng = tồn đầu kỳ + nhập − xuất (phiếu chuyển kho trừ kho đi, cộng kho đến).
+- Tổng tồn: cộng các kho; tô đỏ khi nhỏ hơn tồn tối thiểu khai trên mặt hàng.
+- Giá trị: giá trị tồn cộng mọi kho, theo giá xuất kho đã tính.
+- Mặt hàng chỉ hiện khi còn số lượng hoặc giá trị ở ít nhất một kho.
+
+# Lưu ý
+- Số âm ở một kho là tồn âm: thiếu chứng từ nhập hoặc xuất nhầm kho. Kiểm tra bằng [[inventory/item-ledger]] lọc theo kho đó.
+- Kiểm tra trước khi xuất báo cáo phân tích và Danh mục khoá sổ mở màn này khi phát hiện tồn âm cuối kỳ.
+- Chứng từ nháp không được tính.
+- Lưới lọc, sắp xếp theo cột; dòng tổng ở đầu lưới. Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải).
+- Người dùng bị giới hạn phạm vi dữ liệu theo kho không mở được báo cáo này.
+
+# Liên quan
+- [[inventory/stock-summary]], [[inventory/item-ledger]], [[inventory/bin-stock]], [[inventory/transfers]], [[inventory/stocktakes]].`;
+
+g['inventory/slow-moving'] = `# Màn này dùng để làm gì
+Liệt kê mặt hàng còn tồn mà lâu không xuất — hàng tồn đọng, chiếm vốn. Mỗi dòng có số tồn, giá trị tồn, ngày nhập / xuất gần nhất, số ngày không xuất, lượng xuất 12 tháng và số tháng đủ bán. Giám đốc, thủ kho, nhân viên mua hàng dùng để quyết định giảm giá, thanh lý hoặc ngừng mua.
+
+# Các bước thực hiện
+1. Chọn Đến ngày (mặc định hôm nay) — tồn và số ngày tính đến ngày này.
+2. Gõ Không xuất từ … ngày (mặc định 90): chỉ lấy mặt hàng có số ngày không xuất từ mức này trở lên.
+3. Chọn nhóm hàng ở ô Mọi nhóm hàng nếu cần.
+4. Bấm Xem. Màn tự chạy một lần khi mở. Dòng tóm tắt trên thanh công cụ ghi số mặt hàng và tổng giá trị.
+
+# Các ô / cột chính
+- Tồn, Giá trị tồn: tồn mọi kho tại Đến ngày (tồn đầu kỳ + nhập − xuất đã ghi sổ). Chỉ lấy mặt hàng có số lượng tồn lớn hơn 0.
+- Nhập gần nhất, Xuất gần nhất: ngày hạch toán của lần nhập / xuất có số lượng gần nhất; phiếu chuyển kho không tính.
+- Không xuất (ngày) = Đến ngày − ngày xuất gần nhất; chưa xuất lần nào thì tính từ lần nhập gần nhất, chưa nhập lần nào (chỉ có tồn đầu kỳ) thì từ ngày bắt đầu dùng phần mềm. Từ 365 ngày trở lên tô đỏ.
+- Xuất 12 tháng: tổng số lượng xuất trong 365 ngày tính đến Đến ngày (bán, xuất kho, trả lại hàng mua…; không gồm chuyển kho).
+- Đủ bán (tháng) = Tồn ÷ (Xuất 12 tháng ÷ 12); trống khi 12 tháng không xuất.
+- Danh sách sắp theo giá trị tồn giảm dần.
+
+# Lưu ý
+- Số lượng theo đơn vị tính chính của mặt hàng; chứng từ nháp không được tính.
+- Báo cáo tính trên mọi kho: hàng chỉ chuyển qua lại giữa các kho vẫn được xem là không xuất.
+- Ô Hàng chậm luân chuyển ở [[inventory/charts]] dùng cùng cách tính với mức 90 ngày.
+- Lưới lọc, sắp xếp theo cột; dòng tổng ở đầu lưới. Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải).
+- Người dùng bị giới hạn phạm vi dữ liệu theo kho không mở được báo cáo này.
+
+# Liên quan
+- [[inventory/charts]], [[inventory/stock-summary]], [[inventory/item-ledger]], [[inventory/lot-expiry]], [[purchase/reorder]].`;
+
+g['inventory/stock-analysis'] = `# Màn này dùng để làm gì
+Báo cáo phân tích nhập – xuất kho: số lượng, giá trị nhập, xuất và chênh lệch, cộng nhóm hai cấp theo kho, mặt hàng, nhóm hàng, loại chứng từ, tài khoản đối ứng, vụ việc, khoản mục phí, đối tượng, tháng, và so sánh với kỳ khác. Nguồn là sổ kho (như thẻ kho): mọi lần nhập, xuất của chứng từ đã ghi sổ — mua, bán, trả lại, nhập kho, xuất kho, chuyển kho, chi phí mua hàng phân bổ sau.
+
+# Các bước thực hiện
+1. Chọn kỳ ở ô Kỳ nhanh hoặc gõ Từ ngày, Đến ngày (mặc định năm nay) — theo ngày hạch toán.
+2. Cộng nhóm: mặc định cấp 1 Kho, cấp 2 Mặt hàng; chọn chiều khác hoặc (Không — liệt kê từng dòng).
+3. Tick Hiện dòng chi tiết để thêm từng dòng dưới mỗi nhóm (Ngày, Số chứng từ, Mặt hàng, ĐVT, Kho, Diễn giải).
+4. Sắp theo: chọn chỉ tiêu, Giảm dần / Tăng dần; ô Hiện … nhóm đầu chỉ giữ N nhóm cấp 1 đầu, các nhóm sau gộp một dòng (TỔNG CỘNG vẫn đủ).
+5. So sánh (khi có cộng nhóm): Kỳ trước, Cùng kỳ năm trước hoặc Kỳ tự chọn; chọn Chỉ tiêu — thêm cột kỳ so sánh, chênh lệch, % tăng / giảm.
+6. Lọc theo Kho, Mặt hàng, Vụ việc, TK đối ứng (đầu số); tick Gồm chứng từ chưa ghi sổ nếu muốn tính cả nháp; Dòng TỔNG CỘNG.
+7. Bấm Xem.
+
+# Các chỉ tiêu
+- SL nhập, Giá trị nhập, SL xuất, Giá trị xuất: số lượng theo đơn vị tính chính của mặt hàng; giá trị theo giá vốn đã tính.
+- SL chênh lệch = SL nhập − SL xuất; Giá trị chênh lệch = Giá trị nhập − Giá trị xuất.
+- Phiếu chuyển kho hiện cả dòng xuất ở kho đi và dòng nhập ở kho đến — cộng nhóm theo Kho để thấy luân chuyển giữa các kho; xem tổng toàn công ty thì hai dòng bù trừ nhau ở cột chênh lệch.
+- Chi phí mua hàng phân bổ sau chỉ có giá trị nhập (giảm giá hàng mua: giá trị xuất), không có số lượng.
+- TK đối ứng: tài khoản ghi trên dòng hàng của chứng từ.
+- Dòng "(Không …)" / "(Chưa phân nhóm)": số liệu chưa gắn chiều đó.
+
+# Gồm chứng từ chưa ghi sổ
+- Lấy dòng hàng của phiếu nháp theo ngày hạch toán; giá trị xuất là giá tạm lúc lưu, chưa qua tính giá.
+- Hoá đơn lập từ phiếu giao hàng, giảm giá hàng bán, chi phí mua hàng không thay đổi số lượng nên không có ở phần nháp.
+
+# Thao tác
+- Kiểm tra: rà chứng từ chưa ghi sổ, giá xuất kho chưa tính lại, mặt hàng tồn âm, giá trị tồn kho lệch sổ cái, tháng chưa khoá sổ; nút Xử lý mở màn khắc phục.
+- Cột: chọn, ẩn, sắp xếp cột hiển thị (áp dụng cả khi xuất).
+- Excel, PDF, CSV: xuất báo cáo; trước khi xuất phần mềm kiểm tra dữ liệu và hỏi nếu có cảnh báo. Bảng lớn được xuất nền, xem ở Tệp xuất.
+- Hẹn giờ gửi: tự gửi báo cáo qua email theo lịch. Nút Mẫu lưu điều kiện lọc kèm lựa chọn cột.
+
+# Lưu ý
+! Giá trị xuất theo giá vốn đã tính; chưa chạy [[inventory/recalc-cost]] sau khi thay đổi nhập / xuất thì giá trị xuất có thể chưa đúng.
+- Tồn đầu kỳ không nằm trong báo cáo này; cần tồn đầu, tồn cuối dùng [[inventory/stock-summary]].
+
+# Liên quan
+- [[inventory/stock-summary]], [[inventory/item-ledger]], [[inventory/stock-by-account]], [[inventory/recalc-cost]], [[gl/post-batch]].`;
+
+export default g;
