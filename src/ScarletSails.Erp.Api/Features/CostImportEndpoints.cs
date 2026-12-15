@@ -109,7 +109,7 @@ public static class CostImportEndpoints
                     }
                     if (grp.InvoiceNo is { } invNo && await conn.ExecuteScalarAsync<string?>("""
                             select voucher_no from vouchers where company_id = @companyId and voucher_type = 'CP' and ltrim(coalesce(invoice_no, ''), '0') = ltrim(@invNo, '0')
-                              and coalesce(invoice_series, '') = coalesce(@invSeries, '') and partner_id is not distinct from @partnerId limit 1
+                              and upper(trim(coalesce(invoice_series, ''))) = upper(trim(coalesce(@invSeries, ''))) and partner_id is not distinct from @partnerId limit 1
                             """, new { companyId, invNo, invSeries = grp.InvoiceSeries, partnerId }, tx) is { } dupNo)
                     { result.Add(Fail($"Hoá đơn chi phí {grp.InvoiceSeries}{(grp.InvoiceSeries is null ? "" : "-")}{invNo} đã nhập ở chứng từ {dupNo}.")); continue; }
 

@@ -113,7 +113,7 @@ public static class PurchaseXmlEndpoints
         var r = await conn.QuerySingleOrDefaultAsync<(long Id, string No)>("""
             select v.id, v.voucher_no from vouchers v left join partners p on p.id = v.partner_id
             where v.company_id = @companyId and v.voucher_type = 'MH' and ltrim(coalesce(v.invoice_no, ''), '0') = ltrim(@no, '0')
-              and coalesce(v.invoice_series, '') = coalesce(@series, '') and nullif(trim(p.tax_code), '') = @mst
+              and upper(trim(coalesce(v.invoice_series, ''))) = upper(trim(coalesce(@series, ''))) and nullif(trim(p.tax_code), '') = @mst
             limit 1
             """, new { companyId, no = inv.Number, series = inv.Series ?? "", mst = inv.SellerTaxCode }, tx);
         return r.Id == 0 ? null : r;

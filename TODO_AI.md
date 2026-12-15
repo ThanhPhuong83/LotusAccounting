@@ -55,7 +55,6 @@
   HĐĐT: "Mở chứng từ" luôn mở sales/invoices, nút Lập XML / Phát hành vẫn bật với hoá đơn ngoài, tab Sự kiện thiếu nhãn hành động, ký hiệu ở thiết lập kiểm theo năm hiện tại;
   hợp đồng dịch vụ phân bổ phí vs 3387; báo cáo khuyến mại bỏ chương trình chỉ có dòng ngoài kỳ; hoa hồng trên hàng trả lại trừ 100%; kỳ bảo trì kẹt "Đang làm"; thông báo lỗi hoa hồng ghi "loại 6"; xoá serial không lọc theo đơn vị.
   Phát hiện khi soạn Mua hàng — đã sửa: gợi ý đặt hàng trừ chứng từ nháp / trừ trùng phiếu giao; nhập XML ghi 6427 cho dịch vụ có sẵn; nút Trả tiền ở Giảm giá hàng mua. Chưa sửa:
-  kiểm trùng hoá đơn theo ký hiệu phân biệt hoa thường ở nhập XML / nhập chi phí / nhập Excel (PurchaseXmlEndpoints ~116, CostImportEndpoints ~112, TradeImportEndpoints ~321 — chỗ khác upper);
   Hoá đơn đầu vào: ghép "đã hạch toán" tính cả chứng từ nháp, tab "Chứng từ chưa có hoá đơn" chỉ đã ghi sổ; quyết toán chiết khấu mua: số hoá đơn tối đa 20 ký tự (nhận hoá đơn 30); nút Mẫu thư ở Nhận hoá đơn không theo quyền;
   So sánh báo giá NCC → Lập đơn mua không hỏi lý do vượt ngân sách (API có nhận); dòng Chi phí mua hàng / Giảm giá hàng mua hiện ô TK Nợ nhưng máy chủ luôn lấy TK của dòng phiếu nhập gốc;
   chuột phải Lập hoá đơn trên đơn Huỷ / Hoàn thành vẫn bật và máy chủ không chặn hoá đơn theo đơn đã huỷ; chuột phải Lập đơn mua từ báo giá NCC "Không chọn" (máy chủ chặn); ghi chú khoá đề nghị mua thiếu mã thống kê / vụ việc / khoản mục;

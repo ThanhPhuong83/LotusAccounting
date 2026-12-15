@@ -365,13 +365,13 @@ public sealed class VoucherService(Db db)
             var dup = await conn.ExecuteScalarAsync<string?>("""
                 select v.voucher_no from voucher_lines x join vouchers v on v.id = x.voucher_id
                 where v.company_id = @companyId and v.id <> coalesce(@id, 0) and x.invoice_tax_code = @TaxCode
-                  and ltrim(x.invoice_no, '0') = ltrim(@No, '0') and coalesce(x.invoice_series, '') = coalesce(@Series, '')
+                  and ltrim(x.invoice_no, '0') = ltrim(@No, '0') and upper(trim(coalesce(x.invoice_series, ''))) = upper(trim(coalesce(@Series, '')))
                   and (x.debit_account like '133%') = @input
                   and v.reversal_of is null and not exists(select 1 from vouchers r where r.reversal_of = v.id)
                 union all
                 select v.voucher_no from vouchers v join partners p on p.id = v.partner_id
                 where @input and v.company_id = @companyId and v.voucher_type = 'MH' and p.tax_code = @TaxCode
-                  and ltrim(coalesce(v.invoice_no, ''), '0') = ltrim(@No, '0') and coalesce(v.invoice_series, '') = coalesce(@Series, '')
+                  and ltrim(coalesce(v.invoice_no, ''), '0') = ltrim(@No, '0') and upper(trim(coalesce(v.invoice_series, ''))) = upper(trim(coalesce(@Series, '')))
                 limit 1
                 """, new { companyId, id, inv.TaxCode, inv.No, inv.Series, input }, tx);
             if (dup is not null)

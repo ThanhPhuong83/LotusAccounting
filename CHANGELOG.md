@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: kiểm trùng hoá đơn
+- Phát hiện hoá đơn đã nhập không còn phụ thuộc chữ hoa / chữ thường, khoảng trắng ở ký hiệu hoá đơn (nhập từ XML, nhập từ Excel, hoá đơn kê trên phiếu thu chi / phiếu kế toán).
+
 ## 2026-12-15 — Hướng dẫn trên màn hình: phân hệ Mua hàng
 - Nút **"?"** của các màn Mua hàng (đề nghị mua, báo giá nhà cung cấp, hợp đồng, đơn mua, hoá đơn mua, chi phí mua, giảm giá, trả lại, hoá đơn đầu vào, nhập từ XML / Excel, nhận hoá đơn, gợi ý đặt hàng, MRP, báo cáo…) nay có hướng dẫn chuẩn chi tiết.
 

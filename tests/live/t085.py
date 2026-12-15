@@ -149,7 +149,7 @@ if step == "run":
     check(len(vat_rows("in", pk)) == 2, "lưu lại phiếu kế toán giữ hoá đơn dòng thuế")
 
     # 3) Chặn kê trùng: cùng MST + số (bỏ số 0 đầu) + ký hiệu ở chứng từ khác; khác ký hiệu thì được.
-    e = vou("PC", "2026-03-12", [("1331", None, 200_000, "Thue", 10, 2_000_000, inv("123", "C26TAB", None, "Khach san Bien Xanh", "0312345678"))], nv, "1111", expect=400)
+    e = vou("PC", "2026-03-12", [("1331", None, 200_000, "Thue", 10, 2_000_000, inv("123", "c26tab", None, "Khach san Bien Xanh", "0312345678"))], nv, "1111", expect=400)
     check("đã kê ở chứng từ" in e["message"] and d["header"]["voucher_no"] in e["message"], f"báo trùng hoá đơn ({e['message']})")
     ok_other = vou("PC", "2026-03-12", [("1331", None, 100_000, "Thue", 10, 1_000_000, inv("123", "C26TBB", None, "Khach san Bien Xanh", "0312345678"))], nv, "1111")
     check(len(vat_rows("in", ok_other)) == 1, "khác ký hiệu không coi là trùng")

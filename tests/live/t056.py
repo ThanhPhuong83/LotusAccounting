@@ -140,6 +140,12 @@ if step == "run":
     p2 = upload_xml("hd123.xml", SAMPLE)
     check(p2["duplicate"] and p2["duplicate"]["voucher_id"] == vid and p2["partner"]["code"] == "0109876543", "đọc lại: báo đã nhập + nhận NCC")
     call("POST", "/purchase-xml/create", body, expect=409)
+    # Ký hiệu hoá đơn gõ chữ thường / thừa khoảng trắng trên chứng từ vẫn nhận ra là đã nhập.
+    series0 = sql(f"select invoice_series from vouchers where id = {vid}")
+    sql(f"update vouchers set invoice_series = ' ' || lower(invoice_series) where id = {vid}")
+    call("POST", "/purchase-xml/create", body, expect=409)
+    sql(f"update vouchers set invoice_series = '{series0}' where id = {vid}")
+    check(True, "trùng hoá đơn không phân biệt hoa thường / khoảng trắng ở ký hiệu")
 
     x124 = SAMPLE.replace("<SHDon>123</SHDon>", "<SHDon>124</SHDon>").replace("<NLap>2026-03-15</NLap>", "<NLap>2026-03-20</NLap>")
     p3 = upload_xml("hd124.xml", x124)

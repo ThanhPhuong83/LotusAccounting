@@ -318,7 +318,7 @@ public static class TradeImportEndpoints
                     var invSeries = grp.Rows.Select(r => r.InvoiceSeries).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
                     if (invNo is not null && grp.Type is "HD" or "MH" && await conn.ExecuteScalarAsync<string?>("""
                             select voucher_no from vouchers where company_id = @companyId and voucher_type = @t and ltrim(coalesce(invoice_no, ''), '0') = ltrim(@invNo, '0')
-                              and coalesce(invoice_series, '') = coalesce(@invSeries, '') and (@t = 'HD' or partner_id is not distinct from @partnerId) limit 1
+                              and upper(trim(coalesce(invoice_series, ''))) = upper(trim(coalesce(@invSeries, ''))) and (@t = 'HD' or partner_id is not distinct from @partnerId) limit 1
                             """, new { companyId, t = grp.Type, invNo, invSeries, partnerId }, tx) is { } dupNo)
                     { result.Add(Fail($"Hoá đơn {invSeries}{(invSeries is null ? "" : "-")}{invNo} đã nhập ở chứng từ {dupNo}.")); continue; }
 

@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: kiểm trùng hoá đơn phân biệt hoa thường ở ký hiệu
+- Nhập hoá đơn mua XML, nhập chi phí mua hàng Excel, nhập hoá đơn Excel, hoá đơn trên dòng thuế của phiếu (VoucherService.EnsureLineInvoicesUnique) so ký hiệu hoá đơn đúng từng chữ → gõ "c26tab" thay "C26TAB" hoặc thừa khoảng trắng là hạch toán trùng được. Nay so `upper(trim(...))` như Nhận hoá đơn / Hoá đơn đầu vào.
+- Kiểm: live t056 (thêm bước), t062, t085, t100 (đổi ký hiệu dòng trùng sang chữ thường) OK — chạy trên bản API riêng cổng 5191.
+
 ## 2026-12-15 — Claude — Hướng dẫn chuẩn theo màn hình: phân hệ Mua hàng (240 tiếp)
 - `web/src/guides/purchase.ts`: 27 màn (sơ đồ, đề nghị mua, báo giá NCC, hợp đồng, đơn mua, hoá đơn mua, chi phí mua, giảm giá, trả lại, hoá đơn đầu vào, nhập XML / Excel / chi phí, nhận hoá đơn, danh mục, bảng giá mua, chiết khấu theo doanh số, gợi ý đặt hàng, MRP, báo cáo…) — theo mã web + API. Độ phủ purchase 25/25, invoice 11/14; tổng 150 / 363.
 - Đã sửa riêng khi soạn: gợi ý đặt hàng, nhập XML TK chi phí, nút Trả tiền ở giảm giá (hướng dẫn ghi theo hành vi mới). Các điểm còn lại ghi TODO_AI (ERP-GUIDES).
