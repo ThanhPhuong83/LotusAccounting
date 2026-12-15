@@ -663,6 +663,13 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                     remaining -= x;
                 }
                 var inputLeft = Math.Max(0, bal.GetValueOrDefault("1331")) + Math.Max(0, bal.GetValueOrDefault("1332")) - lines.Sum(l => l.Amount);
+                // Thuế GTGT nộp thay nhà thầu nước ngoài cùng TK 33311 nhưng phải nộp riêng, không bù trừ với thuế đầu vào của đơn vị.
+                var contractor = await conn.ExecuteScalarAsync<decimal>("""
+                    select coalesce(sum(credit - debit), 0) from ledger_entries
+                    where company_id = @companyId and account = '33311' and voucher_type = 'NT' and posting_date between @start::date and @end::date
+                    """, new { companyId, start = new DateTime(y, m, 1), end }, tx);
+                if (contractor != 0 && lines.Count > 0)
+                    notes.Add($"Lưu ý: TK 33311 trong tháng có {FinancialReports.Fmt(contractor)} thuế GTGT nộp thay nhà thầu nước ngoài — khoản này phải nộp riêng, không được bù trừ với thuế đầu vào. Ghi sổ chứng từ nộp khoản này trước khi chạy, rồi xem lại số khấu trừ.");
                 notes.Add(remaining > 0 ? $"Thuế GTGT còn phải nộp: {FinancialReports.Fmt(remaining)}." : $"Thuế GTGT đầu vào còn được khấu trừ chuyển kỳ sau: {FinancialReports.Fmt(inputLeft)}.");
                 break;
             }

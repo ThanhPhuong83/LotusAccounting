@@ -210,6 +210,27 @@ if step == "run":
     check((q["amount"], q["due"][:10], q["status"], q["paid"]) == (11.3e6, "2026-04-30", "due", 8e6), "kê khai quý: GTGT quý 1 = 11,3 tr hạn 30/04, đã nộp 8 tr trước hạn")
     check(rows3[("vat", "Số dư đầu kỳ")]["due"][:10] == "2026-02-02", "số dư đầu kỳ quý 4/2025 hạn 31/01 (thứ Bảy) → 02/02")
 
+    # Chứng từ nộp thuế GTGT (Nợ 33311 / Có tiền) không phải thuế đầu ra: không làm lệch đối chiếu, tờ khai.
+    def rec(a, b): return call("GET", f"/tax/vat-reconcile?from={a}&to={b}")
+    def vw(a, b): return [w for w in call("GET", f"/tax/vat-return?from={a}&to={b}")["warnings"] if "TK 3331" in w]
+    x = rec("2026-01-01", "2026-03-31")
+    check(not [i for i in x["issues"] if i["side"] == "out"] and x["vat_paid"] == 14_000_000, f"đối chiếu quý 1: không lệch đầu ra, đã nộp 14 tr ({x['vat_paid']})")
+    check(all(m["list_vat"] == m["gl_vat"] for m in x["months"] if m["side"] == "out"), "đối chiếu theo tháng: đầu ra khớp")
+    check(not vw("2026-01-01", "2026-03-31"), "tờ khai quý 1 không cảnh báo lệch TK 3331 vì đã nộp thuế")
+    pay = int(sql(f"select max(v.id) from vouchers v join voucher_lines l on l.voucher_id = v.id where v.company_id = {cid} and l.debit_account = '33311' and v.voucher_type = 'PC'"))
+    call("POST", f"/vouchers/{pay}/reverse", {"date": "2026-06-10", "description": None})
+    x = rec("2026-06-01", "2026-06-30")
+    check(not x["issues"] and x["vat_paid"] == -8_000_000 and not vw("2026-06-01", "2026-06-30"), "bút toán huỷ phiếu nộp thuế: không lệch, số đã nộp -8 tr")
+    bad = pk("2026-07-05", "33311", "131", 70_000, "Giam thue ghi tay thieu thue suat", kh)
+    call("POST", "/vouchers", bad)
+    x = rec("2026-07-01", "2026-07-31")
+    check([i["gl_vat"] for i in x["issues"]] == [-70_000] and len(vw("2026-07-01", "2026-07-31")) == 1, "ghi giảm 33311 không đối ứng tiền vẫn báo lệch")
+    late = pk("2026-08-31", "131", "33311", 90_000, "Chung tu hai ngay khac thang", kh)
+    late["posting_date"] = "2026-09-01"
+    call("POST", "/vouchers", late)
+    x = rec("2026-09-01", "2026-09-30")
+    check([(m["month"], m["list_vat"], m["gl_vat"]) for m in x["months"] if m["side"] == "out"] == [(9, 90_000, 90_000)], f"ngày chứng từ 31/08, hạch toán 01/09: cùng xếp tháng 9 ({x['months']})")
+
 elif step == "clean":
     cid = st.get("cid")
     if cid:

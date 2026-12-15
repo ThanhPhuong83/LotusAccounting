@@ -115,6 +115,8 @@ public static class FinancialEndpoints
             from ledger_entries where company_id = @companyId and posting_date between @from::date and @to::date
               and voucher_type not in ('KT', 'KC')
             """, new { companyId, from = from.Date, to = to.Date });
+        // Nộp thuế GTGT (Nợ 33311 / Có tiền) làm giảm TK 33311 nhưng không phải thuế đầu ra của kỳ.
+        ledger.Out += (await VatPaidAsync(conn, companyId, from, to)).Values.Sum();
         if (ledger.Out != values["28"]) warnings.Add($"Thuế đầu ra trên sổ TK 3331 ({FinancialReports.Fmt(ledger.Out)}) khác tờ khai [28] ({FinancialReports.Fmt(values["28"])}).");
         if (ledger.In != values["25"]) warnings.Add($"Thuế đầu vào trên sổ TK 133 ({FinancialReports.Fmt(ledger.In)}) khác tờ khai [25] ({FinancialReports.Fmt(values["25"])}).");
         return (values, warnings, carrySource);
@@ -464,6 +466,23 @@ public static class FinancialEndpoints
     internal sealed record VatRow(long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? InvoiceSeries,
         string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName, string? TaxCode, string? Description, decimal? VatRate,
         decimal Net, decimal Vat, bool Manual, bool Imported);
+
+    /// <summary>
+    /// Số thuế GTGT đã nộp trong kỳ theo chứng từ: dòng Nợ 33311 / Có 11x không có thuế suất, giá trị chưa thuế, hoá đơn
+    /// (có các thông tin đó là ghi giảm thuế đầu ra — kê ở bảng kê bán ra). Bút toán huỷ chứng từ nộp thuế mang dấu âm.
+    /// </summary>
+    internal static async Task<Dictionary<long, decimal>> VatPaidAsync(IDbConnection conn, int companyId, DateTime from, DateTime to)
+        => (await conn.QueryAsync<(long Id, decimal Amount)>("""
+            select d.id, sum(l.amount_vnd) * case when d.reversal_of is null then 1 else -1 end
+            from vouchers d
+            join vouchers v on v.id = coalesce(d.reversal_of, d.id)
+            join voucher_lines l on l.voucher_id = v.id
+            where d.company_id = @companyId and d.status = 'posted' and d.posting_date between @from::date and @to::date
+              and v.voucher_type not in ('HD', 'TL', 'MH', 'TM', 'KT', 'KC', 'NT')
+              and l.debit_account like '33311%' and l.credit_account like '11%' and l.vat_rate is null and coalesce(l.vat_base, 0) = 0
+              and num_nonnulls(l.invoice_series, l.invoice_no, l.invoice_date, l.invoice_partner_name, l.invoice_tax_code) = 0
+            group by d.id
+            """, new { companyId, from = from.Date, to = to.Date })).ToDictionary(x => x.Id, x => x.Amount);
 
     /// <summary>
     /// Bảng kê hoá đơn: chứng từ bán (HD, trả lại TL ghi âm) / mua (MH, trả lại TM ghi âm) đã ghi sổ, gộp theo hoá đơn × thuế suất;

@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: nộp thuế GTGT làm tờ khai, đối chiếu báo lệch TK 3331
+- `FinancialEndpoints.VatPaidAsync`: dòng Nợ 33311 / Có 11x không thuế suất, giá trị, hoá đơn = nộp thuế (bút toán huỷ mang dấu âm) → tờ khai 01/GTGT và đối chiếu GTGT không tính là lệch; đối chiếu trả `vat_paid`, màn hiện tổng đã nộp.
+- Đối chiếu theo tháng: bảng kê cũng xếp theo ngày hạch toán (trước theo ngày chứng từ).
+- Khấu trừ thuế GTGT cuối kỳ: nhắc số thuế nộp thay nhà thầu nước ngoài trong tháng (chung TK 33311, không được bù trừ).
+- Kiểm: live t044, t146 (thêm bước), t034, t075, t096 OK; tsc OK.
+
 ## 2026-12-15 — Claude — Kiểm kê kho: Huỷ xử lý; chặn xoá lẻ phiếu do kiểm kê lập
 - Trước đây xoá được phiếu NK / XK / điều chuyển của biên bản ở màn phiếu → biên bản "Đã xử lý" mất phiếu, không lập lại được. Nay `EnsureNotPeriodEnd`, `BinEndpoints` chặn (409), bỏ bằng `POST /stocktakes/{id}/undo` (một giao dịch; kiểm khoá kỳ, tồn âm, lô, vị trí; nhật ký "undo").
 - Xử lý chênh lệch: mặt hàng theo serial thừa / thiếu, theo hạn dùng thừa → báo lập phiếu tay (trước đây ghi sổ thiếu serial → tồn lệch danh sách serial).

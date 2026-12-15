@@ -171,6 +171,8 @@ if step == "run":
     us = [r for r in call("GET", "/contractor-taxes?from=2026-04-01&to=2026-04-30")]
     check([(r["currency"], r["exchange_rate"], r["amount_fc"], r["net_payable_fc"], r["amount"]) for r in us]
           == [("USD", 25_000, 10_000, 9_025, 250_000_000), ("USD", 25_000, 9_025, 9_025, 225_625_000)], "danh sách: nguyên tệ, tỷ giá, trả nhà thầu USD")
+    pvw = call("GET", "/period-end/preview?job=vat-offset&year=2026&month=4")
+    check(any("nhà thầu nước ngoài" in n and "25.000.000" in n for n in pvw["notes"]), f"khấu trừ thuế GTGT tháng 4: nhắc 25tr thuế nộp thay nhà thầu ({pvw['notes']})")
 
     # Khấu trừ thuế GTGT khi đã nộp thuế (115): chứng từ thuế nhà thầu chưa ghi Nợ 1331; ghi khấu trừ theo chứng từ nộp thuế ở kỳ nộp.
     vl = lambda vid: sql(f"select string_agg(debit_account||'/'||credit_account||':'||amount::numeric(18,2), ' ' order by line_no) from voucher_lines where voucher_id = {vid}")

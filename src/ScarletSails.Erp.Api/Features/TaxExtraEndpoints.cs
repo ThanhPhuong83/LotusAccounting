@@ -81,6 +81,8 @@ public static class TaxExtraEndpoints
             await using var conn = await db.OpenAsync();
             var months = new List<object>();
             var issues = new List<object>();
+            // Chứng từ nộp thuế GTGT không phải thuế đầu ra: cộng lại vào số sổ cái, báo riêng tổng đã nộp.
+            var paid = await FinancialEndpoints.VatPaidAsync(conn, companyId, from, to);
             foreach (var side in new[] { "out", "in" })
             {
                 var list = await FinancialEndpoints.VatRows(conn, companyId, side, from, to);
@@ -93,7 +95,12 @@ public static class TaxExtraEndpoints
                     where v.company_id = @companyId and v.status = 'posted' and v.voucher_type not in ('KT', 'KC'{(side == "out" ? ", 'NT'" : "")})
                       and v.posting_date between @from::date and @to::date and (l.debit_account like @acc or l.credit_account like @acc)
                     group by v.id having sum(case when {sign} else 0 end) <> 0
-                    """, new { companyId, acc, from = from.Date, to = to.Date })).ToList();
+                    """, new { companyId, acc, from = from.Date, to = to.Date }))
+                    .Select(x => side == "out" && paid.TryGetValue(x.VoucherId, out var p) ? x with { Vat = x.Vat + p } : x).Where(x => x.Vat != 0).ToList();
+                // Cả hai bên xếp tháng theo ngày hạch toán (bảng kê mang ngày chứng từ, có thể khác tháng).
+                var postedOn = (await conn.QueryAsync<(long Id, DateTime Date)>("select id, posting_date::timestamp from vouchers where id = any(@ids)",
+                    new { ids = list.Select(x => x.VoucherId).Distinct().ToArray() })).ToDictionary(x => x.Id, x => x.Date);
+                var listMonths = list.Select(x => (postedOn[x.VoucherId].Year, postedOn[x.VoucherId].Month, x.Vat)).ToList();
                 var listBy = list.GroupBy(x => x.VoucherId).ToDictionary(g => g.Key, g => (Row: g.First(), Vat: g.Sum(x => x.Vat)));
                 var glBy = gl.ToDictionary(x => x.VoucherId);
                 foreach (var id in listBy.Keys.Union(glBy.Keys))
@@ -109,15 +116,15 @@ public static class TaxExtraEndpoints
                         reason = lv == 0 ? "Có hạch toán thuế nhưng không lên bảng kê" : gv == 0 ? "Có trên bảng kê nhưng sổ cái không có thuế" : "Tiền thuế sổ cái khác bảng kê",
                     });
                 }
-                foreach (var m in list.Select(x => (x.VoucherDate.Year, x.VoucherDate.Month)).Union(gl.Select(x => (x.VoucherDate.Year, x.VoucherDate.Month))))
+                foreach (var m in listMonths.Select(x => (x.Year, x.Month)).Union(gl.Select(x => (x.VoucherDate.Year, x.VoucherDate.Month))))
                     months.Add(new
                     {
                         side, year = m.Year, month = m.Month,
-                        list_vat = list.Where(x => x.VoucherDate.Year == m.Year && x.VoucherDate.Month == m.Month).Sum(x => x.Vat),
+                        list_vat = listMonths.Where(x => x.Year == m.Year && x.Month == m.Month).Sum(x => x.Vat),
                         gl_vat = gl.Where(x => x.VoucherDate.Year == m.Year && x.VoucherDate.Month == m.Month).Sum(x => x.Vat),
                     });
             }
-            return Results.Ok(new { months, issues });
+            return Results.Ok(new { months, issues, vat_paid = paid.Values.Sum() });
         }).RequirePerm(Perm.ReportView);
 
         // ---- Thuế TNDN tạm tính theo quý: luỹ kế từ đầu năm (lợi nhuận kế toán trước thuế B02 chỉ tiêu 50) × thuế suất − số đã ghi nhận.

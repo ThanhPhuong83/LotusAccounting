@@ -31,7 +31,7 @@ type MonthRow = { key: string; label: string; out_list: number; out_gl: number; 
 
 export function VatReconcileScreen() {
   const [params, setParams] = useState<Range>(presetRange('quarter'));
-  const { data, loading, ranAt, run } = useReport(() => get<{ months: RecMonth[]; issues: RecIssue[] }>('/tax/vat-reconcile', { from: params.from, to: params.to }));
+  const { data, loading, ranAt, run } = useReport(() => get<{ months: RecMonth[]; issues: RecIssue[]; vat_paid: number }>('/tax/vat-reconcile', { from: params.from, to: params.to }));
   useEffect(() => {
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -72,6 +72,7 @@ export function VatReconcileScreen() {
         <div className="muted">
           Từ {fmtDate(params.from)} đến {fmtDate(params.to)} · sổ cái không tính bút toán khấu trừ, kết chuyển ·{' '}
           {issues.length ? <span className="text-err">{issues.length} chứng từ lệch</span> : 'khớp'}
+          {Number(data?.vat_paid ?? 0) !== 0 && <> · đã nộp thuế GTGT trong kỳ {fmtMoney(data!.vat_paid)} (không tính là lệch)</>}
         </div>
       </div>
       <div style={{ height: 260, display: 'flex', flexDirection: 'column' }}>
