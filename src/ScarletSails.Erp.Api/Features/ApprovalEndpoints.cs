@@ -384,7 +384,7 @@ public static class ApprovalEndpoints
 
     /// <summary>Duyệt / từ chối rồi (duyệt xong cấp cuối + quy trình tự ghi sổ + chứng từ còn nháp) ghi sổ chứng từ — lỗi ghi sổ không huỷ lần duyệt.</summary>
     /// <summary>Phạm vi dữ liệu (164): lần gửi duyệt theo chứng từ / đề nghị / đơn hàng của nó (alias a = approval_requests).</summary>
-    private const string ScopeSql = """
+    internal const string ScopeSql = """
         (case when a.voucher_id is not null then voucher_in_user_scope(a.voucher_id, @userId)
               when a.order_id is not null then order_in_user_scope(a.order_id, @userId)
               else cash_request_in_user_scope(a.cash_request_id, @userId) end)

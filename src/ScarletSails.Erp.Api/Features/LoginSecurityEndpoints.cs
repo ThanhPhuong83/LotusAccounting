@@ -17,7 +17,10 @@ public sealed class SessionGuard(Db db)
 {
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan TouchEvery = TimeSpan.FromSeconds(60);
-    private readonly ConcurrentDictionary<Guid, (DateTime At, string? Reason)> _cache = new();
+    /// <summary>Web gắn tiêu đề này cho lượt tự hỏi định kỳ (chuông thông báo…): không tính là người dùng thao tác.</summary>
+    public const string BackgroundHeader = "X-Background";
+
+    private readonly ConcurrentDictionary<Guid, (DateTime At, string? Reason, bool Background)> _cache = new();
     private (LoginPolicy Policy, DateTime At)? _policy;
 
     public async Task<LoginPolicy> PolicyAsync(IDbConnection? conn = null)
@@ -93,10 +96,11 @@ public sealed class SessionGuard(Db db)
     public void InvalidateAll() => _cache.Clear();
 
     /// <summary>null = phiên dùng được; ngược lại lý do kết thúc (khoá của <see cref="LoginRules.ReasonLabels"/>).</summary>
-    public async Task<string?> CheckAsync(Guid sid)
+    /// <param name="background">Lượt tự hỏi định kỳ của trang web: vẫn kiểm phiên nhưng không gia hạn "lần thao tác cuối".</param>
+    public async Task<string?> CheckAsync(Guid sid, bool background = false)
     {
         var now = DateTime.UtcNow;
-        if (_cache.TryGetValue(sid, out var hit) && now - hit.At < CacheFor) return hit.Reason;
+        if (_cache.TryGetValue(sid, out var hit) && now - hit.At < CacheFor && (background || !hit.Background)) return hit.Reason;
         await using var conn = await db.OpenAsync();
         var policy = await PolicyAsync(conn);
         var s = await conn.QuerySingleOrDefaultAsync<LoginSessionState>("""
@@ -109,9 +113,9 @@ public sealed class SessionGuard(Db db)
             await conn.ExecuteAsync("""
                 update login_sessions set revoked_at = now(), revoked_reason = 'idle' where sid = @sid and revoked_at is null and logout_at is null
                 """, new { sid });
-        else if (reason is null && now - s!.LastSeenAt > TouchEvery)
+        else if (reason is null && !background && now - s!.LastSeenAt > TouchEvery)
             await conn.ExecuteAsync("update login_sessions set last_seen_at = now() where sid = @sid", new { sid });
-        _cache[sid] = (now, reason);
+        _cache[sid] = (now, reason, background);
         return reason;
     }
 

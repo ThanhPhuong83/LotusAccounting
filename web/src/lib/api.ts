@@ -99,7 +99,9 @@ function safeJson(text: string) {
   }
 }
 
-export const get = <T,>(path: string, query?: Query) => api<T>(path, { query });
+export const get = <T,>(path: string, query?: Query, headers?: Record<string, string>) => api<T>(path, { query, headers });
+/** Lượt tự hỏi định kỳ (chuông thông báo…): máy chủ không tính là người dùng thao tác, phiên vẫn tự kết thúc theo chính sách. */
+export const BACKGROUND = { 'X-Background': '1' };
 export const post = <T,>(path: string, body?: unknown, headers?: Record<string, string>) => api<T>(path, { method: 'POST', body: body ?? {}, headers });
 
 // 194: máy chủ trả mã lần nhập (X-Import-Run) cho mỗi lần gửi tệp nhập — lần lập chứng từ từ hoá đơn XML gửi lại mã này để gắn vào đúng lần đọc tệp.

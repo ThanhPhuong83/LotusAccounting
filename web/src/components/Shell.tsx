@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, Fingerprint, KeyRound, ListChecks, LogOut, MonitorSmartphone, Search, ShieldCheck, Star } from 'lucide-react';
-import { errorText, get, logout, put } from '../lib/api';
+import { BACKGROUND, errorText, get, logout, put } from '../lib/api';
 import { toast } from './ui';
 import { MODULES, REPORT_GROUP_PREFIX, REPORT_GROUP_TITLE, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, type ModuleKey, type ScreenDef } from '../screens/registry';
 import { can, getSession, setSession, currentCompany, dataScope, restricted, type DataScopeInfo } from '../lib/session';
@@ -18,6 +18,7 @@ import { SKINS, setSkinPref, setThemePref, skinPref, themePref, type ThemePref }
 import { screenIcon } from '../lib/screenIcons';
 import { ThinScroll } from './ThinScroll';
 import { ScreenHelp } from './ScreenHelp';
+import { NotificationBell } from './NotificationBell';
 import { logReportUse, refreshReports, reportHidden, reportMeta, reportTitle, useReports } from '../lib/reportCenter';
 const HelpChatBox = lazy(() => import('./help/HelpChatBox'));
 
@@ -218,7 +219,7 @@ export function Shell() {
 
   return (
     <div className="app">
-      <TopBar onSearch={() => setPaletteOpen(true)} onCompanyChanged={() => setCompanyVer((v) => v + 1)} />
+      <TopBar route={screen.key} canOpen={(k) => screens.some((s) => s.key === k)} onSearch={() => setPaletteOpen(true)} onCompanyChanged={() => setCompanyVer((v) => v + 1)} />
       <div className="main">
         <nav className="rail" aria-label="Phân hệ">
           <ThinScroll className="rail-scroll" viewClassName="rail-view" label="Kéo để cuộn danh sách phân hệ" mark="S" knob={18}>
@@ -402,7 +403,7 @@ function AiPendingChip({ companyId }: { companyId: number | null }) {
   useEffect(() => {
     if (!allowed || !companyId) return;
     let alive = true;
-    const load = () => get<{ count: number }>('/assistant/actions/pending-count').then((r) => alive && setCount(r.count), () => undefined);
+    const load = () => get<{ count: number }>('/assistant/actions/pending-count', undefined, BACKGROUND).then((r) => alive && setCount(r.count), () => undefined);
     load();
     const t = window.setInterval(load, 60_000);
     window.addEventListener(AI_ACTIONS_CHANGED, load);
@@ -417,7 +418,7 @@ function AiPendingChip({ companyId }: { companyId: number | null }) {
   );
 }
 
-function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompanyChanged: () => void }) {
+function TopBar({ route, canOpen, onSearch, onCompanyChanged }: { route: string; canOpen: (key: string) => boolean; onSearch: () => void; onCompanyChanged: () => void }) {
   const s = getSession()!;
   const company = currentCompany();
   const [menu, setMenu] = useState<'company' | 'user' | null>(null);
@@ -466,6 +467,7 @@ function TopBar({ onSearch, onCompanyChanged }: { onSearch: () => void; onCompan
       </button>
       <div className="top-right">
         <AiPendingChip companyId={company?.id ?? null} />
+        <NotificationBell companyId={company?.id ?? null} route={route} canOpen={canOpen} onNavigate={navigate} />
         <div className="top-menu-wrap">
           <button className="top-chip" onClick={() => setMenu(menu === 'company' ? null : 'company')}>
             <Building size={15} />

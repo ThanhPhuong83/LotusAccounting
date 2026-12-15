@@ -13,7 +13,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 240**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 241**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -78,6 +78,7 @@ Lưu ý:
 - t280 (chống quét nâng cao 239: ngưỡng theo vai trò, bản ghi mồi — đơn vị T280, vai trò T280R / T280S, giả IP; trả cấu hình chống quét; mốc audit / sự kiện giữ nguyên nếu chạy lại) → ui/erp-280-shot.js (dùng vai trò đầu tiên + một đối tượng có phát sinh của đơn vị 1, tự trả lại)
 - t281 (hộp chat hướng dẫn 241: POST /assistant/help — đơn vị T281, fake_ai cổng 9581) → ui/erp-289-shot.js <cid T281> trước clean (kịch bản UI tự chạy lại fake_ai 9581).
 - t164 run → ui/erp-290-shot.js <cid T164> trước clean (hạn mức nợ: đổi trạng thái đơn bán, lập hoá đơn từ XML — hỏi Duyệt vượt).
+- t283 (chuông thông báo 242 — đơn vị T283, người dùng t283kt / t283tp / t283xx; đổi rồi trả chính sách phiên) → ui/erp-292-shot.js <cid T283> trước clean (chạy lại thì xoá notification_reads của T283 trước).
 - t282 (nhập XML mua / bán: lô, hạn dùng, serial, duyệt — đơn vị T282) → ui/erp-291-shot.js <cid T282> trước clean.
 - t279 (trợ lý AI CRM 238: người liên hệ theo tên + chuyển khách tiềm năng — đơn vị T279, fake_ai cổng 9569) → ui/erp-279-shot.js <cid T279> trước clean. t273 cần API chạy với `App__PublicBaseUrl=http://localhost:5190 CrmCampaign__Enabled=false`.
 - t276 (đề xuất CRM của trợ lý: giai đoạn / cập nhật phiếu / lead, 235 — đơn vị T276, fake_ai cổng 9568; tạm tắt `ai_privacy.mask_tax_code` rồi bật lại) → ui/erp-276-shot.js <cid T276> trước clean (chạy từ C:/temp/uicheck với `NODE_PATH=C:/temp/uicheck/node_modules node <repo>/tests/live/ui/erp-276-shot.js`).

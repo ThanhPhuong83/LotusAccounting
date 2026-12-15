@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Chuông thông báo (tính năng 242, migration 240)
+- Người dùng: ERP chưa có phần thông báo như chuông thông báo. Làm chuông ở thanh trên cùng, gom từ dữ liệu nghiệp vụ, không lưu thông báo riêng; bảng `notification_reads` chỉ giữ phần đã đọc theo người dùng + đơn vị (kèm số lượng: tăng thì chưa đọc lại, việc hết thì dọn).
+- Máy chủ: `NotificationEndpoints` GET /notifications (refresh), POST /notifications/read. Nguồn: phê duyệt (chờ mình, kết quả 14 ngày — bỏ khi đã gửi lại), góp ý, CRM, cảnh báo vận hành (quản trị), việc cần làm của đơn vị (giữ 5 phút, chỉ người xem được chứng từ và không bị giới hạn phạm vi).
+- Lượt web tự hỏi định kỳ (chuông, đề xuất trợ lý, khoá sổ ở chân trang) gửi `X-Background`: `SessionGuard.CheckAsync(sid, background)` vẫn kiểm phiên nhưng không gia hạn — trước đây các lượt này làm phiên không bao giờ hết hạn vì không thao tác.
+- Web: `NotificationBell.tsx`, Shell, AppFooter, api.ts, app.css. Hướng dẫn overview/todo, overview/approvals, sys/login-sessions.
+- Kiểm trên API tạm 5191: t283 (mới) 101 OK, t225 83, t156 71, t138 90 — không BAD (t225 / t156 / t138 chạy trước khi thêm điều kiện bỏ kết quả đã gửi lại); ui/erp-292-shot.js (mới) TẤT CẢ OK; dotnet test 1604/1604; tsc, guides-check OK. Chưa thử riêng nguồn cảnh báo vận hành và phiếu yêu cầu CRM. Đã dọn dữ liệu thử, dừng API tạm.
+
 ## 2026-12-15 — Claude — Nhập hoá đơn XML (bán, mua): duyệt, lô, hạn dùng, serial như lưu trên màn hoá đơn
 - Lỗi cũ: `/sales-xml/create`, `/purchase-xml/create` gọi SaveInTxAsync nên bỏ qua kiểm serial (ghi sổ được khi thiếu serial); hàng theo lô / hạn dùng không có chỗ ghi nên không lập được; quy trình bật tự gửi duyệt không chạy (CSDL vẫn chặn ghi sổ khi chưa duyệt).
 - Nay dùng `TradeService.SaveCheckedInTxAsync` + `ApprovalEndpoints.SaveWithAutoSubmitAsync`; trả thêm `approval`, câu báo gửi duyệt đứng đầu `warnings`. Bán: dòng nhận source_line_id / source_opening_id / serials; không chọn lô → `LotStore.SellableAsync` (mới: bỏ lô hết hạn, đang thu hồi, trừ phần khoá kiểm tra chất lượng), chia nhiều dòng lô, chiết khấu chia theo số lượng, giữ chỗ lô đã chọn ở dòng khác. Mua: dòng nhận lot_no / expiry_date / serials.

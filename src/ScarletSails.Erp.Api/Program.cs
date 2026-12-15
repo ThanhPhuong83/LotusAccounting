@@ -107,7 +107,7 @@ builder.Services
                     return;
                 }
                 var guard = c.HttpContext.RequestServices.GetRequiredService<SessionGuard>();
-                if (await guard.CheckAsync(sid) is string reason)
+                if (await guard.CheckAsync(sid, c.Request.Headers.ContainsKey(SessionGuard.BackgroundHeader)) is string reason)
                 {
                     var policy = await guard.PolicyAsync();
                     c.HttpContext.Items["auth_fail"] = ScarletSails.Erp.Api.Domain.LoginRules.EndMessage(reason, policy.IdleMinutes);
@@ -320,6 +320,7 @@ CashCountEndpoints.Map(api);
 BankConfirmEndpoints.Map(api);
 VoucherTemplateEndpoints.Map(api);
 TodoEndpoints.Map(api);
+NotificationEndpoints.Map(api);
 TradeImportEndpoints.Map(api);
 CostImportEndpoints.Map(api);
 PayrollPaymentEndpoints.Map(api);

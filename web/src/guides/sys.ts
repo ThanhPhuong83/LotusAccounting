@@ -138,6 +138,7 @@ Quản lý đăng nhập và bảo mật tài khoản: phiên đang hoạt độ
 # Lưu ý
 ! Tự đổi mật khẩu thì các phiên khác của mình bị kết thúc; quản trị đặt lại mật khẩu hoặc khoá tài khoản thì mọi phiên bị kết thúc.
 - Chính sách phiên áp dụng cho phiên đăng nhập sau; riêng thời gian tự kết thúc khi không thao tác áp dụng ngay.
+- Để mở trang mà không làm gì vẫn tính là không thao tác: việc chuông thông báo tự cập nhật mỗi phút không kéo dài phiên.
 - Xuất tệp có thể ghi dấu "Xuất bởi… lúc…" lên tệp để truy vết khi bị lộ.
 
 # Liên quan

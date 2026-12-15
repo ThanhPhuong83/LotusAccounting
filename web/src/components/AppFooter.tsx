@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, Building, CalendarCheck, Lock, Mail, Phone, Search, User, Wifi, WifiOff } from 'lucide-react';
-import { get } from '../lib/api';
+import { BACKGROUND, get } from '../lib/api';
 import { fmtDate } from '../lib/format';
 import { can, currentCompany, getSession } from '../lib/session';
 import { useSupport, type SupportInfo } from '../lib/support';
@@ -58,7 +58,7 @@ export function AppFooter({ companyVer }: { companyVer: number }) {
   useEffect(() => {
     if (!company || !can('voucher.view')) return setLockedTo(undefined);
     let alive = true;
-    const load = () => get<Period[]>('/periods', { year }).then(
+    const load = () => get<Period[]>('/periods', { year }, BACKGROUND).then(
       (ps) => alive && setLockedTo(ps.filter((p) => p.is_locked).reduce<number | null>((m, p) => Math.max(m ?? 0, p.month), null)),
       () => alive && setLockedTo(undefined));
     load();

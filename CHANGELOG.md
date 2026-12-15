@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-15 — Chuông thông báo
+- Góc phải trên có chuông thông báo, số đỏ là số chưa đọc. Nhóm "Của bạn": chứng từ chờ bạn duyệt, kết quả chứng từ bạn gửi duyệt (kèm lý do từ chối), góp ý / báo lỗi có trả lời, việc chăm sóc khách hàng và phiếu yêu cầu đến hạn, cảnh báo vận hành (quản trị). Nhóm "Việc của đơn vị": như màn Việc cần làm.
+- Bấm một mục để mở chứng từ / màn xử lý; đánh dấu tất cả đã đọc; việc có thêm thì báo chưa đọc lại. Chỉ hiện việc người dùng có quyền xử lý.
+- Sửa lỗi: để mở trang không làm gì vẫn bị tính là đang thao tác (do trang tự hỏi máy chủ định kỳ), nên phiên không tự kết thúc theo chính sách.
+
 ## 2026-12-15 — Nhập hoá đơn từ XML: lô, hạn dùng, serial và phê duyệt
 - Nhập hoá đơn bán từ XML: hàng theo lô nay lập được — chọn lô hoặc để phần mềm tự chọn (hạn dùng sớm trước; bỏ lô hết hạn, đang thu hồi, chờ kiểm tra chất lượng). Hàng theo dõi serial có nút chọn serial.
 - Nhập hoá đơn mua từ XML: ghi số lô, hạn dùng, serial ngay trên màn.

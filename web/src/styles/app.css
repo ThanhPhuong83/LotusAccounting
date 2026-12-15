@@ -148,6 +148,32 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 5px; border: 1px solid
 .top-menu-danger { color: var(--err); border-top: 1px solid var(--border-light); margin-top: 6px; padding-top: 9px; }
 .top-menu-danger svg { color: var(--err); }
 .top-menu-danger:hover { background: var(--err-bg); box-shadow: inset 3px 0 0 var(--err); }
+/* Chuông thông báo (242). */
+.notif-btn { position: relative; padding: 0 9px; }
+.notif-badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: grid; place-items: center;
+  background: var(--err); color: #fff; font-size: 11px; font-style: normal; font-weight: 700; line-height: 1; }
+.notif-badge.is-dot { top: 3px; right: 3px; min-width: 8px; width: 8px; height: 8px; padding: 0; background: var(--primary-on-dark); }
+.notif-panel { width: min(400px, calc(100vw - 24px)); padding-bottom: 0; }
+.notif-panel .top-menu-head { margin-bottom: 0; }
+@media (max-width: 760px) { .notif-panel { position: fixed; top: 52px; right: 12px; } }
+.notif-act { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.notif-act:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); }
+.notif-act:disabled { opacity: 0.45; cursor: default; }
+.notif-act .spin { animation: spin 0.8s linear infinite; }
+.notif-list { max-height: min(560px, calc(100vh - 130px)); overflow-y: auto; }
+.notif-list .top-menu-sec { margin: 0; }
+.notif-list .form-error { margin: 10px 12px; }
+.notif-empty { padding: 28px 12px; text-align: center; color: var(--muted); }
+.notif-item { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--border-light); background: none; text-align: left; cursor: pointer; }
+.notif-item:hover, .notif-item:focus-visible { background: var(--primary-light); }
+.notif-ico { flex: none; margin-top: 1px; color: var(--primary); }
+.notif-high .notif-ico { color: var(--err); }
+.notif-warn .notif-ico { color: var(--warn); }
+.notif-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.notif-text b { font-weight: 500; }
+.is-unread .notif-text b { font-weight: 700; }
+.notif-text span, .notif-text small { color: var(--muted); font-size: 12px; }
+.notif-dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--primary); }
 .saved-item { padding: 3px 6px 3px 12px; }
 
 .main { flex: 1; display: flex; min-height: 0; }

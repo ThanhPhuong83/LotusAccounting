@@ -42,6 +42,11 @@ Danh sách việc tồn đọng, phần mềm tự lập theo số liệu hiện
 
 # Lưu ý
 - Danh sách không lưu riêng mà tính lại mỗi lần mở; không cần đánh dấu xong.
+- Chuông thông báo ở góc phải trên cũng hiện các việc này (nhóm "Việc của đơn vị"), cùng những việc của riêng bạn (nhóm "Của bạn"): chứng từ chờ bạn duyệt, kết quả chứng từ bạn đã gửi, góp ý có trả lời, việc chăm sóc khách hàng đến hạn.
+- Số trên chuông là số thông báo chưa đọc; chấm nhỏ nghĩa là đã đọc hết nhưng còn việc chưa xử lý. Bấm một mục để mở chỗ xử lý, bấm hai dấu tích để đánh dấu tất cả đã đọc.
+- Đã đọc không có nghĩa là xong: việc chỉ biến mất khi đã xử lý. Số lượng tăng thêm thì việc đó thành chưa đọc lại.
+- Chuông tự cập nhật mỗi phút; nhóm "Việc của đơn vị" có thể chậm tối đa 5 phút — bấm Tải lại để tính ngay.
+- Người bị giới hạn phạm vi dữ liệu không thấy nhóm "Việc của đơn vị". Việc mà bạn không có quyền mở màn xử lý cũng không hiện trên chuông.
 
 # Liên quan
 - [[overview]], [[overview/approvals]].`;
@@ -77,6 +82,7 @@ Duyệt hoặc từ chối chứng từ, đề nghị thu / chi, đơn hàng, b�
 
 # Lưu ý
 - Chỉ người gửi (hoặc quản trị) có quyền sửa chứng từ mới thu hồi được.
+- Chuông thông báo ở góc phải trên báo cho người duyệt khi có chứng từ chờ mình, và báo cho người gửi khi chứng từ được duyệt hoặc bị từ chối (kèm lý do) trong 14 ngày gần nhất. Gửi duyệt lại thì thông báo kết quả lần trước tự hết.
 
 # Liên quan
 - [[overview/todo]] (nhắc chứng từ chờ duyệt).`;
