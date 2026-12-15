@@ -453,7 +453,7 @@ Nhập hàng loạt từ Excel hoá đơn mua hàng, trả lại hàng mua (và 
 - Đơn giá: bắt buộc với hoá đơn mua; trả lại hàng trống = đơn giá gốc. Thuế suất GTGT: 0, 5, 8, 10; trống = không chịu thuế.
 - TK hàng / doanh thu: trống = theo mặt hàng (TK kho, dịch vụ theo TK chi phí).
 - Chứng từ gốc (TM): số chứng từ hoặc số hoá đơn mua gốc — lấy giá nhập, đơn giá, thuế suất, kho, nhà cung cấp, loại tiền của chứng từ gốc.
-- Lô xuất (TM): hàng tính giá đích danh; trống = tự lấy lô nhập trước còn ở kho. Hạn dùng: hoá đơn mua của mặt hàng theo dõi hạn dùng (bắt buộc).
+- Lô xuất (TM): hàng theo dõi lô hoặc tính giá đích danh; trống = tự lấy lô hạn dùng sớm trước, rồi nhập trước còn ở kho, không lấy phần chờ kiểm tra chất lượng. Hạn dùng: hoá đơn mua của mặt hàng theo dõi hạn dùng (bắt buộc).
 - Chi phí mua (VND), TK Có chi phí, Đối tượng chi phí, Phân bổ chi phí: dòng chi phí mua không có hoá đơn riêng của hoá đơn mua cùng số — bỏ trống mã hàng, số lượng, đơn giá; phân bổ vào giá kho theo giá trị (trống) hoặc số lượng. Chi phí theo loại tiền HĐ ghi x nếu số tiền chi phí tính theo ngoại tệ của hoá đơn.
 - Serial, Vị trí: cho mặt hàng theo dõi serial, kho có vị trí.
 
@@ -470,6 +470,7 @@ Nhập hàng loạt từ Excel hoá đơn mua hàng, trả lại hàng mua (và 
 - Mã hàng, kho, đối tượng, vụ việc, mã thống kê, vị trí không có: lỗi. Đơn vị nhiều kho thì phải ghi Mã kho.
 - Số lượng trả lại không vượt số còn trả được trên chứng từ gốc; cùng loại tiền với chứng từ gốc.
 - Cùng các kiểm tra như lập tay: khoá sổ, tồn kho khi ghi sổ, lô, serial.
+- Chứng từ thuộc quy trình duyệt ([[sys/approval-rules]]) được báo ngay ở bước Kiểm tra. Khi tick Ghi sổ luôn: quy trình bật tự gửi duyệt thì chứng từ lưu nháp và gửi duyệt; không bật thì dòng báo lỗi — bỏ Ghi sổ luôn để nhập nháp rồi gửi duyệt.
 
 # Lưu ý
 ! Chỉ cần một chứng từ lỗi là không ghi chứng từ nào; sửa hết lỗi rồi nhập lại cả tệp.

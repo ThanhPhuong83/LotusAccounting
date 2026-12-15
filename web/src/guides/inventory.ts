@@ -184,7 +184,7 @@ Nhập hàng loạt từ Excel phiếu nhập kho, phiếu xuất kho, phiếu c
 - TK công nợ / thanh toán: với phiếu kho là TK đối ứng. Nhập kho trống = 154, xuất kho trống = 621, chuyển kho bỏ trống.
 - Mã kho: kho của dòng, với phiếu chuyển là kho xuất; đơn vị chỉ có một kho đang dùng thì bỏ trống được. Mã kho nhận: chỉ phiếu chuyển kho, bắt buộc.
 - Đơn giá: bắt buộc với phiếu nhập; phiếu xuất và chuyển kho bỏ trống vì giá vốn tự tính.
-- Lô xuất: với XK, CK là lô lấy ra (số chứng từ nhập hoặc số lô); trống thì tự lấy lô nhập trước còn ở kho, thiếu thì lấy tiếp lô sau. Với NK là số lô nhập.
+- Lô xuất: với XK, CK là lô lấy ra (số chứng từ nhập hoặc số lô); trống thì tự lấy lô hạn dùng sớm trước, rồi nhập trước còn ở kho, thiếu thì lấy tiếp lô sau; xuất vào sản xuất (TK 621, 154) bỏ qua lô đang thu hồi, mọi loại không lấy phần chờ kiểm tra chất lượng. Với NK là số lô nhập.
 - Hạn dùng: phiếu nhập của mặt hàng theo dõi hạn dùng, bắt buộc.
 - Vị trí, Vị trí kho nhận, Serial: cho kho có ngăn kệ, mặt hàng theo dõi serial; nhiều serial cách nhau bằng dấu phẩy.
 - Chứng từ gốc, Loại tiền, Tỷ giá, Chi phí mua: chỉ dùng cho hoá đơn và hàng trả lại.
@@ -200,6 +200,7 @@ Nhập hàng loạt từ Excel phiếu nhập kho, phiếu xuất kho, phiếu c
 - Phiếu kho chỉ lập bằng VND. Phiếu chuyển kho không ghi đối tượng, đơn giá.
 - Các lô còn ở kho không đủ số lượng: lỗi kèm số còn thiếu.
 - Cùng các kiểm tra như lập tay: khoá sổ, tồn kho khi ghi sổ, vị trí bắt buộc, sức chứa, serial.
+- Chứng từ thuộc quy trình duyệt ([[sys/approval-rules]]) được báo ngay ở bước Kiểm tra. Khi tick Ghi sổ luôn: quy trình bật tự gửi duyệt thì chứng từ lưu nháp và gửi duyệt; không bật thì dòng báo lỗi — bỏ Ghi sổ luôn để nhập nháp rồi gửi duyệt.
 
 # Lưu ý
 ! Chỉ cần một chứng từ lỗi là không ghi chứng từ nào; sửa hết lỗi rồi nhập lại cả tệp.

@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Nhập hoá đơn / phiếu kho từ Excel: tự chọn lô, quy trình duyệt
+- Lỗi cũ: tự chọn lô lấy theo hạn dùng sớm trước kể cả lô hết hạn / thu hồi / chờ kiểm; chứng từ cần duyệt chỉ bị trigger chặn lúc commit nên Kiểm tra (huỷ giao dịch) báo hợp lệ, nhập thì cả tệp lỗi.
+- `LotStore.UsableAsync` (SellableAsync gọi lại), `TradeImport.LotSkips` theo loại chứng từ + TK đối ứng. Ghi rõ lô thì giữ lô để bước lưu báo đúng lý do.
+- `/trade-import`: xét quy trình duyệt từng chứng từ sau khi đã kiểm đủ như ghi sổ. Không tự gửi duyệt → dòng lỗi; tự gửi → lưu lại nháp + gửi duyệt trong cùng giao dịch; người nhập là người duyệt mọi cấp → ghi sổ luôn; nhập nháp → chỉ lưu ý. Trả thêm `pending`; lịch sử nhập ghi số chờ duyệt. `ApprovalEndpoints.NotifyBatchAsync`: một thư cho mỗi người duyệt.
+- Web `VoucherImportScreen`; hướng dẫn sales / purchase / inventory excel-import.
+- Kiểm trên API tạm 5191: t284 (mới) 66 OK; t047, t062, t074–t082, t108, t114, t124, t125, t137, t193, t198, t200, t206, t208, t282 không BAD; t073 dừng ở bước 1 vì kịch bản cũ mong lô đầu kỳ tên "Tồn đầu kỳ" (màn lắp ráp, không dùng phần vừa sửa); ui/erp-293-shot.js (mới) TẤT CẢ OK; dotnet test 1604/1604; tsc, guides-check OK. Đã dọn dữ liệu thử, dừng API tạm.
+
 ## 2026-12-15 — Claude — Chuông thông báo (tính năng 242, migration 240)
 - Người dùng: ERP chưa có phần thông báo như chuông thông báo. Làm chuông ở thanh trên cùng, gom từ dữ liệu nghiệp vụ, không lưu thông báo riêng; bảng `notification_reads` chỉ giữ phần đã đọc theo người dùng + đơn vị (kèm số lượng: tăng thì chưa đọc lại, việc hết thì dọn).
 - Máy chủ: `NotificationEndpoints` GET /notifications (refresh), POST /notifications/read. Nguồn: phê duyệt (chờ mình, kết quả 14 ngày — bỏ khi đã gửi lại), góp ý, CRM, cảnh báo vận hành (quản trị), việc cần làm của đơn vị (giữ 5 phút, chỉ người xem được chứng từ và không bị giới hạn phạm vi).

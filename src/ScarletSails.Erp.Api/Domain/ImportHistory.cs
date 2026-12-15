@@ -115,7 +115,7 @@ public static class ImportHistoryRules
                 var made = Int(r, "vouchers");
                 return new(applyRequested ? "apply" : "preview", errors > 0 ? "error" : "ok",
                     errors > 0 ? (applyRequested ? $"Có {errors} chứng từ lỗi — chưa ghi chứng từ nào." : $"Kiểm tra: {errors} chứng từ lỗi.")
-                        : applied ? $"Đã tạo {made} chứng từ{(Bool(r, "posted") ? ", đã ghi sổ" : "")}." : $"Kiểm tra: {made} chứng từ hợp lệ.",
+                        : applied ? $"Đã tạo {made} chứng từ{(Int(r, "pending") is > 0 and var wait ? $", {made - wait} đã ghi sổ, {wait} chờ duyệt" : Bool(r, "posted") ? ", đã ghi sổ" : "")}." : $"Kiểm tra: {made} chứng từ hợp lệ.",
                     Int(r, "rows"), applied ? made : 0, 0, errors, Int(r, "warnings"), Cap(issues), docs);
             }
             case ImportShape.BankStatement:

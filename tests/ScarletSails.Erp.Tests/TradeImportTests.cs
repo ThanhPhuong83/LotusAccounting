@@ -89,6 +89,13 @@ public class TradeImportTests
         Assert.Contains("Hạn dùng chỉ dùng", TradeImport.HeaderProblem(new("HD", null, [R(2, "HD", null) with { ExpiryDate = new DateTime(2027, 1, 1) }])));
         Assert.True(TradeImport.TakesLot("TM"));
         Assert.False(TradeImport.TakesLot("TL"));
+        // Tự chọn lô: bán bỏ lô hết hạn + thu hồi; xuất vào sản xuất bỏ lô thu hồi; xuất huỷ, trả nhà cung cấp, chuyển kho lấy mọi lô.
+        Assert.Equal((true, true), TradeImport.LotSkips("HD", "131"));
+        Assert.Equal((false, true), TradeImport.LotSkips("XK", " "));
+        Assert.Equal((false, true), TradeImport.LotSkips("XK", "1541"));
+        Assert.Equal((false, false), TradeImport.LotSkips("XK", "811"));
+        Assert.Equal((false, false), TradeImport.LotSkips("TM", null));
+        Assert.Equal((false, false), TradeImport.LotSkips("CK", null));
     }
 
     /// <summary>Dòng chi phí mua của hoá đơn mua: không mã hàng / số lượng / đơn giá / thuế.</summary>

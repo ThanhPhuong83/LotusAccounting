@@ -18,6 +18,8 @@ type Item = {
 };
 type Result = {
   applied: boolean; posted: boolean; rows: number; vouchers: number; errors: number; warnings: number; amount: number;
+  /** Chứng từ cần duyệt: lưu nháp và tự gửi duyệt, chưa ghi sổ. */
+  pending?: number;
   by_type: { type: string; count: number; amount: number }[]; items: Item[];
 };
 type Col = { title: string; required: boolean; hint: string | null };
@@ -50,7 +52,7 @@ function ExcelDocImport({ endpoint, templateFile, typeNames: TYPE_NAME, storageK
     try {
       const r = await upload<Result>(`${endpoint}?apply=${apply}&post=${post && canPost}`, file);
       setResult(r);
-      if (r.applied) toast(`Đã nhập ${r.vouchers} chứng từ${r.posted ? ' và ghi sổ' : ''}.`);
+      if (r.applied) toast(`Đã nhập ${r.vouchers} chứng từ${r.pending ? ` (${r.pending} lưu nháp chờ duyệt)` : r.posted ? ' và ghi sổ' : ''}.`);
       else if (apply && r.errors > 0) toast(`Có ${r.errors} chứng từ lỗi — chưa ghi chứng từ nào.`, 'error');
     } catch (e) {
       toast(errorText(e), 'error');
@@ -118,7 +120,8 @@ function ExcelDocImport({ endpoint, templateFile, typeNames: TYPE_NAME, storageK
             {result.errors > 0 ? ` · ${result.errors} chứng từ lỗi — sửa tệp rồi kiểm tra lại (chưa ghi chứng từ nào)` : ''}
             {result.warnings > 0 ? ` · ${result.warnings} chứng từ có thể trùng — xem phần Lưu ý` : ''}
             {!result.applied && !result.errors ? ' · bấm Nhập vào phần mềm để ghi' : ''}
-            {result.applied && result.posted ? ' · đã ghi sổ' : ''}
+            {result.pending ? ` · ${result.pending} chứng từ cần duyệt — ${result.applied ? 'đã lưu nháp và gửi duyệt' : 'sẽ lưu nháp và gửi duyệt'}` : ''}
+            {result.applied && result.posted && result.vouchers > (result.pending ?? 0) ? ` · ${result.pending ? `${result.vouchers - result.pending} chứng từ ` : ''}đã ghi sổ` : ''}
           </div>
         )}
         {notes.length > 0 && (
@@ -158,9 +161,9 @@ export function TradeImportScreen() {
         Nhập hoá đơn bán, hoá đơn mua, hàng bán bị trả lại, trả lại hàng mua, phiếu nhập / xuất / chuyển kho: mỗi dòng Excel là một dòng hàng; các dòng cùng loại
         và cùng <b>Số chứng từ</b> gộp thành một chứng từ nhiều dòng hàng, để trống số thì mỗi dòng một chứng từ. Mặt hàng, kho, đối tượng ghi theo mã trong danh mục.
         Cột bắt buộc: {req || 'Loại chứng từ, Ngày chứng từ, Mã hàng, Số lượng'}. Hoá đơn ngoại tệ: ghi <b>Loại tiền</b>, đơn giá nguyên tệ (trống tỷ giá = tỷ giá
-        trong danh mục). Hàng trả lại: ghi <b>Chứng từ gốc</b> để lấy giá vốn, đơn giá, thuế, đối tượng của hoá đơn gốc. Hàng tính giá đích danh tự lấy lô nhập trước
-        nếu để trống <b>Lô xuất</b>. Hoá đơn mua có chi phí mua không có hoá đơn riêng (bốc xếp, vận chuyển trả ngay): thêm dòng cùng số chứng từ, bỏ trống mã hàng,
-        ghi <b>Chi phí mua (VND)</b> + <b>TK Có chi phí</b> — phân bổ vào giá kho theo giá trị hoặc số lượng. Bấm <b>Kiểm tra</b> — phần mềm tính đủ thuế, giá vốn, tồn kho, lô, hạn mức nợ như khi lập tay; chỉ nhập khi không còn lỗi.
+        trong danh mục). Hàng trả lại: ghi <b>Chứng từ gốc</b> để lấy giá vốn, đơn giá, thuế, đối tượng của hoá đơn gốc. Hàng theo lô tự lấy lô hạn dùng sớm trước, rồi nhập trước
+        nếu để trống <b>Lô xuất</b>; bán hàng bỏ qua lô hết hạn, đang thu hồi. Hoá đơn mua có chi phí mua không có hoá đơn riêng (bốc xếp, vận chuyển trả ngay): thêm dòng cùng số chứng từ, bỏ trống mã hàng,
+        ghi <b>Chi phí mua (VND)</b> + <b>TK Có chi phí</b> — phân bổ vào giá kho theo giá trị hoặc số lượng. Bấm <b>Kiểm tra</b> — phần mềm tính đủ thuế, giá vốn, tồn kho, lô, hạn mức nợ, quy trình duyệt như khi lập tay; chỉ nhập khi không còn lỗi.
         Hoá đơn đã nhập (trùng ký hiệu + số) bị chặn.
       </>)} />
   );

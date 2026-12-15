@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-15 — Nhập hoá đơn, phiếu kho từ Excel: tự chọn lô đúng, báo trước chứng từ cần duyệt
+- Để trống Lô xuất: bán hàng bỏ qua lô hết hạn, lô đang thu hồi; xuất vào sản xuất bỏ qua lô đang thu hồi; mọi loại không lấy phần chờ kiểm tra chất lượng. Trước đây phần mềm lấy nhầm các lô này rồi báo lỗi dòng dù còn lô khác bán được.
+- Chứng từ cần duyệt được báo ngay ở bước Kiểm tra. Trước đây Kiểm tra báo hợp lệ nhưng bấm Nhập có ghi sổ thì cả tệp bị chặn.
+- Ghi sổ luôn mà quy trình bật tự gửi duyệt: chứng từ cần duyệt lưu nháp và gửi duyệt, các chứng từ khác vẫn ghi sổ. Người duyệt nhận một thư liệt kê các chứng từ của lần nhập.
+
 ## 2026-12-15 — Chuông thông báo
 - Góc phải trên có chuông thông báo, số đỏ là số chưa đọc. Nhóm "Của bạn": chứng từ chờ bạn duyệt, kết quả chứng từ bạn gửi duyệt (kèm lý do từ chối), góp ý / báo lỗi có trả lời, việc chăm sóc khách hàng và phiếu yêu cầu đến hạn, cảnh báo vận hành (quản trị). Nhóm "Việc của đơn vị": như màn Việc cần làm.
 - Bấm một mục để mở chứng từ / màn xử lý; đánh dấu tất cả đã đọc; việc có thêm thì báo chưa đọc lại. Chỉ hiện việc người dùng có quyền xử lý.

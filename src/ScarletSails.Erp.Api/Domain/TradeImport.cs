@@ -83,6 +83,21 @@ public static class TradeImport
     /// <summary>Đưa hàng ra khỏi kho (hàng đích danh cần lô): bán, xuất kho, trả lại hàng mua, chuyển kho.</summary>
     public static bool TakesLot(string type) => type is "HD" or "XK" or "TM" or "CK";
 
+    /// <summary>
+    /// Tự chọn lô: loại lô phải bỏ qua. Bán: lô hết hạn và lô đang thu hồi. Xuất kho vào sản xuất (TK đối ứng 621 — mặc định khi trống — hoặc 154): lô đang thu hồi.
+    /// Xuất khác (vd xuất huỷ), trả lại nhà cung cấp, chuyển kho: mọi lô.
+    /// </summary>
+    public static (bool Expired, bool Recalled) LotSkips(string type, string? headerAccount)
+    {
+        var h = string.IsNullOrWhiteSpace(headerAccount) ? "621" : headerAccount.Trim();
+        return type switch
+        {
+            "HD" => (true, true),
+            "XK" => (false, h.StartsWith("621", StringComparison.Ordinal) || h.StartsWith("154", StringComparison.Ordinal)),
+            _ => (false, false),
+        };
+    }
+
     /// <summary>Chứng từ nhập tạo lô mới: cột Lô = số lô, cột Hạn dùng = hạn dùng của lô (mặt hàng theo dõi hạn dùng).</summary>
     public static bool ReceivesLot(string type) => type is "MH" or "NK";
 

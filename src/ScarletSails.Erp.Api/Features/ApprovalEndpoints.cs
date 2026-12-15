@@ -786,6 +786,44 @@ public static class ApprovalEndpoints
         }
     }
 
+    /// <summary>
+    /// Nhập hàng loạt gửi duyệt nhiều chứng từ: mỗi người duyệt nhận một thư liệt kê (không gửi từng chứng từ một thư). Một chứng từ thì như <see cref="NotifyAsync"/>.
+    /// </summary>
+    internal static async Task NotifyBatchAsync(Db db, int companyId, IReadOnlyList<long> requestIds, ILogger log)
+    {
+        if (requestIds.Count == 0) return;
+        if (requestIds.Count == 1) { await NotifyAsync(db, companyId, requestIds[0], log); return; }
+        try
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await Mailer.LoadAsync(conn, companyId);
+            if (s is null || !s.Enabled) return;
+            var rows = (await conn.QueryAsync<(string Email, string? DocNo, decimal Amount, string? Submitter)>("""
+                select distinct u.email, a.doc_no, a.amount, su.full_name
+                from approval_requests a left join users su on su.id = a.submitted_by
+                join users u on u.is_active and coalesce(u.email, '') <> '' and u.id is distinct from a.submitted_by
+                     and (u.is_admin or exists(select 1 from user_companies uc where uc.user_id = u.id and uc.company_id = a.company_id))
+                where a.id = any(@ids) and a.status = 'pending' and approval_actor_for(a.id, a.current_level, u.id, current_date) is not null
+                order by 1, 2
+                """, new { ids = requestIds.ToArray() })).ToList();
+            const int show = 50;
+            foreach (var g in rows.GroupBy(x => x.Email, StringComparer.OrdinalIgnoreCase))
+            {
+                var docs = g.ToList();
+                var body = $"<p>{Mailer.Esc(docs[0].Submitter)} nhập từ Excel và gửi duyệt {docs.Count} chứng từ, tổng {docs.Sum(x => x.Amount).ToString("N0", Vi)} đ:</p><ul>"
+                           + string.Concat(docs.Take(show).Select(x => $"<li><b>{Mailer.Esc(x.DocNo)}</b> — {x.Amount.ToString("N0", Vi)} đ</li>"))
+                           + (docs.Count > show ? $"<li>… và {docs.Count - show} chứng từ khác</li>" : "")
+                           + "</ul><p>Mở ERP › Tổng quan › Phê duyệt chứng từ để duyệt hoặc từ chối.</p>";
+                try { await Mailer.SendAsync(conn, companyId, s, "approval", g.Key, $"[ERP] {docs.Count} chứng từ chờ bạn duyệt", body); }
+                catch (ErpException e) { log.LogWarning("Thư phê duyệt hàng loạt tới {To} lỗi: {Msg}", g.Key, e.Message); }
+            }
+        }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "Thư phê duyệt hàng loạt ({Count} chứng từ) lỗi", requestIds.Count);
+        }
+    }
+
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
     private static string? Cut(string? s, int n) => string.IsNullOrWhiteSpace(s) ? null : s.Trim().Length <= n ? s.Trim() : s.Trim()[..n];

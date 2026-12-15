@@ -10,7 +10,8 @@ namespace ScarletSails.Erp.Api.Features;
 /// Nhập hàng loạt hoá đơn bán, hoá đơn mua, hàng bán trả lại, trả lại hàng mua, phiếu nhập / xuất / chuyển kho từ Excel (mỗi dòng một dòng hàng,
 /// cùng số = một chứng từ). Hoá đơn và hàng trả lại lập được bằng ngoại tệ; hàng trả lại chỉ ra chứng từ gốc; hàng đích danh tự chia lô nhập trước xuất trước.
 /// Hoá đơn mua: dòng ghi "Chi phí mua (VND)" thay cho mã hàng là chi phí mua của hoá đơn cùng số (TK Có riêng) — phân bổ vào giá kho.
-/// Kiểm tra (apply=false) chạy đủ như lưu thật — giá vốn, tồn kho, lô, hạn mức nợ, thuế — rồi huỷ; nhập (apply=true) chỉ ghi khi không có chứng từ lỗi.
+/// Kiểm tra (apply=false) chạy đủ như lưu thật — giá vốn, tồn kho, lô, hạn mức nợ, thuế, quy trình duyệt — rồi huỷ; nhập (apply=true) chỉ ghi khi không có
+/// chứng từ lỗi. Ghi sổ luôn mà chứng từ cần duyệt: quy trình bật tự gửi duyệt → lưu nháp và gửi duyệt; không bật → dòng báo lỗi ngay ở bước Kiểm tra.
 /// </summary>
 public static class TradeImportEndpoints
 {
@@ -38,7 +39,7 @@ public static class TradeImportEndpoints
         new("item", "Mã hàng", true, "mã mặt hàng, vật tư, dịch vụ đã có trong danh mục", ["Mã vật tư", "Mã hàng hoá"]),
         new("warehouse", "Mã kho", Hint: "trống = kho duy nhất của đơn vị (hàng dịch vụ không cần kho); chuyển kho: kho xuất", Aliases: ["Kho", "Kho xuất"]),
         new("to_warehouse", "Mã kho nhận", Hint: "chỉ phiếu chuyển kho (bắt buộc)", Aliases: ["Kho nhận", "Kho đến"]),
-        new("lot", "Lô xuất", Hint: "hàng tính giá đích danh: số chứng từ nhập của lô (hoặc số lô tồn đầu kỳ); trống = tự lấy lô nhập trước còn ở kho",
+        new("lot", "Lô xuất", Hint: "hàng tính giá đích danh: số chứng từ nhập của lô (hoặc số lô tồn đầu kỳ); trống = tự lấy lô hạn dùng sớm trước rồi nhập trước còn ở kho (bán hàng bỏ qua lô hết hạn, đang thu hồi)",
             Aliases: ["Lô", "Số lô"]),
         new("quantity", "Số lượng", true, Aliases: ["SL"]),
         new("unit_price", "Đơn giá", Hint: "theo loại tiền của chứng từ. Bán / mua / nhập kho: bắt buộc; hàng trả lại: trống = đơn giá gốc; xuất, chuyển kho: bỏ trống (giá vốn tự tính)",
@@ -85,7 +86,7 @@ public static class TradeImportEndpoints
         g.MapGet("/template", () => Results.File(Template(), Excel.ContentType, "Mau_nhap_hoa_don_phieu_kho.xlsx")).RequirePerm(Perm.VoucherView);
         g.MapGet("/columns", () => Results.Ok(Columns.Select(c => new { title = c.Title, required = c.Required, hint = c.Hint }))).RequirePerm(Perm.VoucherView);
 
-        g.MapPost("", async (HttpContext ctx, Db db, TradeService trade, IFormFile file, bool? apply, bool? post) =>
+        g.MapPost("", async (HttpContext ctx, Db db, TradeService trade, ILoggerFactory logs, IFormFile file, bool? apply, bool? post) =>
         {
             if (post == true && !ctx.User.HasPerm(Perm.VoucherPost)) throw new ErpException("Bạn không có quyền ghi sổ chứng từ.", 403);
             if (file.Length > 10 * 1024 * 1024) throw new ErpException("Tệp tối đa 10 MB.");
@@ -136,6 +137,7 @@ public static class TradeImportEndpoints
 
             var result = new List<VoucherImportEndpoints.ResultItem>();
             var fcOf = new Dictionary<VoucherImportEndpoints.ResultItem, Fc>(ReferenceEqualityComparer.Instance);
+            var pendingApprovals = new List<long>();
             var rows = new List<TradeImport.Row>();
             foreach (var (rowNo, c) in cells)
             {
@@ -241,19 +243,23 @@ public static class TradeImportEndpoints
                             wh = onlyWh ?? throw new ErpException($"Dòng {r.RowNo}: đơn vị có nhiều kho — ghi cột Mã kho.");
                         if (it.Method == "specific" && it.Type != "service" && TradeImport.TakesLot(grp.Type))
                         {
-                            var lots = (await TradeEndpoints.LotsAsync(conn, companyId, it.Id, f.Date, null, tx)).Where(x => x.WarehouseId == wh).ToList();
-                            if (!string.IsNullOrWhiteSpace(r.LotNo))
+                            // Tự chọn lô: bỏ lô không dùng được cho loại chứng từ này. Ghi rõ lô: giữ nguyên để bước lưu báo đúng lý do (hết hạn, đang thu hồi).
+                            var auto = string.IsNullOrWhiteSpace(r.LotNo);
+                            var (skipExpired, skipRecalled) = auto ? TradeImport.LotSkips(grp.Type, f.HeaderAccount) : (false, false);
+                            var lots = await LotStore.UsableAsync(conn, tx, companyId, it.Id, f.Date, wh!.Value, skipExpired, skipRecalled);
+                            if (!auto)
                             {
-                                lots = lots.Where(x => LotMatches(x, r.LotNo.Trim())).ToList();
+                                lots = lots.Where(x => LotMatches(x.Lot, r.LotNo!.Trim())).ToList();
                                 if (lots.Count == 0)
                                     throw new ErpException($"Dòng {r.RowNo}: {it.Code} không có lô \"{r.LotNo}\" còn hàng ở kho {whCode[wh!.Value]} đến ngày {f.Date:dd'/'MM'/'yyyy}.");
                             }
                             static string Key(TradeEndpoints.LotRow x) => $"{x.SourceLineId}|{x.SourceOpeningId}|{x.WarehouseId}";
                             var (parts, shortage) = Assembly.AllocateLots(r.Quantity,
-                                lots.Select(x => (x, Math.Min(x.Remaining, x.WarehouseRemaining) - usedLot.GetValueOrDefault(Key(x)))));
+                                lots.Select(x => (x.Lot, x.Available - usedLot.GetValueOrDefault(Key(x.Lot)))));
                             if (shortage > 0)
-                                throw new ErpException($"Dòng {r.RowNo}: {it.Code} xuất theo lô — {(string.IsNullOrWhiteSpace(r.LotNo) ? "các lô" : $"lô \"{r.LotNo}\"")} "
-                                                       + $"còn ở kho {whCode[wh!.Value]} đến ngày {f.Date:dd'/'MM'/'yyyy} không đủ {Fmt(r.Quantity)} (thiếu {Fmt(shortage)}).");
+                                throw new ErpException($"Dòng {r.RowNo}: {it.Code} xuất theo lô — {(auto ? "các lô" : $"lô \"{r.LotNo}\"")} "
+                                                       + $"còn ở kho {whCode[wh!.Value]} đến ngày {f.Date:dd'/'MM'/'yyyy} không đủ {Fmt(r.Quantity)} (thiếu {Fmt(shortage)}; không tính "
+                                                       + $"{(skipExpired ? "lô hết hạn, " : "")}{(skipRecalled ? "lô đang thu hồi, " : "")}phần chờ kiểm tra chất lượng).");
                             foreach (var (lot, q) in parts)
                             {
                                 usedLot[Key(lot)] = usedLot.GetValueOrDefault(Key(lot)) + q;
@@ -330,16 +336,52 @@ public static class TradeImportEndpoints
 
                     await tx.SaveAsync("t");
                     long vid;
-                    string? creditNote = null;
+                    string? creditNote = null, approvalNote = null;
+                    async Task<long> SaveAsync(TradeInput x)
+                    {
+                        var id = await trade.SaveInTxAsync(conn, tx, companyId, userId, x, enforceBins: true);
+                        await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, id);
+                        // Serial (144): đủ serial khi ghi sổ, chuỗi nhập / xuất của từng serial hợp lệ — như lưu trên màn hình.
+                        await SerialStore.EnsureAsync(conn, tx, companyId, id, []);
+                        return id;
+                    }
                     try
                     {
-                        vid = await trade.SaveInTxAsync(conn, tx, companyId, userId, input, enforceBins: true);
-                        await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, vid);
-                        // Serial (144): đủ serial khi ghi sổ, chuỗi nhập / xuất của từng serial hợp lệ — như lưu trên màn hình.
-                        await SerialStore.EnsureAsync(conn, tx, companyId, vid, []);
+                        vid = await SaveAsync(input);
                         // Hạn mức nợ khi ghi sổ hoá đơn bán: người có quyền duyệt vượt thì được nhập (ghi nhật ký duyệt vượt), không có quyền thì dòng báo lỗi.
                         // Các hoá đơn trước trong cùng tệp đã tính vào dư nợ (cùng giao dịch).
                         if (post == true) creditNote = await CreditEndpoints.EnforceInvoiceAsync(conn, tx, companyId, userId, canOverride, canOverride, vid);
+                        // Quy trình duyệt: CSDL chỉ chặn lúc commit nên phải xét ở đây — bước Kiểm tra báo trước đúng dòng.
+                        var doc = await ApprovalEndpoints.LoadDocAsync(conn, tx, companyId, vid, null);
+                        if (await ApprovalEndpoints.RuleForAsync(conn, tx, companyId, doc) is int ruleId)
+                        {
+                            var rule = await conn.QuerySingleAsync<(string Name, bool AutoSubmit)>("select name, auto_submit from approval_rules where id = @ruleId", new { ruleId }, tx);
+                            if (post != true) approvalNote = $"Cần duyệt theo quy trình \"{rule.Name}\" trước khi ghi sổ — nhập xong mở chứng từ bấm Gửi duyệt.";
+                            else if (!rule.AutoSubmit)
+                                throw new ErpException($"Cần duyệt theo quy trình \"{rule.Name}\" trước khi ghi sổ (quy trình không bật tự gửi duyệt) — bỏ chọn Ghi sổ luôn để nhập nháp "
+                                                       + "rồi gửi duyệt, hoặc tách các chứng từ này sang tệp khác.");
+                            else
+                            {
+                                // Đã kiểm đủ như ghi sổ ở trên. Người nhập là người duyệt mọi cấp → duyệt xong ngay, giữ chứng từ đã ghi sổ; chưa xong → lưu lại thành nháp rồi gửi.
+                                const string note = "Tự gửi duyệt khi nhập từ Excel";
+                                async Task<(long Id, string Status)> SubmitAsync(ApprovalEndpoints.Doc d)
+                                {
+                                    var id = await ApprovalEndpoints.SubmitAsync(conn, tx, companyId, userId, d, note);
+                                    return (id, await conn.ExecuteScalarAsync<string>("select status from approval_requests where id = @id", new { id }, tx) ?? "");
+                                }
+                                var done = (await SubmitAsync(doc with { Status = "draft" })).Status == "approved";
+                                if (done) approvalNote = "Duyệt tự động (người nhập là người duyệt) và ghi sổ.";
+                                else
+                                {
+                                    await tx.RollbackAsync("t");
+                                    vid = await SaveAsync(input with { Post = false });
+                                    pendingApprovals.Add((await SubmitAsync(await ApprovalEndpoints.LoadDocAsync(conn, tx, companyId, vid, null))).Id);
+                                    approvalNote = $"Cần duyệt theo quy trình \"{rule.Name}\" — {(apply == true ? "đã lưu nháp và gửi duyệt" : "khi nhập sẽ lưu nháp và gửi duyệt")}, chưa ghi sổ."
+                                                   + (creditNote is null ? "" : $" Vượt hạn mức nợ, ghi sổ cần duyệt vượt: {creditNote}");
+                                    creditNote = null;
+                                }
+                            }
+                        }
                     }
                     catch (ErpException e) { await tx.RollbackAsync("t"); result.Add(Fail(ExcelRow(e.Message, lineRows, costRows))); continue; }
                     catch (PostgresException e) { await tx.RollbackAsync("t"); result.Add(Fail($"Không lưu được: {e.MessageText}")); continue; }
@@ -347,7 +389,7 @@ public static class TradeImportEndpoints
                     var v = await conn.QuerySingleAsync<(string No, decimal Total, decimal TotalFc)>(
                         "select voucher_no, total_amount_vnd, total_amount from vouchers where id = @vid", new { vid }, tx);
                     var ok = new VoucherImportEndpoints.ResultItem(grp.RowsLabel, f.RowNo, grp.Type, v.No, f.Date, partnerLabel, f.Description, lines.Count, v.Total,
-                        "create", creditNote is null ? null : $"Duyệt vượt: {creditNote}", vid);
+                        "create", string.Join(" ", new[] { approvalNote, creditNote is null ? null : $"Duyệt vượt: {creditNote}" }.OfType<string>()) is { Length: > 0 } m ? m : null, vid);
                     result.Add(ok);
                     if (currency != "VND") fcOf[ok] = new Fc(currency, rate, v.TotalFc);
                 }
@@ -359,13 +401,15 @@ public static class TradeImportEndpoints
             var applied = apply == true && errors == 0;
             if (applied)
             {
-                await Audit.WriteAsync(conn, tx, companyId, userId, "import", "trade-vouchers", null, $"{file.FileName}: {result.Count} chứng từ{(post == true ? ", ghi sổ" : "")}");
+                await Audit.WriteAsync(conn, tx, companyId, userId, "import", "trade-vouchers", null, $"{file.FileName}: {result.Count} chứng từ{(post == true ? ", ghi sổ" : "")}"
+                    + (pendingApprovals.Count > 0 ? $", {pendingApprovals.Count} chờ duyệt" : ""));
                 await tx.CommitAsync();
+                await ApprovalEndpoints.NotifyBatchAsync(db, companyId, pendingApprovals, logs.CreateLogger("Approval"));
             }
             else await tx.RollbackAsync();
             return Results.Ok(new
             {
-                applied, posted = applied && post == true, rows = cells.Count, vouchers = result.Count(i => i.Action == "create"), errors, warnings = 0,
+                applied, posted = applied && post == true, rows = cells.Count, vouchers = result.Count(i => i.Action == "create"), errors, warnings = 0, pending = pendingApprovals.Count,
                 amount = result.Where(i => i.Action == "create").Sum(i => i.Amount),
                 by_type = result.Where(i => i.Action == "create").GroupBy(i => i.Type).Select(x => new { type = x.Key, count = x.Count(), amount = x.Sum(i => i.Amount) }),
                 items = result.Select(i => new
@@ -503,10 +547,10 @@ public static class TradeImportEndpoints
                                   + "một chứng từ, phần mềm tự cấp số. Mặt hàng, kho, đối tượng phải có sẵn trong danh mục. Xoá các dòng ví dụ trước khi nhập.");
         guide.Cell(3, 1).SetValue("Ngoại tệ: ghi Loại tiền (USD, EUR…) và đơn giá theo nguyên tệ; trống Tỷ giá thì lấy tỷ giá trong danh mục tại ngày chứng từ. "
                                   + "Hàng trả lại: ghi Chứng từ gốc để lấy đúng giá vốn / giá nhập, đơn giá, thuế suất, đối tượng, loại tiền của chứng từ gốc. "
-                                  + "Hàng tính giá đích danh: trống Lô xuất thì phần mềm lấy lô nhập trước còn ở kho (một dòng có thể tách thành nhiều lô). "
+                                  + "Hàng tính giá đích danh: trống Lô xuất thì phần mềm lấy lô hạn dùng sớm trước, rồi nhập trước còn ở kho (một dòng có thể tách thành nhiều lô). "
                                   + "Chi phí mua trên hoá đơn mua (bốc xếp, vận chuyển không có hoá đơn riêng): thêm dòng cùng số chứng từ, bỏ trống Mã hàng / Số lượng, "
                                   + "ghi Chi phí mua (VND) + TK Có chi phí — phân bổ vào giá kho theo giá trị hoặc số lượng.");
-        guide.Cell(4, 1).SetValue("Bấm Kiểm tra để xem trước: phần mềm tính đủ giá vốn, tồn kho, lô, thuế, hạn mức nợ như khi lập tay; chỉ nhập khi không còn lỗi.");
+        guide.Cell(4, 1).SetValue("Bấm Kiểm tra để xem trước: phần mềm tính đủ giá vốn, tồn kho, lô, thuế, hạn mức nợ, quy trình duyệt như khi lập tay; chỉ nhập khi không còn lỗi.");
         guide.Cell(6, 1).SetValue("Cột").Style.Font.SetBold();
         guide.Cell(6, 2).SetValue("Bắt buộc").Style.Font.SetBold();
         guide.Cell(6, 3).SetValue("Ghi chú").Style.Font.SetBold();

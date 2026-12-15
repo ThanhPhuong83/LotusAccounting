@@ -74,13 +74,21 @@ public static class LotStore
     /// Lô bán được của mặt hàng ở một kho tới ngày bán, kèm số còn bán được: bỏ lô hết hạn dùng, lô đang thu hồi, trừ phần khoá kiểm tra chất lượng
     /// (chờ kiểm / không đạt). Thứ tự: hạn dùng sớm trước, rồi nhập trước — để tự chọn lô khi lập hoá đơn bán.
     /// </summary>
-    internal static async Task<List<(TradeEndpoints.LotRow Lot, decimal Available)>> SellableAsync(IDbConnection conn, IDbTransaction tx, int companyId, int itemId,
+    internal static Task<List<(TradeEndpoints.LotRow Lot, decimal Available)>> SellableAsync(IDbConnection conn, IDbTransaction tx, int companyId, int itemId,
         DateTime date, int warehouseId)
+        => UsableAsync(conn, tx, companyId, itemId, date, warehouseId, skipExpired: true, skipRecalled: true);
+
+    /// <summary>
+    /// Lô còn xuất được ở một kho tới ngày chứng từ, trừ phần khoá kiểm tra chất lượng (mọi loại xuất đều chặn). Lô hết hạn chỉ chặn khi bán; lô đang thu hồi
+    /// chặn khi bán / giao / đưa vào sản xuất (<see cref="EnsureNotRecalledAsync"/>) — xuất huỷ, trả nhà cung cấp, chuyển kho thì vẫn lấy.
+    /// </summary>
+    internal static async Task<List<(TradeEndpoints.LotRow Lot, decimal Available)>> UsableAsync(IDbConnection conn, IDbTransaction tx, int companyId, int itemId,
+        DateTime date, int warehouseId, bool skipExpired, bool skipRecalled)
     {
         var lots = (await TradeEndpoints.LotsAsync(conn, companyId, itemId, date, null, tx))
-            .Where(x => x.WarehouseId == warehouseId && (x.ExpiryDate is null || x.ExpiryDate.Value.Date >= date.Date)).ToList();
+            .Where(x => x.WarehouseId == warehouseId && (!skipExpired || x.ExpiryDate is null || x.ExpiryDate.Value.Date >= date.Date)).ToList();
         if (lots.Count == 0) return [];
-        var recalled = (await conn.QueryAsync<(long? Line, int? Opening)>("""
+        var recalled = !skipRecalled ? [] : (await conn.QueryAsync<(long? Line, int? Opening)>("""
             select lot_line_id, lot_opening_id from lot_recall_blocked where company_id = @companyId and item_id = @itemId and recall_date <= @date::date
             """, new { companyId, itemId, date }, tx)).ToHashSet();
         var hold = (await conn.QueryAsync<(long Line, decimal Qty)>("""

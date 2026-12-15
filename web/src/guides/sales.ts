@@ -386,7 +386,7 @@ Nhập hàng loạt từ Excel: hoá đơn bán, hoá đơn mua, hàng bán bị
 - Đơn giá: bắt buộc với bán, mua, nhập kho; hàng trả lại trống = đơn giá gốc; xuất, chuyển kho bỏ trống.
 - Thuế suất GTGT: 0, 5, 8, 10; trống = không chịu thuế.
 - Chứng từ gốc (TL, TM): số chứng từ hoặc số hoá đơn gốc — lấy giá vốn, đơn giá, thuế, đối tượng, loại tiền của chứng từ gốc.
-- Lô xuất: hàng tính giá đích danh; trống = tự lấy lô nhập trước còn ở kho. Hạn dùng: hoá đơn mua, phiếu nhập của mặt hàng theo dõi hạn dùng.
+- Lô xuất: hàng theo dõi lô hoặc tính giá đích danh; trống = tự lấy lô hạn dùng sớm trước, rồi nhập trước còn ở kho (một dòng có thể tách nhiều lô). Hạn dùng: hoá đơn mua, phiếu nhập của mặt hàng theo dõi hạn dùng.
 - Chi phí mua (VND), TK Có chi phí: dòng chi phí mua của hoá đơn mua cùng số, bỏ trống mã hàng.
 - Serial, Vị trí: cho mặt hàng theo dõi serial, kho có vị trí.
 
@@ -398,6 +398,8 @@ Nhập hàng loạt từ Excel: hoá đơn bán, hoá đơn mua, hàng bán bị
 - Mã hàng, kho, đối tượng, vụ việc, mã thống kê, vị trí không có trong danh mục: lỗi. Đơn vị nhiều kho thì phải ghi Mã kho.
 - Cùng các kiểm tra như lập tay: khoá sổ, tồn kho khi ghi sổ, lô, serial, số lượng trả lại không vượt chứng từ gốc.
 - Ghi sổ luôn hoá đơn bán thì kiểm hạn mức nợ ([[ar/credit]]), cộng dồn các hoá đơn trước trong cùng tệp. Ở chế độ chặn mà vượt: không có quyền duyệt vượt thì dòng báo lỗi; có quyền thì nhập được, dòng hiện "Duyệt vượt: …" ở bước Kiểm tra và khi nhập được ghi nhật ký.
+- Tự chọn lô: bán hàng bỏ qua lô hết hạn, lô đang thu hồi; xuất kho vào sản xuất (TK 621, 154) bỏ qua lô đang thu hồi; mọi loại đều không lấy phần chờ kiểm tra chất lượng. Ghi rõ lô hết hạn hoặc đang thu hồi thì dòng báo lỗi.
+- Chứng từ thuộc quy trình duyệt ([[sys/approval-rules]]) được báo ngay ở bước Kiểm tra. Khi tick Ghi sổ luôn: quy trình bật tự gửi duyệt thì chứng từ lưu nháp và gửi duyệt, các chứng từ khác vẫn ghi sổ; quy trình không bật thì dòng báo lỗi — bỏ Ghi sổ luôn để nhập nháp rồi gửi duyệt. Người nhập chính là người duyệt và quy trình cho tự qua thì ghi sổ luôn.
 
 # Lưu ý
 ! Chỉ cần một chứng từ lỗi là không ghi chứng từ nào; sửa hết lỗi rồi nhập lại cả tệp.
