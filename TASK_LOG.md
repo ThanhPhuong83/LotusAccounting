@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Hướng dẫn chuẩn theo màn hình: phân hệ Bán hàng (240 tiếp)
+- `web/src/guides/sales.ts`: 41 màn mã `sales/` (báo giá, hợp đồng, đơn bán, phiếu giao, hoá đơn, trả lại / giảm giá, bảng giá, khuyến mại, hoa hồng, chiết khấu theo doanh số, bảo trì, serial, báo cáo, hoá đơn điện tử…) — viết theo mã web + API. Độ phủ: sales 32/32, invoice 9/14; tổng 123 / 363.
+- Đã sửa riêng khi soạn: ghi sổ HĐ từ lưới kiểm hạn mức, tình hình thực hiện đơn, doanh số khuyến mại ngoại tệ, tính giá bán chỉ ghi bảng giá VND (hướng dẫn ghi đúng hành vi mới). Các điểm còn lại ghi TODO_AI (ERP-GUIDES).
+- Kiểm: guides-check OK, tsc OK.
+
 ## 2026-12-15 — Claude — Sửa: ghi sổ hoá đơn bán từ lưới bỏ qua kiểm hạn mức nợ
 - `POST /trade-vouchers/{id}/post` (nút Ghi sổ trên lưới) gọi `TradeService.SetPostedAsync` không kiểm hạn mức → lưu nháp rồi ghi sổ từ lưới là lọt chế độ chặn. Thêm tham số `creditCheck` cho `SetPostedAsync` (gọi sau RebuildAsync, trong cùng giao dịch); lưới gọi `CreditEndpoints.EnforceInvoiceAsync` không duyệt vượt (muốn duyệt vượt mở chứng từ). Đường lưu-tự-gửi-duyệt rồi tự duyệt + ghi sổ cũng truyền kiểm hạn mức.
 - Ghi sổ tự động sau khi người duyệt duyệt (ApprovalEndpoints.AutoPostAsync) vẫn chưa kiểm — ghi TODO_AI.

@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn trên màn hình: phân hệ Bán hàng
+- Nút **"?"** của các màn Bán hàng (báo giá, hợp đồng, đơn đặt hàng, phiếu giao, hoá đơn, hàng trả lại / giảm giá, bảng giá, khuyến mại, hoa hồng, bảo trì, báo cáo, hoá đơn điện tử…) nay có hướng dẫn chuẩn chi tiết.
+
 ## 2026-12-15 — Sửa lỗi: hạn mức nợ khi ghi sổ hoá đơn từ danh sách
 - Ghi sổ hoá đơn bán hàng từ danh sách chứng từ nay cũng kiểm hạn mức nợ của khách (trước đây lưu nháp rồi ghi sổ từ danh sách thì không bị chặn). Cần duyệt vượt thì mở hoá đơn, chọn "Duyệt vượt".
 
