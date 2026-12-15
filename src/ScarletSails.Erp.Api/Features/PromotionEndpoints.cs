@@ -129,10 +129,10 @@ public static class PromotionEndpoints
                        coalesce(sum(t.quantity) filter (where t.unit_price = 0), 0) as gift_qty,
                        coalesce(sum(t.cost_amount) filter (where t.unit_price = 0), 0) as gift_cost
                 from promotions p
-                left join trade_lines t on t.promotion_id = p.id
-                left join vouchers v on v.id = t.voucher_id and v.voucher_type = 'HD' and v.status = 'posted' and v.posting_date between @from::date and @to::date
+                -- Chỉ dòng hoá đơn ghi sổ trong kỳ; chương trình có hiệu lực trong kỳ vẫn hiện dù mọi dòng của nó nằm ngoài kỳ.
+                left join (trade_lines t join vouchers v on v.id = t.voucher_id and v.voucher_type = 'HD' and v.status = 'posted'
+                           and v.posting_date between @from::date and @to::date) on t.promotion_id = p.id
                 where p.company_id = @companyId and (v.id is not null or (p.valid_from <= @to::date and p.valid_to >= @from::date))
-                  and (t.id is null or v.id is not null)
                 group by p.id order by p.valid_from desc, p.code
                 """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date }));
         }).RequirePerm(Perm.ReportView);

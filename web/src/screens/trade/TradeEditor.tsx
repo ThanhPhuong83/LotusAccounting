@@ -290,11 +290,13 @@ export function TradeEditor(props: {
       .filter((x) => x.q > 0).sort((x, y) => y.q - x.q)[0];
     return best?.id ?? null;
   };
+  // Phiếu giao hàng ghi Nợ 157 (hàng gửi đi bán) — thêm 157 vào danh sách TK Nợ của phiếu xuất.
+  const headerPrefixes = useMemo(() => [...(def.headerPrefixes ?? []), ...(def.code === 'XK' && head.delivery ? ['157'] : [])], [def.headerPrefixes, def.code, head.delivery]);
   const headerAccOpts = useMemo<ComboOption[]>(
     () => accounts
-      .filter((a) => a.is_detail && a.is_active && (def.headerPrefixes ?? []).some((p) => a.code.startsWith(p)))
+      .filter((a) => a.is_detail && a.is_active && headerPrefixes.some((p) => a.code.startsWith(p)))
       .map((a) => ({ value: a.code, label: a.name })),
-    [accounts, def.headerPrefixes],
+    [accounts, headerPrefixes],
   );
   const lineAccOpts = useMemo<ComboOption[]>(() => {
     const prefixes = def.side === 'sale' ? ['511', '711'] : ['15', '24', '62', '63', '64', '81'];

@@ -35,7 +35,7 @@ public static class ServiceContractEndpoints
                     {
                         contract_id = c.Id, contract_code = c.Code, contract_name = c.Name, partner_id = c.PartnerId, partner_name = c.PartnerName, planned_date = d,
                         ticket_id = has ? t.Id : (int?)null, ticket_no = has ? t.No : null, ticket_status = has ? t.Status : null,
-                        state = has ? (t.Status is "done" or "returned" ? "done" : "open") : d < today ? "overdue" : (d - today).TotalDays <= 7 ? "soon" : "planned",
+                        state = has ? (t.Status is "done" or "returned" ? "done" : t.Status == "rejected" ? "closed" : "open") : d < today ? "overdue" : (d - today).TotalDays <= 7 ? "soon" : "planned",
                     };
                 }))
             .OrderBy(x => ((dynamic)x).planned_date).ToList();

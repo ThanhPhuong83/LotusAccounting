@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 15/12/2026 — Sửa lỗi TODO đợt 5 (bán hàng, hoá đơn điện tử)
+- Phiếu giao hàng lập được theo đơn bán ngoại tệ (phiếu kho không đòi cùng loại tiền; chứng từ có giá vẫn đòi); ô TK Nợ phiếu giao có 157.
+- Màn Hàng bán bị trả lại chỉ hiện trả lại; mở chứng từ giảm giá từ màn khác tự chuyển sang Giảm giá hàng bán. Giảm giá lấy từ hoá đơn theo một đơn tự gắn đơn (lãi lỗ theo đơn).
+- Tính giá bán lọc nhóm theo mã nhóm (không theo tên); báo cáo khuyến mại giữ chương trình chỉ có hoá đơn ngoài kỳ; kỳ bảo trì của phiếu từ chối hiện "Đã đóng"; lời báo TK hoa hồng.
+- HĐĐT: "Mở chứng từ" đúng loại, nhãn thao tác ở màn theo dõi, khai trước ký hiệu năm sau ở thiết lập. Biểu đồ bán hàng mở sổ chi tiết đúng kỳ.
+- Kiểm thử: tests/live/t291.py (41 OK), tests/live/ui/erp-298-shot.js, 23 kịch bản live liên quan 0 BAD (t009 vướng dữ liệu đơn vị 01, t217/t218 cần máy giả lập nhà cung cấp), dotnet test, tsc, guides-check.
+
 ## 15/12/2026 — Sửa lỗi TODO đợt 4 (kho, giá thành)
 - Phiếu nháp của lệnh lắp ráp, biên bản kiểm kê, lệnh gia công ngoài: ghi sổ một phiếu là ghi sổ cả bộ theo thứ tự (LinkedPosting.cs) — từ nút Ghi sổ ở màn, từ màn chứng từ hoặc tự ghi sổ sau duyệt; trình duyệt thì tính lại giá phiếu nháp để số duyệt = số ghi sổ.
 - Kiểm kê, quyết toán gia công: thêm tuỳ chọn không ghi sổ ngay (lập phiếu nháp để trình duyệt); danh sách hiện "Chờ ghi sổ".

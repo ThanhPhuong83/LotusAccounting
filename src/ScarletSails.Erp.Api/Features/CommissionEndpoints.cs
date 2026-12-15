@@ -183,7 +183,7 @@ public static class CommissionEndpoints
             var asOf = (input.AsOf ?? input.To).Date;
             var expense = string.IsNullOrWhiteSpace(input.ExpenseAccount) ? "6411" : input.ExpenseAccount.Trim();
             var payable = string.IsNullOrWhiteSpace(input.PayableAccount) ? "3341" : input.PayableAccount.Trim();
-            if (!expense.StartsWith('6') && !expense.StartsWith("154")) throw new ErpException("TK chi phí hoa hồng phải là TK chi phí (loại 6).");
+            if (!expense.StartsWith('6') && !expense.StartsWith("154")) throw new ErpException("TK chi phí hoa hồng phải là TK chi phí loại 6 hoặc TK 154.");
             if (!payable.StartsWith("334") && !payable.StartsWith("338") && !payable.StartsWith("331"))
                 throw new ErpException("TK phải trả hoa hồng phải là 334 (nhân viên), 338 hoặc 331.");
             await using var conn = await db.OpenAsync();

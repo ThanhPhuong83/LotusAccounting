@@ -952,7 +952,11 @@ public static class EInvoiceEndpoints
         // Cấu hình chung + kết nối mặc định (170: nhà cung cấp / môi trường / tài khoản thuộc kết nối mặc định; kết nối khác ở danh mục kết nối).
         g.MapPut("/settings", async (HttpContext ctx, Db db, EInvoiceSettingsInput i) =>
         {
-            var probe = new EInvoiceDoc(i.TemplateCode, (i.Serial ?? "").Trim().ToUpperInvariant(), null, DateTime.Today, "VND", 1, i.PaymentMethod,
+            // Ký hiệu năm sau được khai trước (cuối năm chuẩn bị ký hiệu mới): kiểm theo ngày 01/01 năm của ký hiệu; còn lại theo hôm nay.
+            var serialIn = (i.Serial ?? "").Trim().ToUpperInvariant();
+            var probeDate = serialIn.Length >= 3 && int.TryParse(serialIn.AsSpan(1, 2), out var yy) && 2000 + yy == DateTime.Today.Year + 1
+                ? new DateTime(DateTime.Today.Year + 1, 1, 1) : DateTime.Today;
+            var probe = new EInvoiceDoc(i.TemplateCode, serialIn, null, probeDate, "VND", 1, i.PaymentMethod,
                 new("x", "0100000000", "x", null, null, null), new("x", null, null, null, null, null),
                 [new(1, null, "x", null, 1, 1, 1, 0, 0, null, 0)], null);
             var errs = EInvoiceRules.Validate(probe).Where(e => e.StartsWith("Ký hiệu")).ToList();

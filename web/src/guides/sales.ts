@@ -149,7 +149,7 @@ Phiếu giao hàng: xuất kho giao cho khách khi chưa xuất hoá đơn (giao
 - Quyền: lập / sửa chứng từ; ghi sổ chứng từ để ghi sổ và lập hoá đơn.
 
 # Thêm phiếu giao
-1. Bấm Mới (hoặc Lập phiếu giao hàng ở [[sales/orders]] — điền sẵn phần chưa giao của đơn).
+1. Bấm Mới (hoặc Lập phiếu giao hàng ở [[sales/orders]] — điền sẵn phần chưa giao của đơn; đơn ngoại tệ vẫn lập được, phiếu giao ghi giá vốn VND, hoá đơn lập sau theo loại tiền của đơn).
 2. Chọn Khách hàng (bắt buộc), ghi Người giao / nhận, Diễn giải. TK Nợ (đối ứng) mặc định 157.
 3. Số chứng từ để trống thì tự cấp; Ngày hạch toán mặc định bằng ngày chứng từ.
 4. Nhập dòng: Mặt hàng, Kho (ô dưới hiện Tồn, chữ đỏ nếu thiếu), Số lượng. Hàng theo dõi lô / tính giá đích danh: chọn lô xuất. Hàng theo dõi serial: bấm Serial để ghi đủ serial. Kho có vị trí: chọn vị trí lấy hàng.
@@ -244,7 +244,7 @@ Ghi nhận hàng khách trả lại: nhập lại kho, giảm doanh thu (TK 5212
 
 # Các ô / cột chính
 - Ô Chỉ giảm giá (không trả hàng): tick thì chứng từ thành giảm giá hàng bán (Nợ 5213, không nhập kho) — nên lập ở [[sales/allowances]].
-- Lưới màn này hiện cả chứng từ giảm giá hàng bán (loại chứng từ chung).
+- Lưới màn này chỉ hiện hàng trả lại; chứng từ giảm giá hàng bán xem ở [[sales/allowances]]. Mở chứng từ giảm giá từ báo cáo, sổ sách thì phần mềm tự chuyển sang màn đó.
 
 # Phần mềm tự kiểm tra
 - Dòng gốc phải là dòng hoá đơn bán đã ghi sổ, cùng khách hàng, cùng mặt hàng.
@@ -281,7 +281,7 @@ Giảm giá hàng bán, chiết khấu sau bán theo hoá đơn điều chỉnh 
 
 # Phần mềm tự kiểm tra
 - Số lượng lớn hơn 0; đơn giá không âm; khoá sổ — như [[sales/invoices]].
-- Chứng từ giảm giá không giữ liên kết kho, lô, dòng hoá đơn gốc (phần mềm bỏ khi lưu).
+- Chứng từ giảm giá không giữ liên kết kho, lô, dòng hoá đơn gốc (phần mềm bỏ khi lưu). Lấy dòng từ hoá đơn lập theo đơn đặt hàng (cùng một đơn, cùng loại tiền) thì chứng từ giảm giá tự gắn đơn đó, để lãi lỗ theo đơn trừ đúng đơn.
 - Chứng từ thuộc quyết toán chiết khấu thương mại theo doanh số ([[sales/rebates]]) không sửa, bỏ ghi sổ, xoá được ở màn này.
 
 # Lưu ý
@@ -479,7 +479,7 @@ Khai hợp đồng dịch vụ, bảo trì với khách hàng: thời hạn, ph�
 7. Bấm Lưu.
 
 # Xem, sửa, xoá
-- Chọn hợp đồng: khung dưới liệt kê thiết bị và các kỳ bảo trì (Kế hoạch, Sắp đến hạn, Quá hạn, Đang làm, Đã làm). Chuột phải vào kỳ chưa có phiếu → Lập phiếu bảo trì.
+- Chọn hợp đồng: khung dưới liệt kê thiết bị và các kỳ bảo trì (Kế hoạch, Sắp đến hạn, Quá hạn, Đang làm, Đã làm, Đã đóng). Chuột phải vào kỳ chưa có phiếu → Lập phiếu bảo trì.
 - Sửa: nhấp đúp hoặc bấm Sửa. Bỏ tích Đang hiệu lực để ngừng hợp đồng (dòng hiện mờ).
 - Bấm Lịch bảo trì để xem kỳ của mọi hợp đồng.
 
@@ -519,7 +519,7 @@ Liệt kê các kỳ bảo trì định kỳ của mọi hợp đồng dịch v�
 
 # Các ô / cột chính
 - Kỳ bảo trì: ngày bắt đầu hợp đồng cộng 1, 2, 3… lần chu kỳ, không quá ngày hết hạn.
-- Tình trạng: Quá hạn (qua ngày, chưa có phiếu — dòng tô đỏ), Sắp đến hạn (trong 7 ngày tới), Kế hoạch, Đang làm (đã có phiếu chưa xong), Đã làm.
+- Tình trạng: Quá hạn (qua ngày, chưa có phiếu — dòng tô đỏ), Sắp đến hạn (trong 7 ngày tới), Kế hoạch, Đang làm (đã có phiếu chưa xong), Đã làm, Đã đóng (phiếu bị từ chối bảo hành).
 - Phiếu bảo trì, Xử lý: số phiếu đã lập cho kỳ và trạng thái của phiếu.
 
 # Phần mềm tự kiểm tra
@@ -527,7 +527,6 @@ Liệt kê các kỳ bảo trì định kỳ của mọi hợp đồng dịch v�
 - Hợp đồng đã có phiếu theo kỳ thì không đổi được ngày bắt đầu, chu kỳ (để kỳ không bị lệch).
 
 # Lưu ý
-- Phiếu ở trạng thái Từ chối bảo hành vẫn làm kỳ hiện Đang làm.
 - Hợp đồng bỏ tích Đang hiệu lực không còn hiện kỳ ở màn này.
 - Lưới xuất Excel được.
 
@@ -912,7 +911,7 @@ Lãi lỗ theo đơn đặt hàng: cộng doanh số, giá vốn, lãi gộp c�
 
 # Hoá đơn được tính vào đơn nào
 - Dòng hoá đơn lập theo dòng đơn: tính vào đơn đó; nếu không, theo đơn ghi trên hoá đơn.
-- Hàng bán bị trả lại / giảm giá lập theo dòng hoá đơn gốc: tính vào đơn của hoá đơn gốc (trừ vào lãi của đơn).
+- Hàng bán bị trả lại lập theo dòng hoá đơn gốc: tính vào đơn của hoá đơn gốc (trừ vào lãi của đơn). Giảm giá: theo đơn ghi trên chứng từ giảm giá (tự gắn khi lấy dòng từ hoá đơn của một đơn).
 - Không gắn được với đơn nào: gộp vào dòng "(Bán không theo đơn)".
 
 # Các bước thực hiện
@@ -1517,7 +1516,7 @@ Cấu hình hoá đơn điện tử của đơn vị: kết nối mặc định 
 - Chứng thư số lấy từ tờ khai 01/ĐKTĐ-HĐĐT đã được chấp nhận ([[sales/einvoice-registration]]); sắp hết hạn thì nhắc ở [[overview/todo]].
 
 # Phần mềm tự kiểm tra
-- Ký hiệu đúng dạng và khớp năm hiện tại.
+- Ký hiệu đúng dạng và khớp năm hiện tại, hoặc năm sau (khai trước ký hiệu cho năm mới từ cuối năm).
 - Tối đa 5 địa chỉ CC, cách nhau dấu chấm phẩy.
 - Kết nối: như ở [[sales/einvoice-connections]] (Giả lập chỉ môi trường thử, URL đầy đủ, chính thức phải https, nhà cung cấp thật bắt buộc địa chỉ API, tài khoản, tên biến mật khẩu).
 - Thiết lập đồng bộ chỉ lưu được sau khi đã lưu cấu hình hoá đơn điện tử; số ngày nằm trong khoảng cho phép.

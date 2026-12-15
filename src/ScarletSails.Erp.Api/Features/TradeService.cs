@@ -390,7 +390,25 @@ public sealed class TradeService(Db db)
             throw new ErpException("Chỉ chứng từ hàng bán bị trả lại (giảm giá hàng bán) hoặc chi phí mua hàng (giảm giá hàng mua) mới đánh dấu giảm giá được.");
         def = TradeTypes.Effective(def, input.PriceOnly);
         if (input.PriceOnly && def.Code == "TL")
+        {
+            // Giảm giá lấy từ dòng hoá đơn bán: dòng không giữ liên kết (giảm giá không trả hàng, không tính vào số đã trả lại) — giữ đơn đặt hàng
+            // của các hoá đơn gốc (khi chỉ có một đơn) để lãi lỗ theo đơn trừ đúng đơn, không dồn vào "Bán không theo đơn".
+            var srcIds = (input.Lines ?? []).Select(l => l.SourceLineId).OfType<long>().Distinct().ToArray();
+            if (input.OrderId is null && srcIds.Length > 0)
+            {
+                var srcOrders = (await conn.QueryAsync<int?>("""
+                    select distinct coalesce(ol.order_id, v.order_id) from trade_lines t join vouchers v on v.id = t.voucher_id
+                    left join order_lines ol on ol.id = t.order_line_id
+                    where t.id = any(@srcIds) and v.company_id = @companyId and v.voucher_type = 'HD'
+                    """, new { srcIds, companyId }, tx)).ToList();
+                // Đơn khác loại tiền với chứng từ giảm giá thì không gắn (chứng từ theo đơn phải cùng loại tiền).
+                if (srcOrders.Count == 1 && srcOrders[0] is int so0 && await conn.ExecuteScalarAsync<string?>(
+                        "select currency from orders where id = @so0", new { so0 }, tx) != ((input.Currency ?? "").Trim() is { Length: > 0 } c0 ? c0.ToUpperInvariant() : "VND"))
+                    srcOrders.Clear();
+                if (srcOrders.Count == 1 && srcOrders[0] is int so) input = input with { OrderId = so };
+            }
             input = input with { Lines = (input.Lines ?? []).Select(l => l with { WarehouseId = null, ToWarehouseId = null, SourceLineId = null, SourceOpeningId = null, BinId = null, ToBinId = null }).ToList() };
+        }
         // Hàng về trước, hoá đơn về sau (117): hoá đơn mua chưa có hoá đơn — không số hoá đơn, không thuế GTGT (thuế ghi khi nhận hoá đơn).
         var invoiceLater = input.InvoiceLater;
         if (invoiceLater)
@@ -578,7 +596,9 @@ public sealed class TradeService(Db db)
             var orderCurrency = await conn.ExecuteScalarAsync<string?>(
                 "select currency from orders where id = @oid and company_id = @companyId and kind in ('SO', 'PO')", new { oid, companyId }, tx)
                 ?? throw new ErpException("Chỉ gắn được đơn đặt hàng / đơn mua hàng của đơn vị đang làm việc (không gắn báo giá, đề nghị mua hàng).");
-            if (orderCurrency != currency) throw new ErpException($"Đơn hàng lập bằng {orderCurrency}, chứng từ phải cùng loại tiền.");
+            // Phiếu kho (giao hàng, nhập / xuất theo đơn) chỉ ghi số lượng và giá vốn VND — không đòi cùng loại tiền với đơn ngoại tệ.
+            if (orderCurrency != currency && TradeTypes.AllowsForeignCurrency(def.Kind))
+                throw new ErpException($"Đơn hàng lập bằng {orderCurrency}, chứng từ phải cùng loại tiền.");
             // Đơn đã huỷ: không giao / nhận / lập hoá đơn mới theo đơn (chứng từ đã gắn đơn từ trước vẫn sửa được; trả lại, giảm giá không chặn).
             if ((def.Kind is TradeKind.Sale or TradeKind.Purchase || input.Delivery)
                 && await conn.ExecuteScalarAsync<string?>("""

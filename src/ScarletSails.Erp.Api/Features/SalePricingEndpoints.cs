@@ -49,12 +49,12 @@ public static class SalePricingEndpoints
                 left join st on st.item_id = i.id left join lastbuy lb on lb.item_id = i.id
                 -- Dịch vụ không có tồn kho / lần mua: chỉ tính theo giá mua khai báo.
                 where i.company_id = @companyId and i.is_active and (i.item_type <> 'service' or @base = 'catalog')
+                  and (@gid::int is null or i.group_id = @gid)
                 order by i.code
-                """, new { companyId, pl = i.PriceListId, @base = i.Base });
+                """, new { companyId, pl = i.PriceListId, @base = i.Base, gid = i.GroupId });
             var q = (i.Search ?? "").Trim().ToLowerInvariant();
-            var groupName = i.GroupId is int gid ? await conn.ExecuteScalarAsync<string?>("select name from item_groups where id = @gid", new { gid }) : null;
             return Results.Ok(rows
-                .Where(r => (groupName is null || r.GroupName == groupName) && (q.Length == 0 || r.Code.ToLowerInvariant().Contains(q) || r.Name.ToLowerInvariant().Contains(q)))
+                .Where(r => (q.Length == 0 || r.Code.ToLowerInvariant().Contains(q) || r.Name.ToLowerInvariant().Contains(q)))
                 .Select(r =>
                 {
                     var cost = r.Cost is decimal c && c > 0 ? Math.Round(c, 2) : (decimal?)null;

@@ -81,7 +81,8 @@ Lưu ý:
 - t287 (chốt chặn dữ liệu kho / đơn hàng: giá đích danh, serial, tồn đầu kỳ, vị trí lùi ngày, đơn huỷ — đơn vị T287).
 - t288 (tiền / công nợ: bù trừ khi có hoá đơn bị chặn, thư nhắc nợ theo ngày, phiếu từ đề nghị, loại tiền tài khoản ngân hàng, huỷ ngoại tệ — đơn vị T288) → ui/erp-295-shot.js <cid T288> trước clean.
 - t289 (bảng kê chứng từ lọc mã thống kê / khế ước, TK con 131 / 331 — đơn vị T289) → ui/erp-296-shot.js <cid T289> trước clean.
-- t290 (ghi sổ cả bộ lắp ráp / kiểm kê / gia công dưới quy tắc duyệt, so sánh NVL, MRP chọn kho, serial): `python tests/live/t290.py` — dọn bằng `t290.py clean`.
+- t290 (ghi sổ cả bộ lắp ráp / kiểm kê / gia công dưới quy tắc duyệt, so sánh NVL, MRP chọn kho, serial — đơn vị T290) → ui/erp-297-shot.js <cid T290> trước clean.
+- t291 (bán hàng đợt 5: phiếu giao đơn ngoại tệ, trả lại / giảm giá, khuyến mại, bảo trì, ký hiệu HĐĐT — đơn vị T291) → ui/erp-298-shot.js <cid T291> trước clean.
 - t286 (nhập XML hoá đơn mua / bán: vị trí kho — đơn vị T286) → ui/erp-294-shot.js <cid T286> trước clean.
 - t285 (nhập Excel phiếu thu / chi / kế toán, chi phí mua: quy trình duyệt — đơn vị T285).
 - t284 (nhập Excel hoá đơn bán / phiếu kho: tự chọn lô, quy trình duyệt, thư báo gộp — đơn vị T284, smtp_sink cổng 2584, người dùng t284d; tạo tệp C:/temp/uicheck/erp/t284.xlsx) → ui/erp-293-shot.js <cid T284> trước clean.

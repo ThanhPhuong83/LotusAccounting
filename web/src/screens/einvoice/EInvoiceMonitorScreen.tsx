@@ -20,6 +20,7 @@ type Event = {
 };
 const ACTIONS: Record<string, string> = {
   prepare: 'Lập XML', issue: 'Phát hành', refresh: 'Cập nhật trạng thái', cancel: 'Huỷ', email: 'Gửi email', replaced: 'Bị thay thế',
+  find: 'Tra theo mã giao dịch', xml: 'Lấy XML có chữ ký', pdf: 'Lấy bản thể hiện PDF', payment: 'Trạng thái thanh toán',
 };
 const SEVERITY: Record<Problem['severity'], { label: string; cls: string }> = {
   high: { label: 'Lỗi', cls: 'badge-err' }, warn: { label: 'Cần kiểm tra', cls: 'badge-warn' }, info: { label: 'Nhắc', cls: 'badge-info' },

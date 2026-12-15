@@ -35,7 +35,7 @@ function feeMonths(start: string, end: string): number {
 }
 type Visit = {
   contract_id: number; contract_code: string; contract_name: string; partner_id: number; partner_name: string; planned_date: string;
-  ticket_id: number | null; ticket_no: string | null; ticket_status: keyof typeof CLAIM_STATUS | null; state: 'done' | 'open' | 'overdue' | 'soon' | 'planned';
+  ticket_id: number | null; ticket_no: string | null; ticket_status: keyof typeof CLAIM_STATUS | null; state: 'done' | 'closed' | 'open' | 'overdue' | 'soon' | 'planned';
 };
 type Detail = {
   serials: { id: number; serial_no: string; item_code: string; item_name: string }[];
@@ -43,8 +43,8 @@ type Detail = {
   visits: Visit[];
 };
 
-const STATE: Record<Visit['state'], string> = { done: 'Đã làm', open: 'Đang làm', overdue: 'Quá hạn', soon: 'Sắp đến hạn', planned: 'Kế hoạch' };
-const STATE_CLASS: Record<Visit['state'], string> = { done: 'badge-ok', open: 'badge', overdue: 'badge-err', soon: 'badge-warn', planned: '' };
+const STATE: Record<Visit['state'], string> = { done: 'Đã làm', closed: 'Đã đóng', open: 'Đang làm', overdue: 'Quá hạn', soon: 'Sắp đến hạn', planned: 'Kế hoạch' };
+const STATE_CLASS: Record<Visit['state'], string> = { done: 'badge-ok', closed: '', open: 'badge', overdue: 'badge-err', soon: 'badge-warn', planned: '' };
 
 /** Lập phiếu bảo trì cho một kỳ của hợp đồng. */
 const makeVisitTicket = (v: Visit) => drillTo('sales/warranty', {

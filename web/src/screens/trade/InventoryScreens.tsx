@@ -288,7 +288,12 @@ type AggRow = RegLine & { key: string };
 export function TradeRegisterScreen({ side, mode = 'detail', screen }: { side: 'sale' | 'purchase'; mode?: RegMode; screen?: string }) {
   const sale = side === 'sale';
   const screenKey = screen ?? (sale ? 'sales/register' : 'purchase/register');
-  const [params, setParams] = useState<RegParams>({ ...presetRange(mode === 'order' ? 'year' : 'month'), mode, includeReturns: true });
+  // Mở từ biểu đồ (thẻ doanh số / lãi gộp): lấy đúng kỳ đang xem ở biểu đồ.
+  const [params, setParams] = useState<RegParams>(() => {
+    const d = takeDrill<{ from?: string; to?: string }>(screenKey);
+    const base = presetRange(mode === 'order' ? 'year' : 'month');
+    return { ...base, ...(d?.from && d?.to ? { from: d.from, to: d.to } : {}), mode, includeReturns: true };
+  });
   const types = sale ? (params.includeReturns ? 'HD,TL' : 'HD') : params.includeReturns ? 'MH,TM' : 'MH';
   const { data, loading, ranAt, run } = useReport(() => get<RegLine[]>('/trade-vouchers/lines', { type: types, from: params.from, to: params.to }));
   useEffect(() => {

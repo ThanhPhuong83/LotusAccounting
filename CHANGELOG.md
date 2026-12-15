@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 15/12/2026 — Sửa lỗi bán hàng, hoá đơn điện tử (TODO đợt 5)
+- Phiếu giao hàng theo đơn ngoại tệ; màn trả lại không lẫn giảm giá; giảm giá gắn đơn đặt hàng.
+- Tính giá bán lọc nhóm, báo cáo khuyến mại, lịch bảo trì "Đã đóng".
+- Hoá đơn điện tử: mở đúng chứng từ, nhãn thao tác, ký hiệu năm sau.
+
 ## 15/12/2026 — Sửa lỗi kho, giá thành (TODO đợt 4)
 - Lắp ráp, kiểm kê, gia công ngoài: phiếu nháp ghi sổ được (cả bộ), dùng được với quy trình duyệt.
 - Quyền xem truy xuất lô, thu hồi, kiểm tra chất lượng; nhập Excel xếp vị trí cần quyền lập chứng từ.

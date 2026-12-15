@@ -237,7 +237,8 @@ export function EInvoiceScreen() {
     { label: 'Xem chi tiết', icon: <Eye size={14} />, onClick: () => r.id && setDetail(r.id), disabled: !r.id },
     { label: 'Tải bản thể hiện PDF', icon: <FileText size={14} />, onClick: () => pdf(r), disabled: !r.id },
     { label: 'Tải tệp XML', icon: <FileCode2 size={14} />, onClick: () => xml(r), disabled: !r.id },
-    { label: 'Mở chứng từ', onClick: () => drillTo('sales/invoices', { select: r.voucher_id }) },
+    // Hàng bán trả lại / giảm giá (TL): màn trả lại tự chuyển sang màn giảm giá khi chứng từ chỉ giảm giá.
+    { label: 'Mở chứng từ', onClick: () => drillTo(r.voucher_type === 'TL' ? 'sales/returns' : 'sales/invoices', { select: r.voucher_id }) },
     'sep',
     // Hoá đơn đã phát hành không huỷ (Điều 10, 24 Thông tư 91/2026/TT-BTC): điều chỉnh / thay thế, hoặc thông báo 04/SS khi chỉ sai tên, địa chỉ…
     { label: 'Bỏ bản nháp', icon: <Ban size={14} />, onClick: () => removeDraft(r), disabled: !canIssue || !(r.status === 'draft' || r.status === 'error'), danger: true },

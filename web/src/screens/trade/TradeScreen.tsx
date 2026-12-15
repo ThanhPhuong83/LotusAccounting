@@ -33,8 +33,15 @@ type Drill = { select?: number; prefill?: TradePrefill };
 /** delivery: màn Phiếu giao hàng — phiếu xuất kho đánh dấu giao hàng (141), lọc + lập mới đã đánh dấu, lập hoá đơn từ phiếu đang chọn. */
 export function TradeScreen({ type, allowance = false, delivery = false }: { type: TradeType; allowance?: boolean; delivery?: boolean }) {
   const def = TRADE_TYPES[type];
-  const screenKey = delivery ? 'sales/deliveries' : def.screen;
+  const screenKey = delivery ? 'sales/deliveries' : allowance ? 'sales/allowances' : def.screen;
   const [drill] = useState(() => takeDrill<Drill>(screenKey));
+  // Hàng bán trả lại và Giảm giá hàng bán cùng loại TL: mở chứng từ từ màn khác (luôn tới màn trả lại) thì chuyển sang đúng màn của chứng từ.
+  useEffect(() => {
+    if (type !== 'TL' || !drill?.select) return;
+    get<TradeDetail>(`/trade-vouchers/${drill.select}`).then((d) => {
+      if (!!d.header.price_only !== allowance) drillTo(allowance ? 'sales/returns' : 'sales/allowances', { select: drill.select });
+    }, () => undefined);
+  }, []);
   const year = new Date().getFullYear();
   const [from, setFrom] = useState<string | null>(drill?.select ? `${year - 5}-01-01` : isoYearStart());
   const [to, setTo] = useState<string | null>(`${year}-12-31`);
@@ -58,7 +65,7 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
   const want = useRef<number | undefined>(drill?.select);
   const [ver, setVer] = useState({ v: 0, reset: 0 });
   const loadPage = useCallback(async (g: GridQuery): Promise<GridPageResult<Row>> => {
-    const r = await get<GridPageResult<Row>>('/trade-vouchers', { type, from, to, status: status || null, focus: want.current, priceOnly: allowance ? true : null, delivery: delivery ? true : null, ...gridParams(g) });
+    const r = await get<GridPageResult<Row>>('/trade-vouchers', { type, from, to, status: status || null, focus: want.current, priceOnly: allowance ? true : type === 'TL' ? false : null, delivery: delivery ? true : null, ...gridParams(g) });
     setSel((s) => r.rows.find((x) => x.id === (want.current ?? s?.id)) ?? r.rows[0] ?? null);
     want.current = undefined;
     return r;
