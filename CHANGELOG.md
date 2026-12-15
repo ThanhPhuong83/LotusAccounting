@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: báo cáo Chi phí theo khoản mục phí
+- Báo cáo không còn cộng bút toán kết chuyển cuối kỳ (trước đây sau khi kết chuyển, số chi phí về gần 0).
+
 ## 2026-12-15 — Sửa lỗi: số dư đầu kỳ ngoại tệ, vàng
 - Màn Số dư đầu kỳ có thêm Loại tiền và Nguyên tệ (vàng: khối lượng). Trước đây sửa một dòng số dư ngoại tệ trên màn này làm mất số nguyên tệ đã nhập từ Excel.
 

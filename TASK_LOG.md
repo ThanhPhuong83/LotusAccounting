@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: báo cáo chi phí theo khoản mục phí cộng cả bút toán kết chuyển cuối kỳ
+- `/reports/expense-items` cộng Nợ − Có TK 6, 8 gồm cả chứng từ kết chuyển (KC) → sau khi kết chuyển, dòng "Chưa gắn khoản mục phí" âm, tổng về gần 0. Thêm `voucher_type <> 'KC'` như các báo cáo cùng loại (lãi lỗ bộ phận, theo vụ việc, so sánh ngân sách, chi phí phân tích).
+- Kiểm: API trả đúng tổng = SQL không gồm KC trên đơn vị 1 (có KC tháng 12); live t131 OK. Phát hiện khi soạn hướng dẫn.
+
 ## 2026-12-15 — Claude — Sửa: số dư đầu kỳ ngoại tệ / vàng bị mất nguyên tệ khi sửa trên màn
 - `OpeningBalanceScreen` luôn gửi currency VND, nguyên tệ 0 → máy chủ ghi đè (upsert) loại tiền + nguyên tệ: sửa một dòng số dư ngoại tệ nhập từ Excel làm mất nguyên tệ; không nhập được 1113 / 1123.
 - Thêm ô Loại tiền + Nguyên tệ (vàng: Khối lượng), bắt buộc khi khác VND; mở sửa giữ giá trị đã lưu; lưới thêm cột Loại tiền, Nguyên tệ / khối lượng.

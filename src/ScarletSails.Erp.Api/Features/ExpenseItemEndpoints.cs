@@ -56,7 +56,7 @@ public static class ExpenseItemEndpoints
                 new { companyId })).ToDictionary(x => x.Id);
             var raw = (await conn.QueryAsync<(int? Item, string Month, decimal Amount)>("""
                 select expense_item_id, to_char(posting_date, 'YYYY-MM'), sum(debit - credit)
-                from ledger_entries where company_id = @companyId and posting_date between @from::date and @to::date and account like any(@prefixes)
+                from ledger_entries where company_id = @companyId and posting_date between @from::date and @to::date and account like any(@prefixes) and voucher_type <> 'KC'
                 group by 1, 2 having sum(debit - credit) <> 0
                 """, new { companyId, from = from.Date, to = to.Date, prefixes })).ToList();
             var months = new List<string>();
