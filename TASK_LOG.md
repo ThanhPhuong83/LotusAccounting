@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ Dự án (9 màn)
+- `web/src/guides/project.ts` — danh mục dự án, dự toán chi phí, ngân sách + kiểm soát khi phát sinh (cam kết còn mở), so sánh ngân sách, tiến độ + kết chuyển giá vốn, lãi lỗ, phân tích theo vụ việc, hợp đồng xây dựng (chuẩn mực 15: dự toán, khoản thay đổi, kỳ ghi nhận, cách tính). Tổng 285 / 363.
+- Kiểm: `node tests/guides-check.mjs` OK; tsc OK.
+
 ## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn phân hệ Tiền lương (11 màn)
 - `web/src/guides/payroll.ts` — khai bộ phận → TK, hạch toán bảng lương (3 nguồn, bút toán LG, kiểm tra), trả lương / nộp BH, KPCĐ, thuế TNCN (chỉ tính phiếu lập ở màn này), chi phí nhân sự HRM (cách khớp nhà cung cấp), khấu trừ thuế TNCN, 4 báo cáo. Tổng 276 / 363.
 - Khi soạn phát hiện lỗi tệp mẫu theo bộ phận lệch cột Đoàn phí — đã sửa ở commit riêng trước đó.

@@ -40,7 +40,7 @@
 - Phiên đăng nhập: quyền vẫn nằm trong token — đổi vai trò / quyền có hiệu lực khi người dùng đăng nhập lại (có thể kết thúc phiên ở màn Phiên đăng nhập).
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
-- [ ] ERP-GUIDES (15/12, người dùng: nút "?" mỗi màn phải có mô tả chức năng chi tiết, hướng người dùng): hạ tầng + Tiền 34/34 + Tổng hợp 48/48 + Bán hàng 41 màn (gồm các màn hoá đơn điện tử mã sales/) + Mua hàng 27 màn + Tồn kho 31 + Phải thu 17 + Phải trả 13 + Thuế 21 + Giá thành 19 + Tài sản 14 + Tiền lương 11 xong (240, 276 / 363); tiếp: các phân hệ còn lại.
+- [ ] ERP-GUIDES (15/12, người dùng: nút "?" mỗi màn phải có mô tả chức năng chi tiết, hướng người dùng): hạ tầng + Tiền 34/34 + Tổng hợp 48/48 + Bán hàng 41 màn (gồm các màn hoá đơn điện tử mã sales/) + Mua hàng 27 màn + Tồn kho 31 + Phải thu 17 + Phải trả 13 + Thuế 21 + Giá thành 19 + Tài sản 14 + Tiền lương 11 + Dự án 9 xong (240, 285 / 363); nhỏ: trạng thái dự án planned danh mục ghi "Kế hoạch", báo cáo dự án ghi "Chuẩn bị" — nên thống nhất; tiếp: các phân hệ còn lại.
   Còn các phân hệ khác (`node tests/guides-check.mjs` in độ phủ) — theo docs/HUONG_DAN_MAN_HINH.md, viết theo mã thật. Khi viết hướng dẫn cho sys/sms phải sửa ui/erp-252-shot.js (đang dùng màn đó làm màn "chưa có hướng dẫn").
   Lỗi nhỏ phát hiện khi soạn Tiền (chưa sửa): ô lãi suất khế ước vay / cho vay hiện làm tròn (8,5 → 9); gợi ý ô số / ngày / tích ở CatalogScreen không hiện;
   giấy báo có / nợ đổi lại TK VND không trả loại tiền + máy chủ không kiểm loại tiền khớp TK ngoại tệ; Lệnh chi chọn sẵn giấy báo nợ nháp; Phiếu chi tạm ứng điền sẵn TK 141

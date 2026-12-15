@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn theo màn hình: Dự án
+- Nút "?" trên 9 màn phân hệ Dự án có hướng dẫn chi tiết: dự án, dự toán, ngân sách và kiểm soát chi, tiến độ, lãi lỗ, hợp đồng xây dựng.
+
 ## 2026-12-15 — Hướng dẫn theo màn hình: Tiền lương
 - Nút "?" trên 11 màn phân hệ Tiền lương có hướng dẫn chi tiết: khai báo tài khoản, hạch toán bảng lương, trả lương và nộp các khoản, chi phí nhân sự từ HRM, thuế TNCN, các bảng lương và sổ 334.
 
