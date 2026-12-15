@@ -160,14 +160,17 @@ if step in ("run", "ui"):
     hd_draft = tv("HD", "2026-03-14", [{"quantity": 20, "unit_price": 20_000, "order_line_id": ol["id"]}], pid["KH01"], order=so, post=False)
     ol = order_line(so)
     check(float(ol["invoiced_qty"]) == 40 and float(ol["draft_invoiced_qty"]) == 20, f"HĐ nháp: đã lập 40, trên HĐ nháp 20 ({ol['invoiced_qty']}, {ol['draft_invoiced_qty']})")
+    check(float(ol["delivered_qty"]) == 40 and float(ol["draft_delivered_qty"]) == 20, f"HĐ nháp xuất thẳng: đã giao 40, giao trên CT nháp 20 ({ol['delivered_qty']}, {ol['draft_delivered_qty']})")
     lrow = [x for x in call("GET", "/orders?kind=SO&from=2026-01-01&to=2026-12-31") if x["id"] == so][0]
-    check(float(lrow["invoiced_qty"]) == 40 and float(lrow["draft_invoiced_qty"]) == 20, "danh sách đơn: % đã xuất HĐ không tính HĐ nháp")
+    check(float(lrow["invoiced_qty"]) == 40 and float(lrow["draft_invoiced_qty"]) == 20 and float(lrow["delivered_qty"]) == 40
+          and float(lrow["draft_delivered_qty"]) == 20, "danh sách đơn: đã xuất HĐ / đã giao không tính HĐ nháp")
     prog = [x for x in call("GET", "/reports/order-progress?kind=SO&from=2026-01-01&to=2026-12-31") if x["order_id"] == so]
     check(float(prog[0]["invoiced_qty"]) == 40 and float(prog[0]["remaining_qty"]) == 20 and float(prog[0]["draft_qty"]) == 20
           and prog[0]["draft_vouchers"] and float(prog[0]["invoiced_value"]) == 800_000, f"tình hình thực hiện đơn: HĐ nháp hiện riêng {prog}")
     eng = [r["cells"] for r in call("GET", "/report-engine/sales/order-analysis/run?from=2026-01-01&to=2026-12-31&group1=order")["rows"]
            if r["kind"] == "row" and lrow["order_no"] in r["label"]]
-    check(len(eng) == 1 and float(eng[0]["invoiced"]) == 40 and float(eng[0]["remaining"]) == 20, f"đơn hàng phân tích: không tính HĐ nháp {eng}")
+    check(len(eng) == 1 and float(eng[0]["invoiced"]) == 40 and float(eng[0]["remaining"]) == 20 and float(eng[0]["delivered"]) == 40,
+          f"đơn hàng phân tích: không tính HĐ nháp (đã xuất HĐ, đã giao) {eng}")
     call("DELETE", f"/trade-vouchers/{hd_draft}")
     # 5) Phần còn lại bán thẳng (không qua phiếu giao): xuất kho ở hoá đơn.
     tv("HD", "2026-03-15", [{"quantity": 20, "unit_price": 20_000, "order_line_id": ol["id"]}], pid["KH01"], order=so)

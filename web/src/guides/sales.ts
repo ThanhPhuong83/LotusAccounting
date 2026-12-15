@@ -123,7 +123,8 @@ Lập, theo dõi đơn đặt hàng của khách: mặt hàng, số lượng, gi
 
 # Các ô / cột chính
 - Trạng thái: Nháp, Đang thực hiện, Hoàn thành, Huỷ. Đơn Hoàn thành / Huỷ không lập phiếu giao, hoá đơn từ nút trên thanh công cụ.
-- Đã xuất HĐ (%), Hoá đơn: tiến độ theo hoá đơn đã ghi sổ và các chứng từ đã lập. Chi tiết dưới lưới: SL đặt, Đã giao, Đã lập HĐ (chỉ hoá đơn đã ghi sổ), Còn lại, Trên HĐ nháp.
+- Đã xuất HĐ (%), Hoá đơn: tiến độ theo hoá đơn đã ghi sổ và các chứng từ đã lập. Chi tiết dưới lưới: SL đặt, Đã giao, Giao trên CT nháp, Đã lập HĐ (chỉ hoá đơn đã ghi sổ), Còn lại, Trên HĐ nháp.
+- Đã giao: phiếu giao hàng và hoá đơn xuất thẳng theo đơn đã ghi sổ. Phiếu giao / hoá đơn còn nháp chưa tính là đã giao (hiện ở cột Giao trên CT nháp); Lập phiếu giao hàng, Lập hoá đơn bán không lấy lại phần này — mở chứng từ nháp để ghi sổ.
 - Hoá đơn nháp lập theo đơn chưa tính là đã lập hoá đơn (hiện riêng ở cột Trên HĐ nháp); nhưng Lập hoá đơn đơn bán không lấy lại phần đã nằm trên hoá đơn nháp — mở hoá đơn nháp để ghi sổ.
 
 # Phần mềm tự kiểm tra
@@ -1167,7 +1168,7 @@ Báo cáo phân tích dòng đơn đặt hàng bán hoặc đơn mua hàng: số
 
 # Các chỉ tiêu
 - SL đặt: số lượng trên dòng đơn.
-- SL đã giao: hàng đã giao (đơn mua: đã nhận) theo dòng đơn — phiếu giao hàng và hoá đơn lập thẳng theo đơn; hoá đơn lập từ phiếu giao không bị đếm lại.
+- SL đã giao: hàng đã giao (đơn mua: đã nhận) theo dòng đơn — phiếu giao hàng và hoá đơn lập thẳng theo đơn đã ghi sổ (chứng từ nháp chưa tính); hoá đơn lập từ phiếu giao không bị đếm lại.
 - SL đã xuất hoá đơn: dòng hoá đơn bán / mua đã ghi sổ lập theo dòng đơn, không tính phiếu giao hàng; hoá đơn nháp chưa tính.
 - SL còn lại = SL đặt − SL đã xuất hoá đơn, không âm; đơn Đã huỷ tính bằng 0.
 - Giá trị đặt: (thành tiền − chiết khấu) × tỷ giá trên đơn, tiền Việt chưa thuế. Giá trị đã xuất hoá đơn: tiền hàng (VND, chưa thuế) của dòng hoá đơn. Giá trị còn lại: giá trị đặt theo tỷ lệ SL còn lại.

@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-15 — Chứng từ nháp không tính là "đã giao"
+- Đơn đặt hàng, Đơn hàng phân tích: số đã giao chỉ tính phiếu giao hàng / hoá đơn xuất thẳng đã ghi sổ; phần trên chứng từ nháp hiện ở cột "Giao trên CT nháp".
+- Lập phiếu giao hàng, lập hoá đơn bán từ đơn không lấy lại phần đã nằm trên chứng từ nháp.
+
 ## 2026-12-15 — Hoá đơn nháp không tính là "đã lập hoá đơn"
 - Đơn đặt hàng / đơn mua hàng, Tình hình thực hiện đơn, Đơn hàng phân tích: số đã xuất / nhận hoá đơn chỉ tính hoá đơn đã ghi sổ; hoá đơn nháp hiện riêng ở cột "Trên HĐ nháp".
 - Lập hoá đơn từ đơn không lấy lại phần đã nằm trên hoá đơn nháp (tránh lập trùng) — phần mềm nhắc mở hoá đơn nháp để ghi sổ.

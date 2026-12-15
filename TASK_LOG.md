@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — "Đã giao" theo đơn bán không tính chứng từ nháp
+- Người dùng chốt: "Đã giao" cũng không tính hoá đơn nháp. `TradeEndpoints` danh sách / chi tiết đơn: delivered chỉ chứng từ đã ghi sổ, thêm draft_delivered_qty; `ReportEngineSources` sales/order-analysis: delivered chỉ đã ghi sổ (các nguồn khác — khả năng đáp ứng, MRP, giá thành theo đơn, gợi ý đặt hàng — vốn đã chỉ tính đã ghi sổ).
+- Web `OrderScreen`: cột "Giao trên CT nháp"; Lập phiếu giao hàng / Lập hoá đơn bán trừ đã giao + phần nháp (không lập trùng, báo mở chứng từ nháp để ghi sổ). Hướng dẫn sales/orders, sales/order-analysis.
+- Kiểm: t183 bước 4b thêm đã giao 40 / giao trên CT nháp 20 + đơn hàng phân tích — 62/62 OK trên API tạm 5191; t240 trên 5191: 397 OK, 2 BAD gửi thư do bản chép tạm không thấy smtp_sink.py (không liên quan); tsc OK; guides-check OK. Chưa xem lại giao diện trên trình duyệt.
+
 ## 2026-12-15 — Claude — Hoá đơn nháp không tính là "đã lập hoá đơn" theo đơn hàng
 - Người dùng chốt: hoá đơn nháp không tính là đã lập hoá đơn.
 - API: `TradeEndpoints` danh sách / chi tiết đơn — invoiced_qty chỉ chứng từ đã ghi sổ, thêm draft_invoiced_qty; `SalesEndpoints` /reports/order-progress — chỉ đã ghi sổ, thêm draft_qty, draft_vouchers; `ReportEngineSources` sales/order-analysis — invoiced / invoiced_value chỉ đã ghi sổ; `CashForecastEndpoints` phần đơn mở chưa lập hoá đơn (bán / mua, thuế nhập khẩu dự kiến) — chỉ trừ chứng từ đã ghi sổ (trước đây hoá đơn nháp rơi khỏi cả công nợ lẫn đơn mở).
