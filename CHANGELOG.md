@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: hạn giao hàng của khoản khách trả trước
+- Sửa và lưu lại phiếu thu / giấy báo có của khách trả trước không còn làm mất hạn giao hàng đã đặt ở Tuổi nợ phải thu.
+
 ## 2026-12-15 — Sửa lỗi: Biên bản đối chiếu công nợ, Trích lập dự phòng
 - Biên bản đối chiếu in / gửi email đúng theo số đang hiện trên lưới; "Chọn tất cả" chỉ chọn dòng đang hiện; xem lại thì tự bỏ chọn đối tượng không còn trong kết quả; hộp xác nhận ghi rõ tài khoản và kỳ.
 - Trích lập dự phòng phải thu ghi theo ngày của lần Tính đang hiện.

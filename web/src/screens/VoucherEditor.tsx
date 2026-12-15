@@ -227,7 +227,8 @@ export function VoucherEditor(props: {
       bank_account_id: head.bank_account_id,
       header_account: def.bank ? null : head.header_account,
       attachments_count: head.attachments_count ?? 0,
-      due_date: dueLabel ? head.due_date : null,
+      // Khách trả trước (Có 131): hạn giao hàng đặt ở Tuổi nợ phải thu, không có ô trên phiếu — giữ nguyên, không xoá khi lưu lại.
+      due_date: dueLabel || lines.some((l) => creditOf(l).startsWith('131')) ? head.due_date : null,
       contract_id: def.side !== 'none' ? head.contract_id : null,
       maintenance_order_id: ['PC', 'BN', 'PK'].includes(props.type) ? head.maintenance_order_id : null,
       post: postIt,

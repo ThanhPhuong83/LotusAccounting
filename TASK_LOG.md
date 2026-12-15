@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: sửa phiếu thu khách trả trước làm mất hạn giao hàng
+- `VoucherEditor` chỉ gửi due_date khi phiếu có ô hạn; phiếu Có 131 không có ô → lưu lại gửi null, xoá hạn đã đặt ở Tuổi nợ phải thu (Đặt hạn). Nay giữ nguyên giá trị đã lưu.
+- Kiểm: tsc OK; UI **erp-285** OK (giả lập lệnh lưu); live t122 OK.
+
 ## 2026-12-15 — Claude — Sửa: biên bản đối chiếu công nợ, trích lập dự phòng ghi / gửi khác số đang thấy
 - `ConfirmationScreen` (ar / ap): in, gửi email dùng ô lọc vừa gõ chứ không phải lần Xem đang hiện; đối tượng đã tick giữ nguyên khi xem lại; "Chọn tất cả" lấy cả dòng bị ẩn do lọc cột → có thể gửi thư cho người không còn trên lưới. Nay theo lần Xem đang hiện, xem lại thì bỏ chọn người không còn, chọn tất cả theo lọc; hộp xác nhận ghi TK, kỳ.
 - API: TK trống (thành tiền tố "%", cộng mọi tài khoản của đối tượng) hoặc kỳ ngược → 400 ở in hàng loạt, gửi, in lẻ (`EnsureConfirmRange`).
