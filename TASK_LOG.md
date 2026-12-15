@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: ghi sổ hoá đơn bán từ lưới bỏ qua kiểm hạn mức nợ
+- `POST /trade-vouchers/{id}/post` (nút Ghi sổ trên lưới) gọi `TradeService.SetPostedAsync` không kiểm hạn mức → lưu nháp rồi ghi sổ từ lưới là lọt chế độ chặn. Thêm tham số `creditCheck` cho `SetPostedAsync` (gọi sau RebuildAsync, trong cùng giao dịch); lưới gọi `CreditEndpoints.EnforceInvoiceAsync` không duyệt vượt (muốn duyệt vượt mở chứng từ). Đường lưu-tự-gửi-duyệt rồi tự duyệt + ghi sổ cũng truyền kiểm hạn mức.
+- Ghi sổ tự động sau khi người duyệt duyệt (ApprovalEndpoints.AutoPostAsync) vẫn chưa kiểm — ghi TODO_AI.
+- Kiểm: live t024 (thêm bước: nháp vượt hạn mức → ghi sổ từ lưới 409, vẫn nháp), t047, t053, t183 OK. Phát hiện khi soạn hướng dẫn Bán hàng.
+
 ## 2026-12-15 — Claude — Sửa: tình hình thực hiện đơn bán tính trùng phiếu giao; tính giá bán ghi giá VND vào bảng giá ngoại tệ
 - `/reports/order-progress`: số đã lập hoá đơn cộng cả dòng phiếu giao hàng (hoá đơn lập từ phiếu giao cũng mang dòng đơn) → đã lập HĐ gấp đôi, còn lại bị trừ quá. Thêm `not v.is_delivery` (như TradeEndpoints "invoiced"). t183 thêm kiểm: đơn 40 giao qua phiếu giao rồi lập 2 hoá đơn → đã lập HĐ 40 / 800.000.
 - Tính giá bán → bảng giá: chặn bảng giá không phải VND (giá tính ở màn là VND).

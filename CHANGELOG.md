@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: hạn mức nợ khi ghi sổ hoá đơn từ danh sách
+- Ghi sổ hoá đơn bán hàng từ danh sách chứng từ nay cũng kiểm hạn mức nợ của khách (trước đây lưu nháp rồi ghi sổ từ danh sách thì không bị chặn). Cần duyệt vượt thì mở hoá đơn, chọn "Duyệt vượt".
+
 ## 2026-12-15 — Sửa lỗi: Tình hình thực hiện đơn đặt hàng, Tính giá bán
 - Tình hình thực hiện đơn đặt hàng không còn tính hai lần số đã lập hoá đơn khi giao hàng bằng phiếu giao rồi lập hoá đơn.
 - Tính giá bán không cho ghi giá (VND) vào bảng giá ngoại tệ.

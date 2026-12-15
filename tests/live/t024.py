@@ -114,8 +114,11 @@ if step == "run":
     call("PUT", "/credit/settings", {"mode": "block", "block_overdue": True, "grace_days": 0})
     call("PUT", "/credit/settings", {"mode": "xx", "block_overdue": True, "grace_days": 0}, expect=400)
     r = call("POST", "/trade-vouchers", hd("2026-12-02", pid["KH01"], [ln(dv, 1, 5_000_000)]), expect=409)
-    call("POST", "/trade-vouchers", hd("2026-12-02", pid["KH01"], [ln(dv, 1, 5_000_000)], post=False))
+    draft = call("POST", "/trade-vouchers", hd("2026-12-02", pid["KH01"], [ln(dv, 1, 5_000_000)], post=False))["id"]
     check(True, "nháp không bị chặn")
+    # Ghi sổ từ lưới (POST /{id}/post) cũng phải kiểm hạn mức — trước đây lọt qua.
+    call("POST", f"/trade-vouchers/{draft}/post", None, expect=409)
+    check(sql(f"select status from vouchers where id = {draft}") == "draft", "ghi sổ hoá đơn nháp từ lưới khi vượt hạn mức: bị chặn (409), vẫn là nháp")
     n0 = sql(f"select count(*) from vouchers where company_id = {cid} and voucher_type = 'HD' and status = 'posted'")
     call("POST", "/trade-vouchers", hd("2026-12-02", pid["KH01"], [ln(dv, 1, 5_000_000)], override=True))
     check(sql(f"select count(*) from audit_log where company_id = {cid} and action = 'credit-override'") == "1"

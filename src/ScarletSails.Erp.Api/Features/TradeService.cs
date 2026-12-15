@@ -152,7 +152,8 @@ public sealed class TradeService(Db db)
         await tx.CommitAsync();
     }
 
-    public async Task SetPostedAsync(int companyId, int userId, long id, bool post)
+    public async Task SetPostedAsync(int companyId, int userId, long id, bool post,
+        Func<Npgsql.NpgsqlConnection, Npgsql.NpgsqlTransaction, long, Task>? creditCheck = null)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
@@ -166,6 +167,8 @@ public sealed class TradeService(Db db)
         }
         await RebuildAsync(conn, tx, companyId, userId, id, post, null);
         if (post) await InvoiceMatchStore.RefreshAsync(conn, tx, companyId, id);
+        // Ghi sổ từ lưới / sau khi tự duyệt: hoá đơn bán vẫn phải qua kiểm hạn mức nợ như khi lưu có ghi sổ.
+        if (post && creditCheck is not null) await creditCheck(conn, tx, id);
         await EnsureLotBalances(conn, tx, companyId, await LotKeys(conn, tx, id));
         await SerialStore.EnsureAsync(conn, tx, companyId, id, []);
         await Audit.WriteAsync(conn, tx, companyId, userId, post ? "post" : "unpost", "voucher", id, $"{h.VoucherType} {h.VoucherNo}");

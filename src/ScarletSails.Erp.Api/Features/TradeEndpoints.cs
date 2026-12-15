@@ -554,7 +554,7 @@ public static class TradeEndpoints
             DataScopeGuard.Input(ctx, input);
             var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
                 post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), null, input with { Post = post }, CreditCheck(ctx, input), enforceBins: true),
-                id => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true), logs.CreateLogger("Approval"));
+                id => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true, CreditCheck(ctx, input)), logs.CreateLogger("Approval"));
             return Results.Ok(new { id = r.Id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
@@ -565,7 +565,7 @@ public static class TradeEndpoints
             await DataScopeGuard.VoucherAsync(ctx, db, id);
             var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
                 post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), id, input with { Post = post }, CreditCheck(ctx, input), enforceBins: true),
-                vid => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), vid, true), logs.CreateLogger("Approval"));
+                vid => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), vid, true, CreditCheck(ctx, input)), logs.CreateLogger("Approval"));
             return Results.Ok(new { id = r.Id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
@@ -579,7 +579,9 @@ public static class TradeEndpoints
         g.MapPost("/{id:long}/post", async (HttpContext ctx, Db db, TradeService svc, long id) =>
         {
             await DataScopeGuard.VoucherAsync(ctx, db, id);
-            await svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true);
+            // Ghi sổ từ lưới: hoá đơn bán (HD) kiểm hạn mức nợ (không có tuỳ chọn duyệt vượt ở đây — mở chứng từ để duyệt vượt).
+            await svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true,
+                (c, t, vid) => CreditEndpoints.EnforceInvoiceAsync(c, t, ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm(Perm.CreditOverride), false, vid));
             return Results.Ok();
         }).RequirePerm(Perm.VoucherPost).ScopeAware();
 
