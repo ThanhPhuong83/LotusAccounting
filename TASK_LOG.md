@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: đề xuất thanh toán không báo khoản ứng trước, cho trả quá số còn nợ
+- `/ap/due-invoices`: advances lấy p.Advance (chỉ > 0 khi không còn hoá đơn nợ) nên cảnh báo không bao giờ hiện → nay là số đã tạm trừ chưa đối trừ đích danh (AutoPaid).
+- `/ap/pay-batch`: chặn trả quá Còn nợ sau khi trừ ứng trước (trước đây chỉ so số chưa đối trừ đích danh → trả trùng được).
+- Kiểm: live t028 (thêm 2 bước), t201 OK; UI erp-286.
+
 ## 2026-12-15 — Claude — Sửa: hoá đơn bán lùi ngày tự chặn vì "nợ quá hạn"
 - Kiểm hạn mức (`CreditEndpoints.StateAsync`) lấy nợ quá hạn từ tuổi nợ gồm cả hoá đơn đang ghi sổ → hoá đơn có hạn đã qua tự chặn chính nó. `DebtEndpoints.AgingAsync` thêm `excludeVoucherId`.
 - Kiểm: live t024 (thêm 2 bước), t047 OK.

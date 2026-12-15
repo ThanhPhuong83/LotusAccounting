@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: Đề xuất thanh toán theo hạn
+- Báo rõ nhà cung cấp có khoản đã trả / ứng trước chưa đối trừ; không cho trả quá số còn nợ sau khi trừ khoản đó (tránh trả trùng).
+
 ## 2026-12-15 — Sửa lỗi: chặn bán khi khách nợ quá hạn
 - Ghi hoá đơn bán lùi ngày không còn bị chặn vì chính hoá đơn đó; chỉ xét nợ quá hạn đã có của khách.
 

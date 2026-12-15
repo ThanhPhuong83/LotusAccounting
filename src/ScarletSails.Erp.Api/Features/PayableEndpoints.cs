@@ -53,9 +53,12 @@ public static class PayableEndpoints
                     }))
                 .OrderBy(r => r.due_date).ThenBy(r => r.partner_code).ThenBy(r => r.doc_no)
                 .ToList();
-            // Ứng trước nhà cung cấp (dư Nợ 331) chưa trừ vào hoá đơn: nên đối trừ trước khi chi thêm tiền.
-            var advances = report.Partners.Where(p => p.Advance > 0 && rows.Any(r => r.partner_id == p.PartnerId))
-                .Select(p => new { partner_id = p.PartnerId, partner_code = p.PartnerCode, partner_name = p.PartnerName, advance = p.Advance }).ToList();
+            // Khoản đã trả / ứng trước chưa đối trừ đích danh: tuổi nợ đã tự trừ vào cột Còn nợ theo hạn sớm nhất — báo để người trả tiền không trả lại phần đó.
+            // (Không dùng p.Advance: chỉ lớn hơn 0 khi mọi hoá đơn đã được trừ hết, tức là không còn dòng nào ở màn này.)
+            var shown = rows.Select(r => r.partner_id).ToHashSet();
+            var advances = report.Partners.Where(p => shown.Contains(p.PartnerId))
+                .Select(p => new { partner_id = p.PartnerId, partner_code = p.PartnerCode, partner_name = p.PartnerName, advance = p.AllDocs.Sum(d => d.AutoPaid) })
+                .Where(p => p.advance > 0).ToList();
             return Results.Ok(new { account = acc, due_by = until, rows, advances });
         }).RequirePerm(Perm.VoucherView);
 
@@ -100,6 +103,15 @@ public static class PayableEndpoints
             {
                 var p = names[pid];
                 var mine = items.Where(x => x.PartnerId == pid).ToList();
+                // Không trả quá số còn nợ sau khi trừ khoản ứng trước chưa đối trừ đích danh (tránh trả trùng).
+                var owed = (await DebtEndpoints.AgingAsync(conn, companyId, acc, new DateTime(2999, 12, 31), pid)).Partners.SelectMany(a => a.AllDocs).ToList();
+                foreach (var x in mine.GroupBy(x => (x.InvoiceVoucherId, x.OpeningInvoiceId)))
+                {
+                    var doc = owed.FirstOrDefault(d => x.Key.InvoiceVoucherId is long iv ? d.VoucherId == iv : d.OpeningId is not null && d.OpeningId == x.Key.OpeningInvoiceId);
+                    if (doc is not null && x.Sum(y => y.Amount) > doc.Remaining)
+                        throw new ErpException($"{p.Code} — {doc.DocNo}: chỉ còn nợ {DebtSettlementEndpoints.Vnd(doc.Remaining)}"
+                            + (doc.AutoPaid > 0 ? $" (đã trừ {DebtSettlementEndpoints.Vnd(doc.AutoPaid)} trả trước chưa đối trừ)." : "."));
+                }
                 var desc = string.IsNullOrWhiteSpace(i.Description)
                     ? $"Trả tiền {mine.Count} hoá đơn — {p.Name}" : i.Description.Trim();
                 var r = await CashReportEndpoints.CreateFromInvoicesAsync(conn, tx, vouchers, companyId, ctx.UserId(),

@@ -469,7 +469,7 @@ Liệt kê hoá đơn mua còn nợ đến hạn đến ngày chọn, của mọ
 
 # Lưu ý
 ! Bấm trả là ghi sổ ngay, nhưng phần mềm không tự chuyển tiền ở ngân hàng.
-! Không sửa Trả lần này lớn hơn Còn nợ. Nếu hoá đơn đang được tạm trừ bằng tiền ứng trước, phần mềm có thể vẫn nhận và đơn vị trả thừa.
+- Trả lần này không được lớn hơn Còn nợ: khoản đã trả, ứng trước chưa đối trừ đã tạm trừ vào hoá đơn hạn sớm nhất (dòng chữ đỏ phía trên danh sách nêu nhà cung cấp và số tiền). Trả quá thì phần mềm báo lỗi, không lập phiếu nào.
 - Nhà cung cấp chưa có số tài khoản: phần mềm nhắc khi trả qua ngân hàng nhưng vẫn cho lập.
 - Phần số dư đầu kỳ chưa chi tiết theo hoá đơn không hiện; nhập ở [[ap/opening-invoices]] hoặc trả bằng [[cash/payments]].
 - Lập sai: xoá chứng từ ở [[cash/bank-debit]] hoặc [[cash/payments]], hoá đơn trở lại còn nợ.

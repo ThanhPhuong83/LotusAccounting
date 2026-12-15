@@ -128,7 +128,7 @@ export function PaymentProposalScreen() {
           </div>
           {(data?.advances.length ?? 0) > 0 && (
             <div className="form-error small pad">
-              Có tiền ứng trước chưa trừ vào hoá đơn — nên đối trừ trước khi chi thêm: {data!.advances.map((a) => `${a.partner_code} ${fmtMoney(a.advance)}`).join(' · ')} (Phải trả › Đối trừ chi tiền với hoá đơn).
+              Có khoản đã trả, ứng trước chưa đối trừ đích danh — đã tạm trừ vào cột Đã trả, không trả lại phần này: {data!.advances.map((a) => `${a.partner_code} ${fmtMoney(a.advance)}`).join(' · ')} (nên đối trừ ở Phải trả › Đối trừ chi tiền với hoá đơn).
             </div>
           )}
           <table className="plain-table">

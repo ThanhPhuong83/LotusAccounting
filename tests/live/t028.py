@@ -112,6 +112,7 @@ if step == "run":
     check(oa1["bank_account_no"] == "0123456789" and oa1["days_overdue"] > 0, "kèm số tài khoản NCC, OA1 đã quá hạn")
     check(len(call("GET", "/ap/due-invoices?dueBy=2027-02-01")["rows"]) == 4, "đến hạn 01/02/2027: thêm OB1")
     call("GET", "/ap/due-invoices?account=131", expect=400)
+    check([(a["partner_code"], a["advance"]) for a in due["advances"]] == [("NCC03", 3e6)], "báo khoản ứng trước chưa đối trừ đã tạm trừ: NCC03 3tr")
 
     ids = {r["doc_no"]: r for r in call("GET", "/ap/due-invoices?dueBy=2027-02-01")["rows"]}
     def item(doc, amt):
@@ -123,7 +124,9 @@ if step == "run":
     call("POST", "/ap/pay-batch", {"cash_account": "1121", "bank_account_id": bank, "date": "2026-12-08", "items": []}, expect=400)
     call("POST", "/ap/pay-batch", {"cash_account": "1121", "bank_account_id": bank, "date": "2026-12-08",
                                    "items": [item("OA1", 10_000_000), item("OB1", 99_000_000)]}, expect=400)
-    check(sql(f"select count(*) from vouchers where company_id = {cid}") == before, "một NCC lỗi → không lập phiếu nào (cả giao dịch huỷ)")
+    n3 = [d for d in ids if ids[d]["partner_code"] == "NCC03"][0]
+    call("POST", "/ap/pay-batch", {"cash_account": "1111", "date": "2026-12-08", "items": [item(n3, 10_000_000)]}, expect=400)
+    check(sql(f"select count(*) from vouchers where company_id = {cid}") == before, "trả quá số còn nợ sau khi trừ ứng trước: chặn (tránh trả trùng); một NCC lỗi → không lập phiếu nào (cả giao dịch huỷ)")
 
     res = call("POST", "/ap/pay-batch", {"cash_account": "1121", "bank_account_id": bank, "date": "2026-12-08",
                                          "items": [item("OA1", 10_000_000), item("OA2", 5_000_000), [i for k, i in [(d, item(d, 7_000_000)) for d in ids] if ids[k]["partner_code"] == "NCC03"][0]]})
