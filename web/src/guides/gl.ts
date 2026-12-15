@@ -1370,7 +1370,7 @@ Chạy các nghiệp vụ cuối tháng theo thứ tự: mỗi bước phần m�
 # Các bước thực hiện
 1. Chọn Tháng, Năm (mặc định tháng trước).
 2. Làm lần lượt từ trên xuống. Mỗi bước bấm Xem trước để xem bút toán (Diễn giải, TK Nợ, TK Có, Số tiền) và ghi chú, rồi bấm Thực hiện.
-3. Bước Tính giá xuất kho bấm Mở màn tính giá ([[inventory/recalc-cost]]); bước Tính giá thành sản phẩm bấm Tính giá thành ([[costing/run]]).
+3. Bước Tính giá xuất kho (đứng trước Tính giá thành, để nguyên vật liệu xuất sản xuất có giá đúng) bấm Mở màn tính giá ([[inventory/recalc-cost]]); bước Tính giá thành sản phẩm bấm Tính giá thành ([[costing/run]]). Có sản xuất: tính giá thành xong thì chạy Tính giá xuất kho lần nữa để thành phẩm đã bán có giá vốn theo giá thành mới.
 4. Bước đã làm hiện dấu tích, số chứng từ (bấm để mở), số tiền, người chạy. Dòng đỏ "Số liệu đã thay đổi sau lần chạy — cần chạy lại" thì bấm Chạy lại.
 5. Muốn xoá kết quả: bấm nút thùng rác của bước, xác nhận Huỷ kết quả.
 6. Cuối màn bấm Kết quả kinh doanh, Tình hình tài chính để kiểm tra, rồi khoá sổ.

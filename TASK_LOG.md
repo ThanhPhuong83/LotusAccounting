@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Thực hiện cuối kỳ: Tính giá xuất kho đứng trước Tính giá thành
+- Người dùng chốt thứ tự. `PeriodEndScreens.tsx`: bước 'recalc' đứng trước 'costing' (khớp gợi ý Danh mục khoá sổ); chú thích bước nhắc chạy lại sau tính giá thành khi có sản xuất. Hướng dẫn gl/period-end, costing/period-end (bỏ lưu ý thứ tự ngược).
+- Kiểm: tsc, guides-check; ui/erp-288-shot.js tìm bước theo tên nên không ảnh hưởng. Chưa mở màn trên trình duyệt.
+
 ## 2026-12-15 — Claude — Hộp chat hướng dẫn trên mọi màn (tính năng 241, migration 239)
 - Người dùng: làm hộp chat như bên HRM; chọn "Hỏi AI như HRM" (theo hướng dẫn + ô Tra dữ liệu thật, không công cụ đề xuất), không lưu hội thoại, có "Lỗi vừa gặp → Giải thích".
 - Máy chủ: `POST /assistant/help` (ai.use) — `AssistantService` thành partial, `Features/HelpChat.cs`; quy tắc thuần `Domain/HelpChatRules.cs` (câu hỏi ≤ 2.000, lịch sử ≤ 6 lượt xen kẽ bắt đầu người dùng, ≤ 4 đoạn hướng dẫn × 2.400 ký tự, chỉ dẫn hệ thống). Không bật tra dữ liệu: chỉ còn knowledge_search; bật: công cụ đọc theo quyền (UsableTools); không bao giờ có công cụ đề xuất. Kiểm từ khoá chặn, hạn mức, che dữ liệu (cả đoạn hướng dẫn, lịch sử); ghi ai_usage feature 'help'. Sql/239 thêm 'help' vào ai_usage_feature_check; nhãn "Hộp chat hướng dẫn" (+ "Phân tích nhóm lỗi") ở AiRules.FeatureLabels.

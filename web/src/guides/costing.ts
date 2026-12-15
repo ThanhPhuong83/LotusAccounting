@@ -643,7 +643,7 @@ Chạy các bước cuối tháng theo thứ tự. Với giá thành, màn này 
 
 # Lưu ý
 ! Chạy khấu hao, phân bổ hoặc sửa phiếu xuất sau khi đã tính giá thành thì phải vào [[costing/run]] huỷ và tính lại.
-! Trên màn, bước Tính giá thành có thể đứng trước Tính giá xuất kho. Với đơn vị sản xuất hãy làm theo thứ tự ở trên.
+! Trên màn, bước Tính giá xuất kho đứng trước Tính giá thành (lần 1). Lần 2 sau khi tính giá thành: bấm lại Mở màn tính giá ở bước Tính giá xuất kho.
 - Quyền: xem chứng từ để mở màn; ghi sổ chứng từ để thực hiện, huỷ.
 
 # Liên quan

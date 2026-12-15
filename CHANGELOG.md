@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Thực hiện cuối kỳ: Tính giá xuất kho trước Tính giá thành
+- Bước Tính giá xuất kho nay đứng trước Tính giá thành sản phẩm, để nguyên vật liệu xuất sản xuất có giá đúng trước khi tính giá thành. Có sản xuất: tính giá thành xong thì chạy lại Tính giá xuất kho cho giá vốn thành phẩm.
+
 ## 2026-12-15 — Hộp chat hướng dẫn trên mọi màn
 - Nút tròn góc phải dưới mọi màn mở hộp chat "Trợ lý hướng dẫn": kéo để dời chỗ, kéo góc để đổi cỡ, phóng to / thu nhỏ.
 - Kho hướng dẫn: tìm ngay đoạn hướng dẫn màn hình khớp câu hỏi, kèm nút "Mở màn hình" — không cần AI.

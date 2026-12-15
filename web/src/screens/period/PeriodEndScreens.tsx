@@ -69,7 +69,7 @@ const STEP_HELP: Record<string, string> = {
   allocation: 'Nợ TK chi phí / Có TK 242 theo từng công cụ dụng cụ, khoản chi phí trả trước.',
   'deferred-revenue': 'Nợ 3387 / Có TK doanh thu theo từng khoản doanh thu chưa thực hiện (Tổng hợp › Doanh thu chưa thực hiện): luỹ kế theo lịch trừ số đã phân bổ.',
   costing: 'Kết chuyển 621/622/627 sang 154 và nhập kho thành phẩm theo giá thành.',
-  recalc: 'Tính lại giá xuất kho bình quân cả tháng cho hàng xuất bán, xuất dùng.',
+  recalc: 'Tính lại giá xuất kho bình quân cả tháng cho hàng xuất bán, xuất dùng. Có sản xuất: chạy lại sau Tính giá thành để thành phẩm đã bán có giá vốn theo giá thành mới.',
   fxbook: 'Tỷ giá ghi sổ: sau khi sửa, xoá, huỷ hoặc ghi lùi ngày chứng từ ngoại tệ, quy đổi lại các chứng từ ngoại tệ sau đó (trước khi đánh giá tỷ giá cuối tháng).',
   fx: 'Đánh giá lại số dư ngoại tệ (tiền, phải thu, phải trả, vay) theo tỷ giá cuối tháng: lãi vào 515, lỗ vào 635; số dư VND còn lại khi nguyên tệ đã hết là chênh lệch đã thực hiện.',
   'loan-interest': 'Nợ 635 / Có 335 theo từng khế ước vay: dư nợ gốc từng ngày × lãi suất / 365 (trừ phần lãi đã ghi chi phí trong tháng).',
@@ -142,8 +142,10 @@ export function PeriodEndScreen() {
   const jobs = status?.jobs ?? [];
   const steps: (JobStatus | 'recalc' | 'fxbook')[] = [
     ...jobs.filter((j) => j.job === 'retained'),
-    ...jobs.filter((j) => j.job === 'depreciation' || j.job === 'allocation' || j.job === 'deferred-revenue' || j.job === 'costing'),
+    ...jobs.filter((j) => j.job === 'depreciation' || j.job === 'allocation' || j.job === 'deferred-revenue'),
+    // Giá xuất kho trước giá thành: nguyên vật liệu xuất sản xuất (621) phải có giá đúng trước khi tính giá thành.
     'recalc',
+    ...jobs.filter((j) => j.job === 'costing'),
     ...jobs.filter((j) => j.job === 'loan-interest' || j.job === 'rebate-accrual'),
     ...(fxBook?.mode === 'book' ? (['fxbook'] as const) : []),
     ...jobs.filter((j) => j.job === 'fx'),

@@ -81,7 +81,7 @@
   (đã sửa 15/12: hạn mức nợ kiểm cả khi tự ghi sổ sau duyệt; hoá đơn nháp theo đơn tính ở đơn mở, trừ chính chứng từ đang kiểm); thư nhắc nợ gửi theo hôm nay, xem trước theo ngày chọn (DebtSettlementEndpoints ~251); chi tiết tuổi nợ / in biên bản ở DebtAgingScreen theo ô đang gõ;
   bù trừ công nợ dừng khi gặp hoá đơn bị chặn, phân bổ tay điền cả hoá đơn bị chặn; màn đề xuất thanh toán / bù trừ không chọn được TK con của 131 / 331; sửa, xoá, nhập thay công nợ đầu kỳ đã đối trừ không cảnh báo;
   Đặt hạn hiện ở chứng từ API từ chối, chữ và số ngày trả trước sai cho 136 / 138; ô chọn TK sổ công nợ hiện cả 133 / 333 / 334, danh sách đối tượng theo vai trò; xoá nhóm đối tượng làm mất hạn mức nhóm không cảnh báo; in tối đa 300, gửi tối đa 200.
-  Lỗi nhỏ phát hiện khi soạn Tổng hợp (chưa sửa): **thứ tự Tính giá thành / Tính giá xuất kho** ở Thực hiện cuối kỳ ngược với gợi ý Danh mục khoá sổ (CloseChecklistEndpoints ~880) — cần người dùng xác nhận nghiệp vụ;
+  Lỗi nhỏ phát hiện khi soạn Tổng hợp (chưa sửa): ~~thứ tự Tính giá thành / Tính giá xuất kho~~ (15/12 người dùng chốt: Tính giá xuất kho trước Tính giá thành — đã đổi ở Thực hiện cuối kỳ);
   Phiếu kế toán: sửa bút toán huỷ ngoại tệ làm mất số VND cố định (nên chặn sửa chứng từ có reversal_of); Đánh lại số: nút Xem trước không khoá theo quyền ghi sổ;
   AccountSummaryScreen ghi "bấm đúp xem sổ chi tiết" nhưng nhóm vụ việc / mã thống kê không mở; Báo cáo số dư TK / tiểu khoản bù trừ số dư lưỡng tính (khác bảng CĐPS);
   số dư ban đầu dồn vào "(không vụ việc)"; S44 lọc vụ việc bỏ số dư ban đầu; Sổ nhật ký chung không mở chứng từ gốc; Sổ chữ T bấm TK đối ứng không lọc;
