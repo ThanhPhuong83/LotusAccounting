@@ -336,7 +336,7 @@ Ghi việc chuyển hàng giữa các vị trí (ngăn, kệ) trong cùng một 
 - Ít nhất một dòng, tối đa 500 dòng; số lượng lớn hơn 0, tối đa 3 số lẻ.
 - Mỗi dòng phải có Từ vị trí hoặc Đến vị trí, hai vị trí phải khác nhau và cùng thuộc kho của phiếu.
 - Mặt hàng phải có theo dõi kho; ngày không trước ngày bắt đầu sử dụng.
-- Tồn từng vị trí không âm ở bất kỳ ngày nào; lấy từ phần chưa xếp vị trí thì phần này phải còn đủ tại ngày phiếu.
+- Tồn từng vị trí không âm ở bất kỳ ngày nào; lấy từ phần chưa xếp vị trí thì phần này phải còn đủ tại ngày phiếu. Phiếu lùi ngày không được làm thiếu hàng chưa xếp ở các ngày sau.
 - Vị trí bật chặn sức chứa thì không chuyển vượt.
 - Xoá phiếu mà làm một vị trí bị âm vì hàng đã lấy đi tiếp thì bị chặn.
 
@@ -524,7 +524,7 @@ Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng c�
 - Giá, tồn tối thiểu, tồn tối đa không âm; tồn tối đa (khác 0) không nhỏ hơn tồn tối thiểu.
 - Bảo hành 0–240 tháng; thời gian mua / sản xuất 0–365 ngày.
 - Tài khoản phải là tài khoản chi tiết đang dùng.
-- Đã có phát sinh nhập xuất: không bật theo dõi serial. Đã có phát sinh hoặc tồn đầu kỳ: không bật / tắt theo dõi lô, không chuyển thành Dịch vụ — lập mã hàng mới.
+- Đã có phát sinh nhập xuất: không bật / tắt theo dõi serial; đã xuất hoặc chuyển kho không chọn lô thì không đổi sang giá đích danh. Đã có phát sinh hoặc tồn đầu kỳ: không bật / tắt theo dõi lô, không chuyển thành Dịch vụ — lập mã hàng mới.
 - Đơn vị quy đổi: tối đa 10 đơn vị; hệ số lớn hơn 0, khác 1, tối đa 6 số lẻ; chỉ một mặc định bán, một mặc định mua.
 - Mặt hàng đã dùng trên chứng từ không xoá được — bỏ tick Đang sử dụng.
 
@@ -680,7 +680,7 @@ Khai hàng loạt vị trí trong kho và xếp hàng đang "chưa xếp vị tr
 - Chỉ ghi khi không còn dòng lỗi nào: có một dòng lỗi là không dòng nào được ghi.
 - Kho, vị trí, mặt hàng phải có sẵn; dịch vụ không xếp vị trí được; trùng kho + mã vị trí trong tệp vị trí là lỗi.
 - Ngày không trước ngày bắt đầu dùng phần mềm.
-- Hàng chưa xếp vị trí của kho tại ngày đó phải đủ; thiếu thì cả nhóm cùng kho, cùng ngày báo lỗi và ghi rõ số thiếu.
+- Hàng chưa xếp vị trí của kho tại ngày đó và các ngày sau phải đủ; thiếu thì cả nhóm cùng kho, cùng ngày báo lỗi và ghi rõ số thiếu.
 - Vị trí bật chặn mà vượt sức chứa thì báo lỗi.
 
 # Lưu ý
@@ -730,7 +730,7 @@ Nhập số lượng và giá trị hàng tồn kho tại ngày bắt đầu dù
 - Sau khi đổi, tồn kho không được âm ở bất kỳ ngày nào; serial đã xuất thì không bỏ được.
 
 # Lưu ý
-! Bấm Thêm cho mặt hàng + kho + số lô đã có thì phần mềm ghi đè số lượng và giá trị cũ, không cộng thêm.
+! Mặt hàng + kho + số lô đã có thì nút Thêm báo lỗi: chọn dòng đó rồi bấm Sửa. Nhập từ Excel thì số trong tệp thay số cũ, không cộng thêm.
 ! Sửa tồn đầu kỳ khi đã có chứng từ xuất thì phải chạy lại [[inventory/recalc-cost]] từ tháng đầu.
 - Hàng tồn đầu kỳ nằm ở "chưa xếp vị trí"; xếp lên kệ ở [[inventory/bin-import]].
 

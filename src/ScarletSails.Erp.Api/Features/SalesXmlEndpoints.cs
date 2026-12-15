@@ -204,7 +204,7 @@ public static class SalesXmlEndpoints
                     }
                     else if (m?.NewService == true)
                     {
-                        var code = $"DV{await conn.ExecuteScalarAsync<int>("select count(*) + 1 from items where company_id = @companyId", new { companyId }, tx):00000}";
+                        var code = await TradeEndpoints.NextItemCodeAsync(conn, tx, companyId, "DV");
                         itemId = await conn.ExecuteScalarAsync<int>("""
                             insert into items(company_id, code, name, unit, item_type, vat_rate, sale_price) values (@companyId, @code, @name, @unit, 'service', @vat, @price) returning id
                             """, new { companyId, code, name = l.Name.Length > 300 ? l.Name[..300] : l.Name, unit = string.IsNullOrWhiteSpace(l.Unit) ? "Lần" : l.Unit,

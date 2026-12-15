@@ -493,11 +493,11 @@ export function OrderScreen({ kind }: { kind: Kind }) {
           rowMenu={(r) => [
             { label: 'Sửa', icon: <Pencil size={14} />, onClick: () => setEditor({ id: r.id }), disabled: !canEdit },
             ...(quote || rfq
-              ? [{ label: rfq ? 'Lập đơn mua hàng' : 'Lập đơn đặt hàng', icon: <ClipboardList size={14} />, onClick: () => makeOrder(r), disabled: !canEdit || !!r.converted_order_no }]
+              ? [{ label: rfq ? 'Lập đơn mua hàng' : 'Lập đơn đặt hàng', icon: <ClipboardList size={14} />, onClick: () => makeOrder(r), disabled: !canEdit || r.status === 'cancelled' || !!r.converted_order_no }]
               : req
                 ? [{ label: 'Lập báo giá NCC', icon: <FilePlus2 size={14} />, onClick: () => makeRfq(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' },
                   { label: 'So sánh báo giá…', icon: <Scale size={14} />, onClick: () => setCompareOf(r) }]
-                : [{ label: sale ? 'Lập hoá đơn bán' : 'Lập hoá đơn mua', icon: <FileCheck2 size={14} />, onClick: () => makeInvoice(r), disabled: !canEdit }]),
+                : [{ label: sale ? 'Lập hoá đơn bán' : 'Lập hoá đơn mua', icon: <FileCheck2 size={14} />, onClick: () => makeInvoice(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' }]),
             ...(so ? [
               { label: 'Lập phiếu giao hàng', icon: <Truck size={14} />, onClick: () => makeDelivery(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' },
               { label: 'Đối tượng tập hợp chi phí…', icon: <Target size={14} />, onClick: () => setJobOf(r) },

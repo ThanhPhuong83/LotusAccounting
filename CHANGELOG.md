@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-15 — Chặn các thao tác làm hỏng dữ liệu kho, đơn hàng
+- Mặt hàng đã xuất không chọn lô thì không đổi sang giá đích danh được. Trước đây đổi xong thì tính giá xuất kho của cả đơn vị bị dừng.
+- Không tắt được theo dõi serial khi mặt hàng đã có phát sinh kho hoặc đã khai serial đầu kỳ.
+- Tồn kho đầu kỳ: bấm Thêm cho dòng đã có thì báo lỗi, không ghi đè số cũ.
+- Điều chuyển vị trí, xếp hàng vào vị trí lùi ngày: báo lỗi khi làm thiếu hàng chưa xếp vị trí ở các ngày sau.
+- Hạn mức nợ và hạn thanh toán của khách hàng, nhà cung cấp không nhận số âm.
+- Đơn đã huỷ không lập được phiếu giao hàng, hoá đơn mới. Xoá đơn bán lập từ báo giá thì báo giá dùng lại được.
+- Nhập XML tạo mặt hàng, dịch vụ mới không còn lỗi trùng mã tự sinh.
+
 ## 2026-12-15 — Kịch bản thử lô lắp ráp / tháo dỡ
 - Sửa kịch bản thử t073 theo cách hiện số lô đầu kỳ hiện nay. Phần mềm không thay đổi.
 

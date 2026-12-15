@@ -255,6 +255,7 @@ public static class BinEndpoints
         int? oldWh = null;
         List<int> oldItems = [];
         string no;
+        var isNew = id is null;
         if (id is int mid)
         {
             var old = await conn.QuerySingleOrDefaultAsync<(string No, int Wh)>("select move_no, warehouse_id from bin_moves where id = @mid and company_id = @companyId for update",
@@ -286,20 +287,30 @@ public static class BinEndpoints
         var pairs = itemIds.Select(x => (x, i.WarehouseId)).Concat(oldWh is int ow ? oldItems.Select(x => (x, ow)) : []).ToList();
         await EnsureBinBalancesAsync(conn, tx, companyId, pairs);
         foreach (var itemId in lines.Where(l => l.FromBinId is null).Select(l => l.ItemId).Distinct())
-        {
-            var pool = await conn.ExecuteScalarAsync<decimal>($"""
-                with {FlowSql}
-                select coalesce(sum(q), 0) from flow where item_id = @itemId and warehouse_id = @w and bin_id is null and d <= @date::date
-                """, new { companyId, itemId, w = i.WarehouseId, date }, tx);
-            if (pool < 0)
-            {
-                var code = await conn.ExecuteScalarAsync<string>("select code from items where id = @itemId", new { itemId }, tx);
-                throw new ErpException($"{code}: hàng chưa xếp vị trí ngày {date:dd'/'MM'/'yyyy} không đủ (thiếu {(-pool).ToString("#,0.###", CultureInfo.GetCultureInfo("vi-VN"))}).");
-            }
-        }
-        await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "bin_moves", id!.Value, no);
+            await EnsureUnbinnedAsync(conn, tx, companyId, itemId, i.WarehouseId, date, id!.Value);
+        await Audit.WriteAsync(conn, tx, companyId, userId, isNew ? "create" : "update", "bin_moves", id!.Value, no);
         await tx.CommitAsync();
         return new { id, move_no = no };
+    }
+
+    /// <summary>
+    /// Hàng lấy từ "chưa xếp vị trí" phải còn đủ tại ngày điều chuyển; phiếu lùi ngày không được làm thiếu hàng chưa xếp ở các ngày sau
+    /// (ngày sau đã thiếu sẵn từ trước — chứng từ xuất không ghi vị trí — thì không tính cho phiếu này).
+    /// </summary>
+    internal static async Task EnsureUnbinnedAsync(IDbConnection conn, IDbTransaction tx, int companyId, int itemId, int warehouseId, DateTime date, int moveId)
+    {
+        var taken = await conn.ExecuteScalarAsync<decimal>(
+            "select coalesce(sum(case when from_bin_id is null then quantity else -quantity end), 0) from bin_move_lines where move_id = @moveId and item_id = @itemId and (from_bin_id is null or to_bin_id is null)",
+            new { moveId, itemId }, tx);
+        var bad = await conn.QueryFirstOrDefaultAsync<(DateTime Day, decimal Balance)?>($"""
+            with {FlowSql},
+            x as (select greatest(d, @date::date) as d, sum(q) as q from flow where item_id = @itemId and warehouse_id = @warehouseId and bin_id is null group by 1),
+            r as (select d, sum(q) over (order by d) as bal from x)
+            select d::timestamp, bal from r where bal < 0 and (d = @date::date or bal + @taken >= 0) order by d limit 1
+            """, new { companyId, itemId, warehouseId, date, taken }, tx);
+        if (bad is not { } b) return;
+        var code = await conn.ExecuteScalarAsync<string>("select code from items where id = @itemId", new { itemId }, tx);
+        throw new ErpException($"{code}: hàng chưa xếp vị trí ngày {b.Day:dd'/'MM'/'yyyy} không đủ (thiếu {(-b.Balance).ToString("#,0.###", CultureInfo.GetCultureInfo("vi-VN"))}).");
     }
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

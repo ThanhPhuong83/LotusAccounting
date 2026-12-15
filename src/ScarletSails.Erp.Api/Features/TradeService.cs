@@ -573,6 +573,12 @@ public sealed class TradeService(Db db)
                 "select currency from orders where id = @oid and company_id = @companyId and kind in ('SO', 'PO')", new { oid, companyId }, tx)
                 ?? throw new ErpException("Chỉ gắn được đơn đặt hàng / đơn mua hàng của đơn vị đang làm việc (không gắn báo giá, đề nghị mua hàng).");
             if (orderCurrency != currency) throw new ErpException($"Đơn hàng lập bằng {orderCurrency}, chứng từ phải cùng loại tiền.");
+            // Đơn đã huỷ: không giao / nhận / lập hoá đơn mới theo đơn (chứng từ đã gắn đơn từ trước vẫn sửa được; trả lại, giảm giá không chặn).
+            if ((def.Kind is TradeKind.Sale or TradeKind.Purchase || input.Delivery)
+                && await conn.ExecuteScalarAsync<string?>("""
+                    select order_no from orders where id = @oid and status = 'cancelled' and not exists(select 1 from vouchers where id = @self and order_id = @oid)
+                    """, new { oid, self = id ?? 0L }, tx) is { } cancelledNo)
+                throw new ErpException($"Đơn hàng {cancelledNo} đã huỷ — mở lại đơn trước khi lập chứng từ theo đơn.", 409);
         }
         await ValidateSources(conn, tx, companyId, id, def, input.PartnerId, postingDate, lines);
         var lotInfo = await LotExpiryAsync(conn, tx, companyId, def, postingDate, lines, inputLines);

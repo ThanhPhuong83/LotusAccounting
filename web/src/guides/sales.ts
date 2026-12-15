@@ -128,6 +128,7 @@ Lập, theo dõi đơn đặt hàng của khách: mặt hàng, số lượng, gi
 - Hoá đơn nháp lập theo đơn chưa tính là đã lập hoá đơn (hiện riêng ở cột Trên HĐ nháp); nhưng Lập hoá đơn đơn bán không lấy lại phần đã nằm trên hoá đơn nháp — mở hoá đơn nháp để ghi sổ.
 
 # Phần mềm tự kiểm tra
+- Đơn đã huỷ: không lập phiếu giao hàng, hoá đơn theo đơn; chuyển đơn về Đang thực hiện trước. Xoá đơn lập từ báo giá thì báo giá trở lại Chờ khách, lập đơn khác được.
 - Phải chọn khách hàng; ngày giao không được trước ngày đặt; NV bán hàng phải là đối tượng đánh dấu nhân viên.
 - Hạn mức nợ: khi lưu đơn Đang thực hiện làm tăng số đơn, ở chế độ chặn mà vượt hạn mức hoặc khách nợ quá hạn thì không lưu; người có quyền duyệt vượt được hỏi Duyệt vượt (ghi nhật ký). Đổi trạng thái sang Đang thực hiện trên danh sách cũng kiểm như vậy.
 - Đơn đã lập hoá đơn (kể cả hoá đơn nháp): chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê; không đổi dòng hàng, loại tiền, hợp đồng; không xoá được — chuyển trạng thái Huỷ.

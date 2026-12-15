@@ -171,6 +171,7 @@ Lập, theo dõi đơn mua hàng gửi nhà cung cấp: mặt hàng, số lượ
 - Chứng từ mua nháp lập theo đơn chưa tính là đã nhận hoá đơn (hiện riêng ở cột Trên HĐ nháp); nhưng Lập hoá đơn mua không lấy lại phần đã nằm trên chứng từ nháp — mở chứng từ nháp để ghi sổ.
 
 # Phần mềm tự kiểm tra
+- Đơn đã huỷ: không lập hoá đơn mua theo đơn; chuyển đơn về Đang thực hiện trước.
 - Phải chọn nhà cung cấp và mặt hàng cho mọi dòng; ngày giao không trước ngày đặt; tỷ giá lớn hơn 0, tối đa 4 số lẻ.
 - Vụ việc, khoản mục phí phải thuộc đơn vị (khoản mục phí đang dùng). Hợp đồng phải cùng nhà cung cấp, đang thực hiện.
 - Đơn đã lập hoá đơn (kể cả chứng từ nháp): chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê; không đổi dòng hàng, loại tiền, hợp đồng, đề nghị; không xoá được — chuyển Huỷ.

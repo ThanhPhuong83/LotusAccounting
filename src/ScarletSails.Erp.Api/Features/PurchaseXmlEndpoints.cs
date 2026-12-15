@@ -423,7 +423,7 @@ public static class PurchaseXmlEndpoints
                         var code = string.IsNullOrWhiteSpace(l.Code) ? null : l.Code.Trim();
                         if (code is null || code.Length > 40 || await conn.ExecuteScalarAsync<bool>("select exists(select 1 from items where company_id = @companyId and code = @code)",
                                 new { companyId, code }, tx))
-                            code = $"X{await conn.ExecuteScalarAsync<int>("select count(*) + 1 from items where company_id = @companyId", new { companyId }, tx):00000}";
+                            code = await TradeEndpoints.NextItemCodeAsync(conn, tx, companyId, "X");
                         itemId = await conn.ExecuteScalarAsync<int>("""
                             insert into items(company_id, code, name, unit, item_type, expense_account, vat_rate, purchase_price)
                             values (@companyId, @code, @name, @unit, @type, @expense, @vat, @price) returning id

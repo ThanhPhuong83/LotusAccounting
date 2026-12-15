@@ -579,7 +579,7 @@ function OpeningForm({ row, onClose, onSaved }: { row: OpeningRow | null; onClos
       const lotNo = v.lot_no.trim();
       await post('/item-openings', {
         item_id: v.item_id, warehouse_id: v.warehouse_id, quantity: v.quantity ?? 0, value: v.value ?? 0,
-        lot_no: lotNo || null, lot_date: lotNo ? v.lot_date : null, expiry_date: v.expiry_date,
+        lot_no: lotNo || null, lot_date: lotNo ? v.lot_date : null, expiry_date: v.expiry_date, create_only: !row,
       });
       toast('Đã lưu.');
       onSaved();

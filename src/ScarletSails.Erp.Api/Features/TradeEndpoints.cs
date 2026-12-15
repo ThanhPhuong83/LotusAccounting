@@ -5,8 +5,9 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
+/// <param name="CreateOnly">Thêm mới từ màn hình: đã có dòng cùng mặt hàng, kho, lô thì báo lỗi thay vì ghi đè.</param>
 public sealed record OpeningStockInput(int ItemId, int WarehouseId, decimal Quantity, decimal Value, string? LotNo = null, DateTime? LotDate = null,
-    DateTime? ExpiryDate = null);
+    DateTime? ExpiryDate = null, bool CreateOnly = false);
 public sealed record RecalcInput(DateTime From, DateTime To);
 /// <param name="Uom">Đơn vị quy đổi (140); Quantity / UnitPrice khi đó là UomQuantity / UomPrice theo đơn vị này.</param>
 public sealed record OrderLineInput(int ItemId, string? Description, decimal Quantity, decimal? UnitPrice,
@@ -180,6 +181,8 @@ public static class TradeEndpoints
             var existing = await conn.ExecuteScalarAsync<int?>("""
                 select id from item_openings where company_id = @companyId and item_id = @ItemId and warehouse_id = @WarehouseId and coalesce(lot_no, '') = coalesce(@lotNo, '')
                 """, new { companyId, input.ItemId, input.WarehouseId, lotNo }, tx);
+            if (input.CreateOnly && existing is not null)
+                throw new ErpException($"Đã có tồn đầu kỳ của {items[input.ItemId].Code} ở kho này{(lotNo is null ? "" : $", lô {lotNo}")} — chọn dòng đó rồi bấm Sửa.", 409);
             if (existing is int ex) await LotStore.EnsureOpeningFreeAsync(conn, tx, companyId, input.ItemId, ex);
             var lotUsed = await conn.ExecuteScalarAsync<decimal>("""
                 select coalesce(sum(t.quantity), 0) from trade_lines t join item_openings o on o.id = t.source_opening_id
@@ -284,6 +287,17 @@ public static class TradeEndpoints
             throw new ErpException("Tính giá xuất phải là bình quân, nhập trước xuất trước hoặc đích danh.");
         v["cost_method"] = type == "service" ? "average" : method;
         if (type == "service") v["track_expiry"] = false;
+        // Đổi sang đích danh khi đã xuất không chỉ ra lô: tính lại giá xuất không biết lấy giá lô nào → cả đơn vị không tính giá được.
+        if ((string)v["cost_method"]! == "specific" && v.TryGetValue("id", out var cmv) && cmv is int cmItem
+            && await conn.ExecuteScalarAsync<string?>("select cost_method from items where id = @cmItem and company_id = @companyId", new { cmItem, companyId }) is { } oldMethod
+            && oldMethod != "specific"
+            && await conn.ExecuteScalarAsync<string?>("""
+                select v.voucher_type || ' ' || v.voucher_no from trade_lines t join vouchers v on v.id = t.voucher_id
+                where t.item_id = @cmItem and v.status = 'posted' and v.voucher_type = any(@types) and not v.price_only
+                  and t.source_line_id is null and t.source_opening_id is null and t.delivery_line_id is null
+                order by v.posting_date, v.id limit 1
+                """, new { cmItem, types = (string[])[.. TradeTypes.ConsumeTypes, "CK"] }) is { } noLot)
+            throw new ErpException($"Mặt hàng đã xuất / chuyển kho không chọn lô (chứng từ {noLot}) — không đổi sang giá đích danh được. Hãy lập mã hàng mới tính giá đích danh.");
         // Serial, bảo hành (144): dịch vụ không theo dõi serial; bật theo dõi khi mặt hàng đã có phát sinh kho thì hàng đang tồn không có serial → không bán được.
         if (type == "service") v["track_serial"] = false;
         // Kiểm tra chất lượng khi nhập (158): chỉ hàng tồn kho; bật / tắt áp cho phiếu nhập ghi sổ từ nay.
@@ -309,6 +323,13 @@ public static class TradeEndpoints
             && !await conn.ExecuteScalarAsync<bool>("select track_serial from items where id = @itemId and company_id = @companyId", new { itemId, companyId })
             && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from stock_entries where item_id = @itemId)", new { itemId }))
             throw new ErpException("Mặt hàng đã có phát sinh nhập / xuất kho — hàng đang tồn không có serial. Hãy lập mã hàng mới để theo dõi serial.");
+        if (v["track_serial"] is false && v.TryGetValue("id", out var offv) && offv is int offItem
+            && await conn.ExecuteScalarAsync<bool>("select track_serial from items where id = @offItem and company_id = @companyId", new { offItem, companyId })
+            && await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from stock_entries where item_id = @offItem)
+                    or exists(select 1 from opening_serials x join item_openings o on o.id = x.opening_id where o.item_id = @offItem)
+                """, new { offItem }))
+            throw new ErpException("Mặt hàng theo dõi serial đã có phát sinh kho hoặc đã khai serial đầu kỳ — không tắt được (mất dấu serial đang tồn, đã bán, bảo hành).");
         // Thông số hoạch định nhu cầu vật tư (147).
         v["lead_time_days"] ??= 0;
         if (v["lead_time_days"] is int lt && (lt < 0 || lt > 365)) throw new ErpException("Thời gian mua / sản xuất từ 0 đến 365 ngày.");
@@ -346,6 +367,15 @@ public static class TradeEndpoints
                 """, new { id }))
             throw new ErpException("Mặt hàng đã có tồn kho/phát sinh nhập xuất, không chuyển thành dịch vụ được.");
     }
+
+    /// <summary>Mã mặt hàng tự sinh (tiền tố + 5 chữ số): bắt đầu từ số mặt hàng hiện có + 1, bỏ qua mã đã dùng (đã xoá bớt mặt hàng, mã gõ tay).</summary>
+    internal static async Task<string> NextItemCodeAsync(IDbConnection conn, IDbTransaction tx, int companyId, string prefix)
+        => await conn.ExecuteScalarAsync<string?>("""
+            with c as (select count(*) as n from items where company_id = @companyId)
+            select x.code from c, lateral (select @prefix || case when k < 100000 then lpad(k::text, 5, '0') else k::text end as code
+                                           from generate_series(c.n + 1, 2 * c.n + 2) k) x
+            where not exists (select 1 from items i where i.company_id = @companyId and i.code = x.code) limit 1
+            """, new { companyId, prefix }, tx) ?? throw new ErpException("Không sinh được mã mặt hàng.");
 
     private static async Task EnsureStartPeriodOpen(IDbConnection conn, IDbTransaction tx, int companyId)
     {
@@ -809,13 +839,13 @@ public static class TradeEndpoints
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where source_order_id = @id and kind = 'PO')", new { id }))
                 throw new ErpException("Báo giá nhà cung cấp đã lập đơn mua, không xoá được.", 409);
             var (request, quote) = await conn.QuerySingleOrDefaultAsync<(int?, int?)>(
-                "select request_id, source_order_id from orders where id = @id and kind = 'PO'", new { id });
+                "select request_id, source_order_id from orders where id = @id and kind in ('PO', 'SO')", new { id });
             var n = await conn.ExecuteAsync("delete from orders where id = @id and company_id = @c", new { id, c = ctx.CompanyId() });
             if (n == 0) throw new ErpException("Không tìm thấy đơn hàng.", 404);
             await RefreshRequestAsync(conn, null, request);
-            // Xoá đơn mua lập từ báo giá NCC → báo giá chọn lại được.
+            // Xoá đơn lập từ báo giá (đơn bán ← báo giá, đơn mua ← báo giá NCC) → báo giá chọn lại được.
             if (quote is int q)
-                await conn.ExecuteAsync("update orders set status = 'open' where id = @q and kind = 'RQ' and status = 'done'", new { q });
+                await conn.ExecuteAsync("update orders set status = 'open' where id = @q and kind in ('RQ', 'QT') and status = 'done'", new { q });
             await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "delete", "order", id);
             return Results.Ok();
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();

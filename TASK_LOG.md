@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — TODO_AI đợt 1: chốt chặn dữ liệu kho, đơn hàng, danh mục
+- Mặt hàng: không đổi sang giá đích danh khi đã xuất / chuyển không chọn lô (trước đây tính giá xuất cả đơn vị dừng); không tắt theo dõi serial khi đã có phát sinh.
+- Tồn đầu kỳ: `create_only` từ nút Thêm, trùng dòng thì 409. Điều chuyển vị trí: `BinEndpoints.EnsureUnbinnedAsync` kiểm cả ngày sau, dùng chung với nhập Excel; nhật ký ghi đúng create / update.
+- Đối tượng: chặn hạn mức nợ, hạn thanh toán âm. Đơn huỷ: chặn phiếu giao, hoá đơn mới theo đơn. Xoá đơn bán lập từ báo giá: báo giá mở lại. `TradeEndpoints.NextItemCodeAsync`: mã DV / X tự sinh bỏ qua mã đã dùng.
+- Kiểm trên API tạm 5191: t287 (mới) 65 OK; t019, t029, t056, t073, t114, t125, t140, t141, t162, t164, t165, t176, t182, t183, t187, t191–t194, t198, t206, t282, t286 không BAD; dotnet test 1604/1604; tsc, guides-check OK. Chưa mở trình duyệt (phần web chỉ đổi điều kiện bật nút chuột phải và thêm một trường gửi lên).
+
 ## 2026-12-15 — Claude — Sửa kịch bản thử t073 (lô lắp ráp / tháo dỡ)
 - Kịch bản nhập lô đầu kỳ số "L-DK" nhưng chờ nhãn "Tồn đầu kỳ". Phần mềm đúng: có số lô thì hiện số lô, không có mới hiện "Tồn đầu kỳ". Sửa kỳ vọng ở 2 chỗ, không đổi mã phần mềm.
 - Kiểm trên API tạm 5191: t073 chạy hết, 51 OK, 0 BAD. Đã dọn dữ liệu thử, dừng API tạm.

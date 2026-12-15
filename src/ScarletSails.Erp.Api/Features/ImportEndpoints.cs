@@ -487,23 +487,8 @@ public static class ImportEndpoints
                         insert into bin_move_lines(move_id, line_no, item_id, from_bin_id, to_bin_id, quantity, note) values (@moveId, @n, @Item, null, @Bin, @Qty, @Note)
                         """, new { moveId, n = ++n, x.Item, x.Bin, x.Qty, x.Note }, tx);
                 // Hàng chưa xếp vị trí tại ngày phải đủ (từng mặt hàng).
-                foreach (var it in g.GroupBy(x => x.Item))
-                {
-                    var pool = await conn.ExecuteScalarAsync<decimal>("""
-                        select coalesce(sum(q), 0) from (
-                            select quantity as q from item_openings where company_id = @companyId and item_id = @item and warehouse_id = @wh
-                            union all
-                            select qty_in - qty_out from stock_entries where company_id = @companyId and item_id = @item and warehouse_id = @wh and bin_id is null and posting_date <= @d::date
-                            union all
-                            select case when l.to_bin_id is null then l.quantity when l.from_bin_id is null then -l.quantity else 0 end
-                            from bin_moves m join bin_move_lines l on l.move_id = m.id
-                            where m.company_id = @companyId and m.warehouse_id = @wh and l.item_id = @item and m.move_date <= @d::date
-                        ) x
-                        """, new { companyId, item = it.Key, wh = g.Key.Wh, d = g.Key.Date }, tx);
-                    if (pool < 0)
-                        throw new ErpException($"{it.First().ItemCode}: hàng chưa xếp vị trí ngày {g.Key.Date:dd'/'MM'/'yyyy} không đủ " +
-                                               $"(thiếu {(-pool).ToString("#,0.###", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))}).");
-                }
+                foreach (var item in g.Select(x => x.Item).Distinct())
+                    await BinEndpoints.EnsureUnbinnedAsync(conn, tx, companyId, item, g.Key.Wh, g.Key.Date, moveId);
                 await BinEndpoints.EnsureBinBalancesAsync(conn, tx, companyId, g.Select(x => (x.Item, g.Key.Wh)));
                 await tx.ReleaseAsync("g");
                 result.AddRange(g.Select(x => new ImportRowResult(x.Row, x.Key, "create", $"phiếu {no}")));

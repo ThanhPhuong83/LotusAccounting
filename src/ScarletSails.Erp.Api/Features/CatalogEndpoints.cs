@@ -92,6 +92,8 @@ public static class CatalogEndpoints
         {
             if (v["is_customer"] is false && v["is_supplier"] is false && v["is_employee"] is false)
                 throw new ErpException("Chọn ít nhất một vai trò: khách hàng, nhà cung cấp hoặc nhân viên.");
+            if (v.GetValueOrDefault("credit_limit") is decimal cl && cl < 0) throw new ErpException("Hạn mức nợ không được âm.");
+            if (v.GetValueOrDefault("payment_terms_days") is int td && td < 0) throw new ErpException("Hạn thanh toán (ngày) không được âm.");
             if (v.GetValueOrDefault("group_id") is int gid && !await conn.ExecuteScalarAsync<bool>(
                     "select exists(select 1 from partner_groups where id = @gid and company_id = @companyId)", new { gid, companyId }))
                 throw new ErpException("Nhóm đối tượng không thuộc đơn vị đang làm việc.");
