@@ -111,7 +111,7 @@ Lập, sửa, ghi sổ và in phiếu xuất kho (XK): xuất nguyên vật li�
 
 # Lưu ý
 ! Phần mềm kiểm tra tồn theo từng ngày, không chỉ số tồn hiện tại: hàng nhập ngày 10 thì không xuất được ngày 8.
-! Phiếu xuất do lắp ráp, gia công ngoài, kiểm kê lập cũng nằm trong danh sách này. Phiếu của lệnh lắp ráp, gia công chỉ bỏ được ở màn của lệnh.
+! Phiếu xuất do lắp ráp, gia công ngoài, kiểm kê lập cũng nằm trong danh sách này. Các phiếu đó chỉ bỏ được ở màn của lệnh, biên bản đã lập ra chúng.
 - Giá vốn trên phiếu in trước khi tính giá cuối tháng có thể thay đổi.
 - Phiếu thuộc quy trình phê duyệt ở [[sys/approval-rules]] phải được duyệt mới ghi sổ.
 
@@ -246,11 +246,17 @@ Lập biên bản kiểm kê một kho: phần mềm chụp số tồn sổ sác
 - Mọi dòng phải có số thực tế, không âm; còn sót thì báo số mặt hàng chưa nhập.
 - Kỳ của ngày kiểm kê chưa khoá sổ; phiếu xuất hàng thiếu không được làm tồn âm ở ngày sau.
 - Thiếu mặt hàng tính giá đích danh hoặc theo dõi lô: phải lập [[inventory/issues]] bằng tay để chọn lô, rồi kiểm kê lại.
-- Biên bản đã xử lý không sửa, không xoá được.
+- Thừa, thiếu mặt hàng theo dõi serial, hoặc thừa mặt hàng theo dõi hạn dùng: lập phiếu nhập, xuất kho bằng tay để ghi serial, hạn dùng, rồi kiểm kê lại.
+- Biên bản đã xử lý không sửa, không xoá được; các phiếu do biên bản lập cũng không sửa, bỏ ghi sổ, xoá lẻ được.
+
+# Huỷ xử lý
+1. Mở biên bản Đã xử lý, bấm Huỷ xử lý (cần quyền ghi sổ chứng từ), xác nhận.
+2. Phần mềm xoá phiếu nhập hàng thừa, phiếu xuất hàng thiếu, phiếu điều chuyển vị trí của biên bản; biên bản về Đang kiểm, giữ nguyên số đã đếm.
+3. Sửa số thực tế rồi xử lý lại, hoặc xoá biên bản.
+- Không huỷ được khi kỳ đã khoá sổ, hoặc hàng thừa đã xuất tiếp làm tồn âm.
 
 # Lưu ý
 ! Sổ sách chỉ chụp một lần khi lập biên bản. Phiếu ghi thêm sau đó có ngày đến hết ngày kiểm kê không cập nhật vào biên bản: xoá biên bản đang kiểm và lập lại.
-! Không xoá phiếu xử lý chênh lệch ở màn phiếu nhập, phiếu xuất: biên bản vẫn ở trạng thái Đã xử lý và không lập lại phiếu được.
 
 # Liên quan
 - [[inventory/cycle-count]], [[inventory/by-warehouse]], [[inventory/bin-stock]], [[inventory/bin-moves]].`;
@@ -335,7 +341,7 @@ Ghi việc chuyển hàng giữa các vị trí (ngăn, kệ) trong cùng một 
 
 # Lưu ý
 ! Ghi đúng ngày chuyển thực tế. Nếu hàng chuyển đến ngăn ngày 10 thì phiếu xuất ngày 8 không lấy được ở ngăn đó.
-- Kiểm kê theo vị trí ở [[inventory/stocktakes]] tự lập phiếu điều chuyển khi hàng để nhầm ngăn; các phiếu này cũng hiện trong danh sách. Không nên sửa, xoá chúng.
+- Kiểm kê theo vị trí ở [[inventory/stocktakes]] tự lập phiếu điều chuyển khi hàng để nhầm ngăn; các phiếu này cũng hiện trong danh sách nhưng chỉ bỏ được bằng Huỷ xử lý ở biên bản kiểm kê.
 - Muốn mọi phiếu nhập, xuất, chuyển kho phải ghi vị trí: bật Bắt buộc ghi vị trí của kho ở [[inventory/warehouses]].
 
 # Liên quan

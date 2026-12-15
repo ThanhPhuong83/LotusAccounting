@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-15 — Kiểm kê kho: Huỷ xử lý
+- Biên bản đã xử lý có nút **Huỷ xử lý**: xoá các phiếu do biên bản lập, đưa về Đang kiểm để sửa số đếm và xử lý lại. Phiếu do kiểm kê lập không còn xoá lẻ được ở màn khác.
+- Thừa / thiếu mặt hàng theo serial, thừa mặt hàng theo hạn dùng: phần mềm báo lập phiếu tay để ghi serial, hạn dùng.
+
 ## 2026-12-15 — Sửa lỗi: Đề xuất thanh toán theo hạn
 - Báo rõ nhà cung cấp có khoản đã trả / ứng trước chưa đối trừ; không cho trả quá số còn nợ sau khi trừ khoản đó (tránh trả trùng).
 

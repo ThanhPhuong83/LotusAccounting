@@ -18,7 +18,7 @@ public static class StockEndpoints
 {
     private sealed record Head(int Id, string StocktakeNo, DateTime StocktakeDate, int WarehouseId, string Status, bool ByBin, bool Cycle, bool Blind);
     private sealed record Line(int ItemId, string ItemCode, string CostMethod, decimal SystemQty, decimal SystemValue, decimal? ActualQty, decimal PurchasePrice,
-        int? BinId, string? BinCode);
+        int? BinId, string? BinCode, bool TrackSerial, bool TrackExpiry);
     internal sealed record SysLine(int ItemId, int? BinId, decimal Qty, decimal Value);
     private sealed record BinQty(int ItemId, int? BinId, decimal Qty);
 
@@ -236,7 +236,8 @@ public static class StockEndpoints
             await BinEndpoints.SkipCapacityCheckAsync(conn, tx);
             var lines = (await conn.QueryAsync<Line>("""
                 select l.item_id as "ItemId", i.code as "ItemCode", case when i.track_lot then 'specific' else i.cost_method end as "CostMethod", l.system_qty as "SystemQty", l.system_value as "SystemValue",
-                       l.actual_qty as "ActualQty", i.purchase_price as "PurchasePrice", l.bin_id as "BinId", b.code as "BinCode"
+                       l.actual_qty as "ActualQty", i.purchase_price as "PurchasePrice", l.bin_id as "BinId", b.code as "BinCode",
+                       i.track_serial as "TrackSerial", i.track_expiry as "TrackExpiry"
                 from stocktake_lines l join items i on i.id = l.item_id left join warehouse_bins b on b.id = l.bin_id
                 where l.stocktake_id = @id order by i.code, b.code nulls first
                 """, new { id }, tx)).ToList();
@@ -260,6 +261,13 @@ public static class StockEndpoints
             var specific = minus.Where(m => m.L.CostMethod == "specific").Select(m => m.L.ItemCode).Distinct().ToList();
             if (specific.Count > 0)
                 throw new ErpException($"Mặt hàng tính giá đích danh / theo dõi lô bị thiếu ({string.Join(", ", specific)}): lập phiếu xuất kho bằng tay để chọn lô, rồi kiểm kê lại.");
+            // Serial, hạn dùng: biên bản chỉ có số lượng — tự lập phiếu sẽ lệch danh sách serial / thiếu hạn dùng của lô.
+            var serial = plus.Select(x => x.L).Concat(minus.Select(x => x.L)).Where(l => l.TrackSerial).Select(l => l.ItemCode).Distinct().ToList();
+            if (serial.Count > 0)
+                throw new ErpException($"Mặt hàng theo dõi serial bị thừa / thiếu ({string.Join(", ", serial)}): lập phiếu nhập / xuất kho bằng tay để ghi serial, rồi kiểm kê lại.");
+            var expiry = plus.Where(x => x.L.TrackExpiry).Select(x => x.L.ItemCode).Distinct().ToList();
+            if (expiry.Count > 0)
+                throw new ErpException($"Mặt hàng theo dõi hạn dùng bị thừa ({string.Join(", ", expiry)}): lập phiếu nhập kho bằng tay để ghi hạn dùng của lô, rồi kiểm kê lại.");
             long? surplusId = null, shortageId = null;
             int? moveId = null;
             string? moveNo = null;
@@ -299,6 +307,32 @@ public static class StockEndpoints
                 surplus_voucher_no = nos.FirstOrDefault(x => x.Id == surplusId).No, shortage_voucher_no = nos.FirstOrDefault(x => x.Id == shortageId).No,
                 surplus_lines = plus.Count, shortage_lines = minus.Count, bin_move_no = moveNo, move_lines = moves.Count,
             });
+        }).RequirePerm(Perm.VoucherPost);
+
+        // Huỷ xử lý: xoá phiếu thừa / thiếu / điều chuyển của biên bản trong một giao dịch, biên bản về "Đang kiểm" (giữ số đếm) để sửa và xử lý lại.
+        g.MapPost("/{id:int}/undo", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var h = await HeadAsync(conn, tx, companyId, id);
+            if (h.Status != "done") throw new ErpException("Biên bản chưa xử lý chênh lệch.");
+            await VoucherService.EnsurePeriodOpen(conn, tx, companyId, h.StocktakeDate);
+            var x = await conn.QuerySingleAsync<(long? Surplus, long? Shortage, int? Move)>(
+                "select surplus_voucher_id, shortage_voucher_id, bin_move_id from stocktakes where id = @id", new { id }, tx);
+            await conn.ExecuteAsync("""
+                update stocktakes set status = 'draft', surplus_voucher_id = null, shortage_voucher_id = null, bin_move_id = null, updated_by = @u, updated_at = now()
+                where id = @id
+                """, new { id, u = ctx.UserId() }, tx);
+            // Trả hàng thiếu về kho trước, rồi mới bỏ phiếu hàng thừa (hàng thừa đã xuất tiếp thì báo tồn âm, không huỷ được).
+            if (x.Shortage is long sh) await TradeService.DeleteInTxAsync(conn, tx, companyId, sh);
+            if (x.Surplus is long su) await TradeService.DeleteInTxAsync(conn, tx, companyId, su);
+            var items = (await conn.QueryAsync<int>("select distinct item_id from stocktake_lines where stocktake_id = @id", new { id }, tx)).ToList();
+            if (x.Move is int mv) await conn.ExecuteAsync("delete from bin_moves where id = @mv and company_id = @companyId", new { mv, companyId }, tx);
+            await BinEndpoints.EnsureBinBalancesAsync(conn, tx, companyId, items.Select(i => (i, h.WarehouseId)));
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "undo", "stocktake", id, h.StocktakeNo);
+            await tx.CommitAsync();
+            return Results.Ok();
         }).RequirePerm(Perm.VoucherPost);
 
         var r = api.MapGroup("/reports").RequireAuthorization().CompanyScope();

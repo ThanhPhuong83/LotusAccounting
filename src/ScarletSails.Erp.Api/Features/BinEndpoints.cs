@@ -216,6 +216,7 @@ public static class BinEndpoints
             var m = await conn.QuerySingleOrDefaultAsync<(string No, int Wh)>("select move_no, warehouse_id from bin_moves where id = @id and company_id = @companyId for update",
                 new { id, companyId }, tx);
             if (m.No is null) throw new ErpException("Không tìm thấy phiếu điều chuyển vị trí.", 404);
+            await EnsureNotStocktakeAsync(conn, tx, id);
             var items = (await conn.QueryAsync<int>("select distinct item_id from bin_move_lines where move_id = @id", new { id }, tx)).ToList();
             await conn.ExecuteAsync("delete from bin_moves where id = @id", new { id }, tx);
             await EnsureBinBalancesAsync(conn, tx, companyId, items.Select(x => (x, m.Wh)));
@@ -223,6 +224,13 @@ public static class BinEndpoints
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.VoucherEdit);
+    }
+
+    /// <summary>Phiếu điều chuyển do xử lý kiểm kê lập: chỉ bỏ bằng Huỷ xử lý ở biên bản.</summary>
+    private static async Task EnsureNotStocktakeAsync(IDbConnection conn, IDbTransaction tx, int moveId)
+    {
+        if (await conn.ExecuteScalarAsync<string?>("select stocktake_no from stocktakes where bin_move_id = @moveId limit 1", new { moveId }, tx) is { } no)
+            throw new ErpException($"Phiếu này do biên bản kiểm kê {no} lập — hãy Huỷ xử lý ở màn Kiểm kê kho.", 409);
     }
 
     private static async Task<object> SaveMoveAsync(Db db, int companyId, int userId, int? id, BinMoveInput i)
@@ -252,6 +260,7 @@ public static class BinEndpoints
             var old = await conn.QuerySingleOrDefaultAsync<(string No, int Wh)>("select move_no, warehouse_id from bin_moves where id = @mid and company_id = @companyId for update",
                 new { mid, companyId }, tx);
             if (old.No is null) throw new ErpException("Không tìm thấy phiếu điều chuyển vị trí.", 404);
+            await EnsureNotStocktakeAsync(conn, tx, mid);
             oldWh = old.Wh;
             oldItems = (await conn.QueryAsync<int>("select distinct item_id from bin_move_lines where move_id = @mid", new { mid }, tx)).ToList();
             no = Clean(i.MoveNo) ?? old.No;

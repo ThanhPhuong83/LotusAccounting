@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCheck, ClipboardCheck, Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { CheckCheck, ClipboardCheck, Pencil, Plus, RefreshCw, Save, Trash2, Undo2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -275,6 +275,26 @@ export function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClos
     }
   }
 
+  async function undo() {
+    const x = d?.header;
+    if (!x) return;
+    const docs = [x.surplus_voucher_no, x.shortage_voucher_no, x.bin_move_no].filter(Boolean).join(', ');
+    if (!(await confirmDialog(<>Huỷ xử lý biên bản <b>{x.stocktake_no}</b>?{docs && <> Các phiếu <b>{docs}</b> bị xoá;</>} biên bản về trạng thái đang kiểm, giữ nguyên số đã đếm.</>,
+      { danger: true, okText: 'Huỷ xử lý' }))) return;
+    setErr('');
+    setBusy(true);
+    try {
+      await post(`/stocktakes/${id}/undo`, {});
+      toast(`Đã huỷ xử lý ${x.stocktake_no}.`);
+      onChanged();
+      await load();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const h = d?.header;
   return (
     <Dialog title={h ? `${h.cycle ? 'Kiểm kê luân phiên' : 'Kiểm kê'} ${h.stocktake_no} — kho ${h.warehouse_code}${byBin ? ' theo vị trí' : ''}${h.blind ? ' · đếm mù' : ''} · ${fmtDate(h.stocktake_date)}${done ? ' (đã xử lý)' : ''}` : 'Kiểm kê kho'} onClose={onClose}
@@ -282,6 +302,7 @@ export function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClos
       footer={<>
         {err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{hidden ? 'Đếm mù — số sổ sách hiện khi đã nhập đủ số thực tế và lưu' : <>Thừa {fmtMoney(surplus)} · thiếu {fmtMoney(shortage)}{todo > 0 ? ` · còn ${todo} dòng chưa đếm` : ''}{byBin ? ' · theo từng vị trí (cộng các vị trí mới là chênh lệch thật)' : ''}</>}{h?.cycle ? ' · dòng vượt dung sai của nhóm phải ghi nguyên nhân / kết quả đếm lại' : ''}</span>}
         <button className="btn" onClick={onClose}>Đóng</button>
+        {done && <button className="btn btn-danger" disabled={busy || !can('voucher.post')} onClick={undo}><Undo2 size={15} /> Huỷ xử lý</button>}
         {!done && <button className="btn" disabled={busy || !can('voucher.edit')} onClick={doSave}><Save size={15} /> Lưu</button>}
         {!done && <button className="btn btn-primary" disabled={busy || !can('voucher.post')} onClick={finish}><ClipboardCheck size={15} /> Xử lý chênh lệch</button>}
       </>}>

@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Kiểm kê kho: Huỷ xử lý; chặn xoá lẻ phiếu do kiểm kê lập
+- Trước đây xoá được phiếu NK / XK / điều chuyển của biên bản ở màn phiếu → biên bản "Đã xử lý" mất phiếu, không lập lại được. Nay `EnsureNotPeriodEnd`, `BinEndpoints` chặn (409), bỏ bằng `POST /stocktakes/{id}/undo` (một giao dịch; kiểm khoá kỳ, tồn âm, lô, vị trí; nhật ký "undo").
+- Xử lý chênh lệch: mặt hàng theo serial thừa / thiếu, theo hạn dùng thừa → báo lập phiếu tay (trước đây ghi sổ thiếu serial → tồn lệch danh sách serial).
+- Kiểm: live t031, t192 (thêm bước), t032, t195, t216 OK; UI **erp-286** TẤT CẢ OK; tsc OK.
+
 ## 2026-12-15 — Claude — Sửa: đề xuất thanh toán không báo khoản ứng trước, cho trả quá số còn nợ
 - `/ap/due-invoices`: advances lấy p.Advance (chỉ > 0 khi không còn hoá đơn nợ) nên cảnh báo không bao giờ hiện → nay là số đã tạm trừ chưa đối trừ đích danh (AutoPaid).
 - `/ap/pay-batch`: chặn trả quá Còn nợ sau khi trừ ứng trước (trước đây chỉ so số chưa đối trừ đích danh → trả trùng được).

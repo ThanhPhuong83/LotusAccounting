@@ -111,6 +111,9 @@ public sealed class TradeService(Db db)
         // Kiểm tra chất lượng khi nhập (158): chứng từ do xử lý hàng không đạt lập chỉ huỷ bằng huỷ xử lý.
         await QcStore.EnsureNotDispositionAsync(conn, tx, id);
         await MaintenanceStore.EnsureVoucherFreeAsync(conn, tx, id);
+        // Kiểm kê: phiếu thừa / thiếu chỉ bỏ bằng Huỷ xử lý — xoá lẻ thì biên bản "Đã xử lý" mất phiếu mà không lập lại được.
+        if (await conn.ExecuteScalarAsync<string?>("select stocktake_no from stocktakes where surplus_voucher_id = @id or shortage_voucher_id = @id limit 1", new { id }, tx) is { } kk)
+            throw new ErpException($"Phiếu này do biên bản kiểm kê {kk} lập — hãy Huỷ xử lý ở màn Kiểm kê kho.", 409);
         // Gia công ngoài (161): chứng từ do lệnh gia công lập chỉ sửa / xoá qua màn Gia công ngoài.
         await SubcontractEndpoints.EnsureVoucherFreeAsync(conn, tx, id);
     }

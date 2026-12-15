@@ -150,6 +150,15 @@ if step in ("run", "ui"):
     rows = call("GET", f"/reports/bin-stock?date=2026-12-31&warehouseId={k1}")
     got = sorted((r["item_code"], r["bin_code"] or "-", float(r["quantity"])) for r in rows)
     check(got == [("A", "A1", 8.0), ("A", "A2", 3.0), ("A", "A3", 4.0), ("B", "A2", 5.0), ("C", "A1", 2.0)], f"tồn theo vị trí sau kiểm kê {got}")
+    # Phiếu điều chuyển do kiểm kê lập không xoá lẻ; Huỷ xử lý bỏ cả ba phiếu, xử lý lại ra đúng tồn cũ.
+    c, m = err("DELETE", f"/bin-moves/{h['bin_move_id']}", None)
+    check(c == 409 and "Huỷ xử lý" in m, "không xoá lẻ phiếu điều chuyển của kiểm kê")
+    call("POST", f"/stocktakes/{sid}/undo", {})
+    check(sql(f"select count(*) from bin_moves where id = {h['bin_move_id']}") == "0", "huỷ xử lý xoá phiếu điều chuyển")
+    call("POST", f"/stocktakes/{sid}/finish", {})
+    again = sorted((r["item_code"], r["bin_code"] or "-", float(r["quantity"])) for r in call("GET", f"/reports/bin-stock?date=2026-12-31&warehouseId={k1}"))
+    check(again == got, "xử lý lại: tồn theo vị trí như cũ")
+    h = call("GET", f"/stocktakes/{sid}")["header"]   # phiếu mới sau khi xử lý lại
 
     # 4) Biên bản không theo vị trí: không nhận dòng có vị trí; xử lý như cũ.
     s2 = call("POST", "/stocktakes", {"date": "2026-12-11", "warehouse_id": k1, "by_bin": False})

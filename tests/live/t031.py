@@ -160,6 +160,34 @@ if step == "run":
     call("PUT", f"/stocktakes/{kid}", {"description": None, "members": None, "lines": []}, expect=400)
     call("DELETE", f"/stocktakes/{kid}", expect=400)
 
+    # ---- Phiếu do biên bản lập không xoá / bỏ ghi sổ lẻ; Huỷ xử lý trả lại trạng thái trước, xử lý lại được.
+    for v in (nk, xk):
+        call("DELETE", f"/trade-vouchers/{v}", expect=409)
+        call("POST", f"/trade-vouchers/{v}/unpost", None, expect=409)
+    call("PUT", "/periods/2026/12", {"locked": True})
+    call("POST", f"/stocktakes/{kid}/undo", {}, expect=(400, 409))
+    call("PUT", "/periods/2026/12", {"locked": False})
+    check(sql(f"select count(*) from vouchers where id in ({nk},{xk})") == "2", "kỳ khoá: không huỷ xử lý, phiếu còn nguyên")
+    call("POST", f"/stocktakes/{kid}/undo", {})
+    check(sql(f"select count(*) from vouchers where id in ({nk},{xk})") == "0" and sql(f"select status from stocktakes where id = {kid}") == "draft", "huỷ xử lý: xoá cả hai phiếu, biên bản về đang kiểm")
+    sbw = {(r["item_code"], r["warehouse_code"]): r["quantity"] for r in call("GET", "/reports/stock-by-warehouse?date=2026-12-08") if r["warehouse_code"] == "K1"}
+    check(sbw == {("A1", "K1"): 7, ("B1", "K1"): 19, ("D1", "K1"): 2}, "huỷ xử lý: tồn về như trước kiểm kê")
+    call("POST", f"/stocktakes/{kid}/undo", {}, expect=400)
+    r = call("POST", f"/stocktakes/{kid}/finish", {})
+    sbw = {(r["item_code"], r["warehouse_code"]): r["quantity"] for r in call("GET", "/reports/stock-by-warehouse?date=2026-12-08") if r["warehouse_code"] == "K1"}
+    check(r["surplus_lines"] == 2 and r["shortage_lines"] == 1 and sbw == {("A1", "K1"): 8, ("B1", "K1"): 17, ("D1", "K1"): 2, ("F1", "K1"): 3}, "xử lý lại được, tồn = thực tế")
+
+    # ---- Hàng theo serial / hạn dùng thừa: biên bản không ghi được serial, hạn dùng → báo lập phiếu tay.
+    for code, flag in (("SE1", "track_serial"), ("HD1", "track_expiry")):
+        sql(f"insert into items(company_id, code, name, unit, item_type, {flag}) values ({cid}, '{code}', 'Hang {code}', 'Cai', 'goods', true)")
+        iid = int(sql(f"select id from items where company_id = {cid} and code = '{code}'"))
+        kx = call("POST", "/stocktakes", {"date": "2026-12-08", "warehouse_id": wh["K1"]})["id"]
+        rows = [{"item_id": l["item_id"], "actual_qty": l["system_qty"]} for l in call("GET", f"/stocktakes/{kx}")["lines"]]
+        call("PUT", f"/stocktakes/{kx}", {"description": None, "members": None, "lines": rows + [{"item_id": iid, "actual_qty": 2}]})
+        e = call("POST", f"/stocktakes/{kx}/finish", {}, expect=400)
+        check(code in e["message"] and "bằng tay" in e["message"], f"{code}: {e['message']}")
+        call("DELETE", f"/stocktakes/{kx}")
+
     k2 = call("POST", "/stocktakes", {"date": "2026-12-08", "warehouse_id": wh["K1"]})["id"]
     call("PUT", f"/stocktakes/{k2}", {"description": None, "members": None, "lines": [
         {"item_id": it["A1"], "actual_qty": 8}, {"item_id": it["B1"], "actual_qty": 17}, {"item_id": it["D1"], "actual_qty": 1}, {"item_id": it["F1"], "actual_qty": 3}]})
