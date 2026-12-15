@@ -1,0 +1,142 @@
+/** Hướng dẫn chuẩn — phân hệ Trợ lý AI (ai/...). Quy ước: docs/HUONG_DAN_MAN_HINH.md. */
+const g: Record<string, string> = {};
+
+g['ai/assistant'] = `# Màn này dùng để làm gì
+Hỏi trợ lý AI về số liệu kế toán bằng tiếng Việt thường ngày, ví dụ "doanh thu tháng này so với tháng trước", "khách nào nợ quá hạn nhiều nhất". Trợ lý tự tra số liệu trong phần mềm theo quyền của bạn rồi trả lời. Nếu quản trị bật, trợ lý còn đề xuất được chứng từ nháp, danh mục, việc CRM để bạn duyệt.
+
+# Trước khi bắt đầu
+- Cần quyền dùng trợ lý AI. Quản trị đã cấu hình nhà cung cấp và bật chức năng AI ở [[ai/admin]]. Nếu chưa, ô nhập ghi "Trợ lý chưa sẵn sàng".
+- Mỗi người có hạn mức token mỗi tháng; dòng ghi chú cuối màn cho biết đã dùng bao nhiêu.
+
+# Các bước thực hiện
+1. Bấm "Hội thoại mới" (hoặc bấm một câu hỏi gợi ý).
+2. Gõ câu hỏi, Enter để gửi (Shift+Enter để xuống dòng). Trợ lý hiện "Đang tra số liệu…" rồi trả lời. Bấm nút dừng để ngừng trả lời; phần đã viết được giữ lại.
+3. Bấm vào khung tra cứu dưới câu trả lời để xem trợ lý đã dùng công cụ nào, với điều kiện gì.
+4. Hỏi tiếp trong cùng hội thoại để đào sâu. Mở lại hội thoại cũ ở cột trái; xoá bằng biểu tượng thùng rác.
+5. Đề xuất của trợ lý (lập chứng từ nháp, thêm danh mục, tạo việc chăm sóc, phiếu yêu cầu…): xem thẻ đề xuất rồi bấm Duyệt hoặc Từ chối. Nút "N đề xuất chờ bạn duyệt" gom mọi đề xuất chưa xử lý.
+6. "Lịch hỏi định kỳ" (khi quản trị cho phép):
+   - Đặt Tên lịch, Tần suất (hằng ngày / tuần / tháng), Giờ, Câu hỏi.
+   - Chọn có gửi email kết quả cho bạn không.
+   - Mỗi lần chạy tạo một hội thoại "[Lịch] …".
+
+# Các ô / cột chính
+- Dòng ghi chú cuối màn ghi:
+  - nhà cung cấp và mô hình đang dùng; có che thông tin nhận diện hay không;
+  - số token đã dùng trong tháng / hạn mức;
+  - số tài liệu trong kho kiến thức;
+  - số công cụ tra cứu bạn dùng được theo quyền.
+
+# Phần mềm tự kiểm tra
+- Trợ lý chỉ dùng công cụ tra cứu mà bạn có quyền tương ứng.
+- Trợ lý không tự lập, không ghi sổ: đề xuất chỉ thực hiện khi bạn bấm Duyệt. Lúc duyệt, phần mềm kiểm lại quyền của bạn và các giới hạn quản trị đặt. Đề xuất quá hạn thì hết hiệu lực.
+- Chứng từ lập từ đề xuất là bản nháp; ghi sổ vẫn làm trên màn chứng từ.
+- Lịch hỏi chạy bằng quyền hiện tại của bạn và không tự duyệt đề xuất. Bạn mất quyền dùng trợ lý hoặc bị khoá thì lịch tự tạm dừng.
+- Câu hỏi chứa từ khoá bị quản trị chặn sẽ bị từ chối, không gửi tới AI.
+
+# Lưu ý
+! Câu hỏi và số liệu trợ lý tra được sẽ gửi tới nhà cung cấp AI để soạn trả lời. Kiểm tra lại số liệu quan trọng trên sổ sách trước khi dùng.
+
+# Liên quan
+- [[ai/insights]], [[ai/anomalies]].`;
+
+g['ai/insights'] = `# Màn này dùng để làm gì
+Nhờ trợ lý AI đọc số liệu của kỳ rồi viết bản nhận xét tình hình tài chính bằng tiếng Việt cho giám đốc. Số liệu gồm kết quả kinh doanh, bảng cân đối, tiền, công nợ và chứng từ bất thường. Màn này cũng mở được từ phân hệ Phân tích: [[analysis/report]].
+
+# Trước khi bắt đầu
+- Cần quyền "Nhận xét tình hình tài chính" của AI.
+- Nhà cung cấp AI đã cấu hình và chức năng AI đang bật ([[ai/admin]]); còn hạn mức token. Nếu chưa, màn báo đỏ và chỉ xem được số liệu.
+- Số liệu kỳ đã ghi sổ đủ, đã thực hiện cuối kỳ — nhận xét chỉ tốt khi số liệu đúng.
+
+# Các bước thực hiện
+1. Chọn kỳ (Kỳ nhanh hoặc Từ ngày, Đến ngày).
+2. Bấm Xem. Trợ lý đọc số liệu và viết nhận xét; trong lúc chờ màn ghi "Trợ lý đang đọc số liệu và viết nhận xét…".
+3. "Xem số liệu gửi AI": xem đúng phần số liệu tổng hợp (dạng JSON) đã gửi đi.
+4. Bấm Chép để chép bản nhận xét.
+
+# Các ô / cột chính
+- Cuối bản nhận xét ghi mô hình AI đã viết, số token đọc và viết. Số token này trừ vào hạn mức tháng của bạn.
+
+# Lưu ý
+! Nhận xét do AI soạn từ sổ sách — cần kiểm tra trước khi gửi.
+- Chỉ số liệu tổng hợp được gửi đi; thông tin nhận diện được che theo cài đặt Bảo vệ dữ liệu.
+
+# Liên quan
+- [[analysis/ratios]], [[ai/anomalies]], [[ai/assistant]].`;
+
+g['ai/anomalies'] = `# Màn này dùng để làm gì
+Soát xét sổ sách tìm chứng từ có dấu hiệu bất thường theo quy tắc cố định (không dùng AI), để kế toán trưởng kiểm tra trước khi khoá sổ. Trợ lý AI cũng dùng kết quả này khi trả lời và khi viết nhận xét tài chính.
+
+# Trước khi bắt đầu
+- Cần quyền xem báo cáo.
+- Số ngày "nháp tồn lâu" và ngưỡng "chi tiền mặt lớn" khai ở [[sys/settings]].
+
+# Các bước thực hiện
+1. Chọn kỳ (mặc định tháng này), bấm Xem.
+2. Bấm nút của từng dấu hiệu để lọc (nút ghi mức và số lượng); "Tất cả" để xem hết.
+3. Bấm đúp một dòng để mở chứng từ, sửa hoặc giải trình.
+
+# Các ô / cột chính
+- Các dấu hiệu, theo mức:
+  - Cao: trùng số hoá đơn mua của cùng nhà cung cấp; trùng ký hiệu + số hoá đơn bán; quỹ tiền mặt bị âm (theo từng TK 111x: số ngày âm trong kỳ, ngày âm đầu tiên, số âm lớn nhất).
+  - Trung bình: bán dưới giá vốn (doanh thu thuần của hoá đơn nhỏ hơn giá vốn); hoá đơn mua có thuế GTGT nhưng thiếu số hoá đơn hoặc người bán chưa có mã số thuế.
+  - Thấp: chứng từ nháp tồn quá số ngày quy định chưa ghi sổ; phiếu chi tiền mặt từ ngưỡng chi tiền mặt lớn trở lên.
+- Chứng từ / TK: số chứng từ; với quỹ âm là tài khoản tiền mặt.
+- Chi tiết: lý do cụ thể (số lần trùng, doanh thu so với giá vốn, số ngày nháp…).
+
+# Lưu ý
+- Trùng hoá đơn xét trên mọi chứng từ đã ghi sổ, chỉ cần ít nhất một chứng từ nằm trong kỳ. Nháp tồn lâu tính đến hôm nay.
+- Dấu hiệu chỉ để kiểm tra, không phải lúc nào cũng là sai — ví dụ bán dưới giá vốn có thể do khuyến mại. Bán dưới giá vốn chỉ đúng khi đã tính giá xuất kho.
+- Hoá đơn mua thiếu thông tin sẽ khó khấu trừ thuế GTGT đầu vào.
+
+# Liên quan
+- [[tax/risky-purchases]], [[cash/cash-book]], [[ai/insights]].`;
+
+g['ai/admin'] = `# Màn này dùng để làm gì
+Quản trị toàn bộ chức năng AI. Gồm: nhà cung cấp và mô hình AI, cấu hình trợ lý, kho kiến thức, hạn mức token, quyền AI theo vai trò, trợ lý lập chứng từ, bảo vệ dữ liệu gửi đi, thống kê và nhật ký sử dụng.
+
+# Trước khi bắt đầu
+- Cần quyền quản trị AI. Có khoá API của nhà cung cấp AI (hoặc dịch vụ AI chạy trên chính máy chủ).
+
+# Các bước thực hiện
+1. Thẻ Nhà cung cấp AI:
+   - Cấu hình "Mặc định hệ thống"; đơn vị nào cần khác thì bấm "Cấu hình riêng".
+   - Chọn Mẫu có sẵn, Loại, Mô hình, Địa chỉ, Khoá API, Mức suy nghĩ, Số token trả lời tối đa mỗi lượt (256–64000), Đang dùng.
+   - Bấm "Kiểm tra kết nối".
+2. Thẻ Hạn mức người dùng:
+   - Tick "Bật chức năng AI", đặt Hạn mức mặc định (token / người / tháng, 0 là không giới hạn), Lưu.
+   - Chọn người, bấm "Sửa hạn mức" để đặt hạn mức riêng hoặc tạm ngừng.
+3. Thẻ Quyền AI theo vai trò: cấp quyền Hỏi đáp số liệu, Nhận xét tài chính, Quản trị AI, Lập chứng từ nháp qua trợ lý cho từng vai trò.
+4. Thẻ Cấu hình trợ lý (chung hoặc riêng từng đơn vị):
+   - Tên trợ lý, Lời chào, Câu hỏi gợi ý.
+   - Hướng dẫn thêm cho trợ lý (không ghi đè được các quy tắc cố định của phần mềm).
+   - Giới hạn ký tự tài liệu ghim; tắt bớt công cụ tra cứu.
+5. Thẻ Kho kiến thức:
+   - Tải tệp .txt, .md, .docx, .pdf (PDF phải có lớp chữ). Chọn phạm vi chung hoặc riêng đơn vị, xem lại chữ đọc được rồi lưu.
+   - Ghim tài liệu ngắn, quan trọng để gửi kèm mọi câu hỏi.
+6. Thẻ Trợ lý lập chứng từ (theo đơn vị):
+   - Bật, chọn loại đề xuất và loại chứng từ được đề xuất.
+   - Cho phép lịch hỏi định kỳ; đặt tổng tiền tối đa mỗi đề xuất, số giờ đề xuất còn hiệu lực.
+7. Thẻ Bảo vệ dữ liệu: chọn thông tin cần che trước khi gửi (email, số điện thoại, CCCD / CMND, số tài khoản ngân hàng, mã số thuế, tên khách hàng / nhà cung cấp); nhập từ khoá chặn câu hỏi.
+8. Thẻ Thống kê sử dụng và Nhật ký: chọn khoảng ngày để xem token theo người / chức năng, kết quả, lỗi.
+
+# Các ô / cột chính
+- Thứ tự dùng nhà cung cấp: cấu hình riêng của đơn vị (đang bật) → mặc định hệ thống → cấu hình máy chủ.
+- Khoá API lưu mã hoá, chỉ hiện 4 ký tự cuối; để trống khi sửa là giữ khoá đang lưu.
+- Hạn mức: lọc Người có quyền AI / Gần hết hạn mức (≥ 80%) / Hết hạn mức / Tất cả.
+- Nhật ký: Thời điểm, Người dùng, Đơn vị, Chức năng, Kết quả, Mô hình, Token đọc / viết, Số chỗ đã che, Thời gian, Lỗi / lý do.
+
+# Phần mềm tự kiểm tra
+- Địa chỉ nhà cung cấp bắt buộc https; chỉ được dùng http cho dịch vụ chạy trên chính máy chủ ERP.
+- Trợ lý không tự lập chứng từ: chỉ đề xuất, người hỏi duyệt. Lúc duyệt, phần mềm kiểm cấu hình thẻ Trợ lý lập chứng từ và quyền của người duyệt (quyền lập chứng từ qua trợ lý, quyền lập chứng từ, phạm vi dữ liệu).
+- Câu hỏi chứa từ khoá chặn bị từ chối, không gửi đi, nhật ký ghi "Chặn theo từ khoá". So khớp nguyên từ, không phân biệt hoa thường và dấu.
+
+# Lưu ý
+! Số liệu hỏi đáp được gửi tới nhà cung cấp đã chọn. Dùng dịch vụ chạy trên chính máy chủ (localhost) nếu không muốn dữ liệu ra ngoài.
+- Số tiền, số lượng không bị che; người hỏi vẫn thấy tên thật trong câu trả lời.
+- Đổi quyền AI theo vai trò xong, người dùng phải đăng nhập lại mới có hiệu lực.
+- Nhật ký không ghi nội dung câu hỏi (nội dung nằm trong hội thoại của từng người).
+
+# Liên quan
+- [[ai/assistant]], [[ai/insights]].`;
+
+export default g;

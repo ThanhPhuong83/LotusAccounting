@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn Phân tích (4 màn) + Trợ lý AI (4 màn)
+- `web/src/guides/analysis.ts` — 4 màn dùng chung màn với gl/ratios, sales/charts, gl/mgmt-reports, ai/insights: tóm tắt thao tác + liên kết hướng dẫn đầy đủ ở màn gốc.
+- `web/src/guides/ai.ts` — hỏi đáp số liệu (hội thoại, đề xuất chờ duyệt, lịch hỏi định kỳ, giới hạn quyền công cụ), nhận xét tài chính, soát xét chứng từ bất thường (7 dấu hiệu theo mã, ngưỡng ở Tuỳ chọn đơn vị), quản trị AI (9 thẻ: nhà cung cấp, cấu hình, kho kiến thức, hạn mức, quyền, trợ lý lập chứng từ, bảo vệ dữ liệu, thống kê, nhật ký). Không ghi tên nhà cung cấp AI. Tổng 338 / 363.
+- Kiểm: `node tests/guides-check.mjs` OK; tsc OK.
+
 ## 2026-12-15 — Claude — ERP-GUIDES: hướng dẫn chuẩn nhóm Báo cáo (22 màn)
 - `web/src/guides/report.ts` — trung tâm báo cáo (tìm, yêu thích, dùng gần đây, bộ lọc đã lưu), báo cáo tự thiết kế (nguồn, cộng nhóm, so sánh kỳ, lọc cố định, cột tự tính tối đa 10, vai trò), dashboard BI (tối đa 12 ô, 4 dạng, kỳ tương đối, quyền theo từng ô), phân quyền báo cáo (bật / tắt, chỉ xem, giới hạn vai trò / người, báo cáo lương bảo mật, nhật ký xem / xuất); 18 mục "Nhóm báo cáo" sinh từ một hàm chung kèm báo cáo chính của từng phân hệ (theo danh mục báo cáo ở máy chủ). Tổng 330 / 363.
 - Kiểm: `node tests/guides-check.mjs` OK; tsc OK.

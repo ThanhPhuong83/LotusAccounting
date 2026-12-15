@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Hướng dẫn theo màn hình: Phân tích, Trợ lý AI
+- Nút "?" có hướng dẫn chi tiết cho các màn phân tích tài chính, hỏi đáp số liệu, nhận xét tình hình tài chính, soát xét chứng từ bất thường và quản trị AI.
+
 ## 2026-12-15 — Hướng dẫn theo màn hình: Báo cáo
 - Nút "?" có hướng dẫn chi tiết cho trung tâm báo cáo, báo cáo tự thiết kế, dashboard BI, phân quyền báo cáo và từng nhóm báo cáo theo phân hệ.
 
