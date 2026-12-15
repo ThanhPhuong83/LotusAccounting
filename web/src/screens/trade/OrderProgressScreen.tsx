@@ -9,6 +9,8 @@ type ProgRow = {
   partner_id: number; partner_code: string; partner_name: string; salesperson_name: string | null; line_no: number;
   item_code: string; item_name: string; unit: string; quantity: number; invoiced_qty: number; remaining_qty: number;
   ordered_value: number; invoiced_value: number; remaining_value: number; days_late: number; vouchers: string | null;
+  /** Hoá đơn nháp theo dòng đơn: chưa tính là đã lập hoá đơn, hiện riêng để ghi sổ. */
+  draft_qty: number; draft_vouchers: string | null;
 };
 type Params = Range & { status: string; onlyOpen: boolean; byOrder: boolean };
 type Agg = ProgRow & { key: string; lines: number };
@@ -41,6 +43,7 @@ export function OrderProgressScreen({ kind }: { kind: 'SO' | 'PO' }) {
       a.ordered_value += Number(r.ordered_value); a.invoiced_value += Number(r.invoiced_value); a.remaining_value += Number(r.remaining_value);
       a.days_late = Math.max(a.days_late, r.days_late);
       a.vouchers = [...new Set([a.vouchers, r.vouchers].filter(Boolean).join(', ').split(', '))].join(', ') || null;
+      a.draft_vouchers = [...new Set([a.draft_vouchers, r.draft_vouchers].filter(Boolean).join(', ').split(', '))].join(', ') || null;
     }
     return [...m.values()];
   }, [data, params.byOrder]);
@@ -64,6 +67,7 @@ export function OrderProgressScreen({ kind }: { kind: 'SO' | 'PO' }) {
         { key: 'quantity', title: 'SL đặt', type: 'number', decimals: 3, width: 86, total: true },
         { key: 'invoiced_qty', title: sale ? 'SL đã xuất HĐ' : 'SL đã nhận HĐ', type: 'number', decimals: 3, width: 100, total: true },
         { key: 'remaining_qty', title: 'SL còn lại', type: 'number', decimals: 3, width: 90, total: true },
+        { key: 'draft_qty', title: 'SL trên HĐ nháp', type: 'number', decimals: 3, width: 100, total: true },
       );
     }
     cols.push(
@@ -75,6 +79,7 @@ export function OrderProgressScreen({ kind }: { kind: 'SO' | 'PO' }) {
         render: (r) => (r.days_late > 0 ? <span className="text-err">{r.days_late} ngày</span> : ''),
       },
       { key: 'vouchers', title: 'Hoá đơn', width: 150 },
+      { key: 'draft_vouchers', title: 'HĐ nháp (chưa tính)', width: 140 },
       { key: 'status', title: 'Trạng thái', width: 110, value: (r) => STATUS[r.status] ?? r.status },
     );
     return cols;
@@ -102,7 +107,7 @@ export function OrderProgressScreen({ kind }: { kind: 'SO' | 'PO' }) {
       <div className="report-head">
         <h2>{sale ? 'TÌNH HÌNH THỰC HIỆN ĐƠN ĐẶT HÀNG' : 'TÌNH HÌNH THỰC HIỆN ĐƠN MUA HÀNG'}</h2>
         <div className="muted">
-          Đơn đặt từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)} · giá trị VND trước thuế
+          Đơn đặt từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)} · giá trị VND trước thuế · chỉ tính hoá đơn đã ghi sổ
           {late.length > 0 && <> · <span className="text-err">{late.length} {params.byOrder ? 'đơn' : 'dòng'} trễ hạn giao</span></>}
         </div>
       </div>

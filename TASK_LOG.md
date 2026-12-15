@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Hoá đơn nháp không tính là "đã lập hoá đơn" theo đơn hàng
+- Người dùng chốt: hoá đơn nháp không tính là đã lập hoá đơn.
+- API: `TradeEndpoints` danh sách / chi tiết đơn — invoiced_qty chỉ chứng từ đã ghi sổ, thêm draft_invoiced_qty; `SalesEndpoints` /reports/order-progress — chỉ đã ghi sổ, thêm draft_qty, draft_vouchers; `ReportEngineSources` sales/order-analysis — invoiced / invoiced_value chỉ đã ghi sổ; `CashForecastEndpoints` phần đơn mở chưa lập hoá đơn (bán / mua, thuế nhập khẩu dự kiến) — chỉ trừ chứng từ đã ghi sổ (trước đây hoá đơn nháp rơi khỏi cả công nợ lẫn đơn mở).
+- Chưa đổi: `CreditEndpoints.OpenOrdersAsync` (xem TODO_AI — tránh cộng hai lần khi kiểm hạn mức lúc ghi sổ hoá đơn nháp); "Đã giao" vẫn đếm mọi dòng.
+- Web: `OrderScreen` cột "Trên HĐ nháp"; % đã xuất / nhận HĐ theo đã ghi sổ; Lập hoá đơn / lệnh sản xuất / khoá dòng dùng đã ghi sổ + nháp (không lập trùng; báo "phần còn lại đã nằm trên hoá đơn nháp"); `OrderProgressScreen` cột SL trên HĐ nháp, HĐ nháp (chưa tính). Hướng dẫn sales/orders, sales/order-progress, sales/order-analysis, purchase/orders, purchase/order-progress, cash (dự báo) cập nhật.
+- Kiểm: t183 bước 4b mới (HĐ nháp 20: đã lập 40, trên nháp 20; danh sách đơn; tình hình thực hiện đơn; đơn hàng phân tích) — 61/61 OK trên API bản mới chạy tạm cổng 5191 (5190 của phiên khác); ảnh màn tình hình thực hiện đơn + dòng đơn qua Vite tạm 5181 → 5191 (không lỗi trang); tsc OK; guides-check OK.
+
 ## 2026-12-15 — Claude — Thống nhất nhãn trạng thái dự án "Kế hoạch"
 - Người dùng chọn "Kế hoạch": `web/src/screens/project/ProjectScreens.tsx` PROJECT_STATUS planned → "Kế hoạch"; `ProjectExtraScreens.tsx` dùng chung PROJECT_STATUS (bỏ bảng nhãn trùng ghi "Chuẩn bị"); `web/src/guides/project.ts` bỏ ghi chú lệch nhãn. Máy chủ không có nhãn riêng.
 - Kiểm: tsc OK; `node tests/guides-check.mjs` OK.

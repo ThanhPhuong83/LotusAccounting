@@ -58,6 +58,7 @@
   (`Domain/TrialBalance.cs`). Lưới web dùng `externalTotals` vì có dòng cha + con.
 
 ## Mua, bán, kho (đợt 2)
+- "Đã lập hoá đơn" theo đơn hàng (người dùng chốt 15/12/2026) = chỉ hoá đơn / chứng từ mua đã ghi sổ; hoá đơn nháp hiện riêng (draft_invoiced_qty / draft_qty). Khi lập tiếp chứng từ từ đơn hoặc khoá dòng đơn vẫn trừ cả phần trên hoá đơn nháp để không lập trùng. "Đã giao" chưa đổi (vẫn đếm mọi dòng).
 - Chứng từ hàng hoá dùng chung bảng `vouchers` (loại HD/TL/MH/TM/NK/XK/CK, `Domain/Trade.cs`), dòng hàng ở
   `trade_lines`. Chỉ thao tác qua `/api/trade-vouchers` — `/api/vouchers` từ chối sửa/xoá/ghi sổ loại này.
 - `TradeService.RebuildAsync` dựng lại từ dòng hàng: giá vốn → `voucher_lines` (cả nháp, là bút toán dự kiến)

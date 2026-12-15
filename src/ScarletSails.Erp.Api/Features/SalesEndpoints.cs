@@ -30,7 +30,7 @@ public static class SalesEndpoints
                        round((ol.amount - ol.discount_amount) * o.exchange_rate * greatest(ol.quantity - coalesce(inv.q, 0), 0) / nullif(ol.quantity, 0), 0) as remaining_value,
                        case when o.delivery_date < current_date and ol.quantity - coalesce(inv.q, 0) > 0 and o.status = 'open'
                             then current_date - o.delivery_date else 0 end as days_late,
-                       inv.vouchers
+                       inv.vouchers, coalesce(dr.q, 0) as draft_qty, dr.vouchers as draft_vouchers
                 from orders o
                 join partners p on p.id = o.partner_id
                 left join partners sp on sp.id = o.salesperson_id
@@ -40,8 +40,13 @@ public static class SalesEndpoints
                     select sum(t.quantity) as q, sum(t.net_vnd) as net,
                            string_agg(distinct v.voucher_no, ', ') as vouchers
                     -- Không tính phiếu giao hàng: hoá đơn lập từ phiếu giao cũng mang dòng đơn — tính cả hai là trùng (như TradeEndpoints "invoiced").
-                    from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and not v.is_delivery
+                    -- Chỉ hoá đơn đã ghi sổ; hoá đơn nháp chưa tính là đã lập (hiện riêng ở dr).
+                    from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and not v.is_delivery and v.status = 'posted'
                 ) inv on true
+                left join lateral (
+                    select sum(t.quantity) as q, string_agg(distinct v.voucher_no, ', ') as vouchers
+                    from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and not v.is_delivery and v.status <> 'posted'
+                ) dr on true
                 where o.company_id = @companyId and o.kind = @k and o.order_date between @fromDate::date and @toDate::date
                   and (@status::text is null or o.status = @status) and (@partnerId::int is null or o.partner_id = @partnerId)
                   and (not @onlyOpen or ol.quantity - coalesce(inv.q, 0) > 0)

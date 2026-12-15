@@ -46,7 +46,8 @@ const STATUS_CLASS: Record<Status, string> = { draft: 'badge-warn', open: 'badge
 type Row = {
   id: number; order_no: string; order_date: string; delivery_date: string | null; partner_id: number; partner_code: string; partner_name: string;
   description: string | null; status: Status; total_goods: number; total_discount: number; total_vat: number; total_amount: number;
-  ordered_qty: number; invoiced_qty: number; delivered_qty?: number; vouchers: string | null; currency: string; exchange_rate: number;
+  /** invoiced_qty: theo hoá đơn đã ghi sổ; draft_invoiced_qty: trên hoá đơn nháp (chưa tính là đã lập). */
+  ordered_qty: number; invoiced_qty: number; draft_invoiced_qty?: number; delivered_qty?: number; vouchers: string | null; currency: string; exchange_rate: number;
   valid_until: string | null; salesperson_id: number | null; salesperson_code?: string | null; salesperson_name?: string | null; contract_id?: number | null;
   source_order_no: string | null; converted_order_no: string | null; file_count: number;
   /** Đơn bán: vụ việc (đối tượng tập hợp chi phí) của đơn (129). */
@@ -58,6 +59,8 @@ type Line = {
   id?: number; item_id: number | null; item_code?: string; item_name?: string; unit?: string; item_type?: string; description: string | null;
   quantity: number | null; unit_price: number | null; amount?: number; discount_rate: number | null; discount_amount: number | null;
   vat_rate: number | null; vat_amount?: number; invoiced_qty?: number;
+  /** Số lượng trên hoá đơn nháp lập theo dòng đơn — chưa tính là đã lập hoá đơn, nhưng không lập trùng. */
+  draft_invoiced_qty?: number;
   /** Đơn bán: số đã xuất kho cho khách (phiếu giao hàng + hoá đơn xuất thẳng, 141). */
   delivered_qty?: number;
   /** Báo giá NCC / đơn mua: dòng đề nghị mua tương ứng; đề nghị: đã đặt mua, số báo giá NCC của dòng (142). */
@@ -86,8 +89,11 @@ export type OrderPrefill = {
   request_id?: number | null; request_no?: string | null;
 };
 
+/** Số lượng đã có hoá đơn theo dòng đơn, kể cả hoá đơn nháp — dùng khi lập tiếp chứng từ / khoá dòng để không lập trùng. */
+const billedQty = (l: Line) => Number(l.invoiced_qty ?? 0) + Number(l.draft_invoiced_qty ?? 0);
+
 /** Phần còn lại của dòng đơn (đặt − done, theo đơn vị cơ bản) quy theo đơn vị quy đổi (nếu số lượng quy ra đơn vị đó có tối đa 3 số lẻ). */
-function uomRemaining(l: Line, done = Number(l.invoiced_qty ?? 0)): Partial<Line> {
+function uomRemaining(l: Line, done = billedQty(l)): Partial<Line> {
   if (!l.uom) return {};
   const f = Number(l.uom_factor) || 1;
   const left = (Number(l.quantity) - done) / f;
@@ -180,11 +186,15 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     try {
       if (!(await approvedOrWarn(r))) return;
       const d = await get<Detail>(`/orders/${r.id}`);
-      if (!d.lines.some((l) => (l.quantity ?? 0) - (l.invoiced_qty ?? 0) > 0)) return toast('Đơn đã lập hoá đơn đủ số lượng.', 'error');
+      if (!d.lines.some((l) => (l.quantity ?? 0) - billedQty(l) > 0)) {
+        return toast(d.lines.some((l) => Number(l.draft_invoiced_qty ?? 0) > 0)
+          ? 'Phần còn lại của đơn đã nằm trên hoá đơn nháp — mở hoá đơn nháp để ghi sổ (hoá đơn nháp chưa tính là đã lập).'
+          : 'Đơn đã lập hoá đơn đủ số lượng.', 'error');
+      }
       // Đơn bán: phần đã giao bằng phiếu giao hàng chưa lập hoá đơn → lấy từ phiếu giao (không xuất kho lại); phần chưa giao → xuất thẳng trên hoá đơn (141).
       const ids = new Set(d.lines.map((l) => l.id));
       const pend = sale ? (await loadPendingDeliveries(d.header.partner_id)).filter((p) => p.order_line_id && ids.has(p.order_line_id)) : [];
-      const done = (l: Line) => Number(sale ? l.delivered_qty ?? l.invoiced_qty ?? 0 : l.invoiced_qty ?? 0);
+      const done = (l: Line) => (sale && l.delivered_qty != null ? Number(l.delivered_qty) : billedQty(l));
       const remaining = d.lines.filter((l) => (l.quantity ?? 0) - done(l) > 0);
       const type = sale ? 'HD' : 'MH';
       const prefill: TradePrefill = {
@@ -289,8 +299,8 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     try {
       if (!(await approvedOrWarn(r))) return;
       const d = await get<Detail>(`/orders/${r.id}`);
-      const lines = d.lines.filter((l) => l.item_type === 'finished' && l.item_id && Number(l.quantity) - Number(l.invoiced_qty ?? 0) > 0)
-        .map((l) => ({ item_id: l.item_id as number, quantity: Number(l.quantity) - Number(l.invoiced_qty ?? 0) }));
+      const lines = d.lines.filter((l) => l.item_type === 'finished' && l.item_id && Number(l.quantity) - billedQty(l) > 0)
+        .map((l) => ({ item_id: l.item_id as number, quantity: Number(l.quantity) - billedQty(l) }));
       if (lines.length === 0) return toast('Đơn không còn thành phẩm (loại Thành phẩm) phải giao để sản xuất.', 'error');
       let jobId = d.header.job_id ?? null;
       if (!jobId) {
@@ -404,6 +414,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     ...(quote || req || rfq ? [] : [
       { key: 'invoiced_qty', title: 'Đã lập HĐ', type: 'number', decimals: 3, width: 96, total: true },
       { key: 'remaining', title: 'Còn lại', type: 'number', decimals: 3, width: 90, total: true, value: (l) => Number(l.quantity) - Number(l.invoiced_qty ?? 0) },
+      { key: 'draft_invoiced_qty', title: 'Trên HĐ nháp', type: 'number', decimals: 3, width: 96, total: true },
     ] as Column<Line>[]),
     { key: 'unit_price', title: req ? 'Giá dự kiến' : 'Đơn giá', type: 'money', decimals: 2, width: 110 },
     { key: 'amount', title: 'Thành tiền', type: 'money', width: 120, total: true },
@@ -561,7 +572,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
       });
       setLines(d.lines.map((l) => ({ ...l, quantity: Number(l.uom ? l.uom_qty : l.quantity), unit_price: Number(l.uom ? l.uom_price : l.unit_price),
         uom_factor: l.uom ? Number(l.uom_factor) : null, discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_amount) || null, vat_rate: l.vat_rate === null ? null : Number(l.vat_rate) })));
-      setLocked(d.lines.some((l) => Number(l.invoiced_qty ?? 0) > 0 || (req && (Number(l.purchased_qty ?? 0) > 0 || Number(l.quote_count ?? 0) > 0))));
+      setLocked(d.lines.some((l) => billedQty(l) > 0 || (req && (Number(l.purchased_qty ?? 0) > 0 || Number(l.quote_count ?? 0) > 0))));
     }, (e) => setErr(errorText(e)));
   }, [id]);
 

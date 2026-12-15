@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-15 — Hoá đơn nháp không tính là "đã lập hoá đơn"
+- Đơn đặt hàng / đơn mua hàng, Tình hình thực hiện đơn, Đơn hàng phân tích: số đã xuất / nhận hoá đơn chỉ tính hoá đơn đã ghi sổ; hoá đơn nháp hiện riêng ở cột "Trên HĐ nháp".
+- Lập hoá đơn từ đơn không lấy lại phần đã nằm trên hoá đơn nháp (tránh lập trùng) — phần mềm nhắc mở hoá đơn nháp để ghi sổ.
+- Dự báo dòng tiền: phần đơn hàng có hoá đơn nháp nay vẫn được tính (trước đây bị bỏ sót).
+
 ## 2026-12-15 — Trạng thái dự án thống nhất "Kế hoạch"
 - Các báo cáo dự án nay ghi trạng thái "Kế hoạch" như danh mục Dự án, vụ việc (trước đây ghi "Chuẩn bị").
 

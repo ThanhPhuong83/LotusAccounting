@@ -162,17 +162,18 @@ Lập, theo dõi đơn mua hàng gửi nhà cung cấp: mặt hàng, số lượ
 6. Có quy trình duyệt thì bấm Gửi duyệt ở khung phê duyệt. Bấm Lưu.
 
 # Lập hoá đơn mua từ đơn
-- Chọn đơn, bấm Lập hoá đơn mua: mở hoá đơn mua với phần chưa lập hoá đơn của từng dòng; giá, chiết khấu, thuế, loại tiền, hợp đồng, vụ việc, khoản mục phí theo đơn. Sửa số lượng theo hàng thực nhận rồi lưu ở [[purchase/invoices]].
+- Chọn đơn, bấm Lập hoá đơn mua: mở hoá đơn mua với phần chưa lập hoá đơn của từng dòng (trừ cả phần đã nằm trên chứng từ nháp); giá, chiết khấu, thuế, loại tiền, hợp đồng, vụ việc, khoản mục phí theo đơn. Sửa số lượng theo hàng thực nhận rồi lưu ở [[purchase/invoices]].
 
 # Các ô / cột chính
 - Trạng thái: Nháp, Đang thực hiện, Hoàn thành, Huỷ. Đơn Hoàn thành / Huỷ không lập hoá đơn từ nút trên thanh công cụ.
 - Từ báo giá NCC, Theo đề nghị: chứng từ gốc của đơn.
-- Đã nhận HĐ (%), Hoá đơn: tiến độ và các hoá đơn đã lập. Chi tiết dưới lưới: SL đặt, Đã lập HĐ, Còn lại.
+- Đã nhận HĐ (%), Hoá đơn: tiến độ theo chứng từ mua đã ghi sổ và các chứng từ đã lập. Chi tiết dưới lưới: SL đặt, Đã lập HĐ (chỉ chứng từ đã ghi sổ), Còn lại, Trên HĐ nháp.
+- Chứng từ mua nháp lập theo đơn chưa tính là đã nhận hoá đơn (hiện riêng ở cột Trên HĐ nháp); nhưng Lập hoá đơn mua không lấy lại phần đã nằm trên chứng từ nháp — mở chứng từ nháp để ghi sổ.
 
 # Phần mềm tự kiểm tra
 - Phải chọn nhà cung cấp và mặt hàng cho mọi dòng; ngày giao không trước ngày đặt; tỷ giá lớn hơn 0, tối đa 4 số lẻ.
 - Vụ việc, khoản mục phí phải thuộc đơn vị (khoản mục phí đang dùng). Hợp đồng phải cùng nhà cung cấp, đang thực hiện.
-- Đơn đã lập hoá đơn: chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê; không đổi dòng hàng, loại tiền, hợp đồng, đề nghị; không xoá được — chuyển Huỷ.
+- Đơn đã lập hoá đơn (kể cả chứng từ nháp): chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê; không đổi dòng hàng, loại tiền, hợp đồng, đề nghị; không xoá được — chuyển Huỷ.
 - Có quy trình phê duyệt áp cho đơn: phải duyệt xong mới lập hoá đơn mua; sửa làm tổng tiền vượt số đã duyệt thì phải gửi duyệt lại ([[overview/approvals]]).
 - Ngân sách: ở chế độ chặn mà vượt thì không lưu / không đổi trạng thái được; người có quyền vượt ngân sách được hỏi lý do (ít nhất 10 ký tự, ghi nhật ký).
 - Huỷ / mở lại đơn theo đề nghị: đề nghị tự tính lại Chờ đặt mua hay Đã đặt mua đủ.
@@ -843,11 +844,12 @@ Theo dõi từng dòng đơn mua hàng: số lượng đặt, đã nhận hoá �
 
 # Các ô / cột chính
 - Ngày đặt, Số đơn, Mã NCC, Nhà cung cấp, Ngày giao (ngày hẹn giao ghi trên đơn).
-- SL đặt, SL đã nhận HĐ, SL còn lại: còn lại = đặt − đã lập chứng từ mua theo dòng đơn, không âm.
+- SL đặt, SL đã nhận HĐ, SL còn lại: còn lại = đặt − đã lập chứng từ mua theo dòng đơn, không âm. Chỉ tính chứng từ đã ghi sổ.
+- SL trên HĐ nháp, HĐ nháp (chưa tính): số lượng và số chứng từ mua nháp lập theo dòng đơn — chưa tính là đã nhận hoá đơn.
 - Giá trị đặt: thành tiền dòng trừ chiết khấu, quy tiền Việt theo tỷ giá trên đơn, chưa thuế.
-- Đã lập HĐ: tiền hàng (tiền Việt, chưa thuế) của các dòng chứng từ lập theo dòng đơn. Còn lại: giá trị đặt × SL còn lại ÷ SL đặt.
+- Đã lập HĐ: tiền hàng (tiền Việt, chưa thuế) của các dòng chứng từ đã ghi sổ lập theo dòng đơn. Còn lại: giá trị đặt × SL còn lại ÷ SL đặt.
 - Trễ giao: số ngày đã quá Ngày giao tính đến hôm nay, chỉ với đơn Đang thực hiện còn số lượng chưa nhận. Dòng trễ tô màu; đầu báo cáo đếm số dòng (hoặc số đơn khi gộp) trễ hạn giao.
-- Hoá đơn: số các chứng từ đã lập theo dòng đơn.
+- Hoá đơn: số các chứng từ đã ghi sổ lập theo dòng đơn.
 - Trạng thái: Nháp, Đang thực hiện, Hoàn thành, Huỷ.
 
 # Thao tác

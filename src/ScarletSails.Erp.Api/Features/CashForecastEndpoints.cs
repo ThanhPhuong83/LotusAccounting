@@ -48,7 +48,7 @@ public static class CashForecastEndpoints
                            round(sum((ol.amount - ol.discount_amount + ol.vat_amount)
                                      * greatest(ol.quantity - coalesce(inv.q, 0), 0) / nullif(ol.quantity, 0)) * o.exchange_rate, 0) as "Rest"
                     from orders o join partners p on p.id = o.partner_id join order_lines ol on ol.order_id = o.id
-                    left join lateral (select sum(t.quantity) as q from trade_lines t join vouchers tv on tv.id = t.voucher_id where t.order_line_id = ol.id and not tv.is_delivery) inv on true
+                    left join lateral (select sum(t.quantity) as q from trade_lines t join vouchers tv on tv.id = t.voucher_id where t.order_line_id = ol.id and not tv.is_delivery and tv.status = 'posted') inv on true
                     where o.company_id = @companyId and o.status = 'open' and o.kind in ('SO', 'PO')
                     group by o.id, o.kind, p.id, p.code, p.name, o.order_no, o.delivery_date, o.order_date, p.payment_terms_days, o.exchange_rate
                     """, new { companyId });
@@ -171,7 +171,7 @@ public static class CashForecastEndpoints
                    last.item_id is not null as "Known", last.import_rate as "ImportRate", last.excise_rate as "ExciseRate", last.vat_rate as "VatRate",
                    coalesce(last.env_unit, 0) as "EnvPerUnit"
             from orders o join order_lines ol on ol.order_id = o.id
-            left join lateral (select sum(t.quantity) as q from trade_lines t join vouchers tv on tv.id = t.voucher_id where t.order_line_id = ol.id and not tv.is_delivery) inv on true
+            left join lateral (select sum(t.quantity) as q from trade_lines t join vouchers tv on tv.id = t.voucher_id where t.order_line_id = ol.id and not tv.is_delivery and tv.status = 'posted') inv on true
             left join lateral (
                 select t.item_id, t.import_rate, t.excise_rate, t.vat_rate, t.env_tax / nullif(t.quantity, 0) as env_unit
                 from trade_lines t join vouchers v on v.id = t.voucher_id

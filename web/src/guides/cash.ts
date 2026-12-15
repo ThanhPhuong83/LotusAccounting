@@ -1048,7 +1048,7 @@ Dự báo dòng tiền: ước tính tồn quỹ (111, 112, 113) theo từng tu�
 - Lưới dưới cùng: từng khoản với Ngày dự kiến, Loại, đối tượng, Chứng từ / đơn / căn cứ, Số tiền; khoản quá hạn tô đỏ.
 
 # Căn cứ tính
-- Hoá đơn còn nợ: theo hạn thanh toán, đã trừ phần đã thu, trả. Đơn hàng mở: phần chưa lập hoá đơn, ngày giao cộng số ngày được nợ.
+- Hoá đơn còn nợ: theo hạn thanh toán, đã trừ phần đã thu, trả. Đơn hàng mở: phần chưa lập hoá đơn đã ghi sổ (hoá đơn nháp theo đơn vẫn tính ở đây vì chưa vào công nợ), ngày giao cộng số ngày được nợ.
 - Nợ vay, cho vay: theo lịch khế ước; khế ước chưa có lịch thì lãi theo ngày trả lãi, gốc và lãi kỳ cuối vào ngày đáo hạn.
 - Thuế: số còn nợ theo hạn nộp; thuế ước tính kỳ tới theo bình quân 3 kỳ đã kết thúc gần nhất (ghi chú dưới bảng nêu đủ cách tính).
 - Lương: phần còn phải trả của bảng lương và ước tính các tháng sau theo bảng lương gần nhất.
