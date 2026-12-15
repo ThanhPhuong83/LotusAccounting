@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: mẫu lọc của Sổ nhật ký thu / chi tiền lưu sai mã màn
+- `CashJournalScreen` truyền `ReportFrame screenKey` = cash/journal-receipt / cash/journal-payment (thiếu "s", khác mã màn) → mẫu lọc đã lưu mở từ Trung tâm báo cáo chuyển tới màn không tồn tại. Sửa thành mã màn đúng.
+- Migration **238** đổi `saved_filters.screen_key` cũ sang mã đúng.
+- Kiểm: tsc OK; API chạy migration 238 OK. (Phát hiện khi soạn hướng dẫn theo màn hình.)
+
 ## 2026-12-15 — Claude — Chống quét dữ liệu nâng cao: ngưỡng riêng theo vai trò, bản ghi mồi (239)
 - Migration **237** (`scrape_role_limits` — một dòng mỗi vai trò, cột null = theo mức chung, 0 = không giới hạn, xoá theo vai trò; `scrape_honeytokens` — đơn vị, loại partner / item / lead, mã bản ghi, ghi chú, duy nhất (loại, mã); `scrape_guard_settings.honey_end_session` mặc định tắt; `scrape_events.kind` thêm `honeytoken`).
 - `ScrapeRules.HoneyRefs` (đoạn số sau tiền tố đường dẫn /api/partners/, /api/crm/customers/, /api/pdp/subjects/partner/, /api/items/, /api/atp/items/, /api/routings/, /api/cycle-count/abc/, /api/crm/leads/; tham số partnerId / partner_id / partnerIds / itemId / item_id / itemIds / item / leadId / lead_id — không phân biệt hoa thường, nhiều mã cách dấu phẩy; danh sách thường không tính), `ValidateRoleLimit` (≥ 60 lượt, ≤ giới hạn IP và không được 0 khi đang có giới hạn IP; ≥ 100 dòng; ≥ 10 tệp).

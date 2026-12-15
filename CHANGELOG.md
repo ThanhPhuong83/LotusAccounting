@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: mẫu lọc Sổ nhật ký thu / chi tiền
+- Mẫu lọc đã lưu của Sổ nhật ký thu tiền / chi tiền mở từ Trung tâm báo cáo nay mở đúng sổ (trước đây chuyển tới màn không tồn tại); mẫu đã lưu trước đây được chuyển tự động.
+
 ## 2026-12-15 — Chống quét dữ liệu: ngưỡng riêng theo vai trò, bản ghi mồi
 - **Ngưỡng riêng theo vai trò** (Hệ thống › Phiên đăng nhập › Chống quét dữ liệu): đặt riêng số lượt gọi mỗi phút, số dòng và số tệp xuất mỗi ngày cho từng vai trò — ví dụ kế toán tổng hợp xuất nhiều hơn nhân viên bán hàng. Ô trống = theo mức chung, 0 = không giới hạn.
 - **Bản ghi mồi**: khai báo một đối tượng / mặt hàng / khách tiềm năng giả (không ai cần mở). Ai mở chi tiết hoặc tra cứu theo bản ghi này — dấu hiệu công cụ / AI đang dò từng bản ghi — thì phần mềm ghi sự kiện và email cảnh báo quản trị; tuỳ chọn kết thúc phiên ngay. Áp cho mọi tài khoản, kể cả từ dải IP miễn. Danh sách cho biết bản ghi có phát sinh nghiệp vụ không (nên chọn bản ghi không phát sinh) và số lần bị mở.

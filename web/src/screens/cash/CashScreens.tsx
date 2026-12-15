@@ -135,7 +135,7 @@ export function CashJournalScreen({ kind }: { kind: 'receipt' | 'payment' }) {
     { key: 'partner_name', title: 'Tên đối tượng', width: 200 },
   ], [receipt]);
   return (
-    <ReportFrame screenKey={`cash/journal-${kind}`} params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+    <ReportFrame screenKey={`cash/journal-${kind}s`} params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
       extra={<label className="tb-field">TK tiền <input className="inp w-80" value={params.account} onChange={(e) => setParams({ ...params, account: e.target.value.trim() })} /></label>}>
       <div className="report-head">
         <h2>{receipt ? 'SỔ NHẬT KÝ THU TIỀN' : 'SỔ NHẬT KÝ CHI TIỀN'}</h2>
