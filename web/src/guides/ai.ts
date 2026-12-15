@@ -33,6 +33,19 @@ Hỏi trợ lý AI về số liệu kế toán bằng tiếng Việt thường n
 - Lịch hỏi chạy bằng quyền hiện tại của bạn và không tự duyệt đề xuất. Bạn mất quyền dùng trợ lý hoặc bị khoá thì lịch tự tạm dừng.
 - Câu hỏi chứa từ khoá bị quản trị chặn sẽ bị từ chối, không gửi tới AI.
 
+# Hộp chat hướng dẫn (nút tròn góc phải dưới, có trên mọi màn)
+Hỏi nhanh cách dùng phần mềm mà không phải rời màn đang làm.
+1. Bấm nút tròn có dấu hỏi ở góc phải dưới. Kéo nút hoặc thanh tiêu đề để dời chỗ (Alt + phím mũi tên); kéo góc trên trái để đổi cỡ, bấm đúp góc đó để về cỡ mặc định; Esc để đóng.
+2. Gõ câu hỏi tự nhiên, ví dụ "lập phiếu chi thế nào", hoặc bấm một gợi ý.
+3. Chọn cách trả lời:
+   - Kho hướng dẫn: phần mềm tìm đoạn hướng dẫn màn hình (nút "?") khớp nhất và hiện nguyên văn, kèm nút "Mở màn hình". Không gửi gì ra ngoài, không cần quyền AI.
+   - Hỏi AI: AI đọc các đoạn hướng dẫn tìm được rồi trả lời bằng lời của mình; bấm [1], [2]… dưới câu trả lời để xem đoạn nguồn. Cần quyền dùng trợ lý AI như màn này.
+4. Tra dữ liệu thật (chỉ khi Hỏi AI): bật thì AI được tra số liệu của đơn vị bằng các công cụ chỉ đọc, đúng quyền của bạn — dòng "Đã tra" cho biết đã tra gì. Tắt nếu chỉ hỏi cách dùng.
+5. Khi một thao tác vừa báo lỗi (trong 5 phút), nút tròn có chấm đỏ; mở ra có thẻ "Lỗi vừa gặp" — bấm Giải thích để hỏi lỗi đó nghĩa là gì, xử lý thế nào.
+- Hộp chat không lưu hội thoại: tải lại trang là hết. Hộp chat không đề xuất lập chứng từ; việc đó làm ở màn này.
+- Mỗi lượt Hỏi AI vẫn trừ hạn mức token tháng và ghi nhật ký AI (chức năng "Hộp chat hướng dẫn").
+- Chỉ tìm trong hướng dẫn của các màn bạn được mở; quản trị soạn bản hướng dẫn riêng thì hộp chat dùng bản riêng.
+
 # Lưu ý
 ! Câu hỏi và số liệu trợ lý tra được sẽ gửi tới nhà cung cấp AI để soạn trả lời. Kiểm tra lại số liệu quan trọng trên sổ sách trước khi dùng.
 
@@ -134,7 +147,8 @@ Quản trị toàn bộ chức năng AI. Gồm: nhà cung cấp và mô hình AI
 ! Số liệu hỏi đáp được gửi tới nhà cung cấp đã chọn. Dùng dịch vụ chạy trên chính máy chủ (localhost) nếu không muốn dữ liệu ra ngoài.
 - Số tiền, số lượng không bị che; người hỏi vẫn thấy tên thật trong câu trả lời.
 - Đổi quyền AI theo vai trò xong, người dùng phải đăng nhập lại mới có hiệu lực.
-- Nhật ký không ghi nội dung câu hỏi (nội dung nằm trong hội thoại của từng người).
+- Nhật ký không ghi nội dung câu hỏi (nội dung nằm trong hội thoại của từng người). Hộp chat hướng dẫn (góc phải dưới mọi màn) không lưu hội thoại; nhật ký ghi chức năng "Hộp chat hướng dẫn" kèm token để tính hạn mức.
+- Hộp chat hướng dẫn dùng chung nhà cung cấp, hạn mức, quyền AI theo vai trò, từ khoá chặn và cách che dữ liệu ở đây; không bao giờ có công cụ đề xuất chứng từ.
 
 # Liên quan
 - [[ai/assistant]], [[ai/insights]].`;

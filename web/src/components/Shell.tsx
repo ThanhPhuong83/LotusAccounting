@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, Fingerprint, KeyRound, ListChecks, LogOut, MonitorSmartphone, Search, ShieldCheck, Star } from 'lucide-react';
 import { errorText, get, logout, put } from '../lib/api';
 import { toast } from './ui';
@@ -19,6 +19,7 @@ import { screenIcon } from '../lib/screenIcons';
 import { ThinScroll } from './ThinScroll';
 import { ScreenHelp } from './ScreenHelp';
 import { logReportUse, refreshReports, reportHidden, reportMeta, reportTitle, useReports } from '../lib/reportCenter';
+const HelpChatBox = lazy(() => import('./help/HelpChatBox'));
 
 /* ---------- Hay dùng & truy cập gần đây (lưu trên máy) ---------- */
 const FAV_KEY = 'erp.fav';
@@ -147,6 +148,8 @@ export function Shell() {
   const screens = useMemo(visibleScreens, [scopeVer, companyVer, rs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const screen = screens.find((s) => s.key === route) ?? screens[0];
+  // Hộp chat hướng dẫn (241) chỉ tìm trong hướng dẫn các màn người dùng mở được.
+  const helpScreens = useMemo(() => screens.map((s) => ({ key: s.key, title: s.title, keywords: s.keywords })), [screens]);
   const [module, setModule] = useState<ModuleKey>(screen?.module ?? 'gl');
 
   useEffect(() => {
@@ -364,6 +367,9 @@ export function Shell() {
       </div>
       <AppFooter companyVer={companyVer} />
       {paletteOpen && <CommandPalette screens={screens} onClose={() => setPaletteOpen(false)} />}
+      <Suspense fallback={null}>
+        <HelpChatBox screens={helpScreens} route={screen.key} onNavigate={(k) => { window.location.hash = '#/' + k; }} />
+      </Suspense>
     </div>
   );
 }

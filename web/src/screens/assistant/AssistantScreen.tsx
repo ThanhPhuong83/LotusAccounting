@@ -21,7 +21,7 @@ type Msg = { role: 'user' | 'assistant'; text: string; tools: Trace[]; pending?:
 type ChatReply = { conversation_id: number; answer: string; tools: Trace[]; stopped?: boolean; usage: { input_tokens: number; output_tokens: number } };
 const STOP_NOTE = '(Đã dừng.)';
 
-const TOOL_LABEL: Record<string, string> = {
+export const TOOL_LABEL: Record<string, string> = {
   find_accounts: 'Tìm tài khoản',
   account_summary: 'Số dư, phát sinh tài khoản',
   monthly_movement: 'Phát sinh theo tháng',

@@ -23,3 +23,10 @@ async function moduleGuides(prefix: string): Promise<Record<string, string>> {
 export async function builtinGuide(screenKey: string): Promise<string | undefined> {
   return (await moduleGuides(screenKey.split('/')[0]))[screenKey];
 }
+
+/** Toàn bộ hướng dẫn chuẩn (hộp chat hướng dẫn tìm trong đây) — tải mọi tệp phân hệ một lần. */
+export async function allBuiltinGuides(): Promise<Record<string, string>> {
+  const all: Record<string, string> = {};
+  await Promise.all(Object.keys(files).map(async (path) => Object.assign(all, await moduleGuides(path.slice(2, -3)))));
+  return all;
+}

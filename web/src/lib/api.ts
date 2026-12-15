@@ -1,4 +1,5 @@
 import { getSession, setSession } from './session';
+import { reportApiError } from './helpChatBus';
 
 export class ApiError extends Error {
   constructor(message: string, public status: number) {
@@ -80,7 +81,9 @@ export async function api<T = unknown>(
   const text = await res.text();
   const data = text ? safeJson(text) : null;
   if (!res.ok) {
-    throw new ApiError(bodyMessage(data, res.status), res.status);
+    const message = bodyMessage(data, res.status);
+    reportApiError({ message, status: res.status, path });
+    throw new ApiError(message, res.status);
   }
   // Danh sách / báo cáo chạm giới hạn số dòng của máy chủ: báo người dùng (ToastHost nghe sự kiện này).
   const cut = res.headers.get('X-Truncated');
@@ -191,7 +194,12 @@ function statusText(status: number) {
 async function failText(res: Response) {
   const t = await res.text();
   const d = t ? safeJson(t) : null;
-  return bodyMessage(d, res.status);
+  const message = bodyMessage(d, res.status);
+  // Hộp chat hướng dẫn (241): ghi lỗi gần nhất để người dùng bấm Giải thích. Phiên hết hạn (401) bus tự bỏ qua.
+  let path: string | undefined;
+  try { path = new URL(res.url).pathname.replace(/^\/api/, ''); } catch { /* không có địa chỉ: vẫn ghi lỗi */ }
+  reportApiError({ message, status: res.status, path });
+  return message;
 }
 
 /** Câu báo lỗi từ thân trả về; lỗi hệ thống có mã lỗi (192) thì kèm mã để người dùng báo quản trị. */

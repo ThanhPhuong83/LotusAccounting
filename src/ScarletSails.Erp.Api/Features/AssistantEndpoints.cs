@@ -31,7 +31,7 @@ public sealed class AssistantOptions
 /// Trợ lý AI tra cứu số liệu: vòng gọi công cụ chạy trên máy chủ ERP, công cụ chỉ đọc CSDL của đơn vị đang chọn. Nhà cung cấp theo đơn vị qua
 /// <see cref="AiGateway"/> (183) — hội thoại lưu dạng khối kiểu Claude (kể cả khối suy nghĩ) để gửi lại đúng như API trả; chuẩn OpenAI được quy đổi.
 /// </summary>
-public sealed class AssistantService(Db db, AssistantOptions opt, AiGateway gw, VoucherService vouchers, TradeService trades, ILogger<AssistantService> log)
+public sealed partial class AssistantService(Db db, AssistantOptions opt, AiGateway gw, VoucherService vouchers, TradeService trades, ILogger<AssistantService> log)
 {
     private static readonly ConcurrentDictionary<int, SemaphoreSlim> Busy = new();
     private const int MaxMessages = 60;
@@ -547,6 +547,11 @@ public static class AssistantEndpoints
 
         g.MapPost("/chat", async (HttpContext ctx, AssistantService s, Db db, ChatInput input)
             => Results.Ok(await s.ChatAsync(ctx.CompanyId(), ctx.UserId(), await ReportGate.CanAsync(ctx, db, AssistantTools.ToolPerms.Values), input,
+                ctx.RequestAborted))).RequirePerm(Perm.AiUse);
+
+        // Hộp chat hướng dẫn (241): trả lời theo hướng dẫn màn hình; with_data = thêm công cụ tra số liệu chỉ đọc theo quyền. Không lưu hội thoại.
+        g.MapPost("/help", async (HttpContext ctx, AssistantService s, Db db, HelpChatInput input)
+            => Results.Ok(await s.HelpAsync(ctx.CompanyId(), ctx.UserId(), await ReportGate.CanAsync(ctx, db, AssistantTools.ToolPerms.Values), input,
                 ctx.RequestAborted))).RequirePerm(Perm.AiUse);
 
         // Trả lời dạng luồng (187): chữ hiện dần, báo công cụ đang tra, người dùng huỷ yêu cầu (nút Dừng) thì lưu phần đã viết + "(Đã dừng.)".

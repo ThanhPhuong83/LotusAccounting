@@ -25,6 +25,8 @@ public static class AiRules
         ["chat"] = "Hỏi đáp số liệu",
         ["insights"] = "Nhận xét tình hình tài chính",
         ["test"] = "Kiểm tra kết nối",
+        ["errors"] = "Phân tích nhóm lỗi",
+        ["help"] = "Hộp chat hướng dẫn",
     };
 
     public static readonly IReadOnlyDictionary<string, string> StatusLabels = new Dictionary<string, string>

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-15 — Hộp chat hướng dẫn trên mọi màn
+- Nút tròn góc phải dưới mọi màn mở hộp chat "Trợ lý hướng dẫn": kéo để dời chỗ, kéo góc để đổi cỡ, phóng to / thu nhỏ.
+- Kho hướng dẫn: tìm ngay đoạn hướng dẫn màn hình khớp câu hỏi, kèm nút "Mở màn hình" — không cần AI.
+- Hỏi AI: AI trả lời theo các đoạn hướng dẫn tìm được, kèm nguồn; bật "Tra dữ liệu thật" để AI tra số liệu chỉ đọc theo quyền. Không lưu hội thoại; vẫn tính hạn mức và ghi nhật ký AI.
+- Thao tác vừa báo lỗi: nút có chấm đỏ, hộp chat có thẻ "Lỗi vừa gặp" và nút Giải thích.
+
 ## 2026-12-15 — Hạn mức nợ kiểm cả khi tự ghi sổ sau duyệt
 - Hoá đơn bán tự ghi sổ khi duyệt xong cũng kiểm hạn mức nợ. Vượt hạn mức ở chế độ chặn: việc duyệt vẫn hoàn tất nhưng hoá đơn để nháp và phần mềm báo lý do; người có quyền mở hoá đơn để ghi sổ với Duyệt vượt.
 - Hoá đơn nháp lập theo đơn bán nay vẫn được tính trong "đơn bán chưa lập hoá đơn" khi kiểm hạn mức (trước đây bị bỏ sót), không bị cộng hai lần khi ghi sổ chính hoá đơn đó.
