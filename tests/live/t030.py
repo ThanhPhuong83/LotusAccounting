@@ -132,6 +132,13 @@ if step == "run":
           "A1: tồn 10 + đặt mua 2 − đặt bán 6 = 6 → đặt 44 lên tối đa 50; NCC thường mua NCC01, giá lần trước 50 nghìn")
     check(got["B1"][3:] == (15, 5, "NCC01", 120_000), "B1: khả dụng 15 → đặt 5 lên tối thiểu 20; NCC lần mua gần nhất")
 
+    # Hoá đơn bán nháp theo đơn: chưa xuất kho → vẫn tính là hàng đặt bán chưa giao (chỉ chứng từ đã ghi sổ mới trừ).
+    so_a1 = int(sql(f"select ol.id from order_lines ol join orders o on o.id = ol.order_id where o.company_id = {cid} and o.kind = 'SO' and ol.item_id = {it['A1']}"))
+    so_id = int(sql(f"select id from orders where company_id = {cid} and kind = 'SO'"))
+    dr = call("POST", "/trade-vouchers", {**hd("2026-12-06", pid["KH01"], [ln(it["A1"], 6, wh, 90_000, so_a1)], order=so_id), "post": False})["id"]
+    a1 = [r for r in call("GET", "/purchase/reorder") if r["item_code"] == "A1"][0]
+    check((a1["reserved"], a1["suggest_qty"]) == (6, 44), "hoá đơn bán nháp theo đơn: đặt bán chưa giao vẫn 6, gợi ý vẫn 44")
+    call("DELETE", f"/trade-vouchers/{dr}")
     call("POST", "/purchase/reorder/orders", {"order_date": "2026-12-08", "items": [{"item_id": it["A1"], "supplier_id": None, "quantity": 44, "unit_price": 50_000}]}, expect=400)
     call("POST", "/purchase/reorder/orders", {"order_date": "2026-12-08", "items": [{"item_id": it["A1"], "supplier_id": pid["NCC01"], "quantity": 1, "unit_price": 1},
                                                                                {"item_id": it["A1"], "supplier_id": pid["NCC01"], "quantity": 1, "unit_price": 1}]}, expect=400)

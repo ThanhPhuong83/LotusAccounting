@@ -31,7 +31,9 @@ public static class PurchaseEndpoints
                     ) x group by item_id
                 ), rest as (
                     select o.kind, ol.item_id,
-                           sum(greatest(ol.quantity - coalesce((select sum(t.quantity) from trade_lines t where t.order_line_id = ol.id), 0), 0)) as q
+                           -- Phần còn phải giao / nhận theo hàng thực xuất / nhập (như tồn kho, MRP): chứng từ đã ghi sổ, bỏ dòng hoá đơn lập từ phiếu giao (tránh trừ hai lần).
+                           sum(greatest(ol.quantity - coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
+                                                                where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0), 0)) as q
                     from orders o join order_lines ol on ol.order_id = o.id
                     where o.company_id = @companyId and o.status = 'open' and o.kind in ('SO', 'PO')
                     group by o.kind, ol.item_id

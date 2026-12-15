@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 2026-12-15 — Sửa lỗi: Gợi ý đặt hàng theo tồn kho
+- Số hàng đặt bán chưa giao / đặt mua chưa về không còn bị giảm bởi chứng từ nháp, và không bị trừ hai lần khi giao bằng phiếu giao rồi lập hoá đơn.
+
 ## 2026-12-15 — Hướng dẫn trên màn hình: phân hệ Bán hàng
 - Nút **"?"** của các màn Bán hàng (báo giá, hợp đồng, đơn đặt hàng, phiếu giao, hoá đơn, hàng trả lại / giảm giá, bảng giá, khuyến mại, hoa hồng, bảo trì, báo cáo, hoá đơn điện tử…) nay có hướng dẫn chuẩn chi tiết.
 
