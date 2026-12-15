@@ -90,8 +90,11 @@ public static class SalePricingEndpoints
             }
             else if (i.Target == "price_list" && i.PriceListId is int pl)
             {
-                var name = await conn.ExecuteScalarAsync<string?>("select code from price_lists where id = @pl and company_id = @companyId and side = 'sale'", new { pl, companyId }, tx)
+                var (name, cur) = await conn.QuerySingleOrDefaultAsync<(string Code, string Currency)?>(
+                    "select code, currency from price_lists where id = @pl and company_id = @companyId and side = 'sale'", new { pl, companyId }, tx)
                     ?? throw new ErpException("Không tìm thấy bảng giá bán.", 404);
+                // Giá tính ở màn này là VND (giá vốn / giá mua + tỷ lệ): không ghi vào bảng giá ngoại tệ.
+                if (cur != "VND") throw new ErpException($"Bảng giá {name} theo {cur} — giá tính ở đây là VND, chỉ ghi vào bảng giá VND.");
                 await conn.ExecuteAsync("""
                     insert into price_list_items(price_list_id, item_id, min_qty, price, discount_rate)
                     select @pl, r.id, 0, r.price, 0 from unnest(@ids, @prices) as r(id, price)

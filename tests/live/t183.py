@@ -148,6 +148,9 @@ if step in ("run", "ui"):
     check(call("GET", f"/deliveries/pending?partnerId={pid['KH01']}") == [], "hết phiếu giao chờ lập hoá đơn")
     ol = order_line(so)
     check(float(ol["delivered_qty"]) == 40 and float(ol["invoiced_qty"]) == 40, "đơn hàng: đã giao 40, đã lập hoá đơn 40")
+    prog = [x for x in call("GET", "/reports/order-progress?kind=SO&from=2026-01-01&to=2026-12-31") if x["order_id"] == so]
+    check(len(prog) == 1 and float(prog[0]["invoiced_qty"]) == 40 and float(prog[0]["invoiced_value"]) == 800_000,
+          f"tình hình thực hiện đơn: đã lập HĐ 40 — không cộng thêm phiếu giao: {[(x['invoiced_qty'], x['invoiced_value']) for x in prog]}")
     # 5) Phần còn lại bán thẳng (không qua phiếu giao): xuất kho ở hoá đơn.
     tv("HD", "2026-03-15", [{"quantity": 20, "unit_price": 20_000, "order_line_id": ol["id"]}], pid["KH01"], order=so)
     ol = order_line(so)

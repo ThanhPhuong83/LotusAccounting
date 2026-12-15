@@ -39,7 +39,8 @@ public static class SalesEndpoints
                 left join lateral (
                     select sum(t.quantity) as q, sum(t.net_vnd) as net,
                            string_agg(distinct v.voucher_no, ', ') as vouchers
-                    from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id
+                    -- Không tính phiếu giao hàng: hoá đơn lập từ phiếu giao cũng mang dòng đơn — tính cả hai là trùng (như TradeEndpoints "invoiced").
+                    from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and not v.is_delivery
                 ) inv on true
                 where o.company_id = @companyId and o.kind = @k and o.order_date between @fromDate::date and @toDate::date
                   and (@status::text is null or o.status = @status) and (@partnerId::int is null or o.partner_id = @partnerId)

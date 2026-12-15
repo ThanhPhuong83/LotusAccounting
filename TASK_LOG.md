@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 2026-12-15 — Claude — Sửa: tình hình thực hiện đơn bán tính trùng phiếu giao; tính giá bán ghi giá VND vào bảng giá ngoại tệ
+- `/reports/order-progress`: số đã lập hoá đơn cộng cả dòng phiếu giao hàng (hoá đơn lập từ phiếu giao cũng mang dòng đơn) → đã lập HĐ gấp đôi, còn lại bị trừ quá. Thêm `not v.is_delivery` (như TradeEndpoints "invoiced"). t183 thêm kiểm: đơn 40 giao qua phiếu giao rồi lập 2 hoá đơn → đã lập HĐ 40 / 800.000.
+- Tính giá bán → bảng giá: chặn bảng giá không phải VND (giá tính ở màn là VND).
+- Kiểm: live t183 (thêm bước), t029, t030, t163 OK. Phát hiện khi soạn hướng dẫn.
+
 ## 2026-12-15 — Claude — Sửa: doanh số theo chương trình khuyến mại cộng lẫn nguyên tệ với VND
 - `/reports/promotion-sales` cộng `trade_lines.amount` / `discount_amount` (lưu theo nguyên tệ) → hoá đơn ngoại tệ áp khuyến mại làm sai cột Tiền hàng được KM / Chiết khấu đã giảm. Quy đổi `round(x * vouchers.exchange_rate)`.
 - Kiểm: live t126 OK (hoá đơn VND, tỷ giá 1 — số không đổi). Chưa có kịch bản hoá đơn ngoại tệ áp khuyến mại. Phát hiện khi soạn hướng dẫn.
