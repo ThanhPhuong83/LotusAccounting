@@ -167,6 +167,16 @@ class H(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         with open(LOG, "a", encoding="utf-8") as f:
             f.write(json.dumps({"path": path, "auth": self.headers.get("x-api-key") or self.headers.get("Authorization"), "body": req}, ensure_ascii=False) + "\n")
+        # (247) Tin nhắn có ảnh → trả nguyên nội dung tệp <tệp ghi>.scan (JSON phiếu do kịch bản thử soạn).
+        last = (req.get("messages") or [{}])[-1].get("content")
+        if isinstance(last, list) and any(isinstance(b, dict) and b.get("type") in ("image", "image_url") for b in last):
+            with open(LOG + ".scan", encoding="utf-8") as f:
+                txt = f.read()
+            if path.endswith("/v1/messages"):
+                return self.send(200, {"id": "msg_1", "type": "message", "role": "assistant", "model": req.get("model"), "content": [{"type": "text", "text": txt}],
+                                       "stop_reason": "end_turn", "stop_sequence": None, "usage": {"input_tokens": 900, "output_tokens": 200}})
+            return self.send(200, {"id": "c1", "object": "chat.completion", "choices": [{"index": 0, "message": {"role": "assistant", "content": txt}, "finish_reason": "stop"}],
+                                   "usage": {"prompt_tokens": 900, "completion_tokens": 200}})
         if path.endswith("/v1/messages"):
             self.anthropic(req)
         elif path.endswith("/chat/completions"):

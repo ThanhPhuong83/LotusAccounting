@@ -76,6 +76,13 @@ public static class PurchaseXmlEndpoints
             return match.Resolve(chosen, code, name, maps);
         }
 
+        /// <summary>Mặt hàng gần giống để gợi ý (đọc từ ảnh có thể sai vài ký tự).</summary>
+        public async Task<List<InvoiceItemMatch.Item>> SuggestAsync(string? code, string? name)
+        {
+            await LoadAsync();
+            return match.Suggest(code, name);
+        }
+
         /// <param name="chosen">Ghép dòng đã lưu của hoá đơn chờ mã hàng.</param>
         public async Task<object> ShapeAsync(string xml, EInvoiceReader.Invoice inv, IReadOnlyDictionary<int, PurchaseXmlLineMap>? chosen = null, bool checkParked = true)
         {

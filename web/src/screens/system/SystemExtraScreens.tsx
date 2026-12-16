@@ -41,6 +41,7 @@ export type CompanySettings = {
   /** Mẫu số lô tự sinh (159): tiền tố + phần ngày nhập + số tự tăng. */
   lot_no_prefix?: string; lot_no_date?: string; lot_no_digits?: number;
   contractor_tax_period?: 'D' | 'M';
+  scan_ai?: 'off' | 'local' | 'any';
   completion_receipt?: boolean; completion_price?: 'standard' | 'last';
   /** Chiết khấu thương mại theo doanh số (157): TK ghi Nợ khoản chiết khấu cho khách; TK Nợ / Có trích trước hằng tháng (trống = không trích).
    *  Gửi chuỗi rỗng để bỏ chọn (null = giữ nguyên). */
@@ -257,6 +258,19 @@ export function CompanySettingsScreen() {
               Bật: mỗi lần báo hoàn thành lập và ghi sổ ngay một phiếu nhập Nợ TK thành phẩm / Có 154 theo giá tạm tính, bán / giao được ngay trong tháng; khi tính giá thành
               tháng, chính các phiếu đó lấy giá thành thực tế và giá vốn hàng đã xuất được tính lại. Tắt: thành phẩm nhập kho ngày cuối tháng khi tính giá thành.
               Áp dụng cho lần báo hoàn thành từ khi đổi; nên đổi vào đầu tháng.
+            </span>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Nhập kho từ ảnh phiếu</div>
+          <div className="form-grid">
+            <label className="fld span2"><span>Đọc ảnh phiếu bằng AI</span>
+              <select className="inp" data-testid="scan-ai" value={s.scan_ai ?? 'off'} disabled={!canEdit} onChange={(e) => set({ scan_ai: e.target.value as 'off' | 'local' | 'any' })}>
+                <option value="off">Không dùng — chỉ nhận dạng chữ tại máy chủ</option>
+                <option value="local">Chỉ AI chạy trên chính máy chủ — ảnh không ra ngoài</option>
+                <option value="any">Cho gửi ảnh tới nhà cung cấp AI đã khai, kể cả dịch vụ bên ngoài</option>
+              </select></label>
+            <span className="muted small span3">
+              Nhận dạng chữ tại máy chủ đọc được phiếu in; phiếu viết tay cần AI có khả năng đọc ảnh. Ảnh gửi AI giữ nguyên nội dung (tên, số tiền, chữ ký), không che được như câu hỏi bằng chữ.
+              Nhà cung cấp AI khai ở Quản trị AI.
             </span>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Số lô tự sinh</div>

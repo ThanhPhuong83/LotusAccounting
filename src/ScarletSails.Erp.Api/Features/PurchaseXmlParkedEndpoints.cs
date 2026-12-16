@@ -206,7 +206,7 @@ public static class PurchaseXmlParkedEndpoints
             return Results.Ok(list);
         }).RequirePerm(Perm.VoucherEdit);
 
-        // Bảng ghép mã theo người bán (khoá "S:" là của hoá đơn bán — không hiện).
+        // Bảng ghép mã theo người bán (khoá "S:" hoá đơn bán, "P:" / "K:" phiếu nhập kho từ ảnh — không hiện).
         g.MapGet("/maps", async (HttpContext ctx, Db db) =>
         {
             await using var conn = await db.OpenAsync();
@@ -215,7 +215,7 @@ public static class PurchaseXmlParkedEndpoints
                        i.is_active as item_active, m.updated_at,
                        (select p.name from partners p where p.company_id = m.company_id and trim(p.tax_code) = m.seller_tax_code order by p.is_supplier desc, p.id limit 1) as seller_name
                 from purchase_xml_maps m join items i on i.id = m.item_id
-                where m.company_id = @companyId and m.seller_tax_code not like 'S:%' order by m.updated_at desc, m.line_key
+                where m.company_id = @companyId and m.seller_tax_code not like '_:%' order by m.updated_at desc, m.line_key
                 """, new { companyId = ctx.CompanyId() }));
         }).RequirePerm(Perm.VoucherEdit);
 
@@ -224,7 +224,7 @@ public static class PurchaseXmlParkedEndpoints
             var companyId = ctx.CompanyId();
             var tax = (i.SellerTaxCode ?? "").Trim();
             var key = string.IsNullOrWhiteSpace(i.LineKey) ? InvoiceItemMatch.Key(i.Name) : i.LineKey;
-            if (tax.Length is 0 or > 20 || tax.StartsWith("S:") || key == "") throw new ErpException("Thiếu mã số thuế người bán hoặc tên hàng trên hoá đơn.");
+            if (tax.Length is 0 or > 20 || tax.Contains(':') || key == "") throw new ErpException("Thiếu mã số thuế người bán hoặc tên hàng trên hoá đơn.");
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             var code = await conn.ExecuteScalarAsync<string?>("select code from items where id = @ItemId and company_id = @companyId", new { i.ItemId, companyId }, tx)
@@ -243,7 +243,7 @@ public static class PurchaseXmlParkedEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             var n = await conn.ExecuteAsync("""
-                delete from purchase_xml_maps where company_id = @companyId and seller_tax_code = @seller and line_key = @key and seller_tax_code not like 'S:%'
+                delete from purchase_xml_maps where company_id = @companyId and seller_tax_code = @seller and line_key = @key and seller_tax_code not like '_:%'
                 """, new { companyId, seller, key });
             if (n == 0) throw new ErpException("Không tìm thấy dòng ghép mã.", 404);
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "delete", "purchase-xml-map", null, $"MST {seller}: {key}");

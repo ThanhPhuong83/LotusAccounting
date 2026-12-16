@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 16/12/2026 — Nhập kho từ ảnh phiếu (migration 247)
+- Người dùng yêu cầu đọc phiếu nhập cả in lẫn viết tay, cả tại máy chủ lẫn bằng AI.
+- `Infrastructure/ScanImage.cs`: xoay theo thông tin máy ảnh, làm phẳng ánh sáng, nắn thẳng, xoá kẻ ô (kẻ ô làm mất cột số lượng). `OcrService.ReadWords` lấy chữ kèm vị trí. `Domain/ReceiptScan.cs` dựng lại bảng, đối chiếu số lượng × đơn giá = thành tiền.
+- AI: `ReceiptScanReader.ReadAiAsync` qua `AiGateway` (thêm khối ảnh cho chuẩn OpenAI); tuỳ chọn đơn vị `scan_ai` off / local / any, kiểm ở máy chủ; hạn mức và nhật ký AI như trợ lý (`feature = scan`).
+- `receipt_scans` giữ ảnh + số liệu chờ soát; tạo chứng từ luôn là nháp (NK, hoặc MH hàng về trước hoá đơn), ảnh chuyển thành tệp đính kèm.
+- Kiểm thử: tests/live/t302.py (phiếu vẽ bằng máy: ảnh in, ảnh nghiêng mờ, PDF quét, phiếu giao hàng), ui/erp-309-shot.js, ReceiptScanTests; dotnet test 1645/1645, tsc, guides-check.
+- Đo trên 180 phiếu vẽ ngẫu nhiên (nghiêng ±3°, mờ, bóng tối): khoảng 96% ô số lượng / đơn giá đúng; mọi ô sai đều được đánh dấu, phiếu đọc sót dòng có cảnh báo.
+- CHƯA kiểm với phiếu giấy chụp thật, chữ viết tay và mô hình AI thật (chỉ thử bằng máy chủ AI giả). Mẫu 01-VT theo TT 99/2025 chưa đối chiếu được bản gốc phụ lục; bộ đọc nhận theo tên cột nên không phụ thuộc bố cục cố định.
+
 ## 16/12/2026 — Hoá đơn mua từ tệp XML chờ mã hàng (migration 246)
 - Người dùng yêu cầu: hoá đơn đọc từ tệp có mã hàng chưa có vẫn nhập vào, cảnh báo mã cần thêm; thêm / sửa mã thì cập nhật lại, lúc đó mới ghi sổ.
 - Bảng `purchase_xml_parked` giữ XML + lựa chọn từng dòng (không phải chứng từ, không có số); tệp ở `attachment_staging.parked_id` không bị dọn sau 1 ngày. Mã hàng dò lại từ danh mục mỗi lần đọc (`Domain/InvoiceItemMatch.cs`),

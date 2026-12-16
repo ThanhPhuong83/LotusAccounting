@@ -31,6 +31,7 @@ Lập, sửa, ghi sổ và in phiếu nhập kho (NK) cho hàng nhập không qu
 # Trước khi bắt đầu
 - Mặt hàng có theo dõi kho: [[inventory/items]]; kho: [[inventory/warehouses]]; ngăn, kệ nếu dùng: [[inventory/bins]].
 - Hàng mua có hoá đơn nhập ở [[purchase/invoices]], không nhập ở đây.
+- Có phiếu giấy: chụp ảnh rồi nhập ở [[inventory/receipt-scans]].
 - Số tồn có trước ngày bắt đầu sử dụng phần mềm nhập ở [[inventory/opening]].
 - Quyền: lập / sửa chứng từ; ghi sổ chứng từ để ghi sổ.
 
@@ -71,6 +72,49 @@ Lập, sửa, ghi sổ và in phiếu nhập kho (NK) cho hàng nhập không qu
 
 # Liên quan
 - [[inventory/issues]], [[inventory/excel-import]], [[inventory/stock-summary]], [[inventory/item-ledger]], [[costing/run]].`;
+
+g['inventory/receipt-scans'] = `# Màn này dùng để làm gì
+Nhập kho từ ảnh chụp hoặc bản quét của phiếu nhập kho, phiếu giao hàng bằng giấy. Phần mềm đọc số phiếu, ngày, người giao, nhà cung cấp, từng dòng hàng rồi điền sẵn; bạn soát lại cạnh ảnh gốc và tạo chứng từ nháp kèm ảnh. Màn này không ghi sổ: chứng từ tạo ra được kiểm tra, phê duyệt (nếu có quy trình) và ghi sổ ở màn chứng từ.
+
+# Trước khi bắt đầu
+- Mặt hàng [[inventory/items]], kho [[inventory/warehouses]], nhà cung cấp [[purchase/suppliers]].
+- Cách đọc Tại máy chủ: máy chủ cần cài bộ nhận dạng chữ có gói tiếng Việt (quản trị cài). Dùng cho phiếu in.
+- Cách đọc Bằng AI: dùng được cho cả phiếu viết tay. Quản trị bật ở [[sys/settings]], mục Nhập kho từ ảnh phiếu, và khai nhà cung cấp AI có khả năng đọc ảnh ở [[ai/admin]]. Mặc định tắt.
+- Hàng mua đã có hoá đơn điện tử: nên nhập ở [[purchase/xml-import]], không phải đọc ảnh nên không sai số.
+- Quyền: lập / sửa chứng từ; đọc bằng AI cần thêm quyền dùng trợ lý AI; nút Thêm mã cần quyền sửa danh mục.
+
+# Các bước thực hiện
+1. Chọn Cách đọc. Bấm Chọn ảnh phiếu hoặc kéo thả vào trang: JPG, PNG, WEBP, PDF, mỗi tệp một phiếu (PDF đọc tối đa 5 trang). Nên chụp thẳng, đủ sáng, lấy trọn tờ phiếu.
+2. Chọn phiếu ở danh sách bên trái. Ảnh gốc hiện ở giữa (phóng to, thu nhỏ được), số liệu đọc được ở bên phải.
+3. Đối chiếu từng ô với ảnh. Ô nền vàng là ô phần mềm đọc chưa chắc; sửa ô nào thì ô đó hết vàng. Phần sửa tự lưu.
+4. Chọn Tạo chứng từ: Hàng mua, hoá đơn về sau (hoá đơn mua, nhận hoá đơn sau ở [[purchase/invoice-receipts]]) hoặc Phiếu nhập kho (không mua). Kiểm tra Ngày nhập, Nhà cung cấp, Kho nhập, TK Có.
+5. Dòng chưa có mã hàng: bấm Thêm mã (điền sẵn theo phiếu), chọn mã có sẵn, hoặc bấm một mã ở phần Gần giống.
+6. Mặt hàng theo dõi lô, hạn dùng: ghi ngay dưới mặt hàng. Kho có khai vị trí: chọn vị trí. Serial ghi trên chứng từ.
+7. Bấm Tạo chứng từ nháp. Mở chứng từ ở dải xanh phía trên để kiểm tra và ghi sổ.
+
+# Đọc sai hoặc không đọc được
+- Bấm Đọc lại (tại máy chủ) hoặc Đọc bằng AI: số liệu đang soát của phiếu được thay bằng kết quả mới.
+- Vẫn không được: bấm Thêm dòng và nhập tay theo ảnh; ảnh vẫn được đính kèm chứng từ.
+
+# Các ô / cột chính
+- Thực nhập: số lượng nhập kho. Phiếu có cả cột theo chứng từ và thực nhập thì lấy cột thực nhập; hai số khác nhau thì có cảnh báo.
+- Thành tiền: thực nhập × đơn giá. Khác số ghi trên phiếu thì hiện số trên phiếu bằng chữ đỏ.
+- Dòng cộng trên phiếu: để so với tổng các dòng, phát hiện đọc thiếu dòng.
+- Trên phiếu: tên, mã, đơn vị tính đọc từ ảnh; chỉ dùng để tìm mặt hàng. Phần mềm nhớ mã bạn đã chọn cho tên hàng đó theo từng nhà cung cấp.
+- Loại chứng từ điền sẵn: TK Có trên phiếu là 331, 111, 112 hoặc nhận ra nhà cung cấp thì là hàng mua; còn lại là phiếu nhập kho.
+
+# Phần mềm tự kiểm tra
+- Còn dòng chưa có mã hàng, chưa có số lượng, chưa chọn kho hoặc ngày: không tạo chứng từ. Hàng mua phải có nhà cung cấp và đơn giá.
+- Số lượng × đơn giá = thành tiền: khớp thì coi là đọc đúng số; không khớp, hoặc có hai cách đọc số, thì tô vàng.
+- Ảnh đang chờ soát hoặc đã đính kèm một chứng từ nhập: không nhận lại. Phiếu cùng số, cùng đối tượng đã có chứng từ: cảnh báo có thể đã nhập.
+- Ảnh chờ soát tính vào hạn mức dung lượng tệp của đơn vị; tối đa 500 phiếu chờ.
+
+# Lưu ý
+! Đọc từ ảnh luôn có thể sai, nhất là chữ viết tay: phải đối chiếu với ảnh gốc trước khi tạo chứng từ.
+! Đọc bằng AI ở dịch vụ bên ngoài: ảnh được gửi nguyên nội dung, gồm tên, số tiền, chữ ký. Phần mềm hỏi lại trước khi gửi. Đơn vị không muốn ảnh ra ngoài thì chọn chỉ dùng AI chạy trên máy chủ.
+
+# Liên quan
+- [[inventory/receipts]], [[purchase/invoices]], [[purchase/invoice-receipts]], [[inventory/excel-import]].`;
 
 g['inventory/issues'] = `# Màn này dùng để làm gì
 Lập, sửa, ghi sổ và in phiếu xuất kho (XK): xuất nguyên vật liệu cho sản xuất, xuất dùng cho bộ phận, xuất huỷ, xuất khác không phải bán hàng. Giá vốn do phần mềm tính khi ghi sổ, không nhập tay. Phiếu ghi Nợ TK đối ứng / Có TK kho và làm giảm tồn kho.

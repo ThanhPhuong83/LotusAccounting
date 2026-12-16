@@ -52,6 +52,7 @@ import { SubcontractScreen } from './inventory/SubcontractScreen';
 import { QcScreen } from './inventory/QcScreen';
 import { LotTraceScreen, RecallScreen } from './inventory/LotScreens';
 import { PurchaseXmlScreen } from './purchase/PurchaseXmlScreen';
+import { ReceiptScanScreen } from './trade/ReceiptScanScreen';
 import { DeferredRevenueScreen } from './period/DeferredRevenueScreen';
 import { SegmentProfitScreen } from './reports/SegmentProfitScreen';
 import { SerialScreen, WarrantyScreen } from './trade/SerialScreens';
@@ -406,6 +407,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/serials', title: 'Tra cứu serial', module: 'inventory', group: 'Báo cáo', perm: 'voucher.view', keywords: 'serial so may imei tinh trang ton kho da ban khach hang bao hanh lich su', render: () => <SerialScreen /> },
   { key: 'inventory/issues', title: 'Phiếu xuất kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'xk xuat vat tu san xuat', render: () => <TradeScreen type="XK" /> },
   { key: 'inventory/transfers', title: 'Phiếu chuyển kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'ck dieu chuyen', render: () => <TradeScreen type="CK" /> },
+  { key: 'inventory/receipt-scans', title: 'Nhập kho từ ảnh phiếu', module: 'inventory', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'anh chup scan quet ocr ai doc phieu nhap kho giao hang viet tay tu dien', render: () => <ReceiptScanScreen /> },
   { key: 'inventory/excel-import', title: 'Nhập phiếu kho, chuyển kho từ Excel', module: 'inventory', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat phieu nhap xuat chuyen kho lo dich danh', render: () => <TradeImportScreen /> },
   { key: 'inventory/cycle-count', title: 'Kiểm kê luân phiên (ABC)', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem ke luan phien dem vong cycle count phan loai abc pareto lich dem dung sai do chinh xac ton kho dem mu', render: () => <CycleCountScreen /> },
   { key: 'inventory/stocktakes', title: 'Kiểm kê kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem ke bien ban thua thieu 1381 3381 chenh lech', render: () => <StocktakeScreen /> },

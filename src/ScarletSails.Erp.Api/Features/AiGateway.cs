@@ -263,7 +263,19 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
                     var isErr = tr.TryGetProperty("is_error", out var e) && e.ValueKind == JsonValueKind.True;
                     arr.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = tr.GetProperty("tool_use_id").GetString(), ["content"] = (isErr ? "LỖI: " : "") + content });
                 }
-                if (text.Length > 0) arr.Add(new JsonObject { ["role"] = "user", ["content"] = text });
+                var images = blocks.Where(b => Type(b) == "image").Select(b => b.GetProperty("source")).ToList();
+                if (images.Count > 0)
+                {
+                    // Ảnh (247): khối image của Claude → image_url kiểu data URL.
+                    var parts = new JsonArray(images.Select(s => (JsonNode)new JsonObject
+                    {
+                        ["type"] = "image_url",
+                        ["image_url"] = new JsonObject { ["url"] = $"data:{s.GetProperty("media_type").GetString()};base64,{s.GetProperty("data").GetString()}" },
+                    }).ToArray());
+                    if (text.Length > 0) parts.Add(new JsonObject { ["type"] = "text", ["text"] = text });
+                    arr.Add(new JsonObject { ["role"] = "user", ["content"] = parts });
+                }
+                else if (text.Length > 0) arr.Add(new JsonObject { ["role"] = "user", ["content"] = text });
             }
             else
             {

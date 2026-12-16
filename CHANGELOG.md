@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Nhập kho từ ảnh phiếu
+- Màn mới Nhập kho từ ảnh phiếu: chụp hoặc quét phiếu nhập kho, phiếu giao hàng, phần mềm đọc và điền sẵn; soát cạnh ảnh gốc rồi tạo chứng từ nháp kèm ảnh.
+- Phiếu in đọc tại máy chủ. Phiếu viết tay đọc bằng AI, mặc định tắt; đơn vị chọn chỉ dùng AI trên máy chủ hoặc cho gửi ra ngoài (Tuỳ chọn đơn vị).
+- Ô đọc chưa chắc được tô vàng; thiếu mã hàng thì chưa tạo được chứng từ, có gợi ý mã gần giống và thêm mã ngay trên dòng.
+
 ## 16/12/2026 — Hoá đơn mua từ tệp có mã hàng chưa khai
 - Hoá đơn có mã hàng chưa có trong danh mục vẫn lưu được ở thẻ Chờ mã hàng, có cảnh báo các mã còn thiếu; chưa đủ mã thì không lập, không ghi sổ được.
 - Thêm mã ngay trên dòng hoá đơn (điền sẵn theo hoá đơn) hoặc chọn mã có sẵn. Thêm, sửa mã ở đâu thì mọi hoá đơn chờ cũng tự cập nhật.

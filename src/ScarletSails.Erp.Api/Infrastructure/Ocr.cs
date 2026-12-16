@@ -151,6 +151,36 @@ public sealed class OcrService
         }
     }
 
+    /// <summary>Chữ kèm vị trí, độ tin cậy của một ảnh PNG (dạng bảng) — dùng để dựng lại phiếu (247). OCR tắt / lỗi → rỗng.</summary>
+    public List<Domain.ScanWord> ReadWords(byte[] png, int page = 1)
+    {
+        if (!Available) return [];
+        var dir = Path.Combine(Path.GetTempPath(), "erp-ocr-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var file = Path.Combine(dir, "trang.png");
+            File.WriteAllBytes(file, png);
+            var args = new List<string> { file, "stdout", "-l", Languages, "--psm", "4", "-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=0" };
+            if (tessdata is not null) args.AddRange(["--tessdata-dir", tessdata]);
+            var (ok, output) = Run(args, PageTimeout + PageTimeout);
+            if (!ok) return [];
+            var list = new List<Domain.ScanWord>();
+            static double D(string s) => double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0;
+            foreach (var line in output.Split('\n').Skip(1))
+            {
+                var c = line.TrimEnd('\r').Split('\t');
+                if (c.Length < 12 || c[0] != "5" || string.IsNullOrWhiteSpace(c[11])) continue;
+                list.Add(new(c[11].Trim(), D(c[6]), D(c[7]), D(c[8]), D(c[9]), D(c[10]), page));
+            }
+            return list;
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
     private (bool Ok, string Output) Run(IEnumerable<string> args, TimeSpan timeout)
     {
         try

@@ -1,5 +1,5 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
-import {
+import { ScanText,
   Network, Plug, Contact, UserPlus, Workflow, UsersRound, LifeBuoy, ScanFace, HeartHandshake, Goal, Megaphone,
   MapPin,
   FileSignature,
@@ -198,6 +198,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'inventory/by-warehouse': (s) => <Warehouse size={s} />,
   'inventory/slow-moving': (s) => <CalendarClock size={s} />,
   'inventory/receipts': (s) => <PackagePlus size={s} />,
+  'inventory/receipt-scans': (s) => <ScanText size={s} />,
   'inventory/issues': (s) => <PackageMinus size={s} />,
   'inventory/transfers': (s) => <ArrowLeftRight size={s} />,
   'inventory/stock-summary': (s) => <BarChart3 size={s} />,

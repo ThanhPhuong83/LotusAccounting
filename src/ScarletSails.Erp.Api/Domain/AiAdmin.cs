@@ -27,6 +27,7 @@ public static class AiRules
         ["test"] = "Kiểm tra kết nối",
         ["errors"] = "Phân tích nhóm lỗi",
         ["help"] = "Hộp chat hướng dẫn",
+        ["scan"] = "Đọc ảnh phiếu nhập kho",
     };
 
     public static readonly IReadOnlyDictionary<string, string> StatusLabels = new Dictionary<string, string>

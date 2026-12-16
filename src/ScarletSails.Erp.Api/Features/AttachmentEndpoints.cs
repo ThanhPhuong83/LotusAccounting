@@ -206,7 +206,11 @@ public static class AttachmentEndpoints
                 """, new { companyId, kinds });
             var quotaMb = await conn.ExecuteScalarAsync<int?>("select attachment_quota_mb from company_settings where company_id = @companyId", new { companyId });
             var staging = await conn.QuerySingleAsync<(int Files, long Bytes)>(
-                "select count(*)::int, coalesce(sum(size_bytes), 0)::bigint from attachment_staging where company_id = @companyId and (parked_id is not null or created_at >= now() - interval '1 day')",
+                """
+                select count(*)::int, coalesce(sum(size_bytes), 0)::bigint from (
+                    select size_bytes from attachment_staging where company_id = @companyId and (parked_id is not null or created_at >= now() - interval '1 day')
+                    union all select size_bytes from receipt_scans where company_id = @companyId) x
+                """,
                 new { companyId });
             object? all = null;
             if (ctx.User.IsAdmin() || ctx.User.HasPerm(Perm.SysAdmin))
@@ -274,6 +278,7 @@ public static class AttachmentEndpoints
         var (files, staged) = await conn.QuerySingleAsync<(long Files, long Staged)>("""
             select (select coalesce(sum(size_bytes), 0)::bigint from attachments where company_id = @companyId),
                    (select coalesce(sum(size_bytes), 0)::bigint from attachment_staging where company_id = @companyId and (parked_id is not null or created_at >= now() - interval '1 day'))
+                   + (select coalesce(sum(size_bytes), 0)::bigint from receipt_scans where company_id = @companyId)
             """, new { companyId }, tx);
         return (quota, files + staged, staged);
     }

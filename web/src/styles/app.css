@@ -502,6 +502,28 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .check-strip.warn { background: var(--warn-bg); color: var(--warn); }
 .check-strip .link-btn { margin-left: auto; }
 .pinv-lack > td { background: var(--warn-bg); }
+/* Nhập kho từ ảnh phiếu: danh sách | ảnh gốc | form soát */
+.scan-body { display: grid; grid-template-columns: 160px minmax(260px, 2fr) minmax(700px, 3fr); gap: 10px; min-height: 0; overflow: hidden; outline: 2px dashed transparent; outline-offset: -4px; }
+.scan-body > .pad { grid-column: 1 / -1; }
+.scan-body.is-drag { outline-color: var(--primary); background: var(--primary-soft); }
+.scan-list, .scan-form { overflow: auto; min-height: 0; }
+.scan-list { display: flex; flex-direction: column; gap: 6px; }
+.scan-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.scan-item.on { border-color: var(--primary); background: var(--primary-light); }
+.scan-view { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--row-alt); overflow: hidden; }
+.scan-zoom { display: flex; align-items: center; gap: 4px; padding: 2px 6px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.scan-img { flex: 1; overflow: auto; min-height: 0; }
+.scan-img img { display: block; max-width: none; }
+.scan-pdf { flex: 1; width: 100%; border: 0; }
+.scan-form { display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.scan-form > * { flex-shrink: 0; }
+.scan-lines { overflow-x: auto; }
+.scan-lines td { vertical-align: top; }
+.scan-lines td .inp { width: 100%; }
+.scan-foot { display: flex; align-items: center; gap: 10px; position: sticky; bottom: 0; background: var(--bg); padding: 8px 0; margin-top: auto; }
+.scan-unsure, .scan-unsure .inp, .scan-unsure .combo { background: var(--warn-bg); }
+.scan-suggest { border: 0; background: none; padding: 0; margin-right: 10px; font: inherit; color: var(--primary); cursor: pointer; text-align: left; }
+@media (max-width: 1250px) { .scan-body { grid-template-columns: 150px 1fr; grid-auto-rows: minmax(320px, auto); overflow: auto; } .scan-form { grid-column: 1 / -1; } }
 
 .narrow-card { max-width: 760px; }
 .narrow-card .card-title { display: flex; align-items: center; gap: 8px; }
