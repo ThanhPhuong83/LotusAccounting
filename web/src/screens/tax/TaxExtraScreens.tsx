@@ -381,7 +381,7 @@ export function NonCashPaymentScreen() {
       <div className="report-head">
         <h2>HOÁ ĐƠN MUA VÀO PHẢI THANH TOÁN KHÔNG DÙNG TIỀN MẶT</h2>
         <div className="muted">
-          Hoá đơn mua có thuế GTGT (hoá đơn mua hàng, dòng thuế trên phiếu chi / báo nợ), tổng thanh toán từ {fmtMoney(data?.threshold ?? params.threshold ?? 0)} đồng,
+          Hoá đơn mua có thuế GTGT (hoá đơn mua hàng, dòng thuế trên phiếu chi / báo nợ, chi phí mua chịu), tổng thanh toán từ {fmtMoney(data?.threshold ?? params.threshold ?? 0)} đồng,
           hoặc dưới mức đó nhưng cộng các hoá đơn cùng ngày, cùng người bán từ mức đó · phần trả tiền mặt không đủ điều kiện khấu trừ thuế đầu vào;
           hoá đơn trả chậm phải thanh toán không dùng tiền mặt khi đến hạn.
         </div>

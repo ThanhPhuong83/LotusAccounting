@@ -32,7 +32,10 @@ public sealed record SubcontractReceiptInput(DateTime Date, int? WarehouseId, st
     List<SubcontractCostInput>? Costs = null);
 /// <param name="Serials">Serial của NVL theo dõi serial ứng với cách xử lý này.</param>
 /// <param name="ToBinId">Nhận lại kho: vị trí để hàng trong kho nhận lại.</param>
-public sealed record SubcontractSettleLineInput(int MaterialId, string? Treatment, decimal Quantity, List<string>? Serials = null, int? ToBinId = null);
+/// <param name="Lots">NVL theo lô / đích danh: lô chọn tay, tổng số lượng = số lượng dòng; trống = tự chọn nhập trước xuất trước.</param>
+public sealed record SubcontractSettleLineInput(int MaterialId, string? Treatment, decimal Quantity, List<string>? Serials = null, int? ToBinId = null,
+    List<SubcontractLotInput>? Lots = null);
+public sealed record SubcontractLotInput(decimal Quantity, long? SourceLineId = null, int? SourceOpeningId = null);
 public sealed record SubcontractSettleInput(DateTime Date, string? Note, int? ReturnWarehouseId, bool Post, List<SubcontractSettleLineInput>? Lines);
 
 /// <summary>
@@ -1170,7 +1173,7 @@ public static class SubcontractEndpoints
         var items = await ItemsAsync(conn, tx, companyId, bal.Select(b => b.MaterialId).Concat(lines.Select(l => l.MaterialId)));
         if (SubcontractRules.SettlementProblem(bal, lines, m => items.TryGetValue(m, out var it) ? it.Code : $"#{m}") is { } p) throw new ErpException(p);
         // Serial, vị trí theo từng cách xử lý (kiểm đủ serial khi ghi sổ).
-        var extras = new Dictionary<(int, string), (List<string>? Serials, int? ToBin)>();
+        var extras = new Dictionary<(int, string), (List<string>? Serials, int? ToBin, List<SubcontractLotInput> Lots)>();
         foreach (var grp in (i.Lines ?? []).Where(l => l.Quantity != 0).GroupBy(l => (l.MaterialId, l.Treatment?.Trim().ToLowerInvariant() ?? "")))
         {
             var it = items[grp.Key.MaterialId];
@@ -1178,7 +1181,16 @@ public static class SubcontractEndpoints
             if (serials.Count > 0 && !it.TrackSerial) throw new ErpException($"{it.Code} không theo dõi serial.");
             var bin = grp.Select(l => l.ToBinId).FirstOrDefault(b => b is not null);
             if (bin is not null && grp.Key.Item2 != "return") throw new ErpException($"{it.Code}: chỉ chọn vị trí khi nhận lại kho.");
-            extras[grp.Key] = (serials.Count > 0 ? serials : null, bin);
+            var lots = grp.SelectMany(l => l.Lots ?? []).Where(x => x.Quantity != 0).ToList();
+            foreach (var lot in lots)
+            {
+                Qty(lot.Quantity, $"{it.Code}, lô");
+                if (lot.SourceLineId is null && lot.SourceOpeningId is null) throw new ErpException($"{it.Code}: chọn lô cho từng dòng lô.");
+                await CheckLotAsync(conn, tx, companyId, it, lot.SourceLineId, lot.SourceOpeningId, it.Code);
+            }
+            if (lots.Count > 0 && lots.Sum(x => x.Quantity) != grp.Sum(l => l.Quantity))
+                throw new ErpException($"{it.Code} ({SubcontractRules.TreatmentName(grp.Key.Item2)}): số lượng theo lô {lots.Sum(x => x.Quantity):0.###} khác số lượng xử lý {grp.Sum(l => l.Quantity):0.###}.");
+            extras[grp.Key] = (serials.Count > 0 ? serials : null, bin, lots);
         }
         var (_, claimAccount) = await SettingsAsync(conn, tx, companyId);
         var partner = await conn.ExecuteScalarAsync<string>("select name from partners where id = @p", new { p = o.PartnerId }, tx);
@@ -1203,12 +1215,28 @@ public static class SubcontractEndpoints
             if (receiptIns.Any(r => r.Status != "posted")) throw new ErpException("Có phiếu nhập thành phẩm của lệnh chưa ghi sổ — ghi sổ trước khi tính NVL còn lại vào giá thành.");
         }
 
+        var done = new HashSet<string>();
         async Task<long?> OutAsync(string treatment, Func<List<StockLine>, Task<long>> make)
         {
-            var part = lines.Where(l => l.Treatment == treatment).Select(l => new StockLine(l.MaterialId, l.Quantity, o.WarehouseId,
-                Serials: extras[(l.MaterialId, treatment)].Serials, ToBinId: extras[(l.MaterialId, treatment)].ToBin)).ToList();
+            var part = new List<StockLine>();
+            foreach (var m in lines.Where(l => l.Treatment == treatment).GroupBy(l => l.MaterialId))
+            {
+                var x = extras[(m.Key, treatment)];
+                if (x.Lots.Count == 0)
+                {
+                    part.Add(new StockLine(m.Key, m.Sum(l => l.Quantity), o.WarehouseId, Serials: x.Serials, ToBinId: x.ToBin));
+                    continue;
+                }
+                var serials = SerialRules.Distribute(x.Serials ?? [], x.Lots.Select(s => s.Quantity));
+                part.AddRange(x.Lots.Select((s, n) => new StockLine(m.Key, s.Quantity, o.WarehouseId, s.SourceLineId, s.SourceOpeningId,
+                    serials[n].Count > 0 ? serials[n] : null, ToBinId: x.ToBin)));
+            }
             if (part.Count == 0) return null;
-            var split = await AutoLotsAsync(conn, tx, companyId, part, date, items);
+            // Lô chọn tay ở cách xử lý chưa lập phiếu: chừa lại khi tự chọn lô.
+            done.Add(treatment);
+            var reserved = extras.Where(x => !done.Contains(x.Key.Item2)).SelectMany(x => x.Value.Lots.Select(s =>
+                new StockLine(x.Key.Item1, s.Quantity, o.WarehouseId, s.SourceLineId, s.SourceOpeningId))).ToList();
+            var split = await AutoLotsAsync(conn, tx, companyId, part, date, items, reserved);
             var vid = await make(split);
             await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, vid);
             await SerialStore.EnsureAsync(conn, tx, companyId, vid, []);
@@ -1283,15 +1311,15 @@ public static class SubcontractEndpoints
 
     /// <summary>
     /// Dòng hàng đích danh / theo dõi lô chưa chọn lô → chia vào các lô còn hàng ở kho xuất theo nhập trước xuất trước (tách dòng, giữ Tag),
-    /// trừ phần các dòng khác đã chọn cùng lô. Không đủ hàng trong các lô → báo lỗi.
+    /// trừ phần các dòng khác đã chọn cùng lô và phần <paramref name="reserved"/>. Không đủ hàng trong các lô → báo lỗi.
     /// </summary>
     private static async Task<List<StockLine>> AutoLotsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, List<StockLine> lines, DateTime date,
-        Dictionary<int, ItemRow> items)
+        Dictionary<int, ItemRow> items, List<StockLine>? reserved = null)
     {
         if (!lines.Any(l => items[l.ItemId].Specific && l.SourceLineId is null && l.SourceOpeningId is null)) return lines;
         static string Key(long? line, int? opening, int wh) => $"{line}|{opening}|{wh}";
         var used = new Dictionary<string, decimal>();
-        foreach (var l in lines.Where(l => l.SourceLineId is not null || l.SourceOpeningId is not null))
+        foreach (var l in lines.Concat(reserved ?? []).Where(l => l.SourceLineId is not null || l.SourceOpeningId is not null))
             used[Key(l.SourceLineId, l.SourceOpeningId, l.WarehouseId)] = used.GetValueOrDefault(Key(l.SourceLineId, l.SourceOpeningId, l.WarehouseId)) + l.Quantity;
         var result = new List<StockLine>();
         foreach (var l in lines)

@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 16/12/2026 — Sửa lỗi TODO đợt 10 (các mục còn lại làm được không cần quyết định thiết kế)
+- Gia công ngoài: chọn lô NVL bằng tay ở giao / nhận lại, NVL tiêu hao của lần nhận, từng cách xử lý khi quyết toán (LotPickDialog.tsx; máy chủ thêm `lots` ở dòng quyết toán,
+  tự chọn lô chừa phần đã chọn tay ở cách xử lý khác). Không chọn thì vẫn nhập trước xuất trước. Sửa lần nhận giữ các lô đã xuất.
+- Hoá đơn phải thanh toán không dùng tiền mặt: thêm chi phí mua chịu Nợ 133 / Có 331 (hoặc Có 111, 112) ở PK, CP, NH; số đã trả theo đối trừ, chia theo tỷ lệ khi chứng từ có nhiều
+  hoá đơn / khoản phải trả cùng người bán; NH lấy đối trừ của hoá đơn mua gốc. Gợi ý loại chi phí TNDN dùng chung hàm nên cũng gồm các chứng từ này.
+- Tình hình thực hiện đơn (bán, mua): người bị giới hạn phạm vi dữ liệu xem được đơn trong phạm vi (trước đây bị chặn cả màn).
+- Mua hàng phân tích: cột Thuế GTGT gồm thuế trên hoá đơn chi phí mua (CP, MH), chia theo chi phí đã phân bổ; giảm giá hàng mua trừ đi.
+- Kiểm thử: tests/live/t296.py, tests/live/ui/erp-303-shot.js; 16 kịch bản live liên quan 0 BAD (t208, t221, t034, t039, t293, t292, t155, t158, t211, t029, t030, t183, t240, t290, t106, t143); dotnet test 1604/1604, tsc, guides-check.
+
 ## 15/12/2026 — Sửa lỗi TODO đợt 9 (tổng hợp)
 - Báo cáo số dư tài khoản, cân đối phát sinh tiểu khoản: TK theo dõi đối tượng tách dư Nợ / dư Có theo từng đối tượng rồi cộng (khớp bảng cân đối phát sinh).
 - B01 mở màn mặc định Đến ngày = cuối tháng trước (B02, B03 vẫn từ đầu năm).

@@ -16,6 +16,11 @@ public static class TaxExtraEndpoints
     private sealed record Purchase(long Id, string VoucherNo, DateTime VoucherDate, string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName,
         string? TaxCode, string? HeaderAccount, decimal Total, decimal Vat, string VoucherType, DateTime PostingDate);
     private sealed record Paid(long InvoiceId, string PayType, string? PayNo, decimal Amount);
+    /// <summary>Phần của một hoá đơn chi phí mua chịu: DebtId = chứng từ mang công nợ (hoá đơn mua gốc nếu là chứng từ nhận hoá đơn).</summary>
+    private sealed record CreditPiece(long Id, string VoucherNo, DateTime VoucherDate, string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName,
+        string? TaxCode, decimal Total, decimal Vat, string VoucherType, DateTime PostingDate, string Account, int? PartnerId, long DebtId);
+    private sealed record PartnerPaid(long InvoiceId, string Account, int PartnerId, string PayType, string? PayNo, decimal Amount);
+    private sealed record Settled(decimal Bank, decimal Cash, decimal Other, decimal Unpaid, List<string> PayNos);
 
     /// <summary>
     /// Bảng kê 01/TNDN: (1) hoá đơn mua hàng (MH, không nhập khẩu) không có số hoá đơn — dòng hàng và chi phí mua của cùng người bán; (2) chứng từ chi phí
@@ -204,6 +209,8 @@ public static class TaxExtraEndpoints
     /// <summary>
     /// Hoá đơn mua có thuế, tổng từ ngưỡng: phần đã trả chuyển khoản / tiền mặt / khác, còn nợ (theo đối trừ đích danh và TK đầu chứng từ).
     /// Gồm hoá đơn mua hàng (MH) và dòng thuế Nợ 133 ghi trên phiếu chi (tiền mặt) / báo nợ (chuyển khoản) — theo hoá đơn riêng của dòng nếu có.
+    /// Gồm cả chi phí mua chịu: dòng thuế Nợ 133 / Có 331 (hoặc Có 111, 112) trên phiếu kế toán (PK), chứng từ chi phí mua (CP), chứng từ nhận hoá đơn (NH —
+    /// thanh toán theo hoá đơn mua gốc). Chứng từ có nhiều hoá đơn / khoản phải trả cùng người bán: số đã trả chia theo tỷ lệ tổng thanh toán.
     /// Hoá đơn dưới ngưỡng vẫn kê khi tổng các hoá đơn cùng ngày hoá đơn, cùng người bán (MST, không có thì tên) từ ngưỡng (SameDayTotal).
     /// </summary>
     internal static async Task<List<NoncashRow>> NoncashAsync(System.Data.IDbConnection conn, int companyId, DateTime from, DateTime to, decimal min)
@@ -236,7 +243,8 @@ public static class TaxExtraEndpoints
             group by v.id, p.name, p.tax_code, i.own, l.invoice_no, l.invoice_date, l.invoice_partner_name, l.invoice_tax_code
             having sum(l.amount_vnd) > 0
             """, new { companyId, from, to });
-        var all = invoices.Concat(costs).ToList();
+        var (credit, creditPaid) = await CreditCostsAsync(conn, companyId, from, to);
+        var all = invoices.Concat(costs).Concat(credit).ToList();
         string Seller(Purchase x) => !string.IsNullOrWhiteSpace(x.TaxCode) ? "t:" + x.TaxCode!.Trim() : "n:" + (x.PartnerName ?? "").Trim().ToLowerInvariant();
         var sameDay = all.GroupBy(x => (Seller(x), (x.InvoiceDate ?? x.VoucherDate).Date)).ToDictionary(g => g.Key, g => g.Sum(x => x.Total));
         decimal Day(Purchase x) => sameDay[(Seller(x), (x.InvoiceDate ?? x.VoucherDate).Date)];
@@ -249,6 +257,10 @@ public static class TaxExtraEndpoints
             """, new { ids })).ToLookup(x => x.InvoiceId);
         var rows = invoices.Select(v =>
         {
+            if (creditPaid.TryGetValue(v, out var cp))
+                return new NoncashRow(v.Id, v.VoucherNo, v.VoucherDate, v.InvoiceNo, v.InvoiceDate, v.PartnerName, v.TaxCode, v.Total, v.Vat,
+                    cp.Bank, cp.Cash, cp.Other, cp.Unpaid, cp.Cash > 0 ? "cash" : cp.Unpaid > 0 ? "unpaid" : "ok", string.Join(", ", cp.PayNos),
+                    cp.Cash > 0 ? decimal.Round(v.Vat * Math.Min(cp.Cash / v.Total, 1), 0) : 0, v.VoucherType, v.Total >= min ? 0 : Day(v));
             var direct = v.HeaderAccount ?? "";
             var cashDirect = direct.StartsWith("111") ? v.Total : 0;
             var bankDirect = direct.StartsWith("112") ? v.Total : 0;
@@ -263,6 +275,72 @@ public static class TaxExtraEndpoints
                 cash > 0 ? decimal.Round(v.Vat * Math.Min(cash / v.Total, 1), 0) : 0, v.VoucherType, v.Total >= min ? 0 : Day(v));
         }).ToList();
         return rows;
+    }
+
+    /// <summary>Hoá đơn chi phí mua chịu (PK, CP, NH) kèm số đã trả theo đối trừ đích danh.</summary>
+    private static async Task<(List<Purchase> Invoices, Dictionary<Purchase, Settled> Paid)> CreditCostsAsync(System.Data.IDbConnection conn, int companyId,
+        DateTime from, DateTime to)
+    {
+        var pieces = (await conn.QueryAsync<CreditPiece>("""
+            select v.id as "Id", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate",
+                   case when i.own then l.invoice_no when i.other then null else v.invoice_no end as "InvoiceNo",
+                   (case when i.own then coalesce(l.invoice_date, v.invoice_date) when i.other then null else v.invoice_date end)::timestamp as "InvoiceDate",
+                   case when i.own and l.invoice_partner_name is not null then l.invoice_partner_name when i.other then p.name
+                        else coalesce(v.partner_name, p.name) end as "PartnerName",
+                   case when i.own and l.invoice_partner_name is not null then l.invoice_tax_code else p.tax_code end as "TaxCode",
+                   sum(coalesce(l.vat_base, 0) + l.amount_vnd) as "Total", sum(l.amount_vnd) as "Vat", v.voucher_type as "VoucherType",
+                   v.posting_date::timestamp as "PostingDate", l.credit_account as "Account", p.id as "PartnerId", coalesce(l.debt_voucher_id, v.id) as "DebtId"
+            from vouchers v join voucher_lines l on l.voucher_id = v.id
+            cross join lateral (select num_nonnulls(l.invoice_series, l.invoice_no, l.invoice_date, l.invoice_partner_name, l.invoice_tax_code) > 0 as own,
+                                       v.partner_id is not null and l.partner_id is not null and l.partner_id <> v.partner_id as other) i
+            left join partners p on p.id = coalesce(l.partner_id, v.partner_id)
+            where v.company_id = @companyId and v.voucher_type in ('PK', 'CP', 'NH') and v.status = 'posted' and v.reversal_of is null
+              and not exists (select 1 from vouchers r where r.reversal_of = v.id and r.status = 'posted')
+              and l.debit_account like '133%' and l.credit_account ~ '^(331|111|112)'
+              and v.posting_date between @from::date and @to::date
+            group by v.id, p.id, p.name, p.tax_code, i.own, i.other, l.invoice_no, l.invoice_date, l.invoice_partner_name, l.invoice_tax_code,
+                     l.credit_account, coalesce(l.debt_voucher_id, v.id)
+            having sum(l.amount_vnd) > 0
+            """, new { companyId, from, to })).ToList();
+        var ids = pieces.Where(x => x.Account.StartsWith("331")).Select(x => x.DebtId).Distinct().ToArray();
+        // Công nợ của chứng từ theo TK × đối tượng (cả phần không thuế) — mẫu số chia số đã trả cho từng hoá đơn.
+        var nets = (await conn.QueryAsync<(long DebtId, string Account, int PartnerId, decimal Net)>("""
+            select coalesce(dl.debt_voucher_id, e.voucher_id), e.account, e.partner_id, sum(e.credit - e.debit)
+            from ledger_entries e left join voucher_lines dl on dl.id = e.line_id
+            where (e.voucher_id = any(@ids) or e.voucher_id in (select voucher_id from voucher_lines where debt_voucher_id = any(@ids)))
+              and e.company_id = @companyId and e.account like '331%' and e.partner_id is not null
+            group by 1, 2, 3
+            """, new { ids, companyId })).ToDictionary(x => (x.DebtId, x.Account, x.PartnerId), x => x.Net);
+        var paid = (await conn.QueryAsync<PartnerPaid>("""
+            select s.invoice_voucher_id as "InvoiceId", s.account as "Account", s.partner_id as "PartnerId", pv.voucher_type as "PayType",
+                   pv.voucher_no as "PayNo", sum(s.amount) as "Amount"
+            from debt_settlements s join vouchers pv on pv.id = s.payment_voucher_id
+            where s.invoice_voucher_id = any(@ids) group by 1, 2, 3, 4, 5
+            """, new { ids })).ToLookup(x => (x.InvoiceId, x.Account, x.PartnerId));
+        var result = new Dictionary<Purchase, Settled>(ReferenceEqualityComparer.Instance);
+        foreach (var g in pieces.GroupBy(x => (x.Id, x.InvoiceNo, x.InvoiceDate, x.PartnerName, x.TaxCode)))
+        {
+            decimal bank = 0, cash = 0, other = 0, unpaid = 0;
+            var nos = new List<string>();
+            foreach (var x in g)
+            {
+                if (x.Account.StartsWith("111")) { cash += x.Total; continue; }
+                if (x.Account.StartsWith("112")) { bank += x.Total; continue; }
+                var key = (x.DebtId, x.Account, x.PartnerId ?? 0);
+                var net = nets.GetValueOrDefault(key);
+                var share = net > 0 ? Math.Min(x.Total / net, 1) : 0;
+                var pays = paid[key].ToList();
+                decimal Part(Func<PartnerPaid, bool> f) => decimal.Round(pays.Where(f).Sum(p => p.Amount) * share, 0, MidpointRounding.AwayFromZero);
+                var (c, b, o) = (Part(p => p.PayType == "PC"), Part(p => p.PayType == "BN"), Part(p => p.PayType is not ("PC" or "BN")));
+                cash += c; bank += b; other += o;
+                unpaid += Math.Max(x.Total - c - b - o, 0);
+                nos.AddRange(pays.Select(p => p.PayNo).OfType<string>());
+            }
+            var f = g.First();
+            result[new Purchase(f.Id, f.VoucherNo, f.VoucherDate, f.InvoiceNo, f.InvoiceDate, f.PartnerName, f.TaxCode, null, g.Sum(x => x.Total), g.Sum(x => x.Vat),
+                f.VoucherType, f.PostingDate)] = new Settled(bank, cash, other, unpaid, nos.Distinct().ToList());
+        }
+        return (result.Keys.ToList(), result);
     }
 
     /// <param name="YtdProfit">Lợi nhuận kế toán trước thuế luỹ kế (A1).</param>

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 16/12/2026 — Gia công ngoài chọn lô, thuế và báo cáo mua hàng (TODO đợt 10)
+- Gia công ngoài: chọn lô nguyên vật liệu khi giao, nhận lại, nhận thành phẩm và quyết toán; không chọn thì phần mềm lấy lô nhập trước.
+- Hoá đơn phải thanh toán không dùng tiền mặt gồm cả chi phí mua chịu ghi trên phiếu kế toán, chi phí mua hàng, hoá đơn nhận sau.
+- Tình hình thực hiện đơn: người bị giới hạn phạm vi dữ liệu xem được các đơn của mình.
+- Mua hàng phân tích: cột Thuế GTGT gồm thuế của chi phí mua.
+
 ## 15/12/2026 — Sửa lỗi tổng hợp (TODO đợt 9)
 - Báo cáo số dư tài khoản / tiểu khoản không bù trừ khách còn nợ với khách trả trước, khớp bảng cân đối phát sinh.
 - Báo cáo tình hình tài chính mở sẵn ngày cuối tháng trước.

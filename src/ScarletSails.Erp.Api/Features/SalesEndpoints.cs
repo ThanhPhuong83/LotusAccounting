@@ -20,7 +20,7 @@ public static class SalesEndpoints
             var fromDate = (from ?? new DateTime(toDate.Year, 1, 1)).Date;
             if (fromDate > toDate) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
             await using var conn = await db.OpenAsync();
-            var rows = await conn.QueryAsync("""
+            var rows = await conn.QueryAsync($"""
                 select o.id as order_id, o.order_no, o.order_date, o.delivery_date, o.status, o.currency,
                        p.id as partner_id, p.code as partner_code, p.name as partner_name, sp.name as salesperson_name,
                        ol.line_no, i.code as item_code, i.name as item_name, i.unit,
@@ -49,12 +49,12 @@ public static class SalesEndpoints
                 ) dr on true
                 where o.company_id = @companyId and o.kind = @k and o.order_date between @fromDate::date and @toDate::date
                   and (@status::text is null or o.status = @status) and (@partnerId::int is null or o.partner_id = @partnerId)
-                  and (not @onlyOpen or ol.quantity - coalesce(inv.q, 0) > 0)
+                  and (not @onlyOpen or ol.quantity - coalesce(inv.q, 0) > 0){DataScopeGuard.OrderFilter}
                 order by o.order_date, o.order_no, ol.line_no
                 limit 20000
                 """, new { companyId = ctx.CompanyId(), k, fromDate, toDate, status = string.IsNullOrWhiteSpace(status) ? null : status.Trim(), partnerId,
-                    onlyOpen = onlyOpen ?? false });
+                    onlyOpen = onlyOpen ?? false, scoped = ctx.Scoped(), scopeUser = ctx.UserId() });
             return RowLimit.Ok(ctx, rows, 20000);
-        }).RequirePerm(Perm.ReportView);
+        }).RequirePerm(Perm.ReportView).ScopeAware(); // người bị giới hạn: chỉ đơn trong phạm vi, như danh sách đơn hàng
     }
 }

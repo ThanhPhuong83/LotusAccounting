@@ -775,7 +775,7 @@ Theo dõi từng dòng đơn đặt hàng của khách: số lượng đặt, đ
 
 # Trước khi bắt đầu
 - Đơn đặt hàng lập ở [[sales/orders]]. Chỉ dòng hoá đơn lập theo dòng đơn mới được trừ vào phần còn lại của đơn.
-- Quyền: xem báo cáo.
+- Quyền: xem báo cáo. Người bị giới hạn phạm vi dữ liệu chỉ thấy đơn trong phạm vi của mình, như ở danh sách đơn hàng.
 
 # Các bước thực hiện
 1. Chọn kỳ ở ô Kỳ nhanh hoặc gõ Từ ngày, Đến ngày — lọc theo ngày đặt của đơn (mặc định cả năm nay).

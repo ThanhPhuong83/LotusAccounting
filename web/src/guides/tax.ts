@@ -355,7 +355,7 @@ So tiền thuế GTGT trên sổ cái với bảng kê, theo từng tháng và t
 - [[tax/vat-return]], [[tax/noncash]], [[tax/period-end]], [[gl/account-ledger]].`;
 
 g['tax/noncash'] = `# Màn này dùng để làm gì
-Tìm hoá đơn mua có thuế GTGT (hoá đơn mua hàng và dòng thuế Nợ 133 trên phiếu chi, giấy báo nợ), tổng thanh toán từ ngưỡng trở lên, đã trả bằng tiền mặt hoặc chưa trả hết. Phần mềm ước tính phần thuế GTGT có thể không được khấu trừ để kế toán xử lý trước khi kê khai. Màn không ghi sổ.
+Tìm hoá đơn mua có thuế GTGT (hoá đơn mua hàng, dòng thuế Nợ 133 trên phiếu chi, giấy báo nợ, chi phí mua chịu Nợ 133 / Có 331), tổng thanh toán từ ngưỡng trở lên, đã trả bằng tiền mặt hoặc chưa trả hết. Phần mềm ước tính phần thuế GTGT có thể không được khấu trừ để kế toán xử lý trước khi kê khai. Màn không ghi sổ.
 
 # Trước khi bắt đầu
 - Ngưỡng mặc định: ô Hoá đơn mua phải thanh toán không dùng tiền mặt từ (đ) ở [[sys/settings]], đã gồm thuế.
@@ -366,7 +366,7 @@ Tìm hoá đơn mua có thuế GTGT (hoá đơn mua hàng và dòng thuế Nợ 
 1. Chọn kỳ (mặc định quý này, theo ngày hạch toán của hoá đơn).
 2. Sửa ô Từ … đồng nếu muốn thử ngưỡng khác; để trống thì theo Tuỳ chọn đơn vị. Bấm Xem.
 3. Bỏ tích Chỉ hoá đơn cần lưu ý để xem cả hoá đơn đã chuyển khoản đủ.
-4. Nhấp đúp để mở hoá đơn hoặc phiếu chi, giấy báo nợ; xem cột Chứng từ thanh toán để biết phiếu đã trả.
+4. Nhấp đúp để mở chứng từ của hoá đơn; xem cột Chứng từ thanh toán để biết phiếu đã trả.
 
 # Các ô / cột chính
 - Chuyển khoản: giấy báo nợ đã đối trừ, hoặc hoá đơn ghi thẳng Có TK 112.
@@ -377,10 +377,12 @@ Tìm hoá đơn mua có thuế GTGT (hoá đơn mua hàng và dòng thuế Nợ 
 - Tình trạng: Có trả tiền mặt (tô màu), Chưa thanh toán hết, Đã chuyển khoản / bù trừ.
 - Cùng ngày, cùng người bán: chỉ có số khi hoá đơn dưới ngưỡng nhưng tổng các hoá đơn cùng ngày hoá đơn, cùng người bán (theo MST, không có MST thì theo tên) từ ngưỡng trở lên.
 - Dòng thuế trên phiếu chi tính là trả tiền mặt, trên giấy báo nợ là chuyển khoản; có hoá đơn riêng trên dòng thì kê theo hoá đơn đó.
+- Chi phí mua chịu: dòng thuế Nợ 133 / Có 331 trên phiếu kế toán, chứng từ chi phí mua hàng, chứng từ nhận hoá đơn về sau. Số đã trả lấy theo đối trừ (hoá đơn về sau: đối trừ với hoá đơn mua gốc). Một chứng từ có nhiều hoá đơn hoặc khoản phải trả khác của cùng người bán thì số đã trả chia theo tỷ lệ tổng thanh toán. Dòng ghi Có 111 tính là tiền mặt, Có 112 là chuyển khoản.
+- Tổng thanh toán của dòng thuế = giá chưa thuế ghi trên dòng + tiền thuế; chưa ghi giá chưa thuế thì tổng thiếu phần đó.
 
 # Lưu ý
 ! Phần mềm không tự giảm thuế đầu vào trên [[tax/vat-return]]. Phần không đủ điều kiện phải do kế toán điều chỉnh.
-! Chi phí ghi Nợ 133 / Có 331 trên phiếu kế toán rồi trả sau không hiện ở đây; soát riêng ở [[tax/vat-in]].
+! Dòng thuế ghi Có tài khoản khác 331, 111, 112 (ví dụ quyết toán tạm ứng Có 141) và thuế trên chi phí mua khai ngay trong hoá đơn mua hàng không hiện ở đây; soát riêng ở [[tax/vat-in]].
 - Hoá đơn cộng cùng ngày chỉ để nhắc xem xét thuế GTGT; gợi ý loại chi phí khi tính thuế TNDN vẫn xét từng hoá đơn từ ngưỡng.
 - Hoá đơn chưa trả chưa tính là rủi ro; khi đến hạn phải trả không dùng tiền mặt.
 - Phần chi phí trả tiền mặt tương ứng được gợi ý loại khi tính thuế TNDN ở [[tax/cit]], nút Gợi ý từ sổ sách.

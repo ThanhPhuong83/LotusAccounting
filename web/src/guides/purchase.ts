@@ -842,7 +842,7 @@ Theo dõi từng dòng đơn mua hàng: số lượng đặt, đã nhận hoá �
 
 # Trước khi bắt đầu
 - Đơn mua hàng lập ở [[purchase/orders]]. Chỉ dòng hoá đơn mua lập theo dòng đơn (từ nút lập hoá đơn của đơn) mới được trừ vào phần còn lại.
-- Quyền: xem báo cáo.
+- Quyền: xem báo cáo. Người bị giới hạn phạm vi dữ liệu chỉ thấy đơn trong phạm vi của mình, như ở danh sách đơn hàng.
 
 # Các bước thực hiện
 1. Chọn kỳ ở ô Kỳ nhanh hoặc gõ Từ ngày, Đến ngày — lọc theo ngày đặt của đơn (mặc định cả năm nay).
@@ -1064,7 +1064,7 @@ Báo cáo phân tích mua hàng: số lượng, giá trị hàng, chi phí mua p
 - Chi phí mua: chi phí mua hàng (vận chuyển, bốc xếp…) đã phân bổ vào dòng hàng, kể cả chứng từ chi phí mua hàng lập sau; giảm giá hàng mua trừ vào cột này (không đổi số lượng).
 - Thuế NK, TTĐB, BVMT: thuế nhập khẩu, tiêu thụ đặc biệt, bảo vệ môi trường của dòng hàng.
 - Tổng giá nhập = Giá trị hàng + Chi phí mua + Thuế NK, TTĐB, BVMT. Giá nhập bình quân = Tổng giá nhập ÷ Số lượng.
-- Thuế GTGT: hàng nhập khẩu lấy thuế GTGT khâu nhập khẩu.
+- Thuế GTGT: thuế của dòng hàng (hàng nhập khẩu lấy thuế GTGT khâu nhập khẩu) cộng thuế GTGT trên hoá đơn chi phí mua, chia vào từng dòng hàng theo chi phí đã phân bổ; giảm giá hàng mua trừ đi.
 - Dòng "(Không …)" / "(Chưa phân nhóm)": số liệu chưa gắn chiều đó — bổ sung trên chứng từ hoặc danh mục nếu cần phân tích đủ.
 
 # Thao tác
@@ -1076,7 +1076,7 @@ Báo cáo phân tích mua hàng: số lượng, giá trị hàng, chi phí mua p
 
 # Lưu ý
 - Kết quả quá giới hạn màn hình chỉ hiện phần đầu và tổng chưa đủ: thu hẹp điều kiện, hoặc cộng nhóm và bỏ dòng chi tiết; bấm Excel để xuất đủ.
-- Giảm giá hàng mua không trừ trong báo cáo này.
+- Hàng về trước hoá đơn: thuế ghi khi nhận hoá đơn ([[purchase/invoice-receipts]]) chưa vào cột Thuế GTGT.
 - Theo ngày chứng từ; [[purchase/charts]] theo ngày hạch toán.
 
 # Liên quan

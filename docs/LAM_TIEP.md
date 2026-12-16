@@ -86,6 +86,7 @@ Lưu ý:
 - t292 (mua hàng đợt 6: hộp hoá đơn đầu vào, biểu đồ / phân tích trừ giảm giá, gợi ý đặt hàng theo NCC, mẫu thư — đơn vị T292) → ui/erp-299-shot.js <cid T292> trước clean.
 - t293 (thuế đợt 7: lịch thuế, thuế tài nguyên, phụ lục giảm thuế, không dùng tiền mặt, quyết toán TNDN E — đơn vị T293) → ui/erp-300-shot.js <cid T293>
 - t294 (phải thu / phải trả đợt 8: hoá đơn đầu kỳ đã đối trừ, xoá nhóm có quy tắc chăm sóc, hạn trả trước 138 — đơn vị T294) → ui/erp-301-shot.js <cid T294>
+- t296 (đợt 10: chi phí mua chịu ở màn không dùng tiền mặt, thuế chi phí mua ở Mua hàng phân tích, thực hiện đơn theo phạm vi, gia công ngoài chọn lô — đơn vị T296, người dùng t296v) → ui/erp-303-shot.js <cid T296> trước clean (lập phiếu thật, chụp lại thì clean + run)
 - t295 (tổng hợp đợt 9: số dư TK tách hai bên, giới hạn 10 năm sổ ngoại tệ / S44 — đơn vị T295) → ui/erp-302-shot.js <cid T295>
 - t286 (nhập XML hoá đơn mua / bán: vị trí kho — đơn vị T286) → ui/erp-294-shot.js <cid T286> trước clean.
 - t285 (nhập Excel phiếu thu / chi / kế toán, chi phí mua: quy trình duyệt — đơn vị T285).

@@ -113,9 +113,22 @@ public static class ReportEngineSources
                s.sign * case when v.price_only or v.voucher_type = 'CP' then 0 else t.quantity end as qty,
                s.sign * case when v.voucher_type = 'CP' then 0 else t.net_vnd end as goods, s.sign * coalesce(t.extra_cost, 0) as extra,
                s.sign * (coalesce(t.import_tax, 0) + coalesce(t.excise_tax, 0) + coalesce(t.env_tax, 0)) as taxes,
-               s.sign * case when v.voucher_type = 'CP' then 0 when v.is_import then coalesce(t.import_vat, 0) else t.vat_vnd end as vat
+               s.sign * (case when v.voucher_type = 'CP' then 0 when v.is_import then coalesce(t.import_vat, 0) else t.vat_vnd end + coalesce(cv.vat, 0)) as vat
         from trade_lines t
         {TradeJoins}
+        -- Thuế GTGT trên hoá đơn chi phí mua (trade_costs của CP, MH): chia vào dòng hàng theo chi phí đã phân bổ, luỹ kế làm tròn nên tổng đúng bằng thuế
+        -- của chứng từ. Giảm giá hàng mua (price_only): chi phí trên dòng là số âm, thuế cũng ghi giảm.
+        left join (
+            select x.id, round(x.vat * x.running / x.total) - round(x.vat * (x.running - x.extra) / x.total) as vat
+            from (select tl.id, c.vat * case when cvh.price_only then -1 else 1 end as vat, tl.extra_cost as extra,
+                         sum(tl.extra_cost) over (partition by tl.voucher_id order by tl.line_no, tl.id) as running,
+                         sum(tl.extra_cost) over (partition by tl.voucher_id) as total
+                  from vouchers cvh
+                  join (select voucher_id, sum(vat_amount) as vat from trade_costs group by voucher_id having sum(vat_amount) <> 0) c on c.voucher_id = cvh.id
+                  join trade_lines tl on tl.voucher_id = cvh.id
+                  where cvh.company_id = @companyId and cvh.voucher_type in ('MH', 'CP') and cvh.voucher_date between @from and @to) x
+            where x.total <> 0
+        ) cv on cv.id = t.id
         cross join lateral (select case when v.voucher_type = 'TM' then -1 else 1 end as sign) s
         -- Chi phí mua hàng về sau / giảm giá hàng mua (CP): phần đã chia vào dòng nhập (giảm giá là số âm) cộng vào Chi phí mua, không số lượng, giá trị hàng.
         where v.company_id = @companyId and v.voucher_type in ('MH', 'TM', 'CP') and v.voucher_date between @from and @to and {Draft}
@@ -132,7 +145,7 @@ public static class ReportEngineSources
         [F("partner", "Nhà cung cấp", "partner", "partner_id"), F("item", "Mặt hàng", "item", "item_id"), F("warehouse", "Kho", "warehouse", "warehouse_id"),
          F("job", "Vụ việc", "job", "job_id")],
         "Trả lại hàng mua trừ đi. Chi phí mua = chi phí mua hàng đã phân bổ vào dòng hàng (kể cả chứng từ chi phí mua về sau; giảm giá hàng mua trừ đi). Tổng giá nhập = giá trị hàng + chi phí mua + thuế nhập khẩu / TTĐB / BVMT. " +
-        "Thuế GTGT hàng nhập khẩu lấy theo GTGT khâu nhập khẩu.", Checks: EngineCheck.Drafts | EngineCheck.Periods, DraftTypes: ["MH", "TM", "CP"]);
+        "Thuế GTGT hàng nhập khẩu lấy theo GTGT khâu nhập khẩu; thuế GTGT trên hoá đơn chi phí mua chia theo chi phí đã phân bổ.", Checks: EngineCheck.Drafts | EngineCheck.Periods, DraftTypes: ["MH", "TM", "CP"]);
 
     private static readonly EngineReport Stock = new(
         "inventory/stock-analysis", "Nhập – xuất kho phân tích",
