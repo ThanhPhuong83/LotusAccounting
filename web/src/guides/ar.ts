@@ -470,6 +470,11 @@ Xem nhật ký các thư điện tử nhắc công nợ đã gửi: gửi lúc n
 2. Xem cột Kết quả: Đã gửi, hoặc Lỗi kèm lý do. Dòng lỗi được tô màu.
 3. Bấm Tải lại để cập nhật. Lưới hiện 300 thư gần nhất của tài khoản đang chọn.
 
+# Lời hẹn trả nợ
+1. Bấm Lời hẹn trả nợ để xem khách đã hẹn trả bao nhiêu, ngày nào. Lời hẹn ghi ở [[ai/agents]], agent Thu hồi công nợ.
+2. Qua ngày hẹn, agent so với tiền đã thu từ ngày ghi lời hẹn: Đã trả đủ hoặc Không trả đủ.
+3. Chuột phải một lời hẹn đang chờ, chọn Huỷ lời hẹn nếu ghi nhầm.
+
 # Gửi thư cho một khách
 1. Mở [[ar/aging]] (hoặc [[ar/aging-other]] cho 136, 138).
 2. Chuột phải khách có nợ quá hạn, chọn Gửi thư nhắc nợ….

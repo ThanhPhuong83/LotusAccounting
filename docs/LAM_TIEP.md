@@ -14,7 +14,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 254**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 255**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -94,6 +94,7 @@ Lưu ý:
 - t303 (AI qua CLI 248 — đơn vị T303, dùng tài khoản admin; tự chạy chương trình trên máy với lệnh claude giả `fake_cli.cmd`, còn chạy tới khi clean; giao diện ui/erp-310 chạy giữa run và clean).
   Sửa `Resources/scarlet-ai-runner.ps1`: giữ UTF-8 có BOM, tăng `$Version` cùng `AiCli.RunnerVersion`.
 - t299 (phân bổ, điều chỉnh tờ khai 01/GTGT 244 — đơn vị T299) → ui/erp-306-shot.js <cid T299> trước clean (lập bút toán thật, chụp lại thì clean + run)
+- t310 (agent thu hồi công nợ 254 — đơn vị T310; chạy `python`; tự mở smtp_sink cổng 2610, AI giả 9558; `run ui` đợi Enter) → ui/erp-316-shot.js <cid T310>
 - t309 (agent đối chiếu ngân hàng — đơn vị T309; chạy `python`; AI giả cổng 9557; `run ui` đợi Enter) → ui/erp-315-shot.js <cid T309>
 - t308 (agent hạch toán hoá đơn mua 253 — đơn vị T308; chạy `python`; cần openssl của Git; AI giả cổng 9556 nằm trong kịch bản; `run ui` đợi Enter) → ui/erp-314-shot.js <cid T308>
 - t307 (agent lấy hoá đơn 252 — đơn vị T307; chạy `python`, không `-I`; API cần `Agents__AllowPlainImap=true` vì máy chủ thư giả cổng 2143 không có TLS; `run ui` giữ máy chủ giả tới khi Enter) → ui/erp-313-shot.js <cid T307>

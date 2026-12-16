@@ -67,6 +67,7 @@ builder.Services.AddSingleton<AgentAi>();
 builder.Services.AddSingleton<IAgent, InvoiceFetchAgent>();
 builder.Services.AddSingleton<IAgent, InvoicePostAgent>();
 builder.Services.AddSingleton<IAgent, BankMatchAgent>();
+builder.Services.AddSingleton<IAgent, DebtCollectAgent>();
 builder.Services.AddSingleton<AgentService>();
 // Tác vụ nền (193): một bộ lập lịch cho mọi tác vụ — ghi trạng thái / lịch sử, chạy tay, cảnh báo ở màn Vận hành hệ thống.
 builder.Services.AddSingleton<JobRegistry>();
@@ -327,6 +328,7 @@ PurchaseXmlEndpoints.Map(api);
 ReceiptScanEndpoints.Map(api);
 AiCliEndpoints.Map(api);
 AgentEndpoints.Map(api);
+DebtPromiseEndpoints.Map(api);
 VoucherImportEndpoints.Map(api);
 AssemblyEndpoints.Map(api);
 CashCountEndpoints.Map(api);

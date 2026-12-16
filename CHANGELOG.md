@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Agent thu hồi công nợ
+- Agent mới xếp khách có khoản quá hạn theo mức cần nhắc và nêu lý do: số ngày quá hạn, vượt hạn mức, thất hẹn, số thư đã gửi, thói quen trả, khiếu nại đang mở.
+- Từ việc chờ: gửi thư nhắc (sửa lời nhắn, xem mẫu trước), tạo việc gọi điện, hoặc ghi lời hẹn trả. Agent không tự gửi thư.
+- Lời hẹn trả nợ: đến ngày phần mềm so với tiền đã thu để biết khách giữ lời hay thất hẹn; xem ở Thư nhắc nợ đã gửi › Lời hẹn trả nợ.
+
 ## 16/12/2026 — Agent đối chiếu ngân hàng
 - Agent mới khớp lại sao kê đã nhập với sổ, rồi tìm khách hàng, nhà cung cấp, hoá đơn cho dòng chưa khớp và đề xuất giấy báo có, báo nợ kèm lý do. Lập xong đối trừ luôn với hoá đơn.
 - Dòng gần trùng chứng từ đã ghi (ví dụ ngân hàng trừ phí), chuyển tiền nội bộ, nộp thuế: báo cách xử lý, không lập thêm.

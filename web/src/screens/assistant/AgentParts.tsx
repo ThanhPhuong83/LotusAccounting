@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, FilePlus2, Sparkles } from 'lucide-react';
+import { AlertTriangle, CalendarClock, FilePlus2, Mail, Phone, Sparkles } from 'lucide-react';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { get } from '../../lib/api';
-import { fmtDate, fmtMoney } from '../../lib/format';
+import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import type { AgentItem } from './AgentScreen';
 
@@ -24,6 +24,7 @@ function useWarehouses() {
 
 export function AgentConfigFields({ code, mode, config, onChange }: { code: string; mode: string; config: Config; onChange: (c: Config) => void }) {
   if (code === 'invoice-post') return <InvoicePostConfig mode={mode} config={config} onChange={onChange} />;
+  if (code === 'debt-collect') return <DebtConfig config={config} onChange={onChange} />;
   if (code === 'bank-match') return <BankConfig mode={mode} config={config} onChange={onChange} />;
   return null;
 }
@@ -62,6 +63,19 @@ function BankConfig({ mode, config, onChange }: { mode: string; config: Config; 
   );
 }
 
+function DebtConfig({ config, onChange }: { config: Config; onChange: (c: Config) => void }) {
+  const set = (p: Config) => onChange({ ...config, ...p });
+  return (
+    <>
+      <label className="fld"><span>Nhắc khi quá hạn từ (ngày)</span><input className="inp" type="number" min={1} max={365} value={(config.min_days as number) ?? 1} onChange={(e) => set({ min_days: Number(e.target.value) })} /></label>
+      <label className="fld"><span>Số quá hạn tối thiểu</span><MoneyInput value={(config.min_amount as number) ?? 100_000} onChange={(v) => set({ min_amount: v ?? 0 })} /></label>
+      <label className="fld"><span>Nhắc lại sau (ngày)</span><input className="inp" type="number" min={1} max={90} value={(config.remind_days as number) ?? 7} onChange={(e) => set({ remind_days: Number(e.target.value) })} /></label>
+      <label className="fld fld-check span3"><input type="checkbox" checked={!!config.use_ai} onChange={(e) => set({ use_ai: e.target.checked })} />
+        Dùng AI viết lời nhắn trong thư (gửi tên khách, số quá hạn tới nhà cung cấp AI của đơn vị)</label>
+    </>
+  );
+}
+
 // ================================================================ Nội dung từng việc
 
 export function AgentItemBody({ item, busy, onApprove }: { item: AgentItem; busy: boolean; onApprove: (input: unknown) => void }) {
@@ -71,6 +85,7 @@ export function AgentItemBody({ item, busy, onApprove }: { item: AgentItem; busy
       <div className="small">Đường dẫn trong thư (kiểm tra người gửi trước khi mở): {links.map((u) => <div key={u} className="agent-link"><a href={u} target="_blank" rel="noopener noreferrer nofollow">{u}</a></div>)}</div>
     );
   }
+  if (item.kind === 'debt' && item.status === 'open') return <DebtItem key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   if (item.kind === 'bank' && item.status === 'open') return <BankLines key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   if (item.kind === 'post' && item.status === 'open') return <InvoicePost key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   return null;
@@ -168,6 +183,59 @@ function BankLines({ item, busy, onApprove }: { item: AgentItem; busy: boolean; 
         {chosen.length > 0 && <span className="muted small">Vào {fmtMoney(sum(1))}, ra {fmtMoney(sum(-1))}</span>}
         {bad > 0 && <span className="text-err small">{bad} dòng chưa có tài khoản</span>}
       </div>
+    </div>
+  );
+}
+
+type Debt = { partner_id: number; email: string | null; phone: string | null; next: 'resolve' | 'call' | 'email'; note: string; note_ai: boolean; docs: { no: string; invoice: string | null; due: string; days: number; remaining: number }[] };
+
+/** Khách có khoản quá hạn: xem khoản nợ, rồi gửi thư (sửa lời nhắn được), ghi lời hẹn trả, hoặc tạo việc gọi điện. */
+function DebtItem({ item, busy, onApprove }: { item: AgentItem; busy: boolean; onApprove: (input: unknown) => void }) {
+  const p = item.payload as unknown as Debt;
+  const [act, setAct] = useState<'' | 'send' | 'promise' | 'call'>('');
+  const [to, setTo] = useState(p.email ?? '');
+  const [note, setNote] = useState(p.note);
+  const [attach, setAttach] = useState(true);
+  const [date, setDate] = useState<string | null>(isoToday());
+  const [amount, setAmount] = useState<number | null>(item.amount);
+  const [memo, setMemo] = useState('');
+  const [preview, setPreview] = useState<{ subject: string; html: string } | null>(null);
+  const pick = (a: 'send' | 'promise' | 'call') => {
+    setAct(act === a ? '' : a);
+    if (a === 'send' && !preview) get<{ subject: string; html: string }>('/debt-reminders/preview', { partnerId: p.partner_id }).then(setPreview, () => undefined);
+  };
+  const cls = (a: string) => 'btn btn-sm' + ((act || { email: 'send', call: 'call', resolve: '' }[p.next]) === a ? ' btn-primary' : '');
+  return (
+    <div className="agent-post">
+      <details><summary className="small">{p.docs.length} khoản quá hạn{p.phone ? ` · Điện thoại ${p.phone}` : ''}{p.email ? ` · ${p.email}` : ''}</summary>
+        <table className="mini-table" style={{ maxWidth: 640 }}><thead><tr><th>Chứng từ</th><th>Hoá đơn</th><th>Hạn trả</th><th className="num">Quá hạn (ngày)</th><th className="num">Còn nợ</th></tr></thead>
+          <tbody>{p.docs.map((d) => <tr key={d.no + d.due}><td>{d.no}</td><td>{d.invoice}</td><td>{fmtDate(d.due)}</td><td className="num">{d.days}</td><td className="num">{fmtMoney(d.remaining)}</td></tr>)}</tbody></table></details>
+      <div className="agent-acts">
+        <button className={cls('send')} disabled={busy || !can('voucher.post')} title={can('voucher.post') ? '' : 'Cần quyền ghi sổ chứng từ'} onClick={() => pick('send')}><Mail size={13} /> Gửi thư nhắc</button>
+        <button className={cls('call')} disabled={busy || !can('crm.edit')} title={can('crm.edit') ? '' : 'Cần quyền sửa CRM'} onClick={() => pick('call')}><Phone size={13} /> Tạo việc gọi điện</button>
+        <button className={cls('promise')} disabled={busy || !can('voucher.edit')} onClick={() => pick('promise')}><CalendarClock size={13} /> Ghi lời hẹn trả</button>
+      </div>
+      {act === 'send' && (
+        <div className="agent-form">
+          <label className="fld"><span>Gửi tới</span><input className="inp" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+          <label className="fld"><span>Lời nhắn (đặt sau câu chào){p.note_ai && note === p.note && <> <Sparkles size={12} /> AI viết, đọc lại trước khi gửi</>}</span>
+            <textarea className="inp" rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          {preview && <details><summary className="small">Xem mẫu thư: {preview.subject}</summary><iframe title="Mẫu thư nhắc nợ" sandbox="" srcDoc={preview.html} className="agent-mail" /></details>}
+          <label className="fld fld-check"><input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} /> Kèm biên bản đối chiếu công nợ (PDF)</label>
+          <div className="agent-acts"><button className="btn btn-sm btn-primary" disabled={busy || !to.trim()} onClick={() => onApprove({ action: 'send', to: to.trim(), note, attach })}>{busy ? 'Đang gửi…' : 'Gửi thư'}</button></div>
+        </div>)}
+      {act === 'promise' && (
+        <div className="agent-form agent-form-row">
+          <label className="fld"><span>Ngày hẹn trả</span><DateInput value={date} onChange={setDate} /></label>
+          <label className="fld"><span>Số tiền</span><MoneyInput value={amount} onChange={setAmount} /></label>
+          <label className="fld grow"><span>Ghi chú</span><input className="inp" maxLength={500} value={memo} placeholder="VD: chị Lan kế toán hẹn qua điện thoại" onChange={(e) => setMemo(e.target.value)} /></label>
+          <button className="btn btn-sm btn-primary" disabled={busy || !date || !amount} onClick={() => onApprove({ action: 'promise', date, amount, note: memo })}>Ghi lời hẹn</button>
+        </div>)}
+      {act === 'call' && (
+        <div className="agent-form agent-form-row">
+          <label className="fld"><span>Gọi ngày</span><DateInput value={date} onChange={setDate} /></label>
+          <button className="btn btn-sm btn-primary" disabled={busy || !date} onClick={() => onApprove({ action: 'call', date })}>Tạo việc</button>
+        </div>)}
     </div>
   );
 }

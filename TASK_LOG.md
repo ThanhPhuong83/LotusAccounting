@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 16/12/2026 — Agent Thu hồi công nợ (migration 254)
+- `DebtCollectRules`, `DebtCollectAgent`, bảng `debt_promises` (một lời hẹn đang chờ mỗi khách), `/debt-promises`. Chỉ TK 131. Agent không tự gửi thư.
+- Thư gửi qua `DebtReminderService.SendOneAsync` (thêm tiêu đề, lời nhắn): vẫn mẫu thư, biên bản đối chiếu, nhật ký như nhắc tay. Lời nhắn là chữ thường, đặt sau câu chào.
+- Không nhắc dồn: khách vừa xử lý hoặc vừa có thư nhắc (kể cả tự động) trong số ngày đã đặt thì bỏ qua, trừ khi vừa thất hẹn. Đang có phiếu khiếu nại thì khuyên giải quyết trước.
+- Lời hẹn: tiền thu tính từ ngày ghi lời hẹn (Có 131 đối ứng 11x).
+- AI viết lời nhắn (tắt sẵn): có con số không nằm trong dữ kiện thì bỏ.
+- Kiểm thử: DebtCollectRulesTests; t310 (SMTP giả), ui/erp-316.
+
 ## 16/12/2026 — Agent Đối chiếu ngân hàng (không đổi CSDL)
 - `BankAgentRules` (suy ra đối tượng, hoá đơn, thói quen, gần trùng), `BankMatchAgent`. Khớp lại bằng `BankReconEndpoints.AutoMatchAsync`; lập giấy báo qua `BankReconEndpoints.CreateAsync` (tách từ /create-vouchers); đối trừ
   hoá đơn bằng `DebtSettlementEndpoints.SaveItemsAsync`.

@@ -585,10 +585,12 @@ public sealed class DebtReminderService(Db db, ILogger<DebtReminderService> log)
     /// Ghi debt_reminders cả khi lỗi.
     /// </summary>
     public static async Task<Message> SendOneAsync(IDbConnection conn, int companyId, int partnerId, string? to, int? userId, DateTime asOf,
-        bool attach = true, string account = Account, CancellationToken ct = default)
+        bool attach = true, string account = Account, CancellationToken ct = default, string? subject = null, string? note = null)
     {
         var prepay = IsPrepay(account);
         var m = await BuildForAsync(conn, companyId, partnerId, asOf, account);
+        // Lời nhắn riêng (agent thu hồi công nợ, người dùng đã xem): đặt sau câu chào của mẫu thư.
+        m = m with { Subject = string.IsNullOrWhiteSpace(subject) ? m.Subject : AgentRules.Cut(subject.Replace('\n', ' ').Replace('\r', ' '), 250), Html = DebtCollectRules.Insert(m.Html, note) };
         var addr = string.IsNullOrWhiteSpace(to) ? m.To : to.Trim();
         if (!MailEndpoints.IsEmail(addr)) throw new ErpException("Đối tượng chưa có email hợp lệ — ghi email ở danh mục đối tượng hoặc nhập địa chỉ nhận.");
         if (m.Invoices == 0)

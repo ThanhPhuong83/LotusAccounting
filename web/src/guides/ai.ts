@@ -135,6 +135,11 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 2. Chỉ gợi ý: mỗi sao kê một việc chờ. Tự ghi sổ khi đủ điều kiện: lập và ghi sổ dòng đủ căn cứ, không vượt mức tiền đã đặt.
 3. Không có mức lập nháp, vì giấy báo lập từ sao kê là tiền đã đi qua ngân hàng.
 
+# Agent Thu hồi công nợ
+1. Bật gửi thư và soạn mẫu thư nhắc nợ trước: [[sys/mail]], [[ar/reminders]].
+2. Trong Cấu hình, đặt Nhắc khi quá hạn từ, Số quá hạn tối thiểu, Nhắc lại sau. Tick Dùng AI nếu muốn AI viết lời nhắn.
+3. Agent xếp khách theo mức cần nhắc và nêu lý do: số ngày quá hạn, vượt hạn mức nợ, thất hẹn, số thư đã gửi, thói quen trả, khiếu nại đang mở. Agent không tự gửi thư.
+
 # Xử lý việc chờ
 1. Mở thẻ Việc chờ. Việc quan trọng nằm trên.
 2. Thư chỉ có đường dẫn: kiểm tra người gửi, mở đường dẫn, tải tệp XML, rồi tải lên [[purchase/input-invoices]].
@@ -143,7 +148,8 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 5. Hoá đơn cần bổ sung: chọn mã hàng có sẵn hoặc tạo mới cho từng dòng, chọn kho, bấm Lập nháp hoặc Lập và ghi sổ.
 6. Hoá đơn chưa được hạch toán: đọc lý do, bấm Mở màn để xử lý ở [[purchase/input-invoices]].
 7. Sao kê còn dòng chưa có chứng từ: dòng đủ căn cứ được chọn sẵn. Soát tài khoản, đối tượng các dòng khác rồi chọn, bấm Lập và ghi sổ. Dòng đúng hoá đơn được đối trừ công nợ luôn.
-8. Không cần làm: bấm Bỏ qua. Việc đã bỏ qua không hiện lại ở lượt sau.
+8. Khách nợ quá hạn: bấm Gửi thư nhắc (sửa lời nhắn, xem mẫu thư rồi bấm Gửi thư), Tạo việc gọi điện, hoặc Ghi lời hẹn trả. Có lời hẹn thì agent chờ đến ngày hẹn.
+9. Không cần làm: bấm Bỏ qua. Việc đã bỏ qua không hiện lại ở lượt sau.
 
 # Các ô / cột chính
 - Đã xem, Tự làm, Chờ người, Lỗi: số việc của một lượt chạy.
@@ -159,6 +165,8 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Tự ghi sổ chỉ khi: chữ ký số đúng người bán, không có cảnh báo, người bán đã có đủ số hoá đơn, không vượt mức tiền, hàng hoá khớp đơn mua. Quy trình duyệt chứng từ vẫn áp dụng.
 - Đối chiếu ngân hàng: nhận ra đối tượng theo số tài khoản, mã số thuế, tên; hoá đơn theo số và số tiền; nội dung giống các lần trước thì theo cách đã hạch toán.
 - Dòng gần trùng chứng từ đã ghi (lệch ít tiền), chuyển tiền giữa hai tài khoản của đơn vị, nộp ngân sách: không lập từ đây, hiện cách xử lý.
+- Thu hồi công nợ: chỉ xét tài khoản 131. Khách vừa được nhắc, kể cả thư nhắc tự động, thì không đề xuất lại trong số ngày đã đặt, trừ khi vừa thất hẹn.
+- Lời nhắn do AI viết mà có con số không nằm trong số liệu thì bị bỏ, dùng lời nhắn soạn sẵn.
 - Người chịu quyền bị khoá, mất quyền hoặc không còn vào đơn vị: agent tự tắt và ghi lý do.
 
 # Lưu ý
@@ -169,7 +177,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Chọn Giữ nguyên thư thì hộp thư không bị thay đổi gì.
 
 # Liên quan
-- [[purchase/input-invoices]], [[purchase/xml-import]], [[cash/bank-reconcile]], [[ai/admin]].`;
+- [[purchase/input-invoices]], [[purchase/xml-import]], [[cash/bank-reconcile]], [[ar/aging]], [[ar/reminders]], [[ai/admin]].`;
 
 g['ai/my-machine'] = `# Màn này dùng để làm gì
 Chạy trợ lý AI bằng tài khoản Claude hoặc ChatGPT của chính bạn, qua chương trình đặt trên máy của bạn, thay cho nhà cung cấp AI của đơn vị. Dùng cho hỏi đáp số liệu, nhận xét tài chính, hộp hướng dẫn và đọc ảnh phiếu nhập kho (cả viết tay).

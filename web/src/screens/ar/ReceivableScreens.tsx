@@ -306,7 +306,44 @@ const REMINDER_ACCOUNTS: [string, string][] = [
   ['331', '331 — Trả trước nhà cung cấp'], ['141', '141 — Tạm ứng'],
 ];
 
+type PromiseRow = { id: number; partner_code: string; partner_name: string; promised_date: string; amount: number; note: string | null; status: 'open' | 'kept' | 'broken' | 'cancelled'; received: number | null;
+  created_at: string; created_by_name: string | null };
+const PROMISE: Record<PromiseRow['status'], string> = { open: 'Đang chờ', kept: 'Đã trả đủ', broken: 'Không trả đủ', cancelled: 'Đã huỷ' };
+
+/** Lời hẹn trả nợ của khách (254): ghi từ agent Thu hồi công nợ, đến ngày agent so với tiền đã thu. */
+function PromiseList() {
+  const [rows, setRows] = useState<PromiseRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const load = () => get<PromiseRow[]>('/debt-promises').then(setRows, (e) => toast(errorText(e), 'error')).finally(() => setLoading(false));
+  useEffect(() => { void load(); }, []);
+  async function cancel(r: PromiseRow) {
+    if (!(await confirmDialog(`Huỷ lời hẹn trả ${fmtMoney(r.amount)} ngày ${fmtDate(r.promised_date)} của ${r.partner_name}?`))) return;
+    try {
+      await post(`/debt-promises/${r.id}/cancel`, {});
+      void load();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  const columns = useMemo<Column<PromiseRow>[]>(() => [
+    { key: 'partner_code', title: 'Mã khách', width: 100 },
+    { key: 'partner_name', title: 'Tên khách', width: 260 },
+    { key: 'promised_date', title: 'Hẹn trả ngày', type: 'date', width: 110 },
+    { key: 'amount', title: 'Số tiền hẹn', type: 'money', width: 130, total: true },
+    { key: 'status', title: 'Tình trạng', width: 120, value: (r) => PROMISE[r.status], cellClass: (r) => (r.status === 'broken' ? 'text-err' : undefined) },
+    { key: 'received', title: 'Đã nhận', type: 'money', width: 130, total: true },
+    { key: 'note', title: 'Ghi chú', width: 260 },
+    { key: 'created_by_name', title: 'Người ghi', width: 150 },
+    { key: 'created_at', title: 'Ghi lúc', width: 140, value: (r) => fmtDateTime(r.created_at) },
+  ], []);
+  return (
+    <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading} rowClass={(r) => (r.status === 'broken' ? 'row-overdue' : undefined)} storageKey="debt-promises" exportName="Loi hen tra no"
+      rowMenu={(r) => [{ label: 'Huỷ lời hẹn', onClick: () => void cancel(r), disabled: r.status !== 'open' || !can('voucher.edit') }]} emptyText="Chưa có lời hẹn trả nợ nào" />
+  );
+}
+
 export function ReminderLogScreen() {
+  const [view, setView] = useState<'mail' | 'promise'>('mail');
   const [account, setAccount] = useState('131');
   const [rows, setRows] = useState<Rem[]>([]);
   const [tpl, setTpl] = useState(false);
@@ -348,7 +385,11 @@ export function ReminderLogScreen() {
   return (
     <div className="split">
       <div className="toolbar">
-        <label className="tb-field">Tài khoản <select className="inp" value={account} onChange={(e) => setAccount(e.target.value)}>
+        <div className="seg" data-testid="reminder-view">
+          <button className={view === 'mail' ? 'on' : ''} onClick={() => setView('mail')}>Thư đã gửi</button>
+          <button className={view === 'promise' ? 'on' : ''} onClick={() => setView('promise')}>Lời hẹn trả nợ</button>
+        </div>
+        <label className="tb-field">Tài khoản <select className="inp" value={account} disabled={view === 'promise'} onChange={(e) => setAccount(e.target.value)}>
           {REMINDER_ACCOUNTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
         <button className="btn" onClick={load}><RefreshCw size={14} /> Tải lại</button>
         {can('sys.admin') && <button className="btn btn-primary" onClick={runNow}><Mail size={14} /> Chạy nhắc nợ tự động ngay</button>}
@@ -357,8 +398,8 @@ export function ReminderLogScreen() {
         <span className="muted small">Gửi tay ở Tuổi nợ phải thu / phải thu khác / phải trả (chuột phải một đối tượng). Tự động: bật ở Hệ thống › Cấu hình thư điện tử.</span>
       </div>
       <div className="split-fill">
-        <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading}
-          rowClass={(r) => (r.status !== 'sent' ? 'row-overdue' : undefined)} storageKey="debt-reminders" exportName="Thu nhac no" emptyText="Chưa gửi thư nhắc nợ nào" />
+        {view === 'promise' ? <PromiseList /> : <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading}
+          rowClass={(r) => (r.status !== 'sent' ? 'row-overdue' : undefined)} storageKey="debt-reminders" exportName="Thu nhac no" emptyText="Chưa gửi thư nhắc nợ nào" />}
       </div>
       {tpl && <MailTemplateDialog initialKind={account === '141' ? undefined : mailKindOf(account)} onClose={() => setTpl(false)} />}
     </div>
