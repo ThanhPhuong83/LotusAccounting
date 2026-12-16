@@ -535,7 +535,7 @@ public static class RoutingEndpoints
         }).RequirePerm(Perm.VoucherEdit);
 
         // Báo cáo công đoạn; công đoạn cuối có SL đạt → lập báo hoàn thành thành phẩm (lô / hạn dùng).
-        g.MapPost("/{opId:int}/reports", async (HttpContext ctx, Db db, TradeService trade, int opId, OpReportInput i) =>
+        g.MapPost("/{opId:int}/reports", async (HttpContext ctx, Db db, TradeService trade, ILoggerFactory logs, int opId, OpReportInput i) =>
         {
             var companyId = ctx.CompanyId();
             if (i.Good < 0 || i.Scrap < 0 || decimal.Round(i.Good, 3) != i.Good || decimal.Round(i.Scrap, 3) != i.Scrap)
@@ -563,7 +563,7 @@ public static class RoutingEndpoints
                 from production_order_lines l join items i on i.id = l.item_id where l.id = @LineId
                 """, new { op.LineId }, tx);
             int? completionId = null;
-            string? receiptNo = null;
+            CompletionReceipts.Created? receipt = null;
             if (op.Seq == line.LastSeq && i.Good > 0)
             {
                 if (line.Completed + i.Good > line.Planned)
@@ -571,7 +571,7 @@ public static class RoutingEndpoints
                 var cl = new CompletionLineInput(op.LineId, i.Good, Clean(i.Note, 300, "Ghi chú"), i.LotNo, i.ExpiryDate, i.UnitCost, i.Serials, i.BinId);
                 completionId = await ProductionOrderEndpoints.InsertCompletionAsync(conn, tx, companyId, op.OrderId, i.Date.Date, cl, line.Code, line.TrackLot,
                     line.TrackExpiry, ctx.UserId());
-                receiptNo = await CompletionReceipts.CreateAsync(conn, tx, trade, companyId, ctx.UserId(), completionId.Value, cl);
+                receipt = await CompletionReceipts.CreateAsync(conn, tx, trade, companyId, ctx.UserId(), completionId.Value, cl);
             }
             var rid = await conn.ExecuteScalarAsync<int>("""
                 insert into production_operation_reports(order_id, operation_id, report_date, good_qty, scrap_qty, machine_hours, labor_hours, worker, note,
@@ -583,7 +583,8 @@ public static class RoutingEndpoints
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "operation-report", "production_orders", op.OrderId,
                 $"{o.Code} công đoạn {op.Seq} {i.Date:dd'/'MM'/'yyyy}: đạt {i.Good:0.###}, hỏng {i.Scrap:0.###}, giờ máy {mh:0.###}, giờ công {lh:0.###}");
             await tx.CommitAsync();
-            return Results.Ok(new { id = rid, completion_id = completionId, receipt_no = receiptNo, machine_hours = mh, labor_hours = lh });
+            if (receipt?.PendingRequestId is long rq) await ApprovalEndpoints.NotifyBatchAsync(db, companyId, [rq], logs.CreateLogger("Approval"));
+            return Results.Ok(new { id = rid, completion_id = completionId, receipt_no = receipt?.VoucherNo, receipt_note = receipt?.Note, machine_hours = mh, labor_hours = lh });
         }).RequirePerm(Perm.VoucherEdit);
 
         g.MapDelete("/reports/{rid:int}", async (HttpContext ctx, Db db, int rid) =>

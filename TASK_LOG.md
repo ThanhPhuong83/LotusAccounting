@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 16/12/2026 — Phiếu nhập thành phẩm khi báo hoàn thành qua phê duyệt (migration 250)
+- Cách làm phổ biến: nhập kho tự động khi xác nhận sản xuất ghi sổ ngay, không có bước duyệt riêng; báo hoàn thành và nhập kho là hai việc tách nhau. Nên theo đúng quy trình đơn vị tự khai: có quy trình cho phiếu nhập kho thì duyệt, không có thì ghi ngay.
+- Trước đó đơn vị có quy trình thì không báo hoàn thành được, và phiếu nháp duyệt xong cũng không ghi sổ được (bị coi là phiếu phần mềm lập). Nay `LinkedPosting` nhận phiếu này.
+- Trigger duyệt: riêng bước tính giá thành thay giá tạm tính trên phiếu nhập hoàn thành đã ghi sổ (biến phiên `erp.receipt_reprice`) thì không đòi duyệt lại — kể cả phiếu ghi sổ trước khi có quy trình; số lượng không đổi. Tính giá thành chặn khi còn phiếu chưa ghi sổ.
+- Kiểm thử: tests/live/t304.py, t297.
+
 ## 16/12/2026 — Thuế GTGT đầu vào dùng chung khi kỳ không có doanh thu (migration 249)
 - Đã đọc nguyên văn khoản 2 Điều 23 NĐ 181/2025 và điểm a, c sửa theo NĐ 144/2026 (bảng so sánh của Thư viện Pháp luật): chỉ có tỷ lệ theo doanh thu của kỳ; TSCĐ giai đoạn đầu tư XDCB tạm theo tỷ lệ của phương án SXKD, điều chỉnh trong 3 năm từ năm đầu có doanh thu.
   Không thấy công văn nào cho kỳ không doanh thu. Điểm c xác nhận tử số gồm doanh thu không phải kê khai (đúng như đã làm ở 244).

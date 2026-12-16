@@ -46,8 +46,15 @@ public static class CompletionReceipts
         return ProductionOrders.ProvisionalCost(mode, standard, last.Cost, $"giá thành tháng {last.Month:00}/{last.Year}");
     }
 
-    /// <summary>Lập phiếu nhập kho thành phẩm của một lần báo hoàn thành (đã ghi dòng production_completions). Không bật tuỳ chọn thì bỏ qua (null).</summary>
-    internal static async Task<string?> CreateAsync(NpgsqlConnection conn, NpgsqlTransaction tx, TradeService trade, int companyId, int userId, int completionId,
+    /// <param name="Note">Lưu ý khi phiếu chưa ghi sổ (cần duyệt).</param>
+    /// <param name="PendingRequestId">Lần gửi duyệt đang chờ — báo người duyệt sau khi giao dịch xong.</param>
+    internal sealed record Created(string VoucherNo, string? Note, long? PendingRequestId);
+
+    /// <summary>
+    /// Lập phiếu nhập kho thành phẩm của một lần báo hoàn thành (đã ghi dòng production_completions). Không bật tuỳ chọn thì bỏ qua (null).
+    /// Đơn vị có quy trình duyệt áp cho phiếu nhập kho: phiếu lưu nháp, gửi duyệt (quy trình bật tự gửi) — báo hoàn thành vẫn được ghi nhận, hàng chưa vào kho.
+    /// </summary>
+    internal static async Task<Created?> CreateAsync(NpgsqlConnection conn, NpgsqlTransaction tx, TradeService trade, int companyId, int userId, int completionId,
         CompletionLineInput input)
     {
         var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
@@ -73,7 +80,31 @@ public static class CompletionReceipts
         await SerialStore.EnsureAsync(conn, tx, companyId, vid, []);
         await conn.ExecuteAsync("update production_completions set receipt_voucher_id = @vid, provisional_cost = @price where id = @completionId",
             new { vid, price, completionId }, tx);
-        return await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
+        var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx) ?? "";
+        var doc = await ApprovalEndpoints.LoadDocAsync(conn, tx, companyId, vid, null);
+        if (await ApprovalEndpoints.RuleForAsync(conn, tx, companyId, doc) is not int ruleId) return new(no, null, null);
+        var rule = await conn.QuerySingleAsync<(string Name, bool AutoSubmit)>("select name, auto_submit from approval_rules where id = @ruleId", new { ruleId }, tx);
+        await TradeService.RebuildInTxAsync(conn, tx, companyId, userId, vid, false);
+        if (!rule.AutoSubmit)
+            return new(no, $"{no} cần duyệt theo quy trình \"{rule.Name}\" — đã lưu nháp, mở phiếu bấm Gửi duyệt; hàng chưa vào kho.", null);
+        var request = await ApprovalEndpoints.SubmitAsync(conn, tx, companyId, userId, await ApprovalEndpoints.LoadDocAsync(conn, tx, companyId, vid, null), $"Báo hoàn thành lệnh {c.Code}");
+        if (await conn.ExecuteScalarAsync<string>("select status from approval_requests where id = @request", new { request }, tx) != "approved")
+            return new(no, $"{no} cần duyệt theo quy trình \"{rule.Name}\" — đã lưu nháp và gửi duyệt; duyệt xong ghi sổ thì hàng mới vào kho.", request);
+        await TradeService.RebuildInTxAsync(conn, tx, companyId, userId, vid, true);
+        await SerialStore.EnsureAsync(conn, tx, companyId, vid, []);
+        return new(no, null, null);
+    }
+
+    /// <summary>Tính giá thành cần mọi phiếu nhập theo lần hoàn thành của tháng đã ghi sổ: phiếu còn nháp thì giá vốn, dở dang của tháng sai.</summary>
+    internal static async Task EnsurePostedAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int y, int m)
+    {
+        var drafts = (await conn.QueryAsync<string>("""
+            select v.voucher_no || case when exists(select 1 from approval_requests a where a.voucher_id = v.id and a.status = 'pending') then ' (đang chờ duyệt)' else '' end
+            from production_completions c join production_orders o on o.id = c.order_id join vouchers v on v.id = c.receipt_voucher_id
+            where o.company_id = @companyId and c.completion_date between @from::date and @to::date and v.status <> 'posted' order by v.voucher_no
+            """, new { companyId, from = new DateTime(y, m, 1), to = new DateTime(y, m, 1).AddMonths(1).AddDays(-1) }, tx)).ToList();
+        if (drafts.Count > 0)
+            throw new ErpException($"Còn {drafts.Count} phiếu nhập thành phẩm trong tháng chưa ghi sổ: {string.Join(", ", drafts.Take(5))}{(drafts.Count > 5 ? "…" : "")} — duyệt, ghi sổ hoặc xoá lần báo hoàn thành trước khi tính giá thành.", 409);
     }
 
     /// <summary>Xoá một lần báo hoàn thành (bên gọi đã kiểm tháng còn mở): xoá luôn phiếu nhập của lần đó — hàng đã xuất thì bị chặn vì âm kho.</summary>
@@ -117,6 +148,8 @@ public static class CompletionReceipts
     {
         var by = receipts.ToDictionary(r => r.CompletionId);
         var changed = 0;
+        // Phiếu đã ghi sổ từ trước (EnsurePostedAsync): thay giá không phải duyệt lại — trigger duyệt đọc biến này lúc commit.
+        await conn.ExecuteAsync("select set_config('erp.receipt_reprice', 'on', true)", transaction: tx);
         foreach (var p in prices)
         {
             var r = by[p.CompletionId];

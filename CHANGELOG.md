@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 16/12/2026 — Phiếu nhập thành phẩm khi báo hoàn thành theo quy trình duyệt
+- Đơn vị có quy trình duyệt phiếu nhập kho: báo hoàn thành vẫn được ghi nhận, phiếu nhập lưu nháp và gửi duyệt, duyệt xong ghi sổ thì hàng mới vào kho. Không có quy trình thì ghi sổ ngay như trước.
+- Tính giá thành báo rõ phiếu nhập thành phẩm còn chờ duyệt.
+
 ## 16/12/2026 — Thuế GTGT đầu vào dùng chung khi kỳ không có doanh thu
 - Phần mềm không còn tự khấu trừ hết: kế toán ghi tỷ lệ được khấu trừ và căn cứ ở Phân bổ, điều chỉnh. Chưa ghi thì chưa lập được tờ khai, chưa xuất được XML.
 

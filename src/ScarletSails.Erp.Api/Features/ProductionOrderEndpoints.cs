@@ -186,7 +186,7 @@ public static class ProductionOrderEndpoints
         }).RequirePerm(Perm.VoucherEdit);
 
         // Báo cáo hoàn thành: ngày + SL từng thành phẩm. Tháng đã tính giá thành / đã khoá sổ thì không thêm, không xoá được.
-        g.MapPost("/{id:int}/completions", async (HttpContext ctx, Db db, TradeService trade, int id, CompletionInput i) =>
+        g.MapPost("/{id:int}/completions", async (HttpContext ctx, Db db, TradeService trade, ILoggerFactory logs, int id, CompletionInput i) =>
         {
             var companyId = ctx.CompanyId();
             var lines = (i.Lines ?? []).Where(l => l.Quantity != 0).ToList();
@@ -217,16 +217,24 @@ public static class ProductionOrderEndpoints
                     throw new ErpException($"{v.Code}: vượt số lượng kế hoạch (còn {Math.Max(0, v.Planned - v.Completed):0.###}) — sản xuất thêm thì sửa lệnh tăng số lượng trước.");
             }
             var receipts = new List<string>();
+            var notes = new List<string>();
+            var pending = new List<long>();
             foreach (var l in lines)
             {
                 var v = valid[l.LineId];
                 var cid = await InsertCompletionAsync(conn, tx, companyId, id, i.Date.Date, l, v.Code, v.TrackLot, v.TrackExpiry, ctx.UserId());
-                if (await CompletionReceipts.CreateAsync(conn, tx, trade, companyId, ctx.UserId(), cid, l) is string no) receipts.Add(no);
+                if (await CompletionReceipts.CreateAsync(conn, tx, trade, companyId, ctx.UserId(), cid, l) is { } made)
+                {
+                    receipts.Add(made.VoucherNo);
+                    if (made.Note is not null) notes.Add(made.Note);
+                    if (made.PendingRequestId is long rq) pending.Add(rq);
+                }
             }
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "complete", "production_orders", id,
                 $"{o.Code} {i.Date:dd'/'MM'/'yyyy}{(receipts.Count > 0 ? " — " + string.Join(", ", receipts) : "")}");
             await tx.CommitAsync();
-            return Results.Ok(new { receipts });
+            if (pending.Count > 0) await ApprovalEndpoints.NotifyBatchAsync(db, companyId, pending, logs.CreateLogger("Approval"));
+            return Results.Ok(new { receipts, notes });
         }).RequirePerm(Perm.VoucherEdit);
 
         g.MapDelete("/completions/{cid:int}", async (HttpContext ctx, Db db, int cid) =>

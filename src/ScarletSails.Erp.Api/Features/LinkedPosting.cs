@@ -12,7 +12,7 @@ namespace ScarletSails.Erp.Api.Features;
 /// </summary>
 internal static class LinkedPosting
 {
-    private enum Kind { Assembly, Stocktake, Transfer, Receipt, Settlement }
+    private enum Kind { Assembly, Stocktake, Transfer, Receipt, Settlement, Completion }
 
     private sealed record Group(Kind Kind, int Id, long?[] Before, long? Last);
 
@@ -77,6 +77,11 @@ internal static class LinkedPosting
                 where company_id = @companyId and @id in (surplus_voucher_id, shortage_voucher_id) for update
                 """, p, tx) is { } s)
             return new(Kind.Stocktake, s.Id, [s.Surplus], s.Shortage);
+        // Nhập kho thành phẩm theo lần báo hoàn thành (250): phiếu nháp vì cần duyệt, duyệt xong ghi sổ.
+        if (await conn.ExecuteScalarAsync<int?>("""
+                select c.id from production_completions c join production_orders o on o.id = c.order_id where c.receipt_voucher_id = @id and o.company_id = @companyId for update of c
+                """, p, tx) is int cid)
+            return new(Kind.Completion, cid, [], id);
         if (await conn.ExecuteScalarAsync<int?>(
                 "select subcontract_order_id from vouchers where id = @id and company_id = @companyId", p, tx) is not int oid) return null;
         await conn.ExecuteAsync("select 1 from subcontract_orders where id = @oid for update", new { oid }, tx);

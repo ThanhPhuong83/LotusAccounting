@@ -196,10 +196,11 @@ export function ReportDialog({ op, onClose, onDone }: { op: Op; onClose: () => v
     setBusy(true);
     setErr('');
     try {
-      const r = await post<{ receipt_no: string | null }>(`/production-ops/${op.id}/reports`, { date, good: good ?? 0, scrap: scrap ?? 0, machine_hours: mh, labor_hours: lh, worker: worker || null,
+      const r = await post<{ receipt_no: string | null; receipt_note?: string | null }>(`/production-ops/${op.id}/reports`, { date, good: good ?? 0, scrap: scrap ?? 0, machine_hours: mh, labor_hours: lh, worker: worker || null,
         note: note || null, lot_no: needLot ? lot.trim() || null : null, expiry_date: needLot ? expiry : null,
         ...(receive ? { unit_cost: unitCost, serials: it?.track_serial ? serials.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : null } : {}) });
-      toast(op.is_last && (good ?? 0) > 0 ? `Đã báo cáo công đoạn cuối và báo hoàn thành thành phẩm${r?.receipt_no ? `, nhập kho ${r.receipt_no} theo giá tạm tính` : ''}.`
+      if (r?.receipt_note) toast(`Đã báo cáo công đoạn cuối và báo hoàn thành. ${r.receipt_note}`, 'warn');
+      else toast(op.is_last && (good ?? 0) > 0 ? `Đã báo cáo công đoạn cuối và báo hoàn thành thành phẩm${r?.receipt_no ? `, nhập kho ${r.receipt_no} theo giá tạm tính` : ''}.`
         : 'Đã báo cáo công đoạn.');
       onDone();
     } catch (e) {

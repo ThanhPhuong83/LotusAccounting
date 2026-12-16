@@ -428,8 +428,9 @@ function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: 
     setBusy(true);
     setErr('');
     try {
-      const r = await post<{ receipts: string[] }>(`/production-orders/${order.id}/completions`, { date, lines });
-      toast(r?.receipts?.length ? `Đã báo hoàn thành và nhập kho ${r.receipts.join(', ')} theo giá tạm tính.` : 'Đã báo hoàn thành.');
+      const r = await post<{ receipts: string[]; notes?: string[] }>(`/production-orders/${order.id}/completions`, { date, lines });
+      if (r?.notes?.length) toast(`Đã báo hoàn thành. ${r.notes.join(' ')}`, 'warn');
+      else toast(r?.receipts?.length ? `Đã báo hoàn thành và nhập kho ${r.receipts.join(', ')} theo giá tạm tính.` : 'Đã báo hoàn thành.');
       onDone();
     } catch (e) {
       setErr(errorText(e));

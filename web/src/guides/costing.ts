@@ -62,6 +62,7 @@ Tính giá thành sản phẩm của một tháng: gom chi phí 621, 622, 623, 6
 # Phần mềm tự kiểm tra
 - Phải có thành phẩm và số lượng; dở dang cuối kỳ không lớn hơn chi phí; mỗi vụ việc chọn một lần.
 - Thiếu căn cứ phân bổ, thiếu giá thành định mức (khi chia theo định mức) thì báo và dừng.
+- Còn phiếu nhập thành phẩm chưa ghi sổ (đang chờ duyệt) trong tháng thì không tính được. Thay giá thực tế trên phiếu đã duyệt không phải duyệt lại.
 - Mọi phiếu nhập theo giá tạm tính trong tháng phải có trong bảng; thiếu thì không tính được, bấm Lấy SL hoàn thành từ lệnh sản xuất. Tháng chưa có chi phí sản xuất thì chưa tính được.
 - Dòng lấy từ lần báo hoàn thành phải đúng số lượng đã báo; thành phẩm theo dõi serial phải đủ serial.
 - Kỳ đã khoá sổ thì không tính, không huỷ. Huỷ mà làm tồn kho thành phẩm âm thì bị chặn.
@@ -119,6 +120,7 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 # Phần mềm tự kiểm tra
 - Ngày hoàn thành không trước ngày lệnh; tổng hoàn thành không vượt số kế hoạch. Làm thêm thì Sửa lệnh tăng số lượng trước.
 - Lệnh đã báo hoàn thành hoặc có báo cáo công đoạn: chỉ sửa được số lượng, không đổi thành phẩm.
+- Đơn vị có quy trình duyệt phiếu nhập kho ([[sys/approval-rules]]): báo hoàn thành vẫn được ghi nhận, phiếu nhập lưu nháp và gửi duyệt; duyệt, ghi sổ xong hàng mới vào kho. Xoá lần báo thì phiếu đang chờ duyệt cũng bị xoá.
 - Nhập kho khi báo hoàn thành: phải có giá tạm tính lớn hơn 0 (nhập tay, giá thành định mức ở [[costing/standard-costs]] hoặc giá thành tháng trước); thành phẩm theo dõi serial phải đủ serial.
 - Xoá lần báo đã nhập kho thì phiếu nhập bị xoá theo; hàng đã xuất làm tồn âm thì không xoá được. Phiếu nhập này không sửa, xoá ở màn chứng từ.
 - Tháng đã tính giá thành hoặc đã khoá sổ: không thêm, xoá báo hoàn thành. Huỷ tính giá thành tháng đó trước.

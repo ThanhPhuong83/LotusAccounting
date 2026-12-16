@@ -283,6 +283,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var exclude = await RunVoucherIds(conn, tx, companyId, "costing", input.Year, input.Month);
+        await CompletionReceipts.EnsurePostedAsync(conn, tx, companyId, input.Year, input.Month);
         var plan = await PlanCosting(conn, tx, companyId, input, exclude);
         await tx.RollbackAsync();
         return plan.Detail;
@@ -295,6 +296,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         await Lock(conn, tx, companyId, "costing");
+        await CompletionReceipts.EnsurePostedAsync(conn, tx, companyId, y, m);
         // Serial thành phẩm của lượt cũ: kiểm chuỗi sau khi lập phiếu nhập mới (serial đã bán sau đó vẫn hợp lệ nếu lượt mới ghi lại).
         var oldSerials = await conn.QueryAsync<long>("""
             select m.serial_id from period_jobs j join trade_lines t on t.voucher_id = j.voucher2_id join trade_line_serials m on m.trade_line_id = t.id
