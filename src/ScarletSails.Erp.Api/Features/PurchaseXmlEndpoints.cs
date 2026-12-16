@@ -481,9 +481,11 @@ public static class PurchaseXmlEndpoints
                     }
                 }
                 var uom = service || m?.ItemId is null or <= 0 ? null : await UnitAsync(conn, tx, companyId, userId, l.Stt, l.Unit, l.Quantity, itemId, m.UnitFactor, post, unitNotes);
-                if (!service && i.WarehouseId is null) throw new ErpException($"Dòng {l.Stt} ({l.Name}) là hàng hoá — chọn kho nhập.");
-                if (!service) await BinEndpoints.EnsureFileLineBinAsync(conn, tx, companyId, $"Dòng {l.Stt} ({l.Name})", i.WarehouseId!.Value, m?.BinId);
-                lines.Add(new TradeLineInput(itemId, service ? null : i.WarehouseId, null, l.Name, l.Quantity, InvoicePostRules.BookPrice(l), null, l.Discount == 0 ? null : l.Discount,
+                // Dòng khớp đơn mua có ghi kho nhận: nhập về kho đó.
+                var whLine = service ? null : (m?.OrderLineId is long olId ? await conn.ExecuteScalarAsync<int?>("select ol.warehouse_id from order_lines ol join orders o on o.id = ol.order_id where ol.id = @olId and o.company_id = @companyId", new { olId, companyId }, tx) : null) ?? i.WarehouseId;
+                if (!service && whLine is null) throw new ErpException($"Dòng {l.Stt} ({l.Name}) là hàng hoá — chọn kho nhập.");
+                if (!service) await BinEndpoints.EnsureFileLineBinAsync(conn, tx, companyId, $"Dòng {l.Stt} ({l.Name})", whLine!.Value, m?.BinId);
+                lines.Add(new TradeLineInput(itemId, whLine, null, l.Name, l.Quantity, InvoicePostRules.BookPrice(l), null, l.Discount == 0 ? null : l.Discount,
                     l.VatRate, lineAccount, null, m?.OrderLineId, LotNo: service ? null : m?.LotNo, ExpiryDate: service ? null : m?.ExpiryDate, Serials: service ? null : m?.Serials,
                     BinId: service ? null : m?.BinId, Uom: uom));
                 if (inv.SellerTaxCode is not null)

@@ -12,10 +12,17 @@ public sealed record StockLevelsInput(List<StockLevelInput>? Levels);
 public static class StockLevelEndpoints
 {
     /// <param name="Incoming">Phiếu chuyển kho nháp: sắp đến trừ sắp đi.</param>
+    /// <param name="OnOrder">Đơn mua (nháp, đang thực hiện) ghi nhận về kho này, phần chưa nhận.</param>
     /// <param name="Held">Đang khoá kiểm tra chất lượng: không chuyển đi được.</param>
     /// <param name="Source">Kho đang dùng, không phải kho tại bên gia công: lấy hàng chuyển đi được.</param>
     /// <param name="ByLot">Theo lô, giá đích danh: phiếu chuyển phải chọn lô.</param>
-    internal sealed record Row(int ItemId, string ItemCode, string ItemName, string? Unit, bool ByLot, int WarehouseId, string WarehouseCode, string WarehouseName, bool Source, decimal OnHand, decimal Incoming, decimal Held, decimal Min, decimal Max);
+    internal sealed record Row(int ItemId, string ItemCode, string ItemName, string? Unit, bool ByLot, int WarehouseId, string WarehouseCode, string WarehouseName, bool Source, decimal OnHand, decimal Incoming, decimal OnOrder, decimal Held, decimal Min, decimal Max)
+    {
+        /// <summary>Lượng có và sắp có ở kho.</summary>
+        public decimal Have => OnHand + Incoming + OnOrder;
+        /// <summary>Lượng chuyển đi được mà kho còn đủ mức tối thiểu: chỉ hàng đang có thật, trừ phiếu chuyển nháp và hàng đang khoá.</summary>
+        public decimal Free => Source ? Math.Max(0, OnHand + Math.Min(Incoming, 0) - Held - Min) : 0;
+    }
 
     /// <summary>Tồn từng kho của các mặt hàng có khai mức theo kho (cả kho không khai, để biết kho nào còn thừa).</summary>
     internal static async Task<List<Row>> LoadAsync(IDbConnection conn, int companyId, DateTime date) => (await conn.QueryAsync<Row>("""
@@ -30,21 +37,26 @@ public static class StockLevelEndpoints
                 select t.item_id, t.to_warehouse_id as wh, t.quantity as q from trade_lines t join it using (item_id) join vouchers v on v.id = t.voucher_id where v.company_id = @companyId and v.voucher_type = 'CK' and v.status = 'draft'
                 union all select t.item_id, t.warehouse_id, -t.quantity from trade_lines t join it using (item_id) join vouchers v on v.id = t.voucher_id where v.company_id = @companyId and v.voucher_type = 'CK' and v.status = 'draft'
             ) x group by 1, 2
+        ), po as (
+            select ol.item_id, ol.warehouse_id, sum(greatest(ol.quantity - coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
+                                                                                     where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0), 0)) as q
+            from order_lines ol join orders o on o.id = ol.order_id where o.company_id = @companyId and o.kind = 'PO' and o.status in ('draft', 'open') and ol.warehouse_id is not null group by 1, 2
         ), held as (
             select h.item_id, h.warehouse_id, sum(h.qty) as q from qc_hold_moves h join it using (item_id) where h.company_id = @companyId and h.d <= @date::date group by 1, 2
         )
         select i.id as "ItemId", i.code as "ItemCode", i.name as "ItemName", i.unit as "Unit", i.track_lot or i.cost_method = 'specific' as "ByLot", w.id as "WarehouseId", w.code as "WarehouseCode", w.name as "WarehouseName",
-               w.is_active and not w.is_subcontract as "Source", coalesce(q.q, 0) as "OnHand", coalesce(m.q, 0) as "Incoming", greatest(coalesce(h.q, 0), 0) as "Held",
+               w.is_active and not w.is_subcontract as "Source", coalesce(q.q, 0) as "OnHand", coalesce(m.q, 0) as "Incoming", coalesce(po.q, 0) as "OnOrder", greatest(coalesce(h.q, 0), 0) as "Held",
                coalesce(l.min_stock, 0) as "Min", coalesce(l.max_stock, 0) as "Max"
         from it join items i on i.id = it.item_id and i.is_active join warehouses w on w.company_id = @companyId
         left join q on q.item_id = i.id and q.warehouse_id = w.id left join moves m on m.item_id = i.id and m.wh = w.id
+        left join po on po.item_id = i.id and po.warehouse_id = w.id
         left join held h on h.item_id = i.id and h.warehouse_id = w.id left join item_warehouse_levels l on l.item_id = i.id and l.warehouse_id = w.id
-        where l.item_id is not null or coalesce(q.q, 0) <> 0
+        where l.item_id is not null or coalesce(q.q, 0) <> 0 or coalesce(po.q, 0) <> 0
         order by i.code, w.code
         """, new { companyId, date })).ToList();
 
-    /// <summary>Số cặp mặt hàng, kho đang dưới mức tối thiểu của kho (tồn thực tế, kể cả phiếu chuyển nháp sắp đến).</summary>
-    internal static IEnumerable<Row> Short(IEnumerable<Row> rows) => rows.Where(r => r.Min > 0 && r.OnHand + r.Incoming < r.Min);
+    /// <summary>Số cặp mặt hàng, kho đang dưới mức tối thiểu của kho (tồn thực tế, kể cả phiếu chuyển nháp và đơn mua sắp về kho).</summary>
+    internal static IEnumerable<Row> Short(IEnumerable<Row> rows) => rows.Where(r => r.Min > 0 && r.Have < r.Min);
 
     internal static void Validate(string warehouse, decimal min, decimal max)
     {

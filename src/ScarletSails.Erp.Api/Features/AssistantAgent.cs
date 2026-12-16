@@ -704,6 +704,8 @@ public static class AssistantAgent
         var partner = (await PartnersAsync(conn, c.CompanyId, [p.PartnerCode]))[p.PartnerCode];
         var items = await ItemsAsync(conn, c.CompanyId, p.Lines.Select(l => l.ItemCode));
         var sale = p.Kind != "PO";
+        // Sửa đơn mua: trợ lý không đổi kho nhận, giữ kho đang ghi của mặt hàng.
+        var kept = targetId is null ? [] : (await conn.QueryAsync<(int Item, int? Wh)>("select item_id, min(warehouse_id) from order_lines where order_id = @targetId group by item_id", new { targetId })).ToDictionary(x => x.Item, x => x.Wh);
         // Sửa: giữ nguyên số đơn (không truyền thì màn lưu cấp số mới).
         var oin = new OrderInput(p.Kind, targetNo, p.Date, p.DeliveryDate, partner.Id,
             p.Description is null ? null : raw?.Description is { } rd ? c.Unmask(rd) : p.Description, "draft",
@@ -712,7 +714,7 @@ public static class AssistantAgent
                 var it = items[l.ItemCode];
                 return new OrderLineInput(it.Id,
                     l.Description is null ? null : raw is not null && i < raw.Lines.Count && raw.Lines[i].Description is { } d ? c.Unmask(d) : l.Description,
-                    l.Quantity, l.UnitPrice ?? (sale ? it.Sale : it.Buy) ?? 0, l.DiscountRate, null, l.VatRate ?? it.Vat);
+                    l.Quantity, l.UnitPrice ?? (sale ? it.Sale : it.Buy) ?? 0, l.DiscountRate, null, l.VatRate ?? it.Vat, WarehouseId: kept.GetValueOrDefault(it.Id));
             }).ToList(),
             p.Currency, p.ExchangeRate, ValidUntil: p.ValidUntil);
 

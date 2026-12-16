@@ -159,8 +159,8 @@ public sealed class StockWatchAgent(Db db, TradeService trade) : IAgent
         foreach (var g in (await StockLevelEndpoints.LoadAsync(conn, companyId, today)).GroupBy(r => r.ItemId))
         {
             var wh = g.ToDictionary(r => r.WarehouseId);
-            var (moves, lack) = StockWatchRules.Transfers(g.Select(r => new StockWatchRules.Place(r.WarehouseId, r.OnHand + r.Incoming, r.Source ? r.OnHand + Math.Min(r.Incoming, 0) - r.Held : 0, r.Min, r.Max)).ToList());
-            Transfer Make(int to, int? from, decimal q) => new(g.Key, wh[to].ItemCode, wh[to].ItemName, wh[to].Unit, wh[to].ByLot, to, wh[to].WarehouseCode, wh[to].WarehouseName, wh[to].OnHand + wh[to].Incoming, wh[to].Min, wh[to].Max,
+            var (moves, lack) = StockWatchRules.Transfers(g.Select(r => new StockWatchRules.Place(r.WarehouseId, r.Have, r.Free, r.Min, r.Max)).ToList());
+            Transfer Make(int to, int? from, decimal q) => new(g.Key, wh[to].ItemCode, wh[to].ItemName, wh[to].Unit, wh[to].ByLot, to, wh[to].WarehouseCode, wh[to].WarehouseName, wh[to].Have, wh[to].Min, wh[to].Max,
                 from, from is int f ? wh[f].WarehouseCode : null, q);
             list.AddRange(moves.Select(m => Make(m.To, m.From, m.Quantity)));
             list.AddRange(lack.Select(l => Make(l.Key, null, l.Value)));
@@ -176,7 +176,7 @@ public sealed class StockWatchAgent(Db db, TradeService trade) : IAgent
     private static string D(DateTime d) => d.ToString("dd'/'MM'/'yyyy");
 
     private sealed record PickLine(int ItemId, decimal Quantity, decimal? UnitPrice);
-    private sealed record PickInput(DateTime? DeliveryDate, List<PickLine>? Lines);
+    private sealed record PickInput(DateTime? DeliveryDate, List<PickLine>? Lines, int? WarehouseId = null);
     private sealed record MoveLine(int ItemId, int FromId, decimal Quantity);
     private sealed record MoveInput(List<MoveLine>? Lines);
 
@@ -196,7 +196,7 @@ public sealed class StockWatchAgent(Db db, TradeService trade) : IAgent
         await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('reorder:' || @CompanyId))", new { c.CompanyId }, tx);
         var still = (await NeedAsync(conn, c.CompanyId, null)).Where(r => ToLine(r).Quantity > 0).Select(r => r.ItemId).ToHashSet();
         if (picks.Any(p => !still.Contains(p.ItemId))) throw new ErpException("Có mặt hàng đã được đặt hoặc đã đủ tồn — tải lại danh sách.", 409);
-        var made = await PurchaseEndpoints.CreateOrdersAsync(conn, tx, c.CompanyId, c.UserId, new(today, input.DeliveryDate?.Date, null, picks.Select(p => new ReorderItem(p.ItemId, supplier, p.Quantity, p.UnitPrice)).ToList()), "draft");
+        var made = await PurchaseEndpoints.CreateOrdersAsync(conn, tx, c.CompanyId, c.UserId, new(today, input.DeliveryDate?.Date, null, picks.Select(p => new ReorderItem(p.ItemId, supplier, p.Quantity, p.UnitPrice)).ToList(), input.WarehouseId), "draft");
         await tx.CommitAsync(c.Ct);
         return new($"Đã lập đơn mua nháp {string.Join(", ", made.Select(m => m.No))}. Kiểm tra rồi chuyển sang Đang thực hiện khi đã đặt với nhà cung cấp.");
     }
@@ -216,10 +216,10 @@ public sealed class StockWatchAgent(Db db, TradeService trade) : IAgent
         var rows = (await StockLevelEndpoints.LoadAsync(conn, c.CompanyId, today)).ToDictionary(r => (r.ItemId, r.WarehouseId));
         foreach (var p in picks)
         {
-            if (!rows.TryGetValue((p.ItemId, to), out var t) || t.OnHand + t.Incoming >= t.Min) throw new ErpException("Có mặt hàng kho này đã đủ hoặc đã có phiếu chuyển — tải lại danh sách.", 409);
+            if (!rows.TryGetValue((p.ItemId, to), out var t) || t.Have >= t.Min) throw new ErpException("Có mặt hàng kho này đã đủ, đã có phiếu chuyển hoặc đơn mua — tải lại danh sách.", 409);
             if (t.ByLot) throw new ErpException($"{t.ItemCode} theo lô: lập ở màn Chuyển kho để chọn lô.");
-            var free = rows.TryGetValue((p.ItemId, p.FromId), out var f) && f.Source && p.FromId != to ? f.OnHand + Math.Min(f.Incoming, 0) - f.Held - f.Min : 0;
-            if (p.Quantity > free) throw new ErpException($"{t.ItemCode}: kho {f?.WarehouseCode} chỉ chuyển đi được {Q(Math.Max(free, 0))} để còn đủ mức tối thiểu của kho.", 409);
+            var free = rows.TryGetValue((p.ItemId, p.FromId), out var f) && p.FromId != to ? f.Free : 0;
+            if (p.Quantity > free) throw new ErpException($"{t.ItemCode}: kho {f?.WarehouseCode} chỉ chuyển đi được {Q(free)} để còn đủ mức tối thiểu của kho.", 409);
         }
         var name = rows.Values.First(r => r.WarehouseId == to);
         var id = await trade.SaveInTxAsync(conn, tx, c.CompanyId, c.UserId, new TradeInput("CK", null, today, today, null, null, null, null, $"Chuyển hàng bổ sung kho {name.WarehouseCode}", null, null, null, null, null, null, null, false,

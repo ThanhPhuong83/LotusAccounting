@@ -23,6 +23,9 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
         /// <summary>1 đơn vị trên hoá đơn bằng bao nhiêu đơn vị kho; null = chưa khai (AskUnit: đơn vị kho cần hỏi).</summary>
         public decimal? Factor { get; init; } = 1;
         public string? AskUnit { get; init; }
+        /// <summary>Kho nhận ghi trên dòng đơn mua đã khớp.</summary>
+        public int? WarehouseId { get; init; }
+        public string? WarehouseCode { get; init; }
         public int? AiItemId { get; init; }
         public string? AiItem { get; init; }
         public string? AiNew { get; init; }
@@ -167,7 +170,7 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
                 if (missing.Count > 0) needs.Add($"{missing.Count} dòng chưa có mã hàng.");
                 needs.AddRange(lines.Where(l => l.AskUnit is not null).Select(l => InvoicePostRules.UnitText(l.Stt, l.Unit!, l.AskUnit)));
                 if (partner is null && cfg.NewSupplier == "ask") needs.Add("Nhà cung cấp mới, khi lập sẽ thêm vào danh mục.");
-                if (goods && wh is null) needs.Add("Chọn kho nhập.");
+                if (wh is null && lines.Any(l => l.ItemId is not null && !l.Service && l.WarehouseId is null)) needs.Add("Chọn kho nhập.");
                 if (tracked) needs.Add("Có mặt hàng theo dõi lô, hạn dùng hoặc serial: lập ở màn Nhập hoá đơn mua từ tệp.");
                 var payload = new { invoice_id = row.Id, seller = row.Seller, tax = row.Tax, net = row.Net, vat = row.Vat, total = row.Total, warehouse_id = wh, warnings = chk.Warnings, lines, new_supplier = partner is null, ai_key = AiKey(missing) };
                 if (needs.Count > 0 || c.Setting.Mode == AgentRules.Suggest)
@@ -269,9 +272,10 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
     {
         var items = lines.Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value).Distinct().ToArray();
         if (items.Length == 0) return lines;
-        var open = (await conn.QueryAsync<(long Id, string No, int Item, decimal Left)>("""
+        var open = (await conn.QueryAsync<(long Id, string No, int Item, decimal Left, int? Wh, string? WhCode)>("""
             select ol.id, o.order_no, ol.item_id, ol.quantity - coalesce((select sum(t.quantity - t.returned_qty) from trade_lines t join vouchers v on v.id = t.voucher_id
-                                                                          where t.order_line_id = ol.id and v.voucher_type = 'MH'), 0)
+                                                                          where t.order_line_id = ol.id and v.voucher_type = 'MH'), 0),
+                   ol.warehouse_id, (select w.code from warehouses w where w.id = ol.warehouse_id)
             from orders o join order_lines ol on ol.order_id = o.id join partners p on p.id = o.partner_id
             where o.company_id = @companyId and o.kind = 'PO' and o.status = 'open' and trim(p.tax_code) = @tax and trim(o.currency) = @Currency and ol.item_id = any(@items)
             """, new { companyId, tax = inv.SellerTaxCode!.Trim(), inv.Currency, items })).Where(x => x.Left > 0).ToList();
@@ -281,7 +285,7 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
             // Số lượng trên đơn theo đơn vị kho.
             if (l.ItemId is null || l.Factor is not decimal f || open.Where(o => o.Item == l.ItemId && o.Left - used.GetValueOrDefault(o.Id) >= l.Quantity * f).ToList() is not [var o]) return l;
             used[o.Id] = used.GetValueOrDefault(o.Id) + l.Quantity * f;
-            return l with { OrderLineId = o.Id, OrderNo = o.No };
+            return l with { OrderLineId = o.Id, OrderNo = o.No, WarehouseId = o.Wh, WarehouseCode = o.WhCode };
         }).ToList();
     }
 

@@ -13,7 +13,7 @@ import type { AgentItem } from './AgentScreen';
 export const APPROVE: Record<string, string> = { review: 'Ghi sổ', taxfile: 'Lập tờ khai nháp', taxrefresh: 'Cập nhật số liệu tờ khai', taxamend: 'Lập tờ khai bổ sung', settle: 'Đối trừ lại' };
 
 type Config = Record<string, unknown>;
-type Wh = { id: number; code: string; name: string; is_active: boolean };
+type Wh = { id: number; code: string; name: string; is_active: boolean; is_subcontract?: boolean };
 
 function useWarehouses() {
   const [list, setList] = useState<Wh[]>([]);
@@ -147,7 +147,7 @@ export function AgentItemBody({ item, busy, onApprove }: { item: AgentItem; busy
 }
 
 type PostLine = { stt: number; name: string; unit: string | null; quantity: number; unit_price: number; amount: number; vat_rate: number | null; item_id: number | null; item_code: string | null; item_name: string | null;
-  service: boolean; order_no: string | null; ai_item_id: number | null; ai_item: string | null; ai_new: 'goods' | 'service' | null; ai_account: string | null; ai_reason: string | null; ask_unit?: string | null };
+  service: boolean; order_no: string | null; ai_item_id: number | null; ai_item: string | null; ai_new: 'goods' | 'service' | null; ai_account: string | null; ai_reason: string | null; ask_unit?: string | null; warehouse_id?: number | null; warehouse_code?: string | null };
 type Pick = { item_id: number | null; new_type: 'goods' | 'service' | null; expense_account: string };
 
 /** Hoá đơn mua chờ duyệt: xem cách ghép từng dòng, bổ sung dòng chưa có mã rồi lập nháp hoặc ghi sổ. Gợi ý của AI phải bấm Dùng mới có hiệu lực. */
@@ -169,7 +169,7 @@ function InvoicePost({ item, busy, onApprove }: { item: AgentItem; busy: boolean
   }, [show]);
   const set = (stt: number, v: Partial<Pick>) => setPick((x) => ({ ...x, [stt]: { ...(x[stt] ?? { item_id: null, new_type: null, expense_account: '' }), ...v } }));
   const left = open.filter((l) => !pick[l.stt]?.item_id && !pick[l.stt]?.new_type).length;
-  const goods = p.lines.some((l) => (l.item_id ? !l.service : pick[l.stt]?.new_type ? pick[l.stt].new_type === 'goods' : !!pick[l.stt]?.item_id));
+  const goods = p.lines.some((l) => (l.item_id ? !l.service && !l.warehouse_id : pick[l.stt]?.new_type ? pick[l.stt].new_type === 'goods' : !!pick[l.stt]?.item_id));
   const send = (post: boolean) => onApprove({ post, warehouse_id: wh, lines: [...units.map((l) => ({ stt: l.stt, item_id: l.item_id, new_type: null, expense_account: null, unit_factor: factor[l.stt] ?? null })), ...open.map((l) => ({ stt: l.stt, item_id: pick[l.stt]?.item_id ?? null, new_type: pick[l.stt]?.item_id ? null : pick[l.stt]?.new_type ?? null,
     expense_account: pick[l.stt]?.new_type === 'service' ? pick[l.stt].expense_account || null : null }))] });
   return (
@@ -180,7 +180,7 @@ function InvoicePost({ item, busy, onApprove }: { item: AgentItem; busy: boolean
           <tbody>{p.lines.map((l) => (
             <tr key={l.stt}>
               <td>{l.name}</td><td className="num">{fmtMoney(l.quantity, 3)}</td><td className="num">{fmtMoney(l.unit_price, 2)}</td><td className="num">{fmtMoney(l.amount)}</td><td className="num">{l.vat_rate === null ? '' : `${l.vat_rate}%`}</td>
-              <td>{l.item_id ? <>{l.item_code} — {l.item_name}{l.order_no && <span className="muted small"> · đơn mua {l.order_no}</span>}
+              <td>{l.item_id ? <>{l.item_code} — {l.item_name}{l.order_no && <span className="muted small"> · đơn mua {l.order_no}{l.warehouse_code ? `, kho ${l.warehouse_code}` : ''}</span>}
                 {l.ask_unit && <div className="agent-pick-row small text-warn" title="Cùng một đơn vị thì nhập 1. Phần mềm nhớ cho lần sau.">1 {l.unit} = <span style={{ width: 90 }}><MoneyInput value={factor[l.stt] ?? null} decimals={6} onChange={(v) => setFactor((x) => ({ ...x, [l.stt]: v }))} /></span> {l.ask_unit}</div>}</> : (
                 <div className="agent-pick">
                   <div className="agent-pick-row">
@@ -253,6 +253,8 @@ function Reorder({ item, busy, onApprove }: { item: AgentItem; busy: boolean; on
   const p = item.payload as unknown as { lines: ReLine[]; delivery_date: string };
   const [rows, setRows] = useState(() => p.lines.map((l) => ({ ...l, on: true, qty: Number(l.quantity) as number | null, price: l.unit_price === null ? null : Number(l.unit_price) })));
   const [date, setDate] = useState<string | null>(p.delivery_date.slice(0, 10));
+  const whs = useWarehouses().filter((w) => !w.is_subcontract);
+  const [wh, setWh] = useState<number | null>(null);
   const set = (id: number, v: Partial<(typeof rows)[number]>) => setRows((x) => x.map((r) => (r.item_id === id ? { ...r, ...v } : r)));
   const chosen = rows.filter((r) => r.on && (r.qty ?? 0) > 0);
   return (
@@ -272,8 +274,9 @@ function Reorder({ item, busy, onApprove }: { item: AgentItem; busy: boolean; on
       </table>
       <div className="agent-acts">
         <span className="small">Ngày giao</span><span style={{ width: 130 }}><DateInput value={date} onChange={setDate} /></span>
+        {whs.length > 1 && <select className="inp" style={{ width: 200 }} aria-label="Kho nhận" value={wh ?? ''} onChange={(e) => setWh(e.target.value ? Number(e.target.value) : null)}><option value="">Kho nhận: chưa chọn</option>{whs.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}</select>}
         <button className="btn btn-sm btn-primary" disabled={busy || chosen.length === 0 || !can('voucher.edit')} title={can('voucher.edit') ? '' : 'Cần quyền lập chứng từ'}
-          onClick={() => onApprove({ delivery_date: date, lines: chosen.map((r) => ({ item_id: r.item_id, quantity: r.qty, unit_price: r.price })) })}><FilePlus2 size={13} /> Lập đơn mua nháp {chosen.length} mặt hàng</button>
+          onClick={() => onApprove({ delivery_date: date, warehouse_id: wh, lines: chosen.map((r) => ({ item_id: r.item_id, quantity: r.qty, unit_price: r.price })) })}><FilePlus2 size={13} /> Lập đơn mua nháp {chosen.length} mặt hàng</button>
         <span className="muted small">{fmtMoney(chosen.reduce((s, r) => s + (r.qty ?? 0) * (r.price ?? 0), 0))} chưa thuế</span>
       </div>
     </div>

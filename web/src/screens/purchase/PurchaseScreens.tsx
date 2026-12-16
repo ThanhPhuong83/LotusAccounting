@@ -47,6 +47,8 @@ export function ReorderScreen() {
   const [delivery, setDelivery] = useState<string | null>(null);
   const [desc, setDesc] = useState('');
   const [busy, setBusy] = useState(false);
+  const whs = useCatalog('warehouses').filter((w) => w.is_active && !w.is_subcontract);
+  const [wh, setWh] = useState<number | null>(null);
 
   async function load() {
     setLoading(true);
@@ -79,7 +81,7 @@ export function ReorderScreen() {
     setBusy(true);
     try {
       const r = await post<{ order_no: string; supplier_code: string }[]>('/purchase/reorder/orders', {
-        order_date: date, delivery_date: delivery, description: desc.trim() || null,
+        order_date: date, delivery_date: delivery, description: desc.trim() || null, warehouse_id: wh,
         items: chosen.map((x) => ({ item_id: x.item_id, supplier_id: pick[x.item_id].supplier, quantity: pick[x.item_id].qty, unit_price: pick[x.item_id].price })),
       });
       toast(`Đã lập ${r.length} đơn mua: ${r.map((o) => `${o.order_no} (${o.supplier_code})`).join(', ')}.`);
@@ -102,6 +104,8 @@ export function ReorderScreen() {
         <span className="toolbar-sep" />
         <label className="tb-field">Ngày đặt <DateInput value={date} onChange={setDate} /></label>
         <label className="tb-field">Ngày giao <DateInput value={delivery} onChange={setDelivery} /></label>
+        {whs.length > 1 && <label className="tb-field">Kho nhận <select className="inp tb-select" value={wh ?? ''} onChange={(e) => setWh(e.target.value ? Number(e.target.value) : null)}>
+          <option value="">Chưa chọn</option>{whs.map((w) => <option key={w.id} value={w.id}>{w.code} – {w.name}</option>)}</select></label>}
         <label className="tb-field">Diễn giải <input className="inp" style={{ width: 200 }} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Đặt hàng bổ sung tồn kho" /></label>
         <button className="btn btn-primary" disabled={busy || chosen.length === 0 || !can('voucher.edit')} onClick={create}>
           <ClipboardList size={14} /> Lập {nSup > 0 ? `${nSup} đơn mua · ${fmtMoney(total)}` : 'đơn mua'}

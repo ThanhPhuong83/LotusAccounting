@@ -28,8 +28,8 @@ public static class StockWatchRules
     public static decimal OrderQty(decimal available, decimal pending, decimal min, decimal max, decimal minOrderQty, decimal multiple)
         => available + pending >= min ? 0 : Mrp.LotSize((max > min ? max : min) - available - pending, minOrderQty, multiple);
 
-    /// <param name="Have">Tồn thực tế cộng phiếu chuyển nháp sắp đến, trừ sắp đi.</param>
-    /// <param name="Free">Lượng chuyển đi được: không kể hàng đang khoá; 0 với kho không lấy hàng được.</param>
+    /// <param name="Have">Tồn thực tế, cộng phiếu chuyển nháp và đơn mua sắp về kho.</param>
+    /// <param name="Free">Lượng đang có thật chuyển đi được mà kho còn đủ mức tối thiểu; 0 với kho không lấy hàng được.</param>
     public sealed record Place(int WarehouseId, decimal Have, decimal Free, decimal Min, decimal Max);
     public sealed record Move(int From, int To, decimal Quantity);
 

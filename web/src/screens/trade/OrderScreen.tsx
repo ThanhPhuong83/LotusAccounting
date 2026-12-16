@@ -71,6 +71,8 @@ type Line = {
   promotion_id?: number | null; promotion_code?: string | null;
   /** Mã thống kê của dòng — chuyển sang hoá đơn / đơn lập từ báo giá. */
   stat_code_id?: number | null; stat_code_code?: string | null;
+  /** Đơn mua (258): kho nhận của dòng — chuyển sang hoá đơn mua. */
+  warehouse_id?: number | null; warehouse_code?: string | null;
   /** Đề nghị mua / báo giá NCC / đơn mua (165): vụ việc, khoản mục phí của dòng — so ngân sách, chuyển sang hoá đơn mua. */
   job_id?: number | null; job_code?: string | null; expense_item_id?: number | null; expense_item_code?: string | null;
   /** Đơn vị quy đổi (140): trên form quantity / unit_price theo đơn vị này; máy chủ trả uom_qty / uom_price, quantity / invoiced_qty theo đơn vị cơ bản. */
@@ -219,7 +221,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
           ...uomRemaining(l, done(l)),
           discount_rate: Number(l.discount_rate) || null, discount_amount: Number(l.discount_rate) ? null : Number(l.discount_amount) || null,
           vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), description: l.description, order_line_id: l.id ?? null, stat_code_id: l.stat_code_id ?? null,
-          ...(sale ? { promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null } : { job_id: l.job_id ?? null, expense_item_id: l.expense_item_id ?? null }),
+          ...(sale ? { promotion_id: l.promotion_id ?? null, promotion_code: l.promotion_code ?? null } : { job_id: l.job_id ?? null, expense_item_id: l.expense_item_id ?? null, ...(l.warehouse_id ? { warehouse_id: l.warehouse_id } : {}) }),
         }))],
       };
       drillTo(TRADE_TYPES[type].screen, { prefill });
@@ -410,6 +412,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     { key: 'item_code', title: 'Mã hàng', width: 96 },
     { key: 'item_name', title: 'Tên hàng', width: 260 },
     { key: 'unit', title: 'ĐVT', width: 60 },
+    ...(kind === 'PO' ? [{ key: 'warehouse_code', title: 'Kho nhận', width: 90 } as Column<Line>] : []),
     { key: 'quantity', title: req ? 'SL đề nghị' : rfq ? 'SL báo giá' : 'SL đặt', type: 'number', decimals: 3, width: 90, total: true },
     { key: 'uom', title: 'Theo đơn vị nhập', width: 120, value: (l) => (l.uom ? `${fmtMoney(Number(l.uom_qty), 3)} ${l.uom}` : '') },
     ...(so ? [
@@ -619,7 +622,14 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
   const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs]);
   const expenseItems = useExpenseItems();
   const expenseOpts = useMemo<ComboOption[]>(() => expenseItems.filter((e) => e.is_active).map((e) => ({ value: String(e.id), code: e.code, label: e.name })), [expenseItems]);
-  const extraCols = (showStat ? 1 : 0) + (purchaseDims ? 2 : 0);
+  // Kho nhận theo dòng (258): chỉ đơn mua của đơn vị có nhiều kho.
+  const warehouses = useCatalog('warehouses');
+  const whOpts = useMemo<ComboOption[]>(() => warehouses.filter((w) => w.is_active && !w.is_subcontract).map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [warehouses]);
+  const showWh = kind === 'PO' && (whOpts.length > 1 || lines.some((l) => !!l.warehouse_id));
+  const stocked = (l: Line) => items.find((x) => x.id === l.item_id)?.item_type !== 'service';
+  const usedWh = [...new Set(lines.filter((l) => l.item_id && stocked(l)).map((l) => l.warehouse_id ?? null))];
+  const [defWh, setDefWh] = useState<number | null>(null);
+  const extraCols = (showStat ? 1 : 0) + (purchaseDims ? 2 : 0) + (showWh ? 1 : 0);
   // Kiểm soát ngân sách khi phát sinh (165): đề nghị mua / đơn mua đang thực hiện.
   const budgetBody = (kind === 'PR' || kind === 'PO') && head.status === 'open' && head.order_date ? {
     kind: kind as 'PR' | 'PO', id, date: head.order_date, exchange_rate: kind === 'PO' && isForeign ? head.exchange_rate : 1,
@@ -682,7 +692,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
         item_id: l.item_id, description: l.description || null, quantity: l.quantity ?? 0, unit_price: l.unit_price ?? 0, uom: l.uom ?? null,
         discount_rate: l.discount_rate, discount_amount: (l.discount_rate ?? 0) > 0 ? null : l.discount_amount, vat_rate: l.vat_rate,
         promotion_id: sale ? l.promotion_id ?? null : null, stat_code_id: l.stat_code_id ?? null, request_line_id: head.request_id ? l.request_line_id ?? null : null,
-        job_id: purchaseDims ? l.job_id ?? null : null, expense_item_id: purchaseDims ? l.expense_item_id ?? null : null,
+        warehouse_id: kind === 'PO' ? l.warehouse_id ?? null : null, job_id: purchaseDims ? l.job_id ?? null : null, expense_item_id: purchaseDims ? l.expense_item_id ?? null : null,
       })),
     };
     setBusy(true);
@@ -711,7 +721,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
       bodyClass="voucher-body"
       footer={
         <>
-          {err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">{locked ? (req ? 'Đề nghị đã có báo giá NCC / đơn mua: chỉ sửa được ngày cần, diễn giải, trạng thái, mã thống kê, vụ việc, khoản mục phí.' : `Đơn đã lập hoá đơn: chỉ sửa được ngày giao, diễn giải, trạng thái, mã thống kê${sale ? '' : ', vụ việc, khoản mục phí'}.`) : ''}</span>}
+          {err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">{locked ? (req ? 'Đề nghị đã có báo giá NCC / đơn mua: chỉ sửa được ngày cần, diễn giải, trạng thái, mã thống kê, vụ việc, khoản mục phí.' : `Đơn đã lập hoá đơn: chỉ sửa được ngày giao, diễn giải, trạng thái${showWh ? ', kho nhận' : ''}, mã thống kê${sale ? '' : ', vụ việc, khoản mục phí'}.`) : ''}</span>}
           <button className="btn" onClick={onClose}>Đóng</button>
           <button className="btn btn-primary" disabled={busy} onClick={save}><Save size={15} /> Lưu</button>
         </>
@@ -751,6 +761,14 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
               <span>Hợp đồng</span>
               <ContractCombo kind={sale ? 'sale' : 'purchase'} partnerId={head.partner_id} value={head.contract_id} disabled={locked}
                 onChange={(v) => setHead((h) => ({ ...h, contract_id: v }))} />
+            </label>
+          )}
+          {showWh && (
+            <label className="fld" title="Ghi cho mọi dòng hàng; từng dòng đổi được ở cột Kho nhận">
+              <span>Kho nhận</span>
+              <Combo value={usedWh.length === 1 ? (usedWh[0] ? String(usedWh[0]) : null) : usedWh.length === 0 && defWh ? String(defWh) : null} options={whOpts} allowClear dropdownWidth={320}
+                placeholder={usedWh.length > 1 ? 'Nhiều kho' : 'Chọn khi nhập hàng'}
+                onChange={(v) => { const w = v ? Number(v) : null; setDefWh(w); setLines((ls) => ls.map((l) => ({ ...l, warehouse_id: stocked(l) ? w : null }))); }} />
             </label>
           )}
         </div>
@@ -799,6 +817,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
               <th style={{ width: 70 }} className="num">CK %</th>
               <th style={{ width: 84 }}>Thuế</th>
               <th style={{ width: 110 }} className="num">Tiền thuế</th>
+              {showWh && <th style={{ width: 110 }}>Kho nhận</th>}
               {showStat && <th style={{ width: 130 }}>Mã thống kê</th>}
               {purchaseDims && <th style={{ width: 120 }}>Vụ việc</th>}
               {purchaseDims && <th style={{ width: 130 }}>Khoản mục phí</th>}
@@ -858,6 +877,9 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
                   <td><MoneyInput value={l.discount_rate} decimals={2} disabled={locked} onChange={(v) => setLine(i, { discount_rate: v })} /></td>
                   <td><Combo value={l.vat_rate === null ? null : String(l.vat_rate)} options={VAT_OPTS} allowClear placeholder="KCT" disabled={locked} onChange={(v) => setLine(i, { vat_rate: v === null ? null : Number(v) })} dropdownWidth={140} /></td>
                   <td className="num cell-calc">{fm(calc[i].vat)}</td>
+                  {showWh && (
+                    <td>{stocked(l) && <Combo value={l.warehouse_id ? String(l.warehouse_id) : null} options={whOpts} onChange={(v) => setLine(i, { warehouse_id: v ? Number(v) : null })} allowClear dropdownWidth={320} showValue />}</td>
+                  )}
                   {showStat && (
                     <td><Combo value={l.stat_code_id ? String(l.stat_code_id) : null} options={statOpts} onChange={(v) => setLine(i, { stat_code_id: v ? Number(v) : null })} allowClear dropdownWidth={360} showValue /></td>
                   )}
@@ -878,7 +900,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
           <tfoot>
             <tr>
               <td colSpan={4}>
-                <button className="btn btn-sm" disabled={locked} onClick={() => setLines((ls) => [...ls, emptyLine()])}><Plus size={14} /> Thêm dòng</button>
+                <button className="btn btn-sm" disabled={locked} onClick={() => setLines((ls) => [...ls, { ...emptyLine(), warehouse_id: usedWh.length === 1 ? usedWh[0] : defWh }])}><Plus size={14} /> Thêm dòng</button>
                 {sale && (
                   <button className="btn btn-sm" style={{ marginLeft: 6 }} disabled={locked} title="Tính chiết khấu / hàng tặng theo chương trình khuyến mại đang áp dụng"
                     onClick={() => applyPromotions(lines, head.partner_id, head.order_date, (item_id, quantity, promotion_id, code) => ({

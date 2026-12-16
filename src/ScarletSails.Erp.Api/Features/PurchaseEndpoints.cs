@@ -4,7 +4,8 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record ReorderItem(int ItemId, int? SupplierId, decimal Quantity, decimal? UnitPrice);
-public sealed record ReorderInput(DateTime OrderDate, DateTime? DeliveryDate, string? Description, List<ReorderItem> Items);
+/// <param name="WarehouseId">Kho nhận cho mọi dòng của các đơn lập ra.</param>
+public sealed record ReorderInput(DateTime OrderDate, DateTime? DeliveryDate, string? Description, List<ReorderItem> Items, int? WarehouseId = null);
 
 /// <summary>
 /// Mua hàng: gợi ý đặt hàng theo tồn kho (tồn + đang đặt mua − đã nhận đặt bán so với tồn tối thiểu / tối đa) → lập đơn mua hàng loạt
@@ -168,7 +169,7 @@ public static class PurchaseEndpoints
         foreach (var grp in items.GroupBy(x => x.SupplierId!.Value).OrderBy(x => suppliers.GetValueOrDefault(x.Key)?.Code))
         {
             var sup = suppliers.GetValueOrDefault(grp.Key) ?? throw new ErpException("Có nhà cung cấp không hợp lệ.");
-            var lines = grp.Select(x => new OrderLineInput(x.ItemId, null, x.Quantity, x.UnitPrice ?? 0, null, null, refs[x.ItemId].VatRate)).ToList();
+            var lines = grp.Select(x => new OrderLineInput(x.ItemId, null, x.Quantity, x.UnitPrice ?? 0, null, null, refs[x.ItemId].VatRate, WarehouseId: i.WarehouseId)).ToList();
             var desc = string.IsNullOrWhiteSpace(i.Description) ? "Đặt hàng bổ sung tồn kho" : i.Description.Trim();
             var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, userId, null,
                 new OrderInput("PO", null, i.OrderDate.Date, i.DeliveryDate?.Date, sup.Id, desc, status, lines));

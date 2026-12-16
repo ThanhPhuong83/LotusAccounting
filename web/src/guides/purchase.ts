@@ -158,11 +158,12 @@ Lập, theo dõi đơn mua hàng gửi nhà cung cấp: mặt hàng, số lượ
 2. Chọn Nhà cung cấp (bắt buộc) — dải cảnh báo hiện nếu nhà cung cấp nằm trong danh sách có rủi ro về thuế. Chọn Trạng thái, Hợp đồng; ghi Diễn giải.
 3. Số đơn để trống thì tự cấp. Ghi Ngày đặt, Ngày giao dự kiến; đơn ngoại tệ chọn Loại tiền, Tỷ giá.
 4. Nhập dòng: Mặt hàng (đơn giá theo bảng giá mua, không có thì giá mua của mặt hàng), Số lượng (và đơn vị quy đổi), Đơn giá, CK %, Thuế, Mã thống kê (nếu có khai), Vụ việc, Khoản mục phí, Ghi chú.
-5. Xem dải ngân sách (nếu đơn vị bật kiểm soát và đơn Đang thực hiện).
-6. Có quy trình duyệt thì bấm Gửi duyệt ở khung phê duyệt. Bấm Lưu.
+5. Đơn vị có nhiều kho: chọn Kho nhận ở đầu đơn để ghi cho mọi dòng, hoặc chọn riêng từng dòng ở cột Kho nhận. Để trống thì chọn khi lập hoá đơn mua.
+6. Xem dải ngân sách (nếu đơn vị bật kiểm soát và đơn Đang thực hiện).
+7. Có quy trình duyệt thì bấm Gửi duyệt ở khung phê duyệt. Bấm Lưu.
 
 # Lập hoá đơn mua từ đơn
-- Chọn đơn, bấm Lập hoá đơn mua: mở hoá đơn mua với phần chưa lập hoá đơn của từng dòng (trừ cả phần đã nằm trên chứng từ nháp); giá, chiết khấu, thuế, loại tiền, hợp đồng, vụ việc, khoản mục phí theo đơn. Sửa số lượng theo hàng thực nhận rồi lưu ở [[purchase/invoices]].
+- Chọn đơn, bấm Lập hoá đơn mua: mở hoá đơn mua với phần chưa lập hoá đơn của từng dòng (trừ cả phần đã nằm trên chứng từ nháp); kho, giá, chiết khấu, thuế, loại tiền, hợp đồng, vụ việc, khoản mục phí theo đơn. Sửa số lượng theo hàng thực nhận rồi lưu ở [[purchase/invoices]].
 
 # Các ô / cột chính
 - Trạng thái: Nháp, Đang thực hiện, Hoàn thành, Huỷ. Đơn Hoàn thành / Huỷ không lập hoá đơn từ nút trên thanh công cụ.
@@ -174,12 +175,13 @@ Lập, theo dõi đơn mua hàng gửi nhà cung cấp: mặt hàng, số lượ
 - Đơn đã huỷ: không lập hoá đơn mua theo đơn; chuyển đơn về Đang thực hiện trước.
 - Phải chọn nhà cung cấp và mặt hàng cho mọi dòng; ngày giao không trước ngày đặt; tỷ giá lớn hơn 0, tối đa 4 số lẻ.
 - Vụ việc, khoản mục phí phải thuộc đơn vị (khoản mục phí đang dùng). Hợp đồng phải cùng nhà cung cấp, đang thực hiện.
-- Đơn đã lập hoá đơn (kể cả chứng từ nháp): chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê, vụ việc, khoản mục phí; không đổi dòng hàng, loại tiền, hợp đồng, đề nghị; không xoá được — chuyển Huỷ.
+- Đơn đã lập hoá đơn (kể cả chứng từ nháp): chỉ sửa ngày giao, diễn giải, trạng thái, kho nhận, mã thống kê, vụ việc, khoản mục phí; không đổi dòng hàng, loại tiền, hợp đồng, đề nghị; không xoá được — chuyển Huỷ.
 - Có quy trình phê duyệt áp cho đơn: phải duyệt xong mới lập hoá đơn mua; sửa làm tổng tiền vượt số đã duyệt thì phải gửi duyệt lại ([[overview/approvals]]).
 - Ngân sách: ở chế độ chặn mà vượt thì không lưu / không đổi trạng thái được; người có quyền vượt ngân sách được hỏi lý do (ít nhất 10 ký tự, ghi nhật ký).
 - Huỷ / mở lại đơn theo đề nghị: đề nghị tự tính lại Chờ đặt mua hay Đã đặt mua đủ.
 
 # Lưu ý
+- Kho nhận giúp biết hàng sắp về kho nào: tính vào tồn tối thiểu theo kho, hoạch định nhu cầu theo kho. Đơn không ghi kho chỉ tính chung cả đơn vị.
 ! Hoá đơn lập từ đơn phải cùng loại tiền với đơn.
 - Đơn vị bật đối chiếu ở [[sys/settings]]: hoá đơn mua có đơn giá hoặc số lượng luỹ kế vượt đơn quá dung sai bị chặn thanh toán.
 - Tiến độ chi tiết: [[purchase/order-progress]].
@@ -792,7 +794,7 @@ Liệt kê các mặt hàng có lượng khả dụng xuống dưới tồn tố
 1. Chọn nhóm hàng ở ô đầu thanh công cụ (mặc định Mọi nhóm hàng). Danh sách tự tải khi mở màn và khi đổi nhóm; bấm Tải lại để lấy số mới nhất.
 2. Rà cột Khả dụng, Tối thiểu, Tối đa. Dòng có khả dụng âm được tô màu.
 3. Tick các mặt hàng cần đặt (ô đầu bảng để chọn tất cả). Sửa SL đặt, Đơn giá, Nhà cung cấp nếu cần — đổi nhà cung cấp hoặc gõ số lượng lớn hơn 0 thì dòng tự được tick.
-4. Nhập Ngày đặt (mặc định hôm nay), Ngày giao (không bắt buộc), Diễn giải (trống thì ghi "Đặt hàng bổ sung tồn kho").
+4. Nhập Ngày đặt (mặc định hôm nay), Ngày giao (không bắt buộc), Kho nhận (khi có nhiều kho), Diễn giải (trống thì ghi "Đặt hàng bổ sung tồn kho").
 5. Bấm Lập … đơn mua (nút ghi số đơn sẽ lập và tổng giá trị), xác nhận. Phần mềm báo số các đơn vừa lập kèm mã nhà cung cấp và tải lại danh sách.
 6. Bấm Xem đơn mua hàng để mở danh sách đơn, kiểm tra và gửi nhà cung cấp.
 
@@ -882,6 +884,7 @@ Theo dõi từng dòng đơn mua hàng: số lượng đặt, đã nhận hoá �
 
 # Các ô / cột chính
 - Ngày đặt, Số đơn, Mã NCC, Nhà cung cấp, Ngày giao (ngày hẹn giao ghi trên đơn).
+- Kho nhận: kho ghi trên dòng đơn mua, trống nếu chưa chọn.
 - SL đặt, SL đã nhận HĐ, SL còn lại: còn lại = đặt − đã lập chứng từ mua theo dòng đơn, không âm. Chỉ tính chứng từ đã ghi sổ.
 - SL trên HĐ nháp, HĐ nháp (chưa tính): số lượng và số chứng từ mua nháp lập theo dòng đơn — chưa tính là đã nhận hoá đơn.
 - Giá trị đặt: thành tiền dòng trừ chiết khấu, quy tiền Việt theo tỷ giá trên đơn, chưa thuế.

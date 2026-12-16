@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 16/12/2026 — Kho nhận trên đơn mua hàng (migration 258)
+- `order_lines.warehouse_id`: chỉ đơn mua, chỉ dòng hàng có tồn kho; đơn đã lập hoá đơn vẫn đổi được kho nhận. Người bị giới hạn kho không ghi được kho ngoài phạm vi.
+- `StockLevelEndpoints.Row`: Have (tồn, phiếu chuyển nháp, đơn mua sắp về kho), Free (chỉ hàng đang có thật) dùng chung cho agent, Việc cần làm.
+- Nhập hoá đơn mua từ XML: dòng khớp đơn mua lấy kho của đơn, không có mới lấy kho mặc định.
+- MRP theo kho bỏ đơn mua về kho khác; lần chạy cho đúng một kho thì đơn lập ra nhận về kho đó. Trợ lý AI sửa đơn mua nháp giữ nguyên kho nhận.
+- Kiểm thử: t317 (mới), t308, ui/erp-323. Chạy lại t030, t114, t140, t141, t157, t176, t184, t187, t190, t201–t203, t212, t240, t259, t262, t287, t292, t305, t315, t316.
+
 ## 16/12/2026 — Tồn tối thiểu theo từng kho (migration 257)
 - `item_warehouse_levels`; hàm SQL `item_min_stock(mặt hàng, kho[])`, `item_max_stock(mặt hàng)` thay mọi chỗ đọc `items.min_stock` để xét thiếu hàng.
 - Đơn mua, đơn bán không ghi kho: mức của kho so với tồn thực tế cộng phiếu chuyển nháp; đang đặt mua, đã nhận đặt chỉ xét ở mức cả đơn vị.

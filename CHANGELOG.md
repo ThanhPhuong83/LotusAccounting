@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Kho nhận trên đơn mua hàng
+- Đơn vị nhiều kho: chọn Kho nhận cho cả đơn mua hoặc riêng từng dòng. Hoá đơn mua lập từ đơn, kể cả do agent lập từ hoá đơn điện tử, nhập về đúng kho đó.
+- Hàng đang đặt về kho nào được tính cho kho đó khi xét tồn tối thiểu theo kho, đề xuất chuyển kho, hoạch định nhu cầu theo kho.
+- Gợi ý đặt hàng và agent Tồn kho chọn được kho nhận khi lập đơn. Tình hình thực hiện đơn mua có cột Kho nhận.
+
 ## 16/12/2026 — Tồn tối thiểu theo từng kho
 - Khai tồn tối thiểu, tối đa riêng cho từng kho: nút Tồn tối thiểu theo kho trên danh mục mặt hàng, hoặc nhập Excel.
 - Đặt mua xét theo cả đơn vị (số lớn hơn giữa mức chung và tổng các kho): một kho thiếu mà kho khác thừa thì không đề xuất mua.

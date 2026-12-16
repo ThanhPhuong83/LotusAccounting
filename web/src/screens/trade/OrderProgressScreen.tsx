@@ -7,7 +7,7 @@ import { ReportFrame, presetRange, useReport, type Range } from '../reports/Repo
 type ProgRow = {
   order_id: number; order_no: string; order_date: string; delivery_date: string | null; status: string; currency: string;
   partner_id: number; partner_code: string; partner_name: string; salesperson_name: string | null; line_no: number;
-  item_code: string; item_name: string; unit: string; quantity: number; invoiced_qty: number; remaining_qty: number;
+  item_code: string; item_name: string; unit: string; warehouse_code?: string | null; quantity: number; invoiced_qty: number; remaining_qty: number;
   ordered_value: number; invoiced_value: number; remaining_value: number; days_late: number; vouchers: string | null;
   /** Hoá đơn nháp theo dòng đơn: chưa tính là đã lập hoá đơn, hiện riêng để ghi sổ. */
   draft_qty: number; draft_vouchers: string | null;
@@ -64,6 +64,7 @@ export function OrderProgressScreen({ kind }: { kind: 'SO' | 'PO' }) {
         { key: 'item_code', title: 'Mã hàng', width: 90 },
         { key: 'item_name', title: 'Tên hàng', width: 200 },
         { key: 'unit', title: 'ĐVT', width: 56 },
+        ...(sale ? [] : [{ key: 'warehouse_code', title: 'Kho nhận', width: 84 } as Column<Agg>]),
         { key: 'quantity', title: 'SL đặt', type: 'number', decimals: 3, width: 86, total: true },
         { key: 'invoiced_qty', title: sale ? 'SL đã xuất HĐ' : 'SL đã nhận HĐ', type: 'number', decimals: 3, width: 100, total: true },
         { key: 'remaining_qty', title: 'SL còn lại', type: 'number', decimals: 3, width: 90, total: true },

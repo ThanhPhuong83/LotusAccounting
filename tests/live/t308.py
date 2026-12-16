@@ -268,6 +268,15 @@ if step == "run":
     call("POST", "/sales-xml/create", {"xml": inv("5001", [("CHAI", "Nước chai", 2, 300000, 10)], tax=OUR, buyer="0301112224", unit="Thùng", date="2026-03-25"), "customer_id": None, "warehouse_id": sup, "header_account": "131", "post": True, "lines": [{"stt": 1, "item_id": chai}]})
     check(ln("5001").startswith("48|600000|Thùng") and sql(f"select sum(s.qty_out)::int from stock_entries s join vouchers x on x.id = s.voucher_id where x.company_id = {cid} and x.invoice_no = '5001'") == "48", f"hoá đơn bán từ tệp: 2 thùng xuất 48 chai ({ln('5001')})")
 
+    # ---- (258) Đơn mua có kho nhận: hoá đơn khớp đơn nhập về kho đó, không theo kho mặc định
+    k2 = call("POST", "/warehouses", {"code": "K2", "name": "Kho hai", "address": None, "is_active": True})["id"]; ghe = int(sql(f"select id from items where company_id = {cid} and code = 'GHE01'"))
+    call("POST", "/orders", {"kind": "PO", "order_no": None, "order_date": "2026-03-01", "delivery_date": None, "partner_id": ncc, "description": "ghe", "valid_until": None,
+                             "lines": [{"item_id": ghe, "description": None, "quantity": 4, "unit_price": 50000, "discount_rate": None, "vat_rate": 10, "warehouse_id": k2}]})
+    put("draft", warehouse_id=sup); up(inv("68", [("GHE01", "Ghế xoay", 3, 50000, 10), G])); run()
+    w = sql(f"select string_agg(t.warehouse_id::text, ',' order by t.line_no) from trade_lines t join vouchers x on x.id = t.voucher_id where x.company_id = {cid} and x.invoice_no = '68'")
+    check(w == f"{k2},{sup}", f"dòng khớp đơn mua về kho của đơn, dòng khác về kho mặc định ({w})")
+    sql(f"update warehouses set is_active = false where id = {k2}")      # các bước sau: đơn vị lại chỉ có một kho
+
     # ---- (LD06) Đổi khoảng ngày không đóng nhầm việc; 200 hoá đơn chờ không chặn hoá đơn mới
     up(inv("70", [("Z9", "Hàng lạ", 1, 1000, 10)])); run(); check(it("70"), "thiếu mã: có việc")
     put("draft", since=None); run(); check(it("70") is not None and it("70", "done") is None, "chuyển sang tháng sau (ngoài khoảng quét): việc chưa xử lý vẫn mở")

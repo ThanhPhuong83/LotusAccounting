@@ -162,7 +162,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 
 # Agent Tồn kho, đặt hàng
 1. Khai tồn tối thiểu, tối đa, nhà cung cấp thường mua, thời gian mua trên mặt hàng ở [[purchase/items]]. Trong Cấu hình, đặt số ngày không xuất và số ngày đủ dùng cần báo.
-2. Hàng dưới tồn tối thiểu: mỗi nhà cung cấp một việc. Sửa số lượng, đơn giá, ngày giao, bỏ tick mặt hàng không đặt, rồi bấm Lập đơn mua nháp. Đặt với nhà cung cấp xong, chuyển đơn sang Đang thực hiện ở [[purchase/orders]].
+2. Hàng dưới tồn tối thiểu: mỗi nhà cung cấp một việc. Sửa số lượng, đơn giá, ngày giao, chọn kho nhận, bỏ tick mặt hàng không đặt, rồi bấm Lập đơn mua nháp. Đặt với nhà cung cấp xong, chuyển đơn sang Đang thực hiện ở [[purchase/orders]].
 3. Kho dưới mức tối thiểu của kho (khai ở [[inventory/items]], nút Tồn tối thiểu theo kho): agent đề xuất lấy từ kho còn thừa. Kiểm tra số lượng rồi bấm Lập phiếu chuyển kho nháp, ghi sổ ở [[inventory/transfers]] khi đã chuyển hàng. Không kho nào thừa thì đặt mua.
 4. Hàng tự sản xuất: lập lệnh ở [[inventory/production-orders]]. Hàng chưa khai tồn tối thiểu mà sắp hết: khai theo mức gợi ý.
 5. Đơn mua trễ giao: hỏi nhà cung cấp, sửa ngày giao hoặc kết thúc đơn, vì lượng này vẫn được tính là sắp về.
@@ -189,7 +189,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Thư trên 40 MB: không đọc, báo ở Việc chờ. Mỗi lượt đọc tối đa 100 thư một hộp.
 - Hoá đơn mua đã ghi sổ trong 90 ngày mà chưa có tệp hoá đơn: gom thành một việc, tự đóng khi đủ tệp.
 - Hạch toán hoá đơn mua: không lập khi hoá đơn không phải của đơn vị, bị sửa sau khi ký, người bán thuộc [[tax/risky-suppliers]], hoá đơn thay thế hoặc điều chỉnh, kỳ đã khoá sổ, đã có chứng từ.
-- Ghép mã hàng theo lần ghép trước, mã hàng, tên hàng; dịch vụ hằng tháng nhận theo tên đã bỏ tháng, năm. Ghép đơn mua khi đúng một dòng đơn còn đủ số lượng.
+- Ghép mã hàng theo lần ghép trước, mã hàng, tên hàng; dịch vụ hằng tháng nhận theo tên đã bỏ tháng, năm. Ghép đơn mua khi đúng một dòng đơn còn đủ số lượng; đơn có ghi kho nhận thì nhập về kho đó.
 - Thuế tính theo từng dòng khác tiền thuế trên hoá đơn: cảnh báo, không tự ghi sổ. Mức tiền xét theo số lớn hơn giữa hoá đơn và chứng từ sẽ lập.
 - Thư có hoá đơn mà lưu bị lỗi: giữ nguyên thư, báo ở Việc chờ, tự thử lại tối đa 5 lượt.
 - Lời hẹn trả nợ: chỉ tính tiền về đến ngày hẹn, bỏ phiếu thu đã huỷ.
@@ -203,7 +203,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Thuế: quá 5 năm từ hạn nộp tờ khai thì không đề xuất khai bổ sung. Tiền chậm nộp là số tạm tính.
 - Dòng tiền: nợ khách đã quá hạn không tính là thu được, trừ phần khách đã hẹn trả; khoản chưa đến hạn lùi theo số ngày khách thường trả chậm. Vì vậy kết quả thấp hơn màn Dự báo dòng tiền.
 - Tồn kho: khả dụng = tồn + đang đặt mua − đã nhận đặt bán. Lượng ở đơn mua nháp và đề nghị mua được trừ để không đặt trùng. Số lượng đặt theo số lượng đặt tối thiểu, bội số đặt của mặt hàng.
-- Tồn kho: đơn mua, đơn bán không ghi kho, nên mức từng kho so với tồn thực tế của kho cộng phiếu chuyển nháp. Kho nguồn luôn được giữ lại mức tối thiểu của nó và hàng đang khoá kiểm tra chất lượng.
+- Tồn kho: mức từng kho so với tồn thực tế của kho, cộng phiếu chuyển nháp và đơn mua ghi nhận về kho đó. Đơn mua chưa ghi kho nhận, đơn bán chỉ tính ở mức cả đơn vị. Kho nguồn luôn được giữ lại mức tối thiểu của nó và hàng đang khoá kiểm tra chất lượng.
 - Tồn kho: số ngày đủ dùng = tồn ÷ lượng xuất bình quân ngày của 90 ngày gần đây, không kể chuyển kho; mặt hàng có số liệu dưới 30 ngày thì chưa tính.
 - Người chịu quyền bị khoá, mất quyền hoặc không còn vào đơn vị: agent tự tắt và ghi lý do.
 

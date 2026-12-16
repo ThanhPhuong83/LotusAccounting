@@ -170,6 +170,8 @@ public static class MrpEndpoints
             if (kind != "MO" && rows.Values.Any(r => r.Make)) throw new ErpException("Lệnh sản xuất dự kiến không lập được đơn mua / đề nghị mua.");
             decimal Qty(MrpConvertLine p) => decimal.Round(p.Quantity ?? rows[p.Id].Quantity, 3);
             var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Theo hoạch định nhu cầu vật tư (MRP) lần chạy #{id}" : i.Description.Trim();
+            // Hoạch định cho đúng một kho thì đơn mua nhận về kho đó.
+            var only = await conn.ExecuteScalarAsync<int?>("select (options->'warehouse_ids'->>0)::int from mrp_runs where id = @id and jsonb_typeof(options->'warehouse_ids') = 'array' and jsonb_array_length(options->'warehouse_ids') = 1", new { id }, tx);
             var created = new List<object>();
 
             if (kind == "MO")
@@ -214,7 +216,7 @@ public static class MrpEndpoints
                         var ls = grp.ToList();
                         // Cùng mặt hàng nhiều ngày cần: gộp một dòng; ngày giao của đơn = ngày cần sớm nhất.
                         var lines = ls.GroupBy(p => rows[p.Id].ItemId).Select(x => new OrderLineInput(x.Key, null, x.Sum(Qty),
-                            x.First().UnitPrice ?? rows[x.First().Id].UnitPrice ?? 0, null, null, rows[x.First().Id].VatRate)).ToList();
+                            x.First().UnitPrice ?? rows[x.First().Id].UnitPrice ?? 0, null, null, rows[x.First().Id].VatRate, WarehouseId: only)).ToList();
                         var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, userId, null,
                             new OrderInput("PO", null, od, Delivery(ls), grp.Key, desc, "open", lines));
                         await MarkAsync(conn, tx, userId, ls.Select(p => p.Id).ToArray(), oid, null);
@@ -307,6 +309,8 @@ public static class MrpEndpoints
                        o.kind::text as "Kind", (case o.kind when 'SO' then 'Đơn bán ' else 'Đơn mua ' end) || o.order_no || ' · ' || p.code as "Source"
                 from orders o join order_lines ol on ol.order_id = o.id join items i on i.id = ol.item_id join partners p on p.id = o.partner_id
                 where o.company_id = @companyId and o.status = 'open' and o.kind in ('SO', 'PO') and i.item_type <> 'service'
+                  -- Tính theo một số kho: bỏ đơn mua đã ghi nhận về kho khác.
+                  and (@wh::int[] is null or ol.warehouse_id is null or ol.warehouse_id = any(@wh))
             ) x where x."Quantity" > 0
             """, p, tx)).ToList();
         var sales = orderFlows.Where(f => f.Kind == "SO").ToList();

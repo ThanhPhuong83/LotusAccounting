@@ -568,6 +568,7 @@ Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng c�
 1. Chọn mặt hàng, bấm Tồn tối thiểu theo kho. Ghi Tồn tối thiểu, Tồn tối đa cho kho cần theo dõi riêng; để trống là không theo dõi kho đó. Bấm Lưu.
 2. Khai nhiều mặt hàng: nhập Excel ở [[sys/import]], loại Tồn tối thiểu theo kho.
 - Mức cả đơn vị dùng để đặt mua là số lớn hơn giữa Tồn tối thiểu trên mặt hàng và tổng mức các kho.
+- Đơn mua ghi Kho nhận ([[purchase/orders]]) được tính là sắp về kho đó.
 - Kho thiếu xem ở [[inventory/by-warehouse]] (ô tô đỏ). Agent Tồn kho ở [[ai/agents]] đề xuất chuyển hàng từ kho còn thừa.
 
 # Các ô ảnh hưởng đến kho

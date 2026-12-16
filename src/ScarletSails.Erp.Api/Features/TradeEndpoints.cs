@@ -10,9 +10,10 @@ public sealed record OpeningStockInput(int ItemId, int WarehouseId, decimal Quan
     DateTime? ExpiryDate = null, bool CreateOnly = false);
 public sealed record RecalcInput(DateTime From, DateTime To);
 /// <param name="Uom">Đơn vị quy đổi (140); Quantity / UnitPrice khi đó là UomQuantity / UomPrice theo đơn vị này.</param>
+/// <param name="WarehouseId">Kho nhận của dòng đơn mua hàng (258); loại đơn khác bỏ qua.</param>
 public sealed record OrderLineInput(int ItemId, string? Description, decimal Quantity, decimal? UnitPrice,
     decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate, int? PromotionId = null, int? StatCodeId = null,
-    string? Uom = null, decimal? UomQuantity = null, decimal? UomPrice = null, long? RequestLineId = null, int? JobId = null, int? ExpenseItemId = null);
+    string? Uom = null, decimal? UomQuantity = null, decimal? UomPrice = null, long? RequestLineId = null, int? JobId = null, int? ExpenseItemId = null, int? WarehouseId = null);
 public sealed record OrderInput(string Kind, string? OrderNo, DateTime OrderDate, DateTime? DeliveryDate, int PartnerId,
     string? Description, string? Status, List<OrderLineInput> Lines, string? Currency = null, decimal? ExchangeRate = null, bool CreditOverride = false,
     DateTime? ValidUntil = null, int? SalespersonId = null, int? SourceOrderId = null, int? ContractId = null, int? RequestId = null,
@@ -755,7 +756,7 @@ public static class TradeEndpoints
                 """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy đơn hàng.", 404);
             await DataScopeGuard.OrderAsync(ctx, conn, id);
             var lines = await conn.QueryAsync("""
-                select ol.*, i.code as item_code, i.name as item_name, i.unit, i.item_type, (select pr.code from promotions pr where pr.id = ol.promotion_id) as promotion_code,
+                select ol.*, i.code as item_code, i.name as item_name, i.unit, i.item_type, (select w.code from warehouses w where w.id = ol.warehouse_id) as warehouse_code, (select pr.code from promotions pr where pr.id = ol.promotion_id) as promotion_code,
                        (select sc.code from stat_codes sc where sc.id = ol.stat_code_id) as stat_code_code,
                        (select j.code from jobs j where j.id = ol.job_id) as job_code,
                        (select ei.code from expense_items ei where ei.id = ol.expense_item_id) as expense_item_code,
@@ -938,6 +939,12 @@ public static class TradeEndpoints
         if (statIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
                 "select count(*) from stat_codes where company_id = @companyId and id = any(@statIds)", new { companyId, statIds }, tx) != statIds.Length)
             throw new ErpException("Mã thống kê không thuộc đơn vị đang làm việc.");
+        // Kho nhận: chỉ đơn mua, chỉ hàng có tồn kho.
+        var warehouses = input.Lines.Select(l => kind == "PO" && items[l.ItemId].IsStock ? l.WarehouseId : null).ToList();
+        var whIds = warehouses.OfType<int>().Distinct().ToArray();
+        if (whIds.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*) from warehouses where company_id = @companyId and id = any(@whIds) and not is_subcontract and (is_active or @id::int is not null)",
+                new { companyId, whIds, id }, tx) != whIds.Length)
+            throw new ErpException("Kho nhận không hợp lệ: phải là kho đang dùng của đơn vị, không phải kho tại bên gia công.");
         var partnerOk = await conn.ExecuteScalarAsync<bool>(
             $"select exists(select 1 from partners where id = @p and company_id = @companyId and {(kind == "PR" ? "is_employee" : sale ? "is_customer" : "is_supplier")})",
             new { p = input.PartnerId, companyId }, tx);
@@ -1024,13 +1031,13 @@ public static class TradeEndpoints
                 if (!same || existing.Currency != currency)
                     throw new ErpException(requested
                         ? "Đề nghị mua hàng đã có báo giá nhà cung cấp / đơn mua, không sửa dòng hàng được (chỉ sửa ngày cần, diễn giải, trạng thái, mã thống kê, vụ việc, khoản mục phí)."
-                        : "Đơn đã lập hoá đơn, không sửa dòng hàng, loại tiền được (chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê, vụ việc, khoản mục phí).");
+                        : "Đơn đã lập hoá đơn, không sửa dòng hàng, loại tiền được (chỉ sửa ngày giao, diễn giải, trạng thái, kho nhận, mã thống kê, vụ việc, khoản mục phí).");
                 if (previousContract != contractId) throw new ErpException("Đơn đã lập hoá đơn, không đổi hợp đồng được.");
                 if (previousRequest != requestId) throw new ErpException("Đơn đã lập hoá đơn, không đổi đề nghị mua hàng được.");
                 foreach (var l in lines)
-                    await conn.ExecuteAsync("update order_lines set stat_code_id = @s, job_id = @j, expense_item_id = @e where order_id = @oid and line_no = @n",
+                    await conn.ExecuteAsync("update order_lines set stat_code_id = @s, job_id = @j, expense_item_id = @e, warehouse_id = @w where order_id = @oid and line_no = @n",
                         new { s = input.Lines[l.LineNo - 1].StatCodeId, j = input.Lines[l.LineNo - 1].JobId, e = input.Lines[l.LineNo - 1].ExpenseItemId,
-                            oid, n = l.LineNo }, tx);
+                            w = warehouses[l.LineNo - 1], oid, n = l.LineNo }, tx);
                 await conn.ExecuteAsync("""
                     update orders set order_no = @orderNo, order_date = @d::date, delivery_date = @dd::date, partner_id = @p,
                         description = @desc, status = @status, salesperson_id = @salesperson, contract_id = @contractId, updated_by = @userId, updated_at = now() where id = @oid
@@ -1077,13 +1084,13 @@ public static class TradeEndpoints
         {
             await conn.ExecuteAsync("""
                 insert into order_lines(order_id, line_no, item_id, description, quantity, unit_price, amount, discount_rate,
-                    discount_amount, vat_rate, vat_amount, promotion_id, stat_code_id, uom, uom_factor, uom_qty, uom_price, request_line_id, job_id, expense_item_id)
+                    discount_amount, vat_rate, vat_amount, promotion_id, stat_code_id, uom, uom_factor, uom_qty, uom_price, request_line_id, job_id, expense_item_id, warehouse_id)
                 values (@orderId, @LineNo, @ItemId, @Description, @Quantity, @UnitPrice, @Amount, @DiscountRate, @DiscountAmount, @VatRate, @VatAmount, @promotionId,
-                    @statCodeId, @Uom, @UomFactor, @UomQuantity, @UomPrice, @requestLineId, @jobId, @expenseItemId)
+                    @statCodeId, @Uom, @UomFactor, @UomQuantity, @UomPrice, @requestLineId, @jobId, @expenseItemId, @warehouseId)
                 """, new { orderId, l.LineNo, l.Uom, l.UomFactor, l.UomQuantity, l.UomPrice, ItemId = l.Item.Id, l.Description, l.Quantity, l.UnitPrice, l.Amount, l.DiscountRate,
                     l.DiscountAmount, l.VatRate, l.VatAmount, promotionId = sale ? input.Lines[l.LineNo - 1].PromotionId : null,
                     statCodeId = input.Lines[l.LineNo - 1].StatCodeId, requestLineId = requestId is null ? null : input.Lines[l.LineNo - 1].RequestLineId,
-                    jobId = input.Lines[l.LineNo - 1].JobId, expenseItemId = input.Lines[l.LineNo - 1].ExpenseItemId }, tx);
+                    jobId = input.Lines[l.LineNo - 1].JobId, expenseItemId = input.Lines[l.LineNo - 1].ExpenseItemId, warehouseId = warehouses[l.LineNo - 1] }, tx);
         }
         if (kind == "PO")
         {

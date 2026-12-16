@@ -23,7 +23,7 @@ public static class SalesEndpoints
             var rows = await conn.QueryAsync($"""
                 select o.id as order_id, o.order_no, o.order_date, o.delivery_date, o.status, o.currency,
                        p.id as partner_id, p.code as partner_code, p.name as partner_name, sp.name as salesperson_name,
-                       ol.line_no, i.code as item_code, i.name as item_name, i.unit,
+                       ol.line_no, i.code as item_code, i.name as item_name, i.unit, (select w.code from warehouses w where w.id = ol.warehouse_id) as warehouse_code,
                        ol.quantity, coalesce(inv.q, 0) as invoiced_qty, greatest(ol.quantity - coalesce(inv.q, 0), 0) as remaining_qty,
                        round((ol.amount - ol.discount_amount) * o.exchange_rate, 0) as ordered_value,
                        coalesce(inv.net, 0) as invoiced_value,
