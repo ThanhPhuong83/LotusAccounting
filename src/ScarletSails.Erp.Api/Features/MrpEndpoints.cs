@@ -48,7 +48,7 @@ public static class MrpEndpoints
 
     private sealed record ItemRow(int Id, string Code, string Name, string Unit, decimal MinStock, int LeadTimeDays, decimal MinOrderQty, decimal OrderMultiple,
         string SupplyType, bool HasBom);
-    private sealed record PoLine(int OrderId, string Code, DateTime OrderDate, DateTime Due, int LineId, int ItemId, decimal Quantity, decimal Completed);
+    private sealed record PoLine(int OrderId, string Code, DateTime OrderDate, DateTime Due, int LineId, int ItemId, decimal Quantity, decimal Completed, int? Wh, int? FinishedWh);
     private sealed record PlannedRow(int Id, int Seq, int ItemId, string ItemCode, bool Make, decimal Quantity, DateTime ReleaseDate, DateTime NeedDate,
         int? SupplierId, decimal? UnitPrice, int? OrderId, int? ProductionOrderId, decimal? VatRate);
 
@@ -253,7 +253,8 @@ public static class MrpEndpoints
         var poLines = (await conn.QueryAsync<PoLine>("""
             select o.id as "OrderId", o.code as "Code", o.order_date::timestamp as "OrderDate", coalesce(o.due_date, o.order_date)::timestamp as "Due",
                    l.id as "LineId", l.item_id as "ItemId", l.quantity as "Quantity",
-                   coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0) as "Completed"
+                   coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0) as "Completed",
+                   o.warehouse_id as "Wh", o.finished_warehouse_id as "FinishedWh"
             from production_orders o join production_order_lines l on l.order_id = o.id
             where o.company_id = @companyId and o.status = 'open'
             """, p, tx)).ToList();
@@ -270,24 +271,24 @@ public static class MrpEndpoints
         {
             var h = o.First();
             foreach (var l in o.Where(l => l.Quantity > l.Completed))
-                supplies.Add(new MrpFlow(l.ItemId, h.Due, l.Quantity - l.Completed, "MO", $"Lệnh sản xuất {h.Code}"));
+                supplies.Add(new MrpFlow(l.ItemId, h.Due, l.Quantity - l.Completed, "MO", $"Lệnh sản xuất {h.Code}") { Warehouse = h.FinishedWh });
             var mats = ProductionOrders.Materials(o.Select(l => new OrderLineQty(l.LineId, l.ItemId, l.Quantity, l.Completed)).ToList(),
                 norms[o.Key].Select(n => new OrderNorm(n.LineId, n.MaterialId, n.PerUnit)).ToList(), issued[o.Key].ToDictionary(x => x.ItemId, x => x.Qty));
             foreach (var m in mats.Where(m => m.ToIssue > 0))
-                demands.Add(new MrpFlow(m.MaterialId, h.OrderDate, m.ToIssue, "MO", $"NVL lệnh sản xuất {h.Code}"));
+                demands.Add(new MrpFlow(m.MaterialId, h.OrderDate, m.ToIssue, "MO", $"NVL lệnh sản xuất {h.Code}") { Warehouse = h.Wh });
         }
 
         // Thành phẩm đã báo hoàn thành nhưng chưa nhập kho (tháng sau tháng tính giá thành gần nhất; chưa tính giá thành lần nào: tháng ngày tính và tháng trước).
-        supplies.AddRange(await conn.QueryAsync<MrpFlow>("""
+        supplies.AddRange((await conn.QueryAsync<(int ItemId, DateTime Date, decimal Qty, string Source, int? Wh)>("""
             with last as (select max(make_date(year, month, 1)) as m from period_jobs where company_id = @companyId and job = 'costing')
-            select l.item_id as "ItemId", @start::timestamp as "Date", sum(c.quantity) as "Quantity", 'WIP'::text as "Kind",
-                   'Đã báo hoàn thành tháng ' || to_char(c.completion_date, 'MM/YYYY') || ', chưa nhập kho (chờ tính giá thành)' as "Source"
+            select l.item_id, @start::timestamp, sum(c.quantity),
+                   'Đã báo hoàn thành tháng ' || to_char(c.completion_date, 'MM/YYYY') || ', chưa nhập kho (chờ tính giá thành)', o.finished_warehouse_id
             from production_completions c join production_order_lines l on l.id = c.line_id join production_orders o on o.id = c.order_id
             where o.company_id = @companyId and c.receipt_voucher_id is null -- đã nhập kho khi báo hoàn thành (242): nằm trong tồn kho
               and c.completion_date <= @start::date
               and date_trunc('month', c.completion_date) > coalesce((select m from last), (date_trunc('month', @start::date) - interval '2 month')::date)
-            group by l.item_id, to_char(c.completion_date, 'MM/YYYY')
-            """, p, tx));
+            group by l.item_id, to_char(c.completion_date, 'MM/YYYY'), o.finished_warehouse_id
+            """, p, tx)).Select(r => new MrpFlow(r.ItemId, r.Date, r.Qty, "WIP", r.Source) { Warehouse = r.Wh }));
 
         // Gia công ngoài (161): thành phẩm còn phải nhận của lệnh gia công đang mở (ngày phải trả), NVL theo định mức cho phần còn phải gia công (ngày lệnh).
         var (ss, sd) = await SubcontractEndpoints.FlowsAsync(conn, tx, companyId);

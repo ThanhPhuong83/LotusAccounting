@@ -1356,8 +1356,8 @@ public static class SubcontractEndpoints
     {
         var supplies = new List<MrpFlow>();
         var demands = new List<MrpFlow>();
-        var orders = (await conn.QueryAsync<(int Id, string No, DateTime Date, DateTime Due)>("""
-            select id, order_no, order_date::timestamp, coalesce(due_date, order_date)::timestamp from subcontract_orders where company_id = @companyId and status = 'open'
+        var orders = (await conn.QueryAsync<(int Id, string No, DateTime Date, DateTime Due, int Wh, int FinishedWh)>("""
+            select id, order_no, order_date::timestamp, coalesce(due_date, order_date)::timestamp, warehouse_id, finished_warehouse_id from subcontract_orders where company_id = @companyId and status = 'open'
             """, new { companyId }, tx)).ToList();
         if (orders.Count == 0) return (supplies, demands);
         foreach (var o in orders)
@@ -1366,12 +1366,12 @@ public static class SubcontractEndpoints
             var norms = await NormsAsync(conn, tx, o.Id);
             var received = await ReceivedAsync(conn, tx, o.Id);
             foreach (var l in lines.Where(l => l.Quantity > received.GetValueOrDefault(l.Id)))
-                supplies.Add(new MrpFlow(l.ItemId, o.Due, l.Quantity - received.GetValueOrDefault(l.Id), "SC", $"Lệnh gia công {o.No}"));
+                supplies.Add(new MrpFlow(l.ItemId, o.Due, l.Quantity - received.GetValueOrDefault(l.Id), "SC", $"Lệnh gia công {o.No}") { Warehouse = o.FinishedWh });
             // NVL cho phần thành phẩm còn phải gia công (định mức): NVL đã giao nằm ở kho tại bên gia công — vẫn tính trong tồn kho, nên nhu cầu tính đủ.
             var need = SubcontractRules.ToSend(lines.Select(l => new SubcontractLineQty(l.Id, l.Quantity, received.GetValueOrDefault(l.Id),
                 norms.Where(n => n.LineId == l.Id).Select(n => (n.MaterialId, n.PerUnit)).ToList())), new Dictionary<int, decimal>());
             foreach (var (m, q) in need.Where(x => x.Value > 0))
-                demands.Add(new MrpFlow(m, o.Date, q, "SC", $"NVL gia công {o.No}"));
+                demands.Add(new MrpFlow(m, o.Date, q, "SC", $"NVL gia công {o.No}") { Warehouse = o.Wh });
         }
         return (supplies, demands);
     }

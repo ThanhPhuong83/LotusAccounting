@@ -10,20 +10,23 @@ import { fmtDate, fmtMoney } from '../../lib/format';
 type SoRow = {
   line_id: number; order_id: number; order_no: string; order_date: string; delivery_date: string | null; due_date: string;
   partner_id: number; partner_code: string; partner_name: string; item_id: number; item_code: string; item_name: string; unit: string;
-  quantity: number; remaining: number; on_time: number; short: number; full_date: string | null; state: 'ok' | 'late' | 'none';
+  quantity: number; remaining: number; on_time: number; short: number; full_date: string | null; state: 'ok' | 'late' | 'none' | 'transfer';
+  /** Kho xuất ghi trên dòng đơn; số thiếu ở kho đó khi cả đơn vị vẫn đủ. */
+  warehouse_id: number | null; warehouse_code: string | null; warehouse_short: number; warehouse_full_date: string | null;
   days_late: number | null; overdue: boolean;
 };
 type Point = {
   date: string; kind: string; source: string; in: number; out: number; balance: number; available: number;
   line_id: number | null; order_id: number | null; short: number | null; full_date: string | null;
 };
-type ItemTimeline = { item_id: number; item_code: string; item_name: string; unit: string; today: string; on_hand: number; available_now: number; ending: number; points: Point[] };
+type ItemTimeline = { warehouse_code: string | null; item_id: number; item_code: string; item_name: string; unit: string; today: string; on_hand: number; available_now: number; ending: number; points: Point[] };
 
 const qty = (v: number) => fmtMoney(v, 3);
 
 export function AtpState({ r }: { r: Pick<SoRow, 'state' | 'days_late'> }) {
   if (r.state === 'ok') return <span className="badge badge-ok">Đủ hàng</span>;
   if (r.state === 'late') return <span className="badge badge-warn" title="Hàng về sau ngày giao">Trễ {r.days_late} ngày</span>;
+  if (r.state === 'transfer') return <span className="badge badge-warn" title="Cả đơn vị đủ hàng nhưng kho xuất ghi trên đơn không đủ giao đúng hạn">Cần chuyển kho</span>;
   return <span className="badge badge-err" title="Hàng hiện có và sắp về (đơn mua, lệnh sản xuất) không đủ — cần đặt mua / sản xuất thêm">Chưa có nguồn</span>;
 }
 
@@ -41,7 +44,7 @@ export function AvailabilityScreen() {
   const [onlyShort, setOnlyShort] = useState(true);
   const [rows, setRows] = useState<SoRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<{ item: number; wh: number | null } | null>(null);
 
   function load() {
     setLoading(true);
@@ -61,9 +64,11 @@ export function AvailabilityScreen() {
     { key: 'item_code', title: 'Mã hàng', width: 90, render: (r) => <span className="link">{r.item_code}</span> },
     { key: 'item_name', title: 'Tên hàng', width: 170 },
     { key: 'unit', title: 'ĐVT', width: 56 },
+    { key: 'warehouse_code', title: 'Kho xuất', width: 80 },
     { key: 'remaining', title: 'Còn phải giao', type: 'number', decimals: 3, width: 96 },
     { key: 'on_time', title: 'Giao đúng hạn được', type: 'number', decimals: 3, width: 110 },
     { key: 'short', title: 'Thiếu', type: 'number', decimals: 3, width: 80, cellClass: (r) => (r.short > 0 ? 'text-err' : undefined) },
+    { key: 'warehouse_short', title: 'Thiếu ở kho xuất', type: 'number', decimals: 3, width: 106, cellClass: (r) => (r.warehouse_short > 0 ? 'text-err' : undefined) },
     { key: 'full_date', title: 'Ngày đủ hàng', type: 'date', width: 100, render: (r) => (r.full_date ? fmtDate(r.full_date) : <span className="muted">—</span>) },
   ], []);
 
@@ -81,30 +86,30 @@ export function AvailabilityScreen() {
       </div>
       <div className="muted small pad">
         Tồn kho đến hôm nay cộng hàng sắp về (đơn mua, lệnh sản xuất đang thực hiện, chứng từ kho ngày sau), chia cho các dòng đơn bán đang mở theo hạn giao
-        (cùng ngày: đơn đặt trước giao trước; NVL lệnh sản xuất được ưu tiên). Bấm đúp một dòng để xem diễn biến tồn của mặt hàng.
+        (cùng ngày: đơn đặt trước giao trước; NVL lệnh sản xuất được ưu tiên). Dòng có ghi kho xuất được xét thêm riêng kho đó. Bấm đúp một dòng để xem diễn biến tồn của mặt hàng.
       </div>
-      <DataGrid rows={rows} columns={columns} rowKey={(r) => r.line_id} loading={loading} onOpen={(r) => setOpen(r.item_id)}
+      <DataGrid rows={rows} columns={columns} rowKey={(r) => r.line_id} loading={loading} onOpen={(r) => setOpen({ item: r.item_id, wh: r.state === 'transfer' ? r.warehouse_id : null })}
         rowClass={(r) => (r.state === 'none' ? 'row-overdue' : undefined)} storageKey="sales/availability" exportName="Kha nang dap ung don ban"
         emptyText={onlyShort ? 'Mọi dòng đơn bán đang mở đều đủ hàng giao đúng hạn' : 'Không có dòng đơn bán đang mở'} />
-      {open && <AtpItemDialog itemId={open} onClose={() => setOpen(null)} />}
+      {open && <AtpItemDialog itemId={open.item} warehouseId={open.wh} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-/** Diễn biến tồn dự kiến và số hứa giao được của một mặt hàng. */
-export function AtpItemDialog({ itemId, onClose }: { itemId: number; onClose: () => void }) {
+/** Diễn biến tồn dự kiến và số hứa giao được của một mặt hàng, cả đơn vị hoặc riêng một kho. */
+export function AtpItemDialog({ itemId, warehouseId = null, onClose }: { itemId: number; warehouseId?: number | null; onClose: () => void }) {
   const [d, setD] = useState<ItemTimeline | null>(null);
   useEffect(() => {
-    get<ItemTimeline>(`/atp/items/${itemId}`).then(setD, (e) => toast(errorText(e), 'error'));
-  }, [itemId]);
+    get<ItemTimeline>(`/atp/items/${itemId}`, { warehouseId: warehouseId ?? undefined }).then(setD, (e) => toast(errorText(e), 'error'));
+  }, [itemId, warehouseId]);
   return (
-    <Dialog title={d ? `Khả năng đáp ứng — ${d.item_code} ${d.item_name}` : 'Khả năng đáp ứng'} onClose={onClose} width={1000}
+    <Dialog title={d ? `Khả năng đáp ứng — ${d.item_code} ${d.item_name}${d.warehouse_code ? `, kho ${d.warehouse_code}` : ''}` : 'Khả năng đáp ứng'} onClose={onClose} width={1000}
       footer={<button className="btn" onClick={onClose}>Đóng</button>}>
       {!d ? <div className="muted pad">Đang tải…</div> : (
         <>
           <div className="muted small" style={{ marginBottom: 6 }} data-testid="atp-summary">
             Tồn hôm nay <b>{qty(d.on_hand)}</b> {d.unit} · hứa giao thêm được ngay <b>{qty(d.available_now)}</b> · tồn dự kiến sau mọi đơn <b>{qty(d.ending)}</b>.
-            {' '}"Hứa giao được" = số còn nhận thêm đơn giao vào ngày đó mà không lấy hàng của các đơn đã có.
+            {' '}"Hứa giao được" = số còn nhận thêm đơn giao vào ngày đó mà không lấy hàng của các đơn đã có.{d.warehouse_code && ' Chỉ gồm đơn mua, đơn bán, lệnh sản xuất có ghi kho này.'}
           </div>
           <div style={{ maxHeight: 460, overflow: 'auto' }}>
             <table className="plain-table" data-testid="atp-timeline">

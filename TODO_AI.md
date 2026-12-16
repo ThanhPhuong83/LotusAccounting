@@ -11,7 +11,7 @@
 - [x] Agent 5 Soát sổ, khoá kỳ. Còn có thể: đề xuất bút toán trích trước chi phí, gửi tóm tắt cho kế toán trưởng qua email.
 - [x] Agent 6 Thuế (255). Còn có thể: soát quyết toán TNCN, TNDN năm, tờ khai thuế nhà thầu, TTĐB, tài nguyên (hiện chỉ nhắc hạn); tải kết quả nộp tờ khai, nộp tiền từ cổng cơ quan thuế.
 - [x] Agent 7 Dòng tiền. Còn có thể: lập sẵn lệnh trả tiền từ việc chờ, báo tiền nhàn rỗi, dự báo riêng từng tài khoản ngân hàng.
-- [x] Agent 8 Tồn kho, đặt hàng. Tồn tối thiểu theo từng kho: xong (257). Kho nhận trên đơn mua: xong (258). Kho xuất trên đơn bán: xong. Còn có thể: khả năng đáp ứng đơn bán theo từng kho, so lô sắp hết hạn với tốc độ bán, gửi đơn mua cho nhà cung cấp qua thư.
+- [x] Agent 8 Tồn kho, đặt hàng. Tồn tối thiểu theo từng kho: xong (257). Kho nhận trên đơn mua: xong (258). Kho xuất trên đơn bán, khả năng đáp ứng theo từng kho: xong. Còn có thể: hoạch định theo kho xét cả kho của lệnh sản xuất, gia công (hiện tính mọi lệnh), so lô sắp hết hạn với tốc độ bán, gửi đơn mua cho nhà cung cấp qua thư.
 - [ ] Sau 1–2 tháng chạy mức lập nháp: đo tỷ lệ chứng từ agent lập phải sửa rồi mới khuyên bật mức tự ghi sổ.
 
 

@@ -35,10 +35,15 @@ const E = process.env.WEB || 'http://localhost:5180';
     await p.goto(E + '/#/sales/orders'); await p.reload(); await p.waitForTimeout(2200);
     await p.locator('tr', { hasText: 'Khach' }).filter({ hasText: 'SO' }).filter({ hasText: 'Đang thực hiện' }).first().dblclick(); await p.waitForTimeout(1800);
     const so = p.locator('.dlg').last(); say(flat(await so.locator('thead').innerText()).includes('Kho xuất') && flat(await so.innerText()).includes('tồn '), 'đơn bán: cột Kho xuất, tồn của kho'); await shot('don-ban');
+    await so.locator('.fld', { hasText: 'Kho xuất' }).locator('input').click(); await so.locator('.fld', { hasText: 'Kho xuất' }).locator('input').fill('CH2'); await p.waitForTimeout(500); await p.keyboard.press('Enter'); await p.waitForTimeout(1800);
+    const atp = p.locator('[data-testid="atp-notice"]'); say(/ở kho CH2 cần/.test(flat(await atp.innerText())), 'dải đủ hàng giao: xét riêng kho xuất (' + flat(await atp.innerText()).slice(0, 160) + ')'); await shot('dai-du-hang');
+    await atp.locator('.atp-item').last().click(); await p.waitForTimeout(1200); say(flat(await p.locator('.dlg').last().innerText()).includes('kho CH2'), 'diễn biến tồn của kho'); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     await so.getByText('Đóng', { exact: true }).click(); await p.locator('tr', { hasText: 'Khach' }).filter({ hasText: 'Đang thực hiện' }).first().click(); await p.waitForTimeout(800);
     const wh = flat(await p.locator('body').innerText()).includes('CH2') ? 'CH2' : 'CH1';
     await p.getByRole('button', { name: /Lập phiếu giao/ }).first().click(); await p.waitForTimeout(2500); await shot('phieu-giao');
     say((await p.locator('.dlg').last().locator('input').evaluateAll((xs) => xs.map((x) => x.value))).some((v) => /CH2|CH1|KHO1/.test(v)), 'phiếu giao lập từ đơn: có kho xuất (' + wh + ')');
+    await p.keyboard.press('Escape'); await p.goto(E + '/#/sales/availability'); await p.reload(); await p.waitForTimeout(2500); await shot('kha-nang-dap-ung');
+    const av = flat(await p.locator('body').innerText()); say(av.includes('Thiếu ở kho xuất') && await p.locator('tr', { hasText: 'Khach' }).count() > 0, 'màn Khả năng đáp ứng: có Kho xuất, Thiếu ở kho xuất');
     say(errs.length === 0, 'không có lỗi trang ' + errs.join(' | '));
   } catch (e) { console.log('BAD ' + e.message); ok = false; } finally { await browser.close(); }
   process.exit(ok ? 0 : 1);

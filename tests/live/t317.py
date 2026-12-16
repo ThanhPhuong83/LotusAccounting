@@ -179,6 +179,30 @@ if step == "run":
     check(L(w2) == [("A", code1, 12, -7, 15)], f"khách đặt 15 ở cửa hàng 1 chỉ có 8: chuyển 12 để giao đủ và còn 5 ({L(w2)})")
     check(L(w3) == [("B", None, 4, -4, 4)], f"mặt hàng không khai mức, kho không đủ giao: báo đặt mua ({L(w3)})")
     check(any(x["key"] == "warehouse-min" and x["count"] == 2 for x in call("GET", "/todo")["items"]), "Việc cần làm: 2 mặt hàng cần bổ sung")
+    # ---- Khả năng đáp ứng: hai mức, cả đơn vị (68) và kho xuất (cửa hàng 1 có 8)
+    ck = lambda ls, oid=None, d=5: {x["item_code"]: (x["ok"], float(x["available"]), [(w["warehouse_code"], float(w["available"]), w["earliest_date"] and w["earliest_date"][:10]) for w in x["warehouses"]])
+                              for x in call("POST", "/atp/check", {"date": day(d), "order_id": oid, "lines": [{"item_id": i, "quantity": q, "uom": None, "warehouse_id": w, "line_id": l} for i, q, w, l in ls]})["items"]}
+    check(ck([(a, 10, None, None)]) == {"A": (True, 53, [])}, "không ghi kho: chỉ xét cả đơn vị (68 − 15 đã hứa)")
+    check(ck([(a, 10, w2, None)]) == {"A": (True, 53, [("CH1", 0, None)])}, "cả đơn vị đủ, kho xuất đã hứa hết: báo thiếu ở kho")
+    check(ck([(a, 10, w1, None), (a, 60, w2, None)]) == {"A": (False, 53, [("CH1", 0, None)])}, "hai dòng cùng mặt hàng: cộng chung cả đơn vị, xét riêng từng kho")
+    L1 = call("GET", f"/orders/{s1}")["lines"][0]["id"]
+    check(ck([(a, 15, w2, L1)], s1) == {"A": (True, 15, [("CH1", 8, None)])}, "mở lại đơn 15 ở cửa hàng 1: kho chỉ giao được 8")
+    p1 = po(n1, [(a, 7, w2)])["id"]; check(ck([(a, 15, w2, L1)], s1) == {"A": (True, 15, [])} and ck([(a, 15, w2, L1)], s1, d=1)["A"][2] == [("CH1", 8, day(5))], "đơn mua 7 về cửa hàng 1 ngày thứ 5: đủ từ ngày đó")
+    po(n1, [(a, 7, None)], oid=p1); check(ck([(a, 15, w2, L1)], s1)["A"][2] == [("CH1", 8, None)], "đơn mua chưa ghi kho: không tính cho kho xuất"); call("DELETE", f"/orders/{p1}", expect=(200, 204))
+    # Lệnh sản xuất, gia công: thành phẩm về kho thành phẩm, vật tư lấy ở kho vật tư
+    end = lambda i, w: float(call("GET", f"/atp/items/{i}?warehouseId={w}")["ending"])
+    call("PUT", f"/boms/{a}", {"lines": [{"material_id": b, "quantity": 2, "loss_rate": 0, "note": None}]})
+    mo = call("POST", "/production-orders", {"code": None, "order_date": day(0), "due_date": day(3), "job_id": None, "warehouse_id": w3, "finished_warehouse_id": w2, "description": None, "lines": [{"item_id": a, "quantity": 7, "note": None}]})["id"]
+    check(ck([(a, 15, w2, L1)], s1)["A"][2] == [] and ck([(a, 15, w2, L1)], s1, d=1)["A"][2] == [("CH1", 8, day(3))] and (end(b, w3), end(b, w2)) == (-18, 0), "lệnh sản xuất 7: tính vào kho thành phẩm, vật tư 14 trừ ở kho vật tư")
+    call("POST", f"/production-orders/{mo}/completions", {"date": day(0), "lines": [{"line_id": call("GET", f"/production-orders/{mo}")["lines"][0]["id"], "quantity": 7, "note": None}]})
+    check(ck([(a, 15, w2, L1)], s1, d=0)["A"][2] == [], "đã báo hoàn thành, chưa nhập kho: tính vào kho thành phẩm"); sql(f"delete from production_orders where id = {mo}"); call("PUT", f"/boms/{a}", {"lines": []})
+    sql(f"with o as (insert into subcontract_orders(company_id, order_no, order_date, due_date, partner_id, warehouse_id, finished_warehouse_id, wip_account) values ({cid}, 'GC1', '{day(0)}', '{day(4)}', {n1}, {w3}, {w2}, '154') returning id), "
+        f"l as (insert into subcontract_order_lines(order_id, line_no, item_id, quantity) select id, 1, {a}, 7 from o returning id) insert into subcontract_order_materials(line_id, line_no, material_id, per_unit) select id, 1, {b}, 2 from l")
+    check(ck([(a, 15, w2, L1)], s1, d=1)["A"][2] == [("CH1", 8, day(4))] and end(b, w3) == -18, "lệnh gia công: như lệnh sản xuất"); sql(f"delete from subcontract_orders where company_id = {cid}")
+    sr = {x["order_id"]: (x["state"], x["warehouse_code"], float(x["short"]), float(x["warehouse_short"])) for x in call("GET", "/atp/sales-orders?onlyShort=true")["rows"]}
+    check(sr == {s1: ("transfer", "CH1", 0, 7), s2: ("none", "CH2", 4, 4)}, f"màn Khả năng đáp ứng: cần chuyển kho, chưa có nguồn ({sr})")
+    tl = call("GET", f"/atp/items/{a}?warehouseId={w2}"); check((float(tl["on_hand"]), tl["warehouse_code"], float(tl["ending"])) == (8, "CH1", -7), "diễn biến tồn riêng của kho")
+    check(any(x["key"] == "sales-shortage" and x["count"] == 2 and "chuyển kho" in x["detail"] for x in call("GET", "/todo")["items"]), "Việc cần làm: có dòng cần chuyển kho")
     s3 = po(kh, [(a, 25, w1)], kind="SO")["id"]; run(); xs = items()
     check(L(w2) == [("A", code1, 5, -7, 15), ("A", None, 7, -7, 15)], f"kho 1 đã hứa giao 25: chỉ chuyển đi được 60 − 25 − 30 = 5 ({L(w2)})")
     dem = lambda r: float(next((x["demand"] for x in r["items"] if x["item_id"] == a), 0))
@@ -186,6 +210,7 @@ if step == "run":
     ol = {l["item_code"]: l["id"] for l in call("GET", f"/orders/{s1}")["lines"]}
     tv("HD", day(0), kh, [(a, 8, 2000, {"order_line_id": ol["A"], "warehouse_id": w2})]); run(); xs = items()
     check(L(w2)[0][3:] == (-7, 7) and sum(x[2] for x in L(w2)) == 12, "giao 8: còn giữ 7 cho khách")
+    check(ck([(a, 15, w2, ol["A"])], s1)["A"][2] == [("CH1", 0, None)] and call("POST", "/atp/check", {"date": day(5), "order_id": s1, "lines": [{"item_id": a, "quantity": 15, "warehouse_id": w2, "line_id": ol["A"]}]})["items"][0]["warehouses"][0]["quantity"] == 7, "đã giao 8: kho chỉ xét 7 còn phải giao")
     po(kh, [(a, 15, w1)], kind="SO", oid=s1); run(); check(f"transfer:{w2}" in items() and float(items()[f"transfer:{w2}"]["payload"]["lines"][0]["reserved"]) == 0, "đơn đã giao một phần: đổi được kho xuất của phần còn lại")
 
     # ---- Người bị giới hạn kho: không ghi được kho ngoài phạm vi
@@ -194,7 +219,8 @@ if step == "run":
     call("PUT", f"/data-scope/users/{st['uid']}", {"warehouse_ids": [w2], "stat_code_ids": [], "job_ids": []}, expect=(200, 204))
     adm = H["Authorization"]; H["Authorization"] = "Bearer " + call("POST", "/auth/login", {"username": "t317u", "password": "Thu@123456"})["token"]
     check("kho xuất ngoài" in po(n1, [(a, 1, w1)], expect=403)["message"] and "kho xuất ngoài" in po(kh, [(a, 1, w3)], kind="SO", expect=403)["message"], "kho ngoài phạm vi: chặn cả đơn mua, đơn bán")
-    check("kho xuất ngoài" not in po(n1, [(a, 1, w2)], expect=403)["message"], "kho trong phạm vi: qua bước kiểm kho (đơn vẫn phân quyền theo bộ phận, dự án)"); H["Authorization"] = adm
+    check("kho xuất ngoài" not in po(n1, [(a, 1, w2)], expect=403)["message"], "kho trong phạm vi: qua bước kiểm kho (đơn vẫn phân quyền theo bộ phận, dự án)")
+    check([len(ck([(a, 999, w, None)])["A"][2]) for w in (w2, w3)] == [1, 0], "khả năng đáp ứng: không lộ tồn của kho ngoài phạm vi"); H["Authorization"] = adm
     print("XONG", cid)
     if len(sys.argv) > 2:
         sql(f"update orders set status = 'open' where company_id = {cid} and kind = 'PO'")

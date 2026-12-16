@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 16/12/2026 — Dải Đủ hàng giao xét theo từng kho
+- Dòng đơn đặt hàng có ghi Kho xuất được xét hai mức: cả đơn vị và riêng kho đó. Cả đơn vị đủ mà kho xuất thiếu thì dải báo cần chuyển hàng về kho; bấm vào để xem diễn biến tồn của kho.
+- Khả năng đáp ứng đơn bán có cột Kho xuất, Thiếu ở kho xuất và trạng thái Cần chuyển kho; Việc cần làm nhắc cả các dòng này.
+
 ## 16/12/2026 — Kho xuất trên đơn bán
 - Đơn vị nhiều kho: chọn Kho xuất cho cả đơn đặt hàng hoặc riêng từng dòng, thấy ngay tồn của kho, màu đỏ khi không đủ. Phiếu giao, hoá đơn bán lập từ đơn điền sẵn kho đó.
 - Phần khách đặt chưa giao được giữ ở kho đã ghi: agent Tồn kho không lấy đi chuyển kho khác, và báo khi kho không đủ giao dù mặt hàng chưa khai tồn tối thiểu.

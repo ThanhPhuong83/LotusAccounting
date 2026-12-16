@@ -13,7 +13,11 @@ public sealed record MrpBom(int ProductId, int MaterialId, decimal PerUnit);
 /// Kind — nhu cầu: SO đơn bán, FC dự báo / kế hoạch, MO NVL của lệnh sản xuất, OUT xuất kho ngày sau, DEP NVL cho lệnh sản xuất dự kiến;
 /// nguồn: PO đơn mua, PR đề nghị mua, MO thành phẩm của lệnh sản xuất, WIP đã hoàn thành chưa nhập kho, IN nhập kho ngày sau.
 /// </summary>
-public sealed record MrpFlow(int ItemId, DateTime Date, decimal Quantity, string Kind, string Source);
+public sealed record MrpFlow(int ItemId, DateTime Date, decimal Quantity, string Kind, string Source)
+{
+    /// <summary>Kho của lệnh sản xuất / gia công (kho thành phẩm hoặc kho NVL); null = lệnh không ghi kho. Khả năng đáp ứng theo kho dùng.</summary>
+    public int? Warehouse { get; init; }
+}
 
 /// <summary>Lệnh dự kiến: cần có hàng vào ngày NeedDate, phải đặt / bắt đầu sản xuất ngày ReleaseDate (= NeedDate − thời gian; trễ thì là ngày tính).</summary>
 public sealed record MrpPlanned(int Seq, int ItemId, bool Make, decimal Quantity, DateTime ReleaseDate, DateTime NeedDate, bool Late);

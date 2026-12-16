@@ -299,7 +299,7 @@ Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công n�
   giảm giá ghi Nợ `vouchers.allowance_account` (trống = 5213); CP chỉ giảm giá của quyết toán phân bổ theo `rebate_settlement_lines` (không theo giá trị nhập).
   Trích trước luỹ kế theo tháng (`rebate-accrual`, chứng từ CT, chặn chạy lại khi có tháng sau / kỳ đã quyết toán); hoàn nhập (HT) theo từng cặp TK đã trích.
   Không có TK / tỷ lệ mặc định nào trong code — TK do đơn vị chọn ở tuỳ chọn, bậc / mức theo thoả thuận.
-- **Khả năng đáp ứng (156)**: không lưu gì, tính mỗi lần (`AvailabilityEndpoints.LoadAsync` + `Domain/Atp`). Nguồn / nhu cầu như MRP nhưng không gồm dự
+- **Khả năng đáp ứng (156)**: hai mức — cả đơn vị, và riêng kho xuất ghi trên dòng đơn; luồng hàng chưa ghi kho chỉ tính ở mức cả đơn vị; không lưu gì, tính mỗi lần (`AvailabilityEndpoints.LoadAsync` + `Domain/Atp`). Nguồn / nhu cầu như MRP nhưng không gồm dự
   báo, đề nghị mua; lệnh sản xuất qua `MrpEndpoints.ProductionFlowsAsync` (dùng chung — sửa cách tính lệnh sản xuất ở đó). Toàn đơn vị, không theo kho;
   ngày = ngày giao đầu đơn (trống = ngày đặt). Đơn mới kiểm kiểu "không lấy hàng đã hứa" (`Atp.Check`); đơn đã có / màn phân bổ dùng `Atp.Allocate`
   (đến hạn trước giao trước, cùng ngày đơn đặt trước) — hai cách khác nhau có chủ ý để mở lại đơn đang đủ không bị báo thiếu.

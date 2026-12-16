@@ -3,9 +3,9 @@ namespace ScarletSails.Erp.Api.Domain;
 /// <summary>
 /// Một luồng hàng của mặt hàng cho kiểm tra khả năng đáp ứng (156): Quantity dương; In = nguồn sẽ nhập (đơn mua còn phải nhận, thành phẩm lệnh sản xuất,
 /// nhập kho ngày sau…), ngược lại là nhu cầu sẽ xuất (đơn bán còn phải giao, NVL lệnh sản xuất, xuất kho ngày sau). Ref = dòng đơn bán (để biết dòng nào
-/// đáp ứng được); Priority = thứ tự giữa các nhu cầu cùng ngày (nhỏ được giao trước).
+/// đáp ứng được); Warehouse = kho của luồng hàng (null = chưa ghi kho, chỉ tính ở mức cả đơn vị); Priority = thứ tự giữa các nhu cầu cùng ngày (nhỏ được giao trước).
 /// </summary>
-public sealed record AtpFlow(DateTime Date, decimal Quantity, bool In, string Kind, string Source, long? Ref = null, long Priority = 0);
+public sealed record AtpFlow(DateTime Date, decimal Quantity, bool In, string Kind, string Source, long? Ref = null, long Priority = 0, int? Warehouse = null);
 
 /// <summary>Dòng diễn biến: tồn dự kiến sau luồng hàng và số còn hứa giao được vào ngày đó (không lấy phần đã cam kết cho nhu cầu sau).</summary>
 public sealed record AtpPoint(DateTime Date, string Kind, string Source, decimal In, decimal Out, decimal Balance, decimal Available, long? Ref);

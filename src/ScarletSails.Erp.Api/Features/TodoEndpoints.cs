@@ -327,12 +327,14 @@ public static class TodoEndpoints
             var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
             if (!s.AtpCheck) return;
             var rows = (await AvailabilityEndpoints.SalesOrderRowsAsync(conn, companyId, today))
-                .Where(r => r.Alloc.Short > 0 && r.Line.DueDate <= today.AddDays(s.AtpWarnDays)).ToList();
+                .Where(r => r.State != "ok" && r.Line.DueDate <= today.AddDays(s.AtpWarnDays)).ToList();
             if (rows.Count == 0) return;
             var none = rows.Count(r => r.State == "none");
+            var move = rows.Count(r => r.State == "transfer");
             items.Add(new("sales-shortage", none > 0 ? "high" : "warn", $"{rows.Count} dòng đơn bán không đủ hàng giao đúng hạn",
                 $"{rows.Select(r => r.Line.OrderId).Distinct().Count()} đơn, {rows.Select(r => r.Line.ItemId).Distinct().Count()} mặt hàng, hạn giao đến "
-                + $"{today.AddDays(s.AtpWarnDays):dd'/'MM'/'yyyy}" + (none > 0 ? $"; {none} dòng chưa có nguồn hàng (cần đặt mua / sản xuất)." : " — hàng về sau ngày giao.")
+                + $"{today.AddDays(s.AtpWarnDays):dd'/'MM'/'yyyy}" + (none > 0 ? $"; {none} dòng chưa có nguồn hàng (cần đặt mua / sản xuất)." : rows.Count > move ? " — hàng về sau ngày giao." : ".")
+                + (move > 0 ? $" {move} dòng cả đơn vị đủ nhưng kho xuất thiếu: cần chuyển kho." : "")
                 + " Xem ở Khả năng đáp ứng đơn bán.", rows.Count, null, "sales/availability"));
         });
 

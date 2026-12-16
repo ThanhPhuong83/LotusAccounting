@@ -1,9 +1,15 @@
 # TASK LOG
 
+## 16/12/2026 — Dải Đủ hàng giao theo từng kho (không đổi CSDL)
+- `AtpFlow.Warehouse`, `AvailabilityEndpoints.Data.Of(mặt hàng, kho)`: cùng phép tính, lọc theo kho. Tính ở kho: tồn của kho (trừ hàng khoá kiểm tra, lô thu hồi), đơn mua nhận về kho, đơn bán xuất ở kho, lệnh sản xuất và gia công theo kho thành phẩm, kho NVL (`MrpFlow.Warehouse`), chứng từ kho ngày sau.
+- Đơn mua, đơn bán, lệnh sản xuất chưa ghi kho chỉ tính ở mức cả đơn vị. Dòng không ghi kho xuất giữ kết quả như trước.
+- `/atp/check` trả thêm `warehouses` (kho không đủ); kho ngoài phạm vi dữ liệu không xét. `/atp/items/{id}?warehouseId=`. Trạng thái `transfer`.
+- Kiểm thử: t317 (thêm phần khả năng đáp ứng), ui/erp-323. Chạy lại t150, t190, t203, t205, t206, t208, t209, t280, t290, t296, t297, t304, t314, t315, t316.
+
 ## 16/12/2026 — Kho xuất trên đơn bán (không đổi CSDL)
 - Dùng lại `order_lines.warehouse_id` (258) cho đơn bán; báo giá, đề nghị mua không ghi.
 - `StockLevelEndpoints.Row` thêm Reserved, Short: thiếu khi dưới mức tối thiểu của kho hoặc không đủ giao đơn bán; kho nguồn không chuyển đi phần khách đặt.
-- Dải khả năng đáp ứng trên đơn vẫn xét tồn chung cả đơn vị; tồn riêng của kho hiện dưới ô Kho xuất.
+- Tồn riêng của kho hiện dưới ô Kho xuất.
 - Kiểm thử: StockWatchRulesTests; t317 (thêm đơn bán, giới hạn phạm vi kho), ui/erp-323. Chạy lại 33 bài có đơn bán. t009 không đạt vì dùng mặt hàng mẫu BAN01 của công ty 01 đã ngừng dùng từ trước.
 
 ## 16/12/2026 — Kho nhận trên đơn mua hàng (migration 258)

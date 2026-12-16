@@ -138,7 +138,7 @@ Lập, theo dõi đơn đặt hàng của khách: mặt hàng, số lượng, gi
 # Lưu ý
 ! Hoá đơn lập từ đơn phải cùng loại tiền với đơn.
 - Đơn Đang thực hiện có ghi Kho xuất: phần chưa giao được giữ cho khách ở kho đó. Agent Tồn kho ở [[ai/agents]] không lấy phần này chuyển đi, và báo khi kho không đủ giao.
-- Dải khả năng đáp ứng xét tồn chung cả đơn vị, chưa xét riêng từng kho.
+- Dải khả năng đáp ứng xét cả đơn vị; dòng có ghi Kho xuất thì xét thêm riêng kho đó. Cả đơn vị đủ mà kho xuất thiếu: lập [[inventory/transfers]] hoặc đổi kho xuất. Bấm vào mặt hàng để xem diễn biến tồn.
 - Tiến độ chi tiết: [[sales/order-progress]]; khả năng đáp ứng nhiều đơn: [[sales/availability]]; lãi lỗ theo đơn: [[sales/order-profit]].
 
 # Liên quan
@@ -626,13 +626,14 @@ Cho biết các dòng đơn đặt hàng bán đang mở có giao đúng hạn �
 
 # Các bước thực hiện
 1. Lọc theo Hạn giao đến, Khách hàng, Mặt hàng. Mặc định tích Chỉ dòng không đủ hàng; bỏ tích để xem mọi dòng đang mở.
-2. Đọc cột Đáp ứng: Đủ hàng; Trễ N ngày (đủ nhưng hàng về sau ngày giao); Chưa có nguồn (tồn và hàng sắp về không đủ — dòng tô đỏ, cần đặt mua / sản xuất thêm).
+2. Đọc cột Đáp ứng: Đủ hàng; Trễ N ngày (đủ nhưng hàng về sau ngày giao); Chưa có nguồn (tồn và hàng sắp về không đủ — dòng tô đỏ, cần đặt mua / sản xuất thêm); Cần chuyển kho (cả đơn vị đủ nhưng kho xuất ghi trên đơn không đủ).
 3. Nhấp đúp một dòng để xem diễn biến tồn của mặt hàng: từng ngày nhập / xuất dự kiến, tồn dự kiến, số hứa giao được, dòng đơn bán thiếu bao nhiêu và ngày đủ.
 
 # Các ô / cột chính
 - Hạn giao: ngày giao của đơn; đơn không ghi ngày giao lấy ngày đặt. Chữ đỏ khi hạn đã qua.
 - Còn phải giao: số lượng dòng đơn trừ phần đã xuất / lập hoá đơn đã ghi sổ.
-- Giao đúng hạn được, Thiếu, Ngày đủ hàng.
+- Giao đúng hạn được, Thiếu, Ngày đủ hàng: xét cả đơn vị.
+- Kho xuất, Thiếu ở kho xuất: xét riêng kho ghi trên dòng đơn, gồm tồn của kho, đơn mua nhận về kho, đơn bán xuất ở kho, lệnh sản xuất theo kho thành phẩm và kho vật tư. Đơn, lệnh chưa ghi kho không tính cho kho nào.
 - Nguồn hàng: tồn đến hết hôm nay, đơn mua đang mở phần còn lại (theo ngày giao của đơn mua), lệnh sản xuất đang thực hiện, chứng từ kho ghi sổ ngày sau. Cùng ngày giao thì đơn đặt trước giao trước; nguyên vật liệu cho lệnh sản xuất được ưu tiên.
 - Hàng đang khoá kiểm tra chất lượng, lô đang thu hồi có chặn không tính vào tồn dùng được (hàng chờ kiểm có thể được tính nếu đơn vị chọn ở [[sys/settings]]).
 - Hứa giao được (trong cửa sổ diễn biến): số còn nhận thêm đơn giao vào ngày đó mà không lấy hàng đã hứa cho các đơn khác.
