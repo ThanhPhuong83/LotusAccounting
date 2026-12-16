@@ -59,6 +59,19 @@ public static class AgentEndpoints
         public DateTime? DecidedAt { get; set; }
     }
 
+    private sealed class MadeRow
+    {
+        public string Agent { get; set; } = "";
+        public long Id { get; set; }
+        public string Type { get; set; } = "";
+        public string No { get; set; } = "";
+        public DateTime At { get; set; }
+        public bool Picked { get; set; }
+        public long LogId { get; set; }
+        public bool Gone { get; set; }
+        public bool Posted { get; set; }
+    }
+
     public static void Map(RouteGroupBuilder api)
     {
         var g = api.MapGroup("/agents").RequireAuthorization().CompanyScope();
@@ -153,6 +166,49 @@ public static class AgentEndpoints
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "disable", "agent", agent ?? "all", $"Dừng {name}");
             return Results.Ok(new { stopped = n });
         });
+
+        // Chứng từ agent lập trong N ngày qua: bao nhiêu giữ nguyên, phải sửa, bị xoá — căn cứ chọn mức tự động.
+        g.MapGet("/quality", async (HttpContext ctx, Db db, int? days) =>
+        {
+            var d = days ?? 90;
+            if (d is < 1 or > 730) throw new ErpException("Số ngày từ 1 đến 730.");
+            var p = new { companyId = ctx.CompanyId(), d, codes = AgentRules.All.Where(a => CanUse(ctx, a)).Select(a => a.Code).ToArray() };
+            await using var conn = await db.OpenAsync();
+            var rows = (await conn.QueryAsync<MadeRow>("""
+                select a.agent as "Agent", a.voucher_id as "Id", a.voucher_type as "Type", coalesce(v.voucher_no, a.voucher_no) as "No", a.created_at as "At", a.picked as "Picked", a.log_id as "LogId",
+                       v.id is null or exists(select 1 from vouchers r where r.reversal_of = a.voucher_id) as "Gone", coalesce(v.status = 'posted', false) as "Posted"
+                from agent_vouchers a left join vouchers v on v.id = a.voucher_id
+                where a.company_id = @companyId and a.agent = any(@codes) and a.created_at >= now() - make_interval(days => @d) order by a.created_at desc limit 2000
+                """, p)).ToList();
+            var from = rows.ToDictionary(r => r.Id.ToString(), r => r.LogId);
+            // Chỉ lần người dùng lưu sửa chứng từ; ghi sổ, tính lại giá vốn, đối trừ không phải là sửa.
+            var changes = rows.Count == 0 ? null : (await conn.QueryAsync<ChangeEntry>("""
+                select id as "Id", tx_id as "TxId", table_name as "TableName", row_id as "RowId", parent_table as "ParentTable", parent_id as "ParentId", op as "Op", changes::text as "Changes"
+                from change_log where id > @first and source ~ '^PUT /api/(trade-)?vouchers/[0-9]+$'
+                  and ((table_name = 'vouchers' and row_id = any(@ids)) or (parent_table = 'vouchers' and parent_id = any(@ids)))
+                """, new { first = rows.Min(r => r.LogId), ids = from.Keys.ToArray() })).Where(e => e.Id > from[e.ParentId ?? e.RowId]).ToLookup(e => e.ParentId ?? e.RowId);
+            var made = rows.Select(r =>
+            {
+                var edits = AgentQuality.Edits(changes![r.Id.ToString()], TradeTypes.All.Any(t => t.Code == r.Type));
+                if (r.Picked) edits.Insert(0, AgentQuality.Picked);
+                return (Row: r, Edits: edits, State: AgentQuality.State(r.Gone, edits.Count > 0, r.Posted));
+            }).ToList();
+            return Results.Ok(new
+            {
+                days = d,
+                agents = made.GroupBy(m => m.Row.Agent).Select(g =>
+                {
+                    int N(string s) => g.Count(m => m.State == s);
+                    return new
+                    {
+                        agent = g.Key, total = g.Count(), kept = N("kept"), edited = N("edited"), deleted = N("deleted"), pending = N("pending"), kept_pct = AgentQuality.KeptPct(N("kept"), N("edited"), N("deleted")),
+                        fields = g.SelectMany(m => m.Edits).GroupBy(f => f).OrderByDescending(f => f.Count()).Select(f => new { name = f.Key, count = f.Count() }),
+                        docs = g.Where(m => m.State is "edited" or "deleted").Take(100).Select(m => new { voucher_id = m.Row.Gone ? (long?)null : m.Row.Id, voucher_type = m.Row.Type, voucher_no = m.Row.No,
+                            created_at = m.Row.At, state = m.State, fields = m.Edits }),
+                    };
+                }),
+            });
+        }).RequireAnyPerm(Perm.AiAgent, Perm.AiAdmin);
 
         g.MapGet("/runs", async (HttpContext ctx, Db db, string? agent) =>
         {

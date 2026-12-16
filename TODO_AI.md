@@ -12,7 +12,7 @@
 - [x] Agent 6 Thuế (255). Còn có thể: soát quyết toán TNCN, TNDN năm, tờ khai thuế nhà thầu, TTĐB, tài nguyên (hiện chỉ nhắc hạn); tải kết quả nộp tờ khai, nộp tiền từ cổng cơ quan thuế.
 - [x] Agent 7 Dòng tiền. Còn có thể: lập sẵn lệnh trả tiền từ việc chờ, báo tiền nhàn rỗi, dự báo riêng từng tài khoản ngân hàng.
 - [x] Agent 8 Tồn kho, đặt hàng. Tồn tối thiểu theo từng kho: xong (257). Kho nhận trên đơn mua: xong (258). Kho xuất trên đơn bán, khả năng đáp ứng theo từng kho: xong. Còn có thể: ô kho trên dự báo (hiện chỉ tính khi hoạch định mọi kho); hoạch định riêng một kho đề xuất chuyển từ kho khác (phải là tuỳ chọn khai theo mặt hàng, không mặc định), so lô sắp hết hạn với tốc độ bán. ~~Gửi đơn mua cho nhà cung cấp qua thư~~ (xong 16/12 — 259, cả đơn đặt hàng, báo giá; còn có thể: tự gửi khi duyệt xong). ~~Gửi yêu cầu báo giá cho nhiều NCC từ đề nghị mua~~ (xong 16/12 — 260; còn có thể: nhập giá từ Excel nhà cung cấp gửi lại, trang để nhà cung cấp tự nhập giá, tự gửi thư nhắc, thư báo không được chọn).
-- [ ] Sau 1–2 tháng chạy mức lập nháp: đo tỷ lệ chứng từ agent lập phải sửa rồi mới khuyên bật mức tự ghi sổ.
+- [ ] Sau 1–2 tháng chạy mức lập nháp: xem tỷ lệ giữ nguyên ở thẻ agent (đã có số đo, 261) rồi mới khuyên bật mức tự ghi sổ.
 
 
 ## Còn lại sau ngày 16/12/2026 (migration 242–251)

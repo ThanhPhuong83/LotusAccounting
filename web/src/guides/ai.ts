@@ -128,7 +128,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 1. Trong Cấu hình, chọn Mức tự động. Chỉ gợi ý: không lập chứng từ. Lập nháp: lập hoá đơn mua nháp khi đủ thông tin. Tự ghi sổ khi đủ điều kiện: ghi sổ các hoá đơn đạt mọi điều kiện, còn lại lập nháp.
 2. Chọn Xét hoá đơn từ ngày (trống là từ đầu tháng), Kho nhập mặc định, cách xử lý nhà cung cấp chưa có.
 3. Tick Dùng AI nếu muốn AI gợi ý mã hàng, tài khoản chi phí cho dòng chưa có mã. Gợi ý chỉ có hiệu lực khi người duyệt bấm Dùng.
-4. Nên chạy mức Lập nháp một thời gian, xem kế toán phải sửa nhiều hay ít, rồi mới chọn Tự ghi sổ.
+4. Nên chạy mức Lập nháp một thời gian, xem tỷ lệ giữ nguyên ở thẻ agent (mục Xem agent làm đúng đến đâu), rồi mới chọn Tự ghi sổ.
 
 # Agent Đối chiếu ngân hàng
 1. Nhập sao kê ở [[cash/bank-reconcile]] như bình thường. Agent khớp lại với sổ rồi xét các dòng còn lại.
@@ -167,6 +167,12 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 4. Hàng tự sản xuất: lập lệnh ở [[inventory/production-orders]]. Hàng chưa khai tồn tối thiểu mà sắp hết: khai theo mức gợi ý.
 5. Đơn mua trễ giao: hỏi nhà cung cấp, sửa ngày giao hoặc kết thúc đơn, vì lượng này vẫn được tính là sắp về.
 6. Lô hết hạn, sắp hết hạn; hàng tồn lâu; tồn âm; vượt tồn tối đa: xem danh sách kèm theo, bấm Mở màn để xử lý.
+
+# Xem agent làm đúng đến đâu
+- Thẻ của agent Kiểm tra, hạch toán hoá đơn mua và Đối chiếu ngân hàng hiện số chứng từ agent lập trong 90 ngày qua và tỷ lệ giữ nguyên. Bấm vào để xem chứng từ phải sửa, xoá và trường nào hay bị sửa.
+- Phải sửa: người dùng lưu lại chứng từ với mặt hàng, số lượng, đơn giá, tài khoản, thuế suất, kho, đối tượng, ngày… khác agent lập; hoặc chọn khác gợi ý ngay lúc duyệt. Sửa diễn giải không tính.
+- Tỷ lệ = số đã ghi sổ không sửa / số đã ghi sổ, đã sửa, đã xoá hoặc huỷ. Nháp chưa xử lý không tính.
+- Chỉ đếm chứng từ lập từ khi có tính năng này.
 
 # Xử lý việc chờ
 1. Mở thẻ Việc chờ. Việc quan trọng nằm trên.

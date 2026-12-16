@@ -7,6 +7,7 @@ import { fmtDateTime, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openDoc } from './agentLinks';
 import { AgentMailboxes } from './AgentMailboxes';
+import { AgentQualityDialog, qualityText, type AgentQuality } from './AgentQuality';
 import { AgentConfigFields, AgentItemBody, APPROVE } from './AgentParts';
 
 // ================================================================ Agent tự động (252)
@@ -35,6 +36,8 @@ export function AgentScreen() {
   const [data, setData] = useState<List | null>(null);
   const [tab, setTab] = useState<Tab>('agents');
   const [edit, setEdit] = useState<AgentView | null>(null);
+  const [quality, setQuality] = useState<Record<string, AgentQuality>>({});
+  const [detail, setDetail] = useState<AgentView | null>(null);
   const [busy, setBusy] = useState('');
 
   async function load(quiet = false) {
@@ -46,6 +49,10 @@ export function AgentScreen() {
   }
   const running = !!data?.agents.some((a) => a.running);
   useEffect(() => { void load(); }, []);
+  // Tỷ lệ giữ nguyên: tính từ nhật ký thay đổi nên chỉ tải khi mở màn và khi agent chạy xong, không theo nhịp tự làm mới.
+  useEffect(() => {
+    if (!running) get<{ agents: AgentQuality[] }>('/agents/quality').then((r) => setQuality(Object.fromEntries(r.agents.map((q) => [q.agent, q]))), () => undefined);
+  }, [running]);
   useEffect(() => {
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, running ? 2000 : 30_000);
     return () => window.clearInterval(t);
@@ -95,6 +102,7 @@ export function AgentScreen() {
                 <div className={'agent-last ' + (a.last_status === 'ok' ? '' : 'text-err')}>
                   {a.last_status === 'ok' ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
                   <span>{fmtDateTime(a.last_run_at)}: {a.last_message}</span></div>)}
+              {quality[a.code] && <button type="button" className="link-btn small" data-testid={`quality-${a.code}`} onClick={() => setDetail(a)}>{qualityText(quality[a.code])}</button>}
               <div className="agent-acts">
                 {a.open > 0 && <button className="btn btn-sm" onClick={() => setTab('items')}>{a.open} việc chờ</button>}
                 {data.can_config && <>
@@ -107,12 +115,13 @@ export function AgentScreen() {
       {tab === 'items' && <Items agents={data.agents} onChanged={() => void load(true)} />}
       {tab === 'runs' && <Runs agents={data.agents} />}
       {tab === 'mails' && <Mails />}
-      {edit && <ConfigDialog a={edit} list={data} onClose={() => setEdit(null)} onDone={() => { setEdit(null); void load(); }} />}
+      {detail && <AgentQualityDialog name={detail.name} q={quality[detail.code]} onClose={() => setDetail(null)} />}
+      {edit && <ConfigDialog a={edit} list={data} quality={quality[edit.code]} onClose={() => setEdit(null)} onDone={() => { setEdit(null); void load(); }} />}
     </div>
   );
 }
 
-function ConfigDialog({ a, list, onClose, onDone }: { a: AgentView; list: List; onClose: () => void; onDone: () => void }) {
+function ConfigDialog({ a, list, quality, onClose, onDone }: { a: AgentView; list: List; quality?: AgentQuality; onClose: () => void; onDone: () => void }) {
   const [users, setUsers] = useState<{ id: number; username: string; full_name: string }[]>([]);
   const [f, setF] = useState({ enabled: a.configured ? a.enabled : true, mode: a.mode, run_as: a.run_as ?? list.user_id, interval_minutes: a.interval_minutes, config: a.config });
   const [err, setErr] = useState('');
@@ -150,6 +159,7 @@ function ConfigDialog({ a, list, onClose, onDone }: { a: AgentView; list: List; 
           <select className="inp" value={f.mode} data-testid="agent-mode" onChange={(e) => setF({ ...f, mode: e.target.value })}>{a.modes.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}</select></label>}
         <AgentConfigFields code={a.code} mode={f.mode} config={f.config} onChange={(config) => setF({ ...f, config })} />
       </div>
+      {f.mode === 'auto' && a.mode !== 'auto' && <p className="muted small" data-testid="auto-hint">Trước khi bật tự ghi sổ: {quality ? qualityText(quality) : 'chưa có chứng từ nào agent lập để biết phải sửa nhiều hay ít'}.</p>}
       <p className="muted small">Agent chỉ làm được việc người chịu quyền được làm; chứng từ và nhật ký ghi tên người này. Người này mất quyền hoặc bị khoá tài khoản thì agent tự tắt.</p>
       {a.code === 'invoice-fetch' && <AgentMailboxes />}
     </Dialog>

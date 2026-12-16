@@ -52,6 +52,17 @@ public sealed record AgentItem(string Kind, string Key, string Level, string Tit
 /// <summary>Chứng từ, hoá đơn kèm theo một việc của agent.</summary>
 public sealed record AgentDoc(long? VoucherId, string? Type, string? No, DateTime? Date, string? Text, decimal? Amount);
 
+/// <summary>Ghi nhận chứng từ agent vừa lập (261) — gọi sau khi lưu xong, trước khi người dùng kịp sửa.</summary>
+public static class AgentVouchers
+{
+    public static Task RecordAsync(IDbConnection conn, IDbTransaction? tx, int companyId, string agent, long voucherId, bool picked = false)
+        => conn.ExecuteAsync("""
+            insert into agent_vouchers(voucher_id, company_id, agent, voucher_type, voucher_no, picked, log_id)
+            select id, @companyId, @agent, voucher_type, voucher_no, @picked, (select coalesce(max(id), 0) from change_log) from vouchers where id = @voucherId and company_id = @companyId
+            on conflict (voucher_id) do nothing
+            """, new { companyId, agent, voucherId, picked }, tx);
+}
+
 /// <summary>Việc agent để lại cho người: ghi / cập nhật theo khoá, không làm sống lại việc đã bỏ qua hoặc đã xong.</summary>
 public static class AgentItems
 {

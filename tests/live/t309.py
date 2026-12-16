@@ -176,6 +176,7 @@ if step == "run":
     call("POST", f"/agents/items/{it['id']}/approve", P(L["MINH ANH TT HD 0000123"], L["CK tu 19031234567890"]))
     check(sql(f"select count(*) || '|' || sum(amount) from debt_settlements where company_id = {cid} and partner_id = {a}") == "2|30000000.00", "lập báo có và đối trừ đúng hai hoá đơn")
     check(item(s1)["id"] == it["id"] and len(lines(s1)) == 7, "duyệt một phần: việc vẫn chờ, còn 7 dòng")
+    ql = lambda: next(q for q in call("GET", "/agents/quality")["agents"] if q["agent"] == "bank-match"); q = ql(); check((q["total"], q["kept"], q["edited"]) == (2, 2, 0), f"hai giấy báo lập đúng gợi ý: giữ nguyên ({q})")
     call("POST", f"/agents/items/{it['id']}/approve", P(L["MINH ANH TT HD 0000123"]), expect=409)
 
     # ---- Thói quen + tự ghi sổ

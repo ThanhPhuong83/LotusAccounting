@@ -27,6 +27,8 @@ public sealed class BankMatchAgent(Db db, VoucherService vouchers, AgentAi ai, I
         List<BankAgentRules.OpenDoc> Docs)
     {
         public bool Ai { get; init; }
+        /// <summary>Người duyệt đổi tài khoản, đối tượng khác gợi ý.</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public bool Picked { get; init; }
     }
 
     public void CheckConfig(AgentSetting s)
@@ -199,6 +201,7 @@ public sealed class BankMatchAgent(Db db, VoucherService vouchers, AgentAi ai, I
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var made = await BankReconEndpoints.CreateAsync(conn, tx, vouchers, companyId, userId, statementId, rows.Select(r => new BankCreateLine(r.LineId, r.Account ?? "", r.PartnerId, null)).ToList());
+        foreach (var m in made) await AgentVouchers.RecordAsync(conn, tx, companyId, Code, m.VoucherId, rows.First(r => r.LineId == m.LineId).Picked);
         var unsettled = 0;
         foreach (var r in rows.Where(r => r.Docs.Count > 0 && r.PartnerId is not null))
         {
@@ -262,7 +265,7 @@ public sealed class BankMatchAgent(Db db, VoucherService vouchers, AgentAi ai, I
             if (r.Manual) throw new ErpException($"Dòng {r.Date:dd'/'MM} {DebtSettlementEndpoints.Vnd(r.Amount)}: {r.Reason}");
             if (string.IsNullOrWhiteSpace(p.Account)) throw new ErpException($"Dòng {r.Date:dd'/'MM} {DebtSettlementEndpoints.Vnd(r.Amount)}: chưa nhập tài khoản đối ứng.");
             var same = p.Account.Trim() == r.Account && p.PartnerId == r.PartnerId;
-            return r with { Account = p.Account.Trim(), PartnerId = p.PartnerId, Docs = same ? r.Docs : [] };
+            return r with { Account = p.Account.Trim(), PartnerId = p.PartnerId, Docs = same ? r.Docs : [], Picked = r.Account is not null && !same };
         }).ToList();
         (int Count, string Nos, int Unsettled) made;
         try { made = await CreateAsync(c.CompanyId, c.UserId, id, use); }

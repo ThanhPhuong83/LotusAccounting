@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 16/12/2026 — Agent: đo tỷ lệ chứng từ phải sửa
+- Thẻ agent Kiểm tra, hạch toán hoá đơn mua và Đối chiếu ngân hàng hiện số chứng từ đã lập trong 90 ngày và tỷ lệ giữ nguyên. Bấm vào để xem chứng từ phải sửa, bị xoá và trường hay phải sửa.
+- Khi chọn mức Tự ghi sổ, phần mềm nhắc lại tỷ lệ này.
+
 ## 16/12/2026 — Thuế GTGT của hàng về trước hoá đơn, doanh thu thuần ở biểu đồ
 - Mua hàng phân tích: cột Thuế GTGT gồm cả thuế của hàng về trước hoá đơn, lấy ở chứng từ nhận hoá đơn.
 - Biểu đồ bán hàng, câu trả lời về doanh số của trợ lý: doanh thu thuần, lãi gộp đã trừ thuế tiêu thụ đặc biệt, thuế xuất khẩu, khớp sổ cái.

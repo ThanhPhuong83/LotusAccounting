@@ -186,6 +186,7 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
                     : "";
                 var r = await CreateAsync(c.CompanyId, c.RunAs, row, why is null, wh, lines.Select(l => new PurchaseXmlLineMap(l.Stt, l.ItemId, null, null, OrderLineId: l.OrderLineId)).ToList());
                 await using var after = await db.OpenAsync(c.Ct);
+                await AgentVouchers.RecordAsync(after, null, c.CompanyId, Code, r.Voucher.VoucherId);
                 var notes = string.Join(" ", chk.Warnings.Concat(r.Voucher.Warnings).Distinct());
                 if (r.Saved.Posted)
                 {
@@ -428,6 +429,9 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
         var maps = lines.Select(l => chosen.TryGetValue(l.Stt, out var m) && (m.ItemId is > 0 || m.NewType is not null)
             ? m with { OrderLineId = m.ItemId == l.ItemId ? l.OrderLineId : null } : new PurchaseXmlLineMap(l.Stt, l.ItemId, null, null, OrderLineId: l.OrderLineId)).ToList();
         var r = await CreateAsync(c.CompanyId, c.UserId, row, i.Post, wh, maps);
+        // Agent đã đoán mặt hàng mà người duyệt chọn khác: tính là phải sửa.
+        await using (var done = await db.OpenAsync())
+            await AgentVouchers.RecordAsync(done, null, c.CompanyId, Code, r.Voucher.VoucherId, lines.Zip(maps).Any(x => x.First.ItemId is > 0 && x.Second.ItemId != x.First.ItemId));
         return new($"{(r.Saved.Posted ? "Đã ghi sổ" : "Đã lập nháp")} {r.Voucher.VoucherNo}.{(r.Saved.Message is { } s ? " " + s : "")}{(r.Voucher.Warnings.Count > 0 ? " " + string.Join(" ", r.Voucher.Warnings) : "")}", r.Voucher.VoucherId);
     }
 }

@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 16/12/2026 — Agent: đo tỷ lệ chứng từ phải sửa (migration 261)
+- Migration 261: `agent_vouchers` (không khoá ngoại tới vouchers để đếm được chứng từ đã xoá; `log_id` là mốc nhật ký thay đổi lúc lập xong).
+- `AgentQuality`: chỉ tính lần người dùng lưu sửa (PUT chứng từ) đổi trường quyết định bút toán, thuế, kho, công nợ; không tính diễn giải, số phần mềm tự tính lại. `GET /agents/quality?days=`.
+- Kiểm thử: AgentQualityTests, t308, t309, ui/erp-328; chạy lại t307, t310–t317.
+
 ## 16/12/2026 — Thuế GTGT của hàng về trước hoá đơn, doanh thu thuần ở biểu đồ (không đổi CSDL)
 - `ReportEngineSources` (Purchase): thuế dòng Nợ 133 của NH chia vào dòng hàng của hoá đơn mua gốc theo tiền hàng, tính vào kỳ của hoá đơn gốc.
 - `TradeDashboardEndpoints`, công cụ `sales_breakdown`: net_vnd − excise_tax − export_tax; đơn vị không bán hàng chịu hai thuế này thì số không đổi.

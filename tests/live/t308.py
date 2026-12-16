@@ -220,6 +220,19 @@ if step == "run":
     run()
     check(v("12") == "" and it("12", "dismissed") and it("13", "done"), "xoá nháp: không lập lại; ghi sổ ở màn hoá đơn: việc tự đóng")
 
+    # ---- Tỷ lệ giữ nguyên (261): 11, 13, 14 đã ghi sổ; 12 đã xoá; 15 còn nháp
+    def ql(): return next(q for q in call("GET", "/agents/quality")["agents"] if q["agent"] == A)
+    q = ql(); check((q["total"], q["kept"], q["edited"], q["deleted"], q["pending"], float(q["kept_pct"])) == (5, 3, 0, 1, 1, 75.0) and q["docs"][0]["voucher_id"] is None, f"giữ nguyên 3, xoá 1, chờ 1: 75% ({q})")
+    v15 = int(sql(f"select id from vouchers where company_id = {cid} and invoice_no = '15'"))
+    def resave(head=None, line=None):
+        d = call("GET", f"/trade-vouchers/{v15}"); h, l = d["header"], d["lines"][0]
+        b = {k: h.get(k) for k in ("voucher_type", "voucher_no", "voucher_date", "posting_date", "partner_id", "partner_name", "partner_address", "contact_person", "header_account", "invoice_series", "invoice_no", "invoice_date", "due_date", "order_id", "currency", "exchange_rate")}
+        call("PUT", f"/trade-vouchers/{v15}", {**b, "description": "Da xem lai", "attachments_count": 1, "post": False, "lines": [{**{k: l.get(k) for k in ("item_id", "warehouse_id", "quantity", "unit_price", "vat_rate", "account")}, "description": "ghi chu", **(line or {})}], **(head or {})})
+    resave(); q = ql(); check((q["edited"], q["pending"]) == (0, 1), f"lưu lại, chỉ đổi diễn giải: không tính là phải sửa ({q['docs']})")
+    resave(line={"unit_price": 510000}); q = ql(); e15 = next(x for x in q["docs"] if x["state"] == "edited")
+    check((q["kept"], q["edited"], q["deleted"], q["pending"], float(q["kept_pct"])) == (3, 1, 1, 0, 60.0) and e15["fields"] == ["Đơn giá"] and e15["voucher_id"] == v15 and q["fields"][0] == {"name": "Đơn giá", "count": 1}, f"sửa đơn giá: phải sửa, 60% ({q['docs']})")
+    call("GET", "/agents/quality?days=0", expect=400)
+
     # ---- Dịch vụ đổi tên theo kỳ; đơn mua
     up(inv("21", [("", "Tiền điện tháng 2/2026", 1, 900000, 8)]))
     run()
