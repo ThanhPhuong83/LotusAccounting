@@ -93,7 +93,7 @@ Lưu ý:
 - t301 (hoá đơn mua chờ mã hàng 246 — đơn vị T301; giao diện ui/erp-308 chạy sau run).
 - t302 (nhập kho từ ảnh phiếu 247 — đơn vị T302; chạy `python`, không `-I`, cần Pillow; giao diện ui/erp-309). API cần Tesseract: `Ocr__Tesseract="C:/Program Files/Tesseract-OCR/tesseract.exe" Ocr__Tessdata="C:/temp/tessdata"`
   (thư mục này chép eng, osd và tải thêm vie.traineddata từ tessdata_best).
-- t303 (AI qua CLI 248 — đơn vị T303, dùng tài khoản admin; tự chạy chương trình trên máy với lệnh claude giả `fake_cli.cmd`, còn chạy tới khi clean; giao diện ui/erp-310 chạy giữa run và clean).
+- t303 (AI qua CLI 248 — đơn vị T303, tài khoản riêng t303a để không đụng máy người dùng thật đã ghép; tự chạy chương trình trên máy với lệnh claude giả `fake_cli.cmd`, còn chạy tới khi clean; giao diện ui/erp-310 chạy giữa run và clean).
   Sửa `Resources/scarlet-ai-runner.ps1`: giữ UTF-8 có BOM, tăng `$Version` cùng `AiCli.RunnerVersion`.
 - t299 (phân bổ, điều chỉnh tờ khai 01/GTGT 244 — đơn vị T299) → ui/erp-306-shot.js <cid T299> trước clean (lập bút toán thật, chụp lại thì clean + run)
 - **t009 chạy thẳng trên công ty 01** (lập, ghi sổ, tính lại giá xuất rồi xoá) và đang không đạt vì mặt hàng mẫu đã ngừng dùng: không chạy kèm khi hồi quy hàng loạt.

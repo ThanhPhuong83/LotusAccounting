@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 16/12/2026 — Bấm Dừng thì dừng hẳn AI trên máy
+- AI trên máy của tôi: bấm Dừng thì lệnh Claude / Codex trên máy dừng trong vài giây, không chạy ngầm tốn hạn mức và nhận được câu hỏi tiếp theo ngay. Cần tải lại chương trình (bản 1.1).
+
 ## 16/12/2026 — Hỏi giá nhiều nhà cung cấp từ đề nghị mua
 - Nút Hỏi giá NCC trên đề nghị mua hàng: chọn nhiều nhà cung cấp, hạn trả lời, điều khoản thanh toán rồi gửi một lần. Mỗi nơi nhận một thư riêng kèm PDF, không có giá dự kiến và tên nơi khác.
 - Theo dõi từng nơi: chưa trả lời, quá hạn, đã báo giá, từ chối. Nhà cung cấp không có email thì in PDF, phần mềm ghi nhận để theo dõi.

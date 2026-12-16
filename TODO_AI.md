@@ -33,7 +33,7 @@ Khi cài máy chủ thật:
 
 Còn có thể (248, AI qua CLI):
 - [ ] Chương trình trên máy tự chạy khi mở Windows, biểu tượng ở khay; bản cho macOS / Linux; GitHub Copilot CLI (chưa có máy để thử).
-- [ ] Chữ chạy dần khi trả lời (hiện đợi xong mới hiện); dừng hẳn lệnh trên máy khi người dùng bấm Dừng (hiện chỉ thôi chờ).
+- [ ] Chữ chạy dần khi trả lời (hiện đợi xong mới hiện). ~~Dừng hẳn lệnh trên máy khi người dùng bấm Dừng~~ (xong 16/12, chương trình bản 1.1).
 - [ ] Đọc ảnh phiếu: gợi ý ghép phiếu nhập với đơn mua; nhiều phiếu trong một tệp.
 
 ## Đợt Hệ thống / AI (tham khảo HRM, người dùng 13/12)

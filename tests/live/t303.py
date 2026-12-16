@@ -102,18 +102,19 @@ def chat(text, conv=None, expect=200):
 
 
 def jobs():
-    return int(sql("select count(*) from ai_cli_jobs"))
+    return int(sql(f"select count(*) from ai_cli_jobs where company_id = {st['cid']}"))
 
 
 if step == "run":
     os.makedirs(WORK, exist_ok=True)
     for f in (LOG, WORK + "/runner.txt"):
         if os.path.exists(f): os.remove(f)
-    if sql("select count(*) from ai_cli_users") != "0" or sql("select count(*) from ai_cli_runners where revoked_at is null") != "0":
-        print("BAD có người đang dùng AI trên máy ở CSDL này — kịch bản dùng tài khoản admin nên dừng để không đè"); sys.exit(1)
     cid = call("POST", "/companies", {"code": "T303", "name": "Don vi thu AI tren may", "tax_code": "0101112223", "address": None, "phone": None, "email": None,
                                       "director": None, "chief_accountant": None, "cashier": None, "start_date": "2026-01-01", "is_active": True})["id"]
     st["cid"] = cid; save()
+    # Tài khoản riêng: không đụng máy mà người dùng thật đã ghép cho admin.
+    st["u1"] = call("POST", "/users", {"must_change_password": False, "username": "t303a", "full_name": "T303 chinh", "email": None, "password": "T303@pass1x", "role_id": None, "is_admin": True, "is_active": True, "company_ids": [cid]})["id"]; save()
+    H["Authorization"] = "Bearer " + call("POST", "/auth/login", {"username": "t303a", "password": "T303@pass1x"})["token"]
     H["X-Company-Id"] = str(cid)
 
     # ---- Chính sách, ghép máy
@@ -160,6 +161,17 @@ if step == "run":
     check("đăng nhập lại" in e["message"], f"CLI chưa đăng nhập → báo rõ ({e['message'][:80]})")
     check(jobs() == 0, "không còn việc nào lưu trong CSDL")
 
+    # ---- Người dùng bấm Dừng (trình duyệt cắt kết nối): lệnh trên máy dừng hẳn, câu sau không phải đợi câu cũ
+    import time
+    if os.path.exists(LOG + ".slow"): os.remove(LOG + ".slow")
+    n = len(logs()); t0 = time.time()
+    try: urllib.request.urlopen(urllib.request.Request(B + "/assistant/chat", method="POST", headers={**H, "Content-Type": "application/json"}, data=json.dumps({"conversation_id": None, "message": "Câu này chạy chậm"}).encode()), timeout=6); check(False, "phải còn đang chạy")
+    except (TimeoutError, urllib.error.URLError): pass
+    check(len(logs()) == n + 1, "lệnh đã bắt đầu chạy trên máy rồi mới dừng")
+    r = chat("Câu hỏi ngay sau khi dừng"); dt = time.time() - t0
+    check(r["answer"] == "OK" and dt < 20, f"câu sau được trả lời ngay, không đợi lệnh cũ 25 giây ({dt:.0f} giây)")
+    time.sleep(max(0, 30 - (time.time() - t0))); check(not os.path.exists(LOG + ".slow") and "đã dừng theo yêu cầu" in open(WORK + "/runner.txt", "rb").read().decode("utf-8", "replace"), "lệnh cũ bị dừng hẳn, không chạy ngầm tới cùng")
+
     # ---- Đọc ảnh phiếu
     img = "C:/temp/uicheck/scan/phieu-chup.jpg"
     if os.path.exists(img):
@@ -193,9 +205,9 @@ if step == "run":
     check(j and j["id"] == jid and j["prompt"] == "bi mat", "máy 2 nhận việc của chính người ghép")
     runner(f"jobs/{jid}/result", {"exit_code": 0, "stdout": "x", "stderr": ""}, tok["token"], expect=404)
     runner(f"jobs/{jid}/result", {"exit_code": 0, "stdout": "x", "stderr": ""}, tok2)
-    sql(f"delete from ai_cli_jobs; insert into ai_cli_jobs(id, user_id, company_id, engine, prompt) select '{jid}', id, {cid}, 'codex', 'cua admin' from users where username = 'admin'")
+    sql(f"delete from ai_cli_jobs where company_id = {cid}; insert into ai_cli_jobs(id, user_id, company_id, engine, prompt) select '{jid}', {st['u1']}, {cid}, 'codex', 'cua admin'")
     check(runner("poll", {"machine": "m2", "version": "1.0", "engines": "codex 1.0.0"}, tok2)["job"] is None, "máy 2 không thấy việc của admin")
-    sql("delete from ai_cli_jobs")
+    sql(f"delete from ai_cli_jobs where company_id = {cid}")
     call("PUT", f"/users/{u2}", {"must_change_password": False, "username": "t303u", "full_name": "T303", "email": None, "password": None, "role_id": None, "is_admin": True, "is_active": False, "company_ids": [cid]})
     runner("poll", {"machine": "m2", "version": "1.0", "engines": "codex 1.0.0"}, tok2, expect=401)
 
@@ -217,12 +229,12 @@ elif step == "clean":
     if st.get("pid"):
         subprocess.run(["taskkill", "/PID", str(st["pid"]), "/T", "/F"], capture_output=True)
     if cid:
-        admin_id = sql("select id from users where username = 'admin'")
+        admin_id = st.get("u1") or 0
         print(sql(f"delete from ai_cli_jobs where company_id = {cid}; delete from ai_cli_runners where user_id = {admin_id}; delete from ai_cli_users where user_id = {admin_id}; "
                   f"delete from receipt_scans where company_id = {cid}; delete from ai_conversations where company_id = {cid}; delete from ai_usage where company_id = {cid}; "
                   f"delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
-        if st.get("u2"):
-            print(sql(f"delete from audit_log where user_id = {st['u2']}; delete from login_log where user_id = {st['u2']}"), sql(f"delete from users where id = {st['u2']}"))
+        for u in filter(None, (st.get("u1"), st.get("u2"))):
+            print(sql(f"delete from audit_log where user_id = {u}"), sql(f"delete from users where id = {u}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from users"), sql("select count(*) from ai_cli_runners"))
     if (not cid or sql(f"select count(*) from companies where id = {cid}") == "0") and os.path.exists(SP):
         os.remove(SP)

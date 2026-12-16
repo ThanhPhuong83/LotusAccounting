@@ -313,6 +313,15 @@ public static class AiCliEndpoints
             return Results.Ok(new { job = (object?)null });
         });
 
+        // Máy hỏi trong lúc chạy: việc còn cần không. Người dùng bấm Dừng (việc đã bị xoá) thì máy dừng lệnh ngay, khỏi tốn hạn mức và nhận được việc tiếp theo.
+        r.MapGet("/jobs/{id:guid}", async (HttpContext ctx, Db db, Guid id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var row = await AuthAsync(ctx, conn);
+            await conn.ExecuteAsync("update ai_cli_runners set last_seen = now() where id = @Id", new { row.Id });
+            return Results.Ok(new { active = await conn.ExecuteScalarAsync<bool>("select exists(select 1 from ai_cli_jobs where id = @id and runner_id = @runner and status = 'running')", new { id, runner = row.Id }) });
+        });
+
         r.MapGet("/jobs/{id:guid}/images/{n:int}", async (HttpContext ctx, Db db, Guid id, int n) =>
         {
             await using var conn = await db.OpenAsync();

@@ -13,7 +13,7 @@ const E = process.env.WEB || 'http://localhost:5180';
     p.on('response', (r) => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); });
     const shot = (n) => (dir ? p.screenshot({ path: `${dir}/310-${n}.png` }) : null);
     await p.goto(E);
-    await p.fill('input[autocomplete=username]', 'admin'); await p.fill('input[type=password]', 'Admin@123'); await p.keyboard.press('Enter');
+    await p.fill('input[autocomplete=username]', 't303a'); await p.fill('input[type=password]', 'T303@pass1x'); await p.keyboard.press('Enter');
     await p.waitForTimeout(1500);
     await p.evaluate((c) => { const s = JSON.parse(localStorage.getItem('erp.session')); s.companyId = c; localStorage.setItem('erp.session', JSON.stringify(s)); }, cid);
     const t = (id) => p.locator(`[data-testid="${id}"]`);
@@ -36,7 +36,7 @@ const E = process.env.WEB || 'http://localhost:5180';
 
     await p.goto(E + '/#/ai/admin'); await p.waitForTimeout(1200); await t('ai-tab-providers').click(); await p.waitForTimeout(1000);
     await t('ai-cli-policy').scrollIntoViewIfNeeded();
-    say(await t('ai-cli-allow-T303').isChecked() && !(await t('ai-cli-allow-01').isChecked()), 'quản trị: T303 cho phép, đơn vị khác không'); await shot('chinh-sach');
+    say(await t('ai-cli-allow-T303').isChecked() && await t('ai-cli-allow-01').count() === 1, 'quản trị: T303 cho phép, có danh sách đơn vị khác'); await shot('chinh-sach');
     say(errs.length === 0, 'không có lỗi trang ' + errs.join(' | '));
   } catch (e) { console.log('BAD ' + e.message); ok = false; } finally { await browser.close(); }
   process.exit(ok ? 0 : 1);

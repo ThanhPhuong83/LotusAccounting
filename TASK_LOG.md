@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 16/12/2026 — Bấm Dừng thì dừng hẳn AI trên máy (không đổi CSDL)
+- Chương trình trên máy cứ 2 giây hỏi `GET /ai-runner/jobs/{id}`; việc không còn thì dừng cả cây tiến trình. Lượt hỏi này cũng giữ trạng thái Đang chạy khi câu trả lời dài hơn 45 giây.
+- t303 dùng tài khoản riêng t303a, không đụng máy người dùng thật đã ghép. Kiểm thử: t303, ui/erp-310.
+
 ## 16/12/2026 — Hỏi giá nhiều nhà cung cấp từ đề nghị mua (migration 260)
 - Migration 260: bảng `quote_requests` (một dòng mỗi nhà cung cấp, gửi lại thì cập nhật); mẫu thư loại `quote-request`.
 - `QuoteRequestEndpoints.cs`, `VoucherPrint.QuoteRequest`, `QuoteRequestDialog.tsx`. Đã báo giá tính theo báo giá NCC không phải nháp của đề nghị (`QuotedSql`), không lưu trạng thái riêng.

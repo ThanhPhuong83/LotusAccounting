@@ -244,6 +244,7 @@ Chạy trợ lý AI bằng tài khoản Claude hoặc ChatGPT của chính bạn
 - Máy chỉ nhận câu hỏi của chính người đã ghép máy. Mỗi người ghép tối đa 5 máy.
 - Máy không chạy: trợ lý dùng nhà cung cấp AI của đơn vị; đơn vị chưa có thì báo mở lại chương trình.
 - AI trên máy không đọc tệp, không chạy lệnh. Việc tra số liệu do máy chủ làm, theo đúng quyền của bạn; các thông tin đã chọn che ở [[ai/admin]] vẫn được che trước khi gửi.
+- Bấm Dừng khi đang trả lời: chương trình trên máy dừng luôn lệnh AI trong vài giây, không chạy ngầm tốn hạn mức (chương trình bản 1.1 trở lên).
 - Câu hỏi và ảnh bị xoá khỏi hàng đợi ngay khi có trả lời. Hạn mức, nhật ký AI vẫn tính.
 - Câu hỏi chạy theo lịch không dùng tài khoản này vì chạy cả khi bạn vắng mặt.
 

@@ -17,7 +17,7 @@ public static partial class AiCli
     public static readonly string[] Engines = [Claude, Codex];
     public static readonly string[] ClaudeModels = ["sonnet", "haiku", "opus"];
     /// <summary>Bản chương trình trên máy đang phát hành (khớp $Version trong scarlet-ai-runner.ps1).</summary>
-    public const string RunnerVersion = "1.0";
+    public const string RunnerVersion = "1.1";
     /// <summary>Máy coi là đang chạy khi hỏi việc trong khoảng này.</summary>
     public static readonly TimeSpan Online = TimeSpan.FromSeconds(45);
     /// <summary>Token đọc lại từ bộ nhớ đệm tính một phần mười khi cộng vào hạn mức.</summary>

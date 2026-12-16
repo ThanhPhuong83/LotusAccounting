@@ -1,7 +1,7 @@
 """Lệnh claude giả cho t303 (chạy qua fake_cli.cmd): --version / --help như thật, còn lại đọc tin nhắn từ stdin và trả JSON như claude -p.
 Ghi tham số, chỉ dẫn, tin nhắn vào tệp FAKE_CLI_LOG. Câu có "lỗi đăng nhập" → báo chưa đăng nhập; "danh mục tài khoản" → xin công cụ find_accounts; "lặp" → xin lại mãi
-công cụ đó; có ảnh → trả nội dung tệp <log>.scan; còn lại trả OK."""
-import json, os, sys
+công cụ đó; "chạy chậm" → ngủ 25 giây rồi ghi <log>.slow (bị dừng giữa chừng thì không có tệp); có ảnh → trả nội dung tệp <log>.scan; còn lại trả OK."""
+import json, os, sys, time
 
 sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
@@ -34,6 +34,10 @@ if image:
     out(open(log + ".scan", encoding="utf-8").read())
 if "lỗi đăng nhập" in text:
     out("Invalid API key · Please run /login", True)
+if "chạy chậm" in q:
+    time.sleep(25)
+    open(log + ".slow", "w").close()
+    out('{"answer": "Xong chậm"}')
 if "Không gọi công cụ nữa" in text:
     out('{"answer": "Buộc phải trả lời."}')
 if "lặp" in q:

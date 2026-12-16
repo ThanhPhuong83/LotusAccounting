@@ -22,7 +22,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '1.0'
+$Version = '1.1'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $Utf8 = New-Object Text.UTF8Encoding $false
@@ -51,7 +51,8 @@ $Server = $Server.TrimEnd('/')
 $uri = [Uri]$Server
 if ($uri.Scheme -ne 'https' -and -not $uri.IsLoopback) { Write-Warning 'Địa chỉ ERP không dùng https: mã kết nối và số liệu đi qua mạng không được mã hoá.' }
 
-function Invoke-Cmd([string]$Arguments, [string]$StdIn, [int]$TimeoutMs, [string]$WorkDir) {
+# JobId: việc của ERP — cứ 2 giây hỏi lại, người dùng đã bấm Dừng thì dừng lệnh (mã 125).
+function Invoke-Cmd([string]$Arguments, [string]$StdIn, [int]$TimeoutMs, [string]$WorkDir, [string]$JobId) {
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = 'cmd.exe'
     $psi.Arguments = $Arguments
@@ -74,8 +75,17 @@ function Invoke-Cmd([string]$Arguments, [string]$StdIn, [int]$TimeoutMs, [string
         try { $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length) } catch { }
     }
     try { $p.StandardInput.Close() } catch { }
-    if (-not $p.WaitForExit($TimeoutMs)) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $step = if ($JobId) { 2000 } else { $TimeoutMs }
+    while (-not $p.WaitForExit($step)) {
+        $stopped = $false
+        if ($JobId) {
+            # Mất mạng thoáng qua thì cứ chạy tiếp.
+            try { $stopped = -not (Invoke-RestMethod -Uri "$Server/api/ai-runner/jobs/$JobId" -Headers $Headers -UserAgent $Agent -TimeoutSec 10).active } catch { }
+        }
+        if (-not $stopped -and $clock.ElapsedMilliseconds -lt $TimeoutMs) { continue }
         & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null   # cả tiến trình con của cmd
+        if ($stopped) { return @{ code = 125; out = ''; err = '' } }
         return @{ code = 124; out = ''; err = "Quá $([int]($TimeoutMs / 1000)) giây — đã dừng lệnh." }
     }
     $p.WaitForExit()
@@ -236,7 +246,7 @@ try {
                     foreach ($f in $files) { $cliArgs += " -i $f" }
                     $cliArgs += ' -'
                 }
-                $res = Invoke-Cmd "/d /s /c `"$exe $cliArgs`"" $stdin $timeout $WorkDir
+                $res = Invoke-Cmd "/d /s /c `"$exe $cliArgs`"" $stdin $timeout $WorkDir ([string]$job.id)
             }
         } catch {
             $res = @{ code = 1; out = ''; err = "Chương trình trên máy lỗi: $($_.Exception.Message)" }
@@ -246,11 +256,12 @@ try {
         }
         $out = [string]$res.out
         if ($files.Count -and $engine -eq 'claude') { $out = @($out -split "`n" | Where-Object { $_ -match '"type"\s*:\s*"result"' })[-1] }   # các dòng khác chép lại cả ảnh
-        try {
+        if ($res.code -eq 125) { Write-Host ("{0:HH:mm:ss}  {1} đã dừng theo yêu cầu — {2:0.0} giây" -f (Get-Date), $Names[$engine], $sw.Elapsed.TotalSeconds) }
+        else { try {
             Send-Json "jobs/$($job.id)/result" @{ exit_code = [int]$res.code; stdout = [string]$out; stderr = [string]$res.err } | Out-Null
             $state = if ($res.code -eq 0) { 'xong' } else { "lỗi (mã $($res.code))" }
             Write-Host ("{0:HH:mm:ss}  {1} {2} — {3:0.0} giây" -f (Get-Date), $Names[$engine], $state, $sw.Elapsed.TotalSeconds)
-        } catch { Write-Host "Không gửi được kết quả: $($_.Exception.Message)" }
+        } catch { Write-Host "Không gửi được kết quả: $($_.Exception.Message)" } }
         $done++
         if ($MaxJobs -gt 0 -and $done -ge $MaxJobs) { break }
     }
