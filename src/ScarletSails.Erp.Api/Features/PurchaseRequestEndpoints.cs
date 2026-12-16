@@ -73,6 +73,8 @@ public static class PurchaseRequestEndpoints
             return Results.Ok(new
             {
                 request, quotes,
+                // Nhà cung cấp đã hỏi giá mà chưa trả lời (260).
+                waiting = await conn.QueryAsync($"select p.name as partner_name, r.reply_by from quote_requests r join partners p on p.id = r.partner_id where r.request_id = @id and {QuoteRequestEndpoints.WaitingSql} order by p.name", new { id }),
                 lines = lines.Select(l =>
                 {
                     var mine = offers.Where(o => o.RequestLineId == l.Id).ToList();

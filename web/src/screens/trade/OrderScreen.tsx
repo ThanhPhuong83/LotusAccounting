@@ -5,6 +5,7 @@ import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put, openPdf } from '../../lib/api';
 import { OrderMailDialog } from './OrderMailDialog';
+import { QuoteRequestDialog } from './QuoteRequestDialog';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday, isoYearStart, fmtDateTime } from '../../lib/format';
@@ -50,7 +51,7 @@ type Row = {
   /** invoiced_qty: theo hoá đơn đã ghi sổ; draft_invoiced_qty: trên hoá đơn nháp (chưa tính là đã lập). */
   ordered_qty: number; invoiced_qty: number; draft_invoiced_qty?: number; delivered_qty?: number; draft_delivered_qty?: number; vouchers: string | null; currency: string; exchange_rate: number;
   valid_until: string | null; salesperson_id: number | null; salesperson_code?: string | null; salesperson_name?: string | null; contract_id?: number | null;
-  source_order_no: string | null; converted_order_no: string | null; file_count: number; emailed_at?: string | null; emailed_to?: string | null;
+  source_order_no: string | null; converted_order_no: string | null; file_count: number; emailed_at?: string | null; emailed_to?: string | null; asked_count?: number;
   /** Đơn bán: vụ việc (đối tượng tập hợp chi phí) của đơn (129). */
   job_id?: number | null; job_code?: string | null; job_name?: string | null;
   /** Báo giá NCC / đơn mua theo đề nghị mua hàng; đề nghị: đã đặt mua, số báo giá NCC, các đơn mua (142). */
@@ -130,6 +131,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
   const [mailOf, setMailOf] = useState<Row | null>(null);
   const [filesOf, setFilesOf] = useState<Row | null>(null);
   const [jobOf, setJobOf] = useState<Row | null>(null);
+  const [askOf, setAskOf] = useState<Row | null>(null);
   const [compareOf, setCompareOf] = useState<Row | null>(null);
   const so = kind === 'SO';
 
@@ -296,14 +298,14 @@ export function OrderScreen({ kind }: { kind: Kind }) {
   }
 
   /** Đề nghị mua hàng → báo giá nhà cung cấp cho phần chưa đặt mua (142): chọn NCC, nhập giá NCC chào. */
-  async function makeRfq(r: Row) {
+  async function makeRfq(r: Row, partnerId: number | null = null) {
     try {
       const d = await get<Detail>(`/orders/${r.id}`);
       const done = (l: Line) => Number(l.purchased_qty ?? 0);
       const left = d.lines.filter((l) => Number(l.quantity) - done(l) > 0);
       if (left.length === 0) return toast('Đề nghị đã đặt mua đủ số lượng.', 'error');
       const prefill: OrderPrefill = {
-        partner_id: null, description: `Báo giá theo đề nghị ${d.header.order_no}`, request_id: d.header.id, request_no: d.header.order_no,
+        partner_id: partnerId, description: `Báo giá theo đề nghị ${d.header.order_no}`, request_id: d.header.id, request_no: d.header.order_no,
         lines: left.map((l) => ({
           item_id: l.item_id, description: l.description, quantity: Number(l.quantity) - done(l), ...uomRemaining(l, done(l)), unit_price: null,
           discount_rate: null, discount_amount: null, vat_rate: l.vat_rate === null ? null : Number(l.vat_rate), request_line_id: l.id ?? null,
@@ -372,6 +374,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
       return [...head,
         { key: 'delivery_date', title: 'Ngày cần', type: 'date', width: 92 },
         { key: 'total_amount', title: 'Giá trị dự kiến', type: 'money', width: 130 },
+        { key: 'asked_count', title: 'Đã hỏi giá', type: 'number', decimals: 0, width: 90, align: 'center' },
         { key: 'quote_count', title: 'Báo giá NCC', type: 'number', decimals: 0, width: 96, align: 'center' },
         pctCol('progress', 'Đã đặt mua', (r) => Number(r.purchased_qty ?? 0)),
         { key: 'purchase_orders', title: 'Đơn mua', width: 160 },
@@ -462,6 +465,9 @@ export function OrderScreen({ kind }: { kind: Kind }) {
               title="Lập báo giá của một nhà cung cấp cho phần chưa đặt mua của đề nghị">
               <FilePlus2 size={15} /> Lập báo giá NCC
             </button>
+            <button className="btn" disabled={!sel} onClick={() => sel && setAskOf(sel)} title="Gửi yêu cầu báo giá cho nhiều nhà cung cấp, theo dõi ai đã trả lời">
+              <Mail size={15} /> Hỏi giá NCC
+            </button>
             <button className="btn" disabled={!sel} onClick={() => sel && setCompareOf(sel)} title="So sánh giá các nhà cung cấp theo từng dòng, chọn và lập đơn mua">
               <Scale size={15} /> So sánh báo giá
             </button>
@@ -512,6 +518,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
               ? [{ label: rfq ? 'Lập đơn mua hàng' : 'Lập đơn đặt hàng', icon: <ClipboardList size={14} />, onClick: () => makeOrder(r), disabled: !canEdit || r.status === 'cancelled' || !!r.converted_order_no }]
               : req
                 ? [{ label: 'Lập báo giá NCC', icon: <FilePlus2 size={14} />, onClick: () => makeRfq(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' },
+                  { label: 'Hỏi giá nhà cung cấp…', icon: <Mail size={14} />, onClick: () => setAskOf(r) },
                   { label: 'So sánh báo giá…', icon: <Scale size={14} />, onClick: () => setCompareOf(r) }]
                 : [{ label: sale ? 'Lập hoá đơn bán' : 'Lập hoá đơn mua', icon: <FileCheck2 size={14} />, onClick: () => makeInvoice(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' }]),
             ...(so ? [
@@ -552,6 +559,8 @@ export function OrderScreen({ kind }: { kind: Kind }) {
         <AttachmentsDialog voucherId={filesOf.id} owner="order" title={`${M.noun} ${filesOf.order_no} · ${filesOf.partner_name}`}
           onClose={() => setFilesOf(null)} onChanged={() => load(filesOf.id)} />
       )}
+      {askOf && <QuoteRequestDialog requestId={askOf.id} requestNo={askOf.order_no} canEdit={canEdit} onClose={() => setAskOf(null)} onChanged={() => load(askOf.id)}
+        onQuote={(p) => { const r = askOf; setAskOf(null); void makeRfq(r, p); }} />}
       {compareOf && <QuoteCompareDialog requestId={compareOf.id} requestNo={compareOf.order_no} canEdit={canEdit} onClose={() => setCompareOf(null)}
         onDone={() => load(compareOf.id)} />}
     </div>

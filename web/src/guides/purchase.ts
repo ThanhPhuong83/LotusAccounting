@@ -46,6 +46,15 @@ Bộ phận cần hàng lập đề nghị mua hàng: mặt hàng, số lượng
 - Đơn mua lập từ đề nghị (So sánh báo giá hoặc từ báo giá NCC) lấy sẵn kho này.
 - Hoạch định riêng một kho ở [[purchase/mrp]] tính đề nghị mua có ghi kho đó là nguồn sẽ về.
 
+# Hỏi giá nhà cung cấp
+1. Chọn đề nghị đang Chờ đặt mua (đã duyệt xong nếu có quy trình duyệt), bấm Hỏi giá NCC.
+2. Thêm nhà cung cấp, kiểm email từng nơi. Hàng nút "Từng bán các mặt hàng này" gợi ý nhanh. Để trống email khi bạn tự đưa bản in hoặc gửi kênh khác: phần mềm chỉ ghi nhận đã hỏi giá.
+3. Nhập Hạn trả lời (bắt buộc), Điều khoản thanh toán, lời nhắn. Bấm Xem thư, PDF để kiểm trước.
+4. Bấm Gửi yêu cầu. Mỗi nơi nhận một thư riêng; nơi nào lỗi thì hiện lý do và giữ lại để gửi tiếp.
+5. Nhận được giá: mở lại hộp này, bấm Nhập giá ở đúng nhà cung cấp; báo giá mở ra đã có mặt hàng, chỉ nhập giá. Nơi nào không báo giá thì bấm Từ chối.
+- PDF ghi mặt hàng, số lượng chưa đặt mua, ngày cần, nơi giao và Ghi chú của từng dòng. Không có giá dự kiến, diễn giải của đề nghị, tên nhà cung cấp khác.
+- Tình trạng: Chưa trả lời, Quá hạn trả lời, Đã báo giá (có báo giá NCC không phải nháp), Từ chối. Tới hạn mà còn nơi chưa trả lời thì [[overview/todo]] nhắc.
+
 # Lập báo giá, chọn nhà cung cấp
 1. Chọn đề nghị, bấm Lập báo giá NCC: form báo giá mới chép phần chưa đặt mua của đề nghị; chọn nhà cung cấp, ghi giá chào, lưu. Lặp lại cho từng nhà cung cấp.
 2. Bấm So sánh báo giá: mỗi dòng đề nghị một hàng, mỗi báo giá một cột — đơn giá VND sau chiết khấu, chưa thuế, theo đơn vị cơ bản; dấu sao là giá rẻ nhất trong các báo giá còn chọn được. Cột tên nhà cung cấp kèm xếp hạng đánh giá gần nhất.
@@ -56,12 +65,12 @@ Bộ phận cần hàng lập đề nghị mua hàng: mặt hàng, số lượng
 
 # Các ô / cột chính
 - Trạng thái: Nháp, Chờ đặt mua, Đã đặt mua đủ, Huỷ. Phần mềm tự chuyển Chờ đặt mua ↔ Đã đặt mua đủ theo số lượng trên các đơn mua chưa huỷ.
-- Cột Báo giá NCC (số báo giá), Đã đặt mua (%), Đơn mua; chi tiết dưới lưới: SL đề nghị, Đã đặt mua, Còn lại, Số báo giá NCC.
+- Cột Đã hỏi giá (số nhà cung cấp đã gửi yêu cầu), Báo giá NCC (số báo giá), Đã đặt mua (%), Đơn mua; chi tiết dưới lưới: SL đề nghị, Đã đặt mua, Còn lại, Số báo giá NCC.
 - Báo giá chọn được: đang Chờ chọn và còn hiệu lực đến ngày đặt mua.
 
 # Phần mềm tự kiểm tra
 - Người đề nghị phải là nhân viên; đề nghị lập bằng VND; ngày cần hàng không trước ngày đề nghị.
-- Đề nghị đã có báo giá NCC / đơn mua: không sửa dòng hàng (chỉ ngày cần, diễn giải, trạng thái, kho nhận, mã thống kê, vụ việc, khoản mục phí), không xoá được — chuyển Huỷ.
+- Đề nghị đã có báo giá NCC / đơn mua: không sửa dòng hàng (chỉ ngày cần, diễn giải, trạng thái, kho nhận, mã thống kê, vụ việc, khoản mục phí), không xoá được — chuyển Huỷ. Đề nghị đã gửi yêu cầu báo giá cũng không xoá được.
 - Có quy trình duyệt áp cho đề nghị: phải duyệt xong mới lập đơn mua theo đề nghị ([[overview/approvals]]).
 - Vượt ngân sách khi đơn vị chọn chặn: không lưu được; người có quyền vượt ngân sách được hỏi lý do (ghi nhật ký).
 - Mỗi báo giá chỉ lập được một đơn mua; báo giá hết hiệu lực, Không chọn hoặc đã lập đơn thì không chọn được.
@@ -83,7 +92,7 @@ Ghi nhận báo giá (chào giá) của nhà cung cấp: mặt hàng, số lư�
 - Quyền: lập / sửa chứng từ.
 
 # Thêm báo giá
-1. Cách thường dùng: ở [[purchase/requests]] chọn đề nghị, bấm Lập báo giá NCC — form chép sẵn phần chưa đặt mua, tiêu đề có "theo đề nghị …". Hoặc bấm Mới để ghi báo giá không theo đề nghị.
+1. Cách thường dùng: ở [[purchase/requests]] chọn đề nghị, bấm Hỏi giá NCC rồi Nhập giá ở nhà cung cấp đã trả lời, hoặc bấm Lập báo giá NCC — form chép sẵn phần chưa đặt mua, tiêu đề có "theo đề nghị …". Hoặc bấm Mới để ghi báo giá không theo đề nghị.
 2. Chọn Nhà cung cấp (bắt buộc); dải cảnh báo hiện nếu nhà cung cấp nằm trong danh sách có rủi ro về thuế.
 3. Số báo giá để trống thì tự cấp. Ghi Ngày báo giá, Hiệu lực đến, Ngày giao dự kiến.
 4. Báo giá ngoại tệ: chọn Loại tiền — tỷ giá tự lấy theo ngày báo giá, sửa tay được.

@@ -321,6 +321,18 @@ public static class TodoEndpoints
                     r, null, "sales/order-progress"));
         });
 
+        // Yêu cầu báo giá (260): tới hạn trả lời mà còn nhà cung cấp chưa báo giá, đề nghị vẫn chờ đặt mua.
+        await Try("quote-requests", async () =>
+        {
+            var rows = (await conn.QueryAsync<(string No, string Partner)>($"""
+                select o.order_no, p.name from quote_requests r join orders o on o.id = r.request_id join partners p on p.id = r.partner_id
+                where r.company_id = @companyId and o.status = 'open' and r.reply_by <= @today::date and {QuoteRequestEndpoints.WaitingSql} order by r.reply_by, o.order_no, p.name
+                """, new { companyId, today })).ToList();
+            if (rows.Count == 0) return;
+            items.Add(new("quote-requests", "warn", $"{rows.Count} yêu cầu báo giá đến hạn chưa có trả lời",
+                $"{string.Join("; ", rows.Take(5).Select(r => $"{r.No}: {r.Partner}"))}{(rows.Count > 5 ? "…" : "")}. Hỏi lại hoặc ghi từ chối ở Đề nghị mua hàng › Hỏi giá NCC.", rows.Count, null, "purchase/requests"));
+        });
+
         // Khả năng đáp ứng (156): dòng đơn bán có hạn giao trong N ngày tới (cả đã quá hạn) mà hàng hiện có + sắp về không đủ giao đúng hạn.
         await Try("sales-shortage", async () =>
         {

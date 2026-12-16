@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Hỏi giá nhiều nhà cung cấp từ đề nghị mua
+- Nút Hỏi giá NCC trên đề nghị mua hàng: chọn nhiều nhà cung cấp, hạn trả lời, điều khoản thanh toán rồi gửi một lần. Mỗi nơi nhận một thư riêng kèm PDF, không có giá dự kiến và tên nơi khác.
+- Theo dõi từng nơi: chưa trả lời, quá hạn, đã báo giá, từ chối. Nhà cung cấp không có email thì in PDF, phần mềm ghi nhận để theo dõi.
+- Bấm Nhập giá mở báo giá điền sẵn nhà cung cấp, mặt hàng. Việc cần làm nhắc khi tới hạn mà còn nơi chưa trả lời; So sánh báo giá nêu các nơi đó.
+
 ## 16/12/2026 — In và gửi thư đơn hàng, báo giá
 - Nút In trên đơn mua hàng, đơn đặt hàng, báo giá, đề nghị mua hàng: bản PDF theo loại tiền, đơn vị tính của đơn; đơn mua ghi nơi giao hàng theo kho nhận.
 - Nút Gửi thư: gửi đơn mua cho nhà cung cấp, báo giá và đơn đặt hàng cho khách kèm PDF, xem thư trước khi gửi. Danh sách có cột Đã gửi thư.

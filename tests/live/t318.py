@@ -1,7 +1,7 @@
 import datetime, email, email.policy, glob, io, json, shutil, threading, time, os, subprocess, sys, urllib.request, urllib.error, uuid
 sys.stdout.reconfigure(encoding="utf-8")
 
-# Thử live (259): in đơn mua hàng, đơn đặt hàng, báo giá, đề nghị mua ra PDF; gửi thư kèm PDF (máy chủ SMTP giả cổng 2618), mẫu thư riêng, chặn đơn nháp / huỷ / chưa duyệt, phạm vi dữ liệu.
+# Thử live (259, 260 — yêu cầu báo giá cho nhiều nhà cung cấp): in đơn mua hàng, đơn đặt hàng, báo giá, đề nghị mua ra PDF; gửi thư kèm PDF (máy chủ SMTP giả cổng 2618), mẫu thư riêng, chặn đơn nháp / huỷ / chưa duyệt, phạm vi dữ liệu.
 # Chạy: python tests/live/t318.py run | clean (run ui: đợi Enter — ui/erp-326-shot.js). Đơn vị T318. Cần gói pypdf.
 B = "http://localhost:5190/api"
 H = {"X-Company-Id": "1"}
@@ -130,11 +130,51 @@ if step == "run":
         pv = call("POST", "/mail-templates/order/preview", {"partner_id": ncc, "subject": "Đơn {{so}}", "body": "Gửi {{nguoi_lien_he}}: {{tong_tien}} {{loai_tien}}"}); check(pv["subject"] == "Đơn " + sql(f"select order_no from orders where id = {po}") and "Chị Lan: 2.524.500 đồng" in pv["html"], f"xem thử mẫu ({pv['subject']})")
         call("PUT", "/mail-templates/order", {"templates": [{"min_days": 0, "subject": "Đơn {{so}}", "body": "Chào {{nguoi_lien_he}}"}]}); E(po); check(mails()[-1]["subject"] == "Đơn " + pno, "gửi theo mẫu đã lưu")
 
+        # ---- Yêu cầu báo giá (260)
+        call("PUT", "/mail-templates/order", {"templates": []})
+        n2, n3, n4 = P("N2", "Nhà cung cấp Hai", is_supplier=True, email="hai@ncc.vn"), P("N3", "Nhà cung cấp Ba", is_supplier=True), P("N4", "Nhà cung cấp Bốn", is_supplier=True, is_active=False)
+        call("PUT", f"/items/{a}", {"code": "A", "name": "Nước ngọt", "unit": "Cái", "item_type": "goods", "vat_rate": 10, "is_active": True, "cost_method": "average", "supplier_id": n2})
+        p1 = order("PR", nv, [{"item_id": a, "quantity": 5, "unit_price": 987654, "uom": "Thùng", "warehouse_id": w1, "description": "Lon 330ml"}, {"item_id": b, "quantity": 8, "unit_price": 4321, "warehouse_id": w1}], description="LY DO NOI BO")
+        Q = f"/purchase-requests/{p1}/quote-requests"; S = lambda to, expect=200, **k: call("POST", Q, {"reply_by": day(3), "payment_terms": "Chuyển khoản 30 ngày", "message": None, "suppliers": [{"partner_id": i, "email": e} for i, e in to], **k}, expect=expect)
+        check([x["partner_id"] for x in call("GET", Q)["suggested"]] == [n2], "gợi ý nhà cung cấp thường mua của mặt hàng")
+        pno1 = sql(f"select order_no from orders where id = {p1}"); t = text(call("GET", f"{Q}/{n2}/pdf?replyBy={day(3)}&paymentTerms=COD", raw=True))
+        check(all(x in t for x in ("YÊU CẦU BÁO GIÁ", pno1, "Nhà cung cấp Hai", vn(3), vn(7), "Thùng", "Lon 330ml", "Cửa hàng 1, 12 Trần Phú", "COD")), f"PDF: mặt hàng, đơn vị, hạn, nơi giao ({t[:400]})")
+        check(not any(x in t for x in ("987", "4.321", "LY DO", "Nhân viên Tư", "Nhà cung cấp Một")), "PDF không lộ giá dự kiến, lý do nội bộ, người đề nghị, nơi khác")
+        n = len(mails()); S([], expect=400); S([(n2, "sai")], expect=400); S([(ncc, "a@ncc.vn"), (ncc, "b@ncc.vn")], expect=400); S([(kh, "a@b.vn")], expect=400); S([(n4, "a@b.vn")], expect=400)
+        S([(n2, "hai@ncc.vn")], expect=400, reply_by=None); S([(n2, "hai@ncc.vn")], expect=400, reply_by=day(-1)); S([(ncc, "ban.hang@ncc.vn"), (n2, "sai")], expect=400); check(len(mails()) == n and call("GET", Q)["rows"] == [], "dữ liệu sai ở một nơi: không gửi nơi nào")
+        check("trả lời trước" in call("POST", Q + "/preview", {"reply_by": day(3), "suppliers": [{"partner_id": n2}]})["subject"], "xem trước thư")
+        r = S([(ncc, "ban.hang@ncc.vn"), (n2, "hai@ncc.vn"), (n3, None)], message="Gấp"); new = mails()[n:]
+        check([x["ok"] for x in r] == [True] * 3 and sorted(str(m["to"]).strip("<>") for m in new) == ["ban.hang@ncc.vn", "hai@ncc.vn"], f"hai thư riêng, một nơi chỉ ghi nhận ({[m['to'] for m in new]})")
+        bodies = [m.get_body(("html",)).get_content() for m in new]; check(all("Gấp" in x for x in bodies) and not any("Nhà cung cấp Một" in x and "Nhà cung cấp Hai" in x for x in bodies) and not any(m["cc"] or m["bcc"] for m in new), "thư không lộ nơi khác")
+        rows = lambda: {x["partner_id"]: x["state"] for x in call("GET", Q)["rows"]}; check(rows() == {ncc: "waiting", n2: "waiting", n3: "waiting"}, "theo dõi: cả ba chưa trả lời")
+        L = {x["item_id"]: x["id"] for x in call("GET", f"/orders/{p1}")["lines"]}
+        rq = lambda partner, price, status="open": order("RQ", partner, [{"item_id": a, "quantity": 5, "unit_price": price, "uom": "Thùng", "request_line_id": L[a]}], request_id=p1, valid_until=day(20), status=status)
+        dq = rq(ncc, 200000, "draft"); check(rows()[ncc] == "waiting", "báo giá nháp: chưa tính là đã trả lời"); call("PUT", f"/orders/{dq}/status", {"status": "open"}, expect=(200, 204))
+        call("PUT", f"{Q}/{n2}", {"declined": True, "note": "Hết hàng"}); check(rows() == {ncc: "quoted", n2: "declined", n3: "waiting"}, "đã báo giá, từ chối, chưa trả lời")
+        check([x["partner_name"] for x in call("GET", f"/purchase-requests/{p1}/comparison")["waiting"]] == ["Nhà cung cấp Ba"], "so sánh báo giá: nêu nơi chưa trả lời")
+        todo = lambda: [x for x in call("GET", "/todo")["items"] if x["key"] == "quote-requests"]; check(todo() == [], "chưa tới hạn: không nhắc")
+        sql(f"update quote_requests set reply_by = current_date where request_id = {p1}"); x = todo(); check(len(x) == 1 and x[0]["count"] == 1 and pno1 in x[0]["detail"], "tới hạn: nhắc nơi chưa trả lời, bỏ nơi đã báo giá, từ chối")
+        sql(f"update quote_requests set reply_by = current_date - 1 where request_id = {p1}"); check(rows()[n3] == "overdue", "quá hạn trả lời")
+        S([(n2, "hai2@ncc.vn")], reply_by=day(6)); z = next(x for x in call("GET", Q)["rows"] if x["partner_id"] == n2); check((z["state"], z["emailed_to"], z["reply_by"][:10]) == ("waiting", "hai2@ncc.vn", day(6)) and len(call("GET", Q)["rows"]) == 3, "gửi lại: cập nhật hạn, bỏ từ chối, không thêm dòng")
+        check(next(x for x in call("GET", f"/orders?kind=PR&from={day(-1)}&to={day(1)}") if x["id"] == p1)["asked_count"] == 3, "danh sách đề nghị: số nơi đã hỏi")
+        # Một nơi gửi lỗi: nơi khác vẫn gửi, nơi lỗi không ghi nhận
+        p2 = order("PR", nv, [{"item_id": b, "quantity": 1, "unit_price": 1}]); Q2 = f"/purchase-requests/{p2}/quote-requests"; sink.kill(); sink.wait()
+        r = call("POST", Q2, {"reply_by": day(3), "suppliers": [{"partner_id": ncc, "email": "a@ncc.vn"}, {"partner_id": n3, "email": None}]}); check([x["ok"] for x in r] == [False, True] and [x["partner_id"] for x in call("GET", Q2)["rows"]] == [n3], "một nơi gửi lỗi: báo lỗi, không ghi là đã hỏi; nơi khác vẫn ghi")
+        sink = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "smtp_sink.py"), BOX, "2618"]); time.sleep(0.8)
+        call("DELETE", f"/orders/{p2}", expect=409)
+        # Đã đặt mua một phần: chỉ hỏi phần còn lại; chưa duyệt, nháp, đặt đủ: không gửi
+        po1 = call("POST", f"/purchase-requests/{p1}/purchase-orders", {"order_date": day(0), "picks": [{"request_line_id": L[a], "quote_line_id": call("GET", f"/orders/{dq}")["lines"][0]["id"], "quantity": 72}]}); t = text(call("GET", f"{Q}/{n3}/pdf?replyBy={day(3)}", raw=True)); check("Thùng 2 " in t, f"đã đặt 3 / 5 thùng: chỉ hỏi 2 thùng ({t[-400:]})")
+        one = {"reply_by": day(3), "suppliers": [{"partner_id": n3, "email": None}]}
+        p3 = order("PR", nv, [{"item_id": b, "quantity": 1, "unit_price": 1}], status="draft"); call("POST", f"/purchase-requests/{p3}/quote-requests", one, expect=409); call("GET", f"/purchase-requests/{po}/quote-requests", expect=404)
+        sql(f"update approval_rules set is_active = true, doc_types = '{{PR}}' where company_id = {cid}"); check("duyệt" in call("POST", Q2, one, expect=409)["message"] and "duyệt" in call("GET", Q2)["problem"], "chưa duyệt: không gửi ra ngoài"); sql(f"update approval_rules set is_active = false where company_id = {cid}")
+        pv = call("POST", "/mail-templates/quote-request/preview", {"partner_id": n2, "subject": "Hỏi giá {{so}}", "body": "{{ten_ncc}} {{han_tra_loi}} {{nguoi_gui}}"}); check("Nhà cung cấp Hai" in pv["html"], "xem thử mẫu thư yêu cầu báo giá")
+        call("PUT", "/mail-templates/order", {"templates": [{"min_days": 0, "subject": "Đơn {{so}}", "body": "Chào {{nguoi_lien_he}}"}]})
+
         # ---- Phạm vi dữ liệu, quyền
         role = call("POST", "/roles", {"code": "T318R", "name": "Vai tro T318", "permissions": ["voucher.view"]})["id"]; st["role"] = role; save()
         st["uid"] = call("POST", "/users", {"must_change_password": False, "username": "t318u", "full_name": "Nguoi dung T318", "email": None, "password": "Thu@123456", "role_id": role, "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]; save()
         adm = H["Authorization"]; H["Authorization"] = "Bearer " + call("POST", "/auth/login", {"username": "t318u", "password": "Thu@123456"})["token"]
-        call("GET", f"/orders/{po}/pdf", raw=True); E(po, expect=403); u = H["Authorization"]; H["Authorization"] = adm
+        call("GET", f"/orders/{po}/pdf", raw=True); E(po, expect=403); call("GET", Q); S([(n3, None)], expect=403); call("GET", f"{Q}/{n3}/pdf?replyBy={day(3)}", expect=403); u = H["Authorization"]; H["Authorization"] = adm
         job = call("POST", "/jobs", {"code": "V1", "name": "Vu viec", "is_active": True})["id"]; call("PUT", f"/data-scope/users/{st['uid']}", {"warehouse_ids": [], "stat_code_ids": [], "job_ids": [job]}, expect=(200, 204))
         H["Authorization"] = u; call("GET", f"/orders/{po}/pdf", expect=403); H["Authorization"] = adm; check(True, "chỉ xem: in được, không gửi được; đơn ngoài phạm vi: không in được")
         print("XONG", cid)

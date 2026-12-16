@@ -11,6 +11,12 @@ public sealed record OrderPrintDoc(PrintCompany Company, string? CompanyPhone, s
     string PartnerName, string? PartnerTaxCode, string? PartnerAddress, string? PartnerPhone, string? PartnerContact, string? Description, string Currency, int Decimals,
     decimal TotalGoods, decimal TotalDiscount, decimal TotalVat, decimal Total, string? Salesperson, string? CreatedBy, IReadOnlyList<string> Places, IReadOnlyList<OrderPrintLine> Lines);
 
+public sealed record QuoteRequestLine(string ItemCode, string ItemName, string? Description, string Unit, decimal Quantity, string? Place);
+
+/// <param name="Date">Ngày gửi. Không có giá dự kiến: nhà cung cấp tự chào.</param>
+public sealed record QuoteRequestDoc(PrintCompany Company, string? CompanyPhone, string? CompanyEmail, string No, DateTime Date, string PartnerName, string? PartnerTaxCode, string? PartnerAddress,
+    string? PartnerContact, DateTime ReplyBy, DateTime? DeliveryDate, string? PaymentTerms, string? Sender, IReadOnlyList<QuoteRequestLine> Lines);
+
 public static partial class VoucherPrint
 {
     public static string OrderTitle(string kind) => kind switch { "PO" => "ĐƠN MUA HÀNG", "QT" => "BÁO GIÁ", "PR" => "ĐỀ NGHỊ MUA HÀNG", _ => "ĐƠN ĐẶT HÀNG" };
@@ -109,6 +115,58 @@ public static partial class VoucherPrint
             "QT" => [("Khách hàng xác nhận", null), ("Người báo giá", d.Salesperson ?? d.CreatedBy), ("Giám đốc", d.Company.Director)],
             _ => [("Khách hàng", null), ("Người lập", d.CreatedBy), ("Giám đốc", d.Company.Director)],
         });
+        return Pdf.Render(doc);
+    }
+
+    /// <summary>Yêu cầu báo giá gửi một nhà cung cấp (260): cột đơn giá, thuế, thành tiền để trống cho nhà cung cấp điền.</summary>
+    public static byte[] QuoteRequest(QuoteRequestDoc d)
+    {
+        var doc = Pdf.NewDocument($"YÊU CẦU BÁO GIÁ {d.No}");
+        doc.Styles[StyleNames.Normal]!.Font.Size = 9;
+        const double width = 190;
+        var sec = Page(doc, 210, 297);
+        var foot = sec.Footers.Primary.AddParagraph();
+        foot.Format.Font.Size = 7.5;
+        foot.Format.Alignment = ParagraphAlignment.Right;
+        foot.AddText("Trang ");
+        foot.AddPageField();
+        foot.AddText("/");
+        foot.AddNumPagesField();
+        Header(sec, d.Company, width, null);
+        var contact = string.Join(" · ", new[] { d.CompanyPhone is { Length: > 0 } ph ? $"ĐT: {ph}" : null, d.CompanyEmail is { Length: > 0 } em ? $"Email: {em}" : null }.OfType<string>());
+        if (contact.Length > 0) sec.AddParagraph(contact);
+        TitleRow(sec, width, "YÊU CẦU BÁO GIÁ", d.Date, [$"Số: {d.No}"]);
+        string Day(DateTime x) => x.ToString("dd'/'MM'/'yyyy", Inv);
+        Field(sec, "Kính gửi nhà cung cấp", d.PartnerName + (string.IsNullOrWhiteSpace(d.PartnerTaxCode) ? "" : $" — MST: {d.PartnerTaxCode}"), bold: true);
+        if (!string.IsNullOrWhiteSpace(d.PartnerAddress)) Field(sec, "Địa chỉ", d.PartnerAddress);
+        if (!string.IsNullOrWhiteSpace(d.PartnerContact)) Field(sec, "Người liên hệ", d.PartnerContact);
+        Field(sec, "Trả lời trước ngày", Day(d.ReplyBy), bold: true);
+        if (d.DeliveryDate is DateTime dd) Field(sec, "Ngày cần hàng", Day(dd));
+        var places = d.Lines.Select(l => l.Place).OfType<string>().Distinct().ToList();
+        if (places.Count > 0) Field(sec, "Giao hàng tại", string.Join("; ", places));
+        if (d.PaymentTerms is not null) Field(sec, "Điều khoản thanh toán", d.PaymentTerms);
+        sec.AddParagraph().Format.SpaceAfter = Unit.FromPoint(3);
+        var t = Grid(sec, [("STT", 9, ParagraphAlignment.Center), ("Tên hàng hoá, dịch vụ", 64, ParagraphAlignment.Left), ("Mã hàng", 18, ParagraphAlignment.Center), ("ĐVT", 13, ParagraphAlignment.Center),
+            ("Số lượng", 18, ParagraphAlignment.Right), ("Đơn giá chưa thuế", 26, ParagraphAlignment.Right), ("Thuế GTGT", 14, ParagraphAlignment.Center), ("Thành tiền", 28, ParagraphAlignment.Right)]);
+        var n = 0;
+        foreach (var l in d.Lines)
+        {
+            var r = t.AddRow();
+            r.Cells[0].AddParagraph((++n).ToString(Inv));
+            r.Cells[1].AddParagraph(l.ItemName);
+            foreach (var sub in new[] { l.Description == l.ItemName ? null : l.Description, places.Count > 1 && l.Place is not null ? $"Giao tại: {l.Place}" : null }.Where(x => !string.IsNullOrWhiteSpace(x)))
+            {
+                var ds = r.Cells[1].AddParagraph(sub!);
+                ds.Format.Font.Italic = true;
+                ds.Format.Font.Size = 8;
+            }
+            r.Cells[2].AddParagraph(l.ItemCode);
+            r.Cells[3].AddParagraph(l.Unit);
+            r.Cells[4].AddParagraph(Qty(l.Quantity));
+        }
+        sec.AddParagraph("Phần nhà cung cấp điền").Format.Font.Bold = true;
+        foreach (var label in new[] { "Loại tiền", "Ngày giao hàng", "Báo giá có hiệu lực đến", "Ghi chú" }) Field(sec, label, new string('.', 60));
+        Signers(sec, width, d.Date, [("Nhà cung cấp", null), ("Người yêu cầu báo giá", d.Sender)]);
         return Pdf.Render(doc);
     }
 }

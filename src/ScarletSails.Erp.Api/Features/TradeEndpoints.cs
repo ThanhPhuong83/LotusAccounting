@@ -715,7 +715,7 @@ public static class TradeEndpoints
                        (select count(*) from attachments a where a.order_id = o.id)::int as file_count,
                        o.emailed_at, o.emailed_to, o.job_id, jb.code as job_code, jb.name as job_name,
                        o.request_id, rq.order_no as request_no, coalesce(q.purchased, 0) as purchased_qty,
-                       (select count(*) from orders x where x.request_id = o.id and x.kind = 'RQ')::int as quote_count,
+                       (select count(*) from orders x where x.request_id = o.id and x.kind = 'RQ')::int as quote_count, (select count(*) from quote_requests x where x.request_id = o.id)::int as asked_count,
                        (select string_agg(x.order_no, ', ' order by x.order_no) from orders x where x.request_id = o.id and x.kind = 'PO') as purchase_orders
                 from orders o
                 join partners p on p.id = o.partner_id
@@ -844,6 +844,8 @@ public static class TradeEndpoints
                 throw new ErpException("Đơn đã lập hoá đơn, không xoá được. Hãy chuyển trạng thái Huỷ.", 409);
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where request_id = @id)", new { id }))
                 throw new ErpException("Đề nghị mua hàng đã có báo giá nhà cung cấp / đơn mua, không xoá được. Hãy chuyển trạng thái Huỷ.", 409);
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from quote_requests where request_id = @id)", new { id }))
+                throw new ErpException("Đề nghị mua hàng đã gửi yêu cầu báo giá cho nhà cung cấp, không xoá được. Hãy chuyển trạng thái Huỷ.", 409);
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where source_order_id = @id and kind = 'PO')", new { id }))
                 throw new ErpException("Báo giá nhà cung cấp đã lập đơn mua, không xoá được.", 409);
             var (request, quote) = await conn.QuerySingleOrDefaultAsync<(int?, int?)>(

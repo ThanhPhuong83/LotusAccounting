@@ -186,6 +186,31 @@ public static partial class MailTemplates
 
     public static readonly Template DefaultOrder = new(0, DefaultOrderSubject, DefaultOrderBody);
 
+    /// <summary>Trường thư yêu cầu báo giá gửi nhà cung cấp (260).</summary>
+    public static readonly Field[] QuoteRequestFields =
+    [
+        new("ten_ncc", "Tên nhà cung cấp"), new("ma_ncc", "Mã nhà cung cấp"), new("nguoi_lien_he", "Người liên hệ"), new("so", "Số yêu cầu (số đề nghị mua)"), new("han_tra_loi", "Hạn trả lời"),
+        new("ngay_can", "Ngày cần hàng"), new("dieu_khoan_thanh_toan", "Điều khoản thanh toán"), new("nguoi_gui", "Người gửi"),
+        new("ten_don_vi", "Tên đơn vị"), new("ma_so_thue", "Mã số thuế đơn vị"), new("dia_chi", "Địa chỉ đơn vị"), new("dien_thoai", "Điện thoại đơn vị"),
+        new("email_don_vi", "Email đơn vị"), new("chu_ky", "Khối ký tên đơn vị", true),
+    ];
+
+    public const string DefaultQuoteRequestSubject = "{{ten_don_vi}} — yêu cầu báo giá số {{so}}, trả lời trước {{han_tra_loi}}";
+
+    public const string DefaultQuoteRequestBody = """
+        Kính gửi {{ten_ncc}},
+
+        {{ten_don_vi}} cần mua các mặt hàng trong tệp PDF đính kèm. Đề nghị Quý công ty gửi báo giá trước ngày {{han_tra_loi}}.
+
+        Ngày cần hàng: {{ngay_can}}. Điều khoản thanh toán: {{dieu_khoan_thanh_toan}}.
+
+        Báo giá xin ghi rõ đơn giá, thuế GTGT, ngày giao hàng và thời hạn hiệu lực. Quý công ty có thể điền vào mẫu đính kèm hoặc dùng mẫu báo giá của mình.
+
+        {{chu_ky}}
+        """;
+
+    public static readonly Template DefaultQuoteRequest = new(0, DefaultQuoteRequestSubject, DefaultQuoteRequestBody);
+
     /// <summary>Một loại thư nhắc: mã lưu ở mail_templates.kind, tên, trường dùng được, mẫu mặc định của phần mềm.</summary>
     public sealed record Kind(string Key, string Title, Field[] Fields, Template Default);
 
@@ -195,6 +220,7 @@ public static partial class MailTemplates
     public const string InvoiceKind = "invoice-request";
     public const string EInvoiceKind = "einvoice";
     public const string OrderKind = "order";
+    public const string QuoteRequestKind = "quote-request";
 
     public static readonly Kind[] Kinds =
     [
@@ -204,6 +230,7 @@ public static partial class MailTemplates
         new(InvoiceKind, "Thư đề nghị gửi hoá đơn (hàng về chưa có hoá đơn)", InvoiceFields, DefaultInvoice),
         new(EInvoiceKind, "Thư gửi hoá đơn điện tử cho người mua", EInvoiceFields, DefaultEInvoice),
         new(OrderKind, "Thư gửi đơn mua hàng, đơn đặt hàng, báo giá", OrderFields, DefaultOrder),
+        new(QuoteRequestKind, "Thư yêu cầu báo giá gửi nhà cung cấp", QuoteRequestFields, DefaultQuoteRequest),
     ];
 
     /// <summary>Loại thư theo mã; mã lạ → null.</summary>

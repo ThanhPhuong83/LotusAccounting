@@ -14,7 +14,7 @@ type Data = { kind: MailKind; title: string; is_default: boolean; templates: Tpl
 type PartnerRow = { id: number; code: string; name: string; is_customer: boolean; is_supplier: boolean; is_active: boolean };
 
 /** Loại thư nhắc: nhắc nợ khách hàng (131), phải thu nội bộ / khác (136, 138), trả trước nhà cung cấp (331). */
-export type MailKind = 'debt-reminder' | 'other-reminder' | 'prepay-reminder' | 'invoice-request' | 'einvoice' | 'order';
+export type MailKind = 'debt-reminder' | 'other-reminder' | 'prepay-reminder' | 'invoice-request' | 'einvoice' | 'order' | 'quote-request';
 const KINDS: { key: MailKind; label: string; who: string }[] = [
   { key: 'debt-reminder', label: 'Nhắc nợ khách hàng (131)', who: 'khách hàng' },
   { key: 'other-reminder', label: 'Phải thu nội bộ / khác (136, 138)', who: 'đối tượng' },
@@ -22,6 +22,7 @@ const KINDS: { key: MailKind; label: string; who: string }[] = [
   { key: 'invoice-request', label: 'Đề nghị gửi hoá đơn', who: 'nhà cung cấp' },
   { key: 'einvoice', label: 'Gửi hoá đơn điện tử', who: 'khách hàng' },
   { key: 'order', label: 'Gửi đơn hàng, báo giá', who: 'khách hàng / nhà cung cấp' },
+  { key: 'quote-request', label: 'Yêu cầu báo giá', who: 'nhà cung cấp' },
 ];
 /** Loại thư theo TK nhắc. */
 export const mailKindOf = (account: string): MailKind =>
@@ -61,9 +62,9 @@ export function MailTemplateDialog({ onClose, partnerId, kind: fixedKind, initia
   }, []);
   const who = KINDS.find((k) => k.key === kind)!.who;
   /** Thư gửi chứng từ: một mẫu, không có mức theo số ngày quá hạn. */
-  const single = kind === 'einvoice' || kind === 'order';
+  const single = kind === 'einvoice' || kind === 'order' || kind === 'quote-request';
   const options = useMemo<ComboOption[]>(() => partners
-    .filter((p) => p.is_active && (kind === 'debt-reminder' || kind === 'einvoice' ? p.is_customer : kind === 'prepay-reminder' || kind === 'invoice-request' ? p.is_supplier : true))
+    .filter((p) => p.is_active && (kind === 'debt-reminder' || kind === 'einvoice' ? p.is_customer : kind === 'prepay-reminder' || kind === 'invoice-request' || kind === 'quote-request' ? p.is_supplier : true))
     .map((p) => ({ value: String(p.id), code: p.code, label: p.name })), [partners, kind]);
   const dirty = !!data && JSON.stringify(list) !== JSON.stringify(data.templates);
   async function switchKind(k: MailKind) {
@@ -173,7 +174,7 @@ export function MailTemplateDialog({ onClose, partnerId, kind: fixedKind, initia
                 <div className="muted small" style={{ margin: '6px 0' }}>Tiêu đề: <b>{pv.subject}</b>{!single && <> · {pv.invoices} khoản quá hạn · {fmtMoney(pv.overdue)}</>}</div>
                 <iframe title="Xem thử thư" className="mail-preview" sandbox="" srcDoc={pv.html} style={{ flex: 1, minHeight: 360 }} />
               </>
-            ) : <div className="muted small pad">{kind === 'order' ? 'Chọn đối tượng rồi bấm Xem thử: dùng đơn hàng, báo giá gần nhất của đối tượng (chưa có thì của đơn vị).' : kind === 'einvoice' ? 'Chọn khách hàng rồi bấm Xem thử: dùng hoá đơn gần nhất đã cấp số của khách (chưa có thì của đơn vị).'
+            ) : <div className="muted small pad">{kind === 'quote-request' ? 'Chọn nhà cung cấp rồi bấm Xem thử: dùng đề nghị mua hàng gần nhất của đơn vị.' : kind === 'order' ? 'Chọn đối tượng rồi bấm Xem thử: dùng đơn hàng, báo giá gần nhất của đối tượng (chưa có thì của đơn vị).' : kind === 'einvoice' ? 'Chọn khách hàng rồi bấm Xem thử: dùng hoá đơn gần nhất đã cấp số của khách (chưa có thì của đơn vị).'
               : `Chọn ${who} rồi bấm Xem thử để thấy thư thật (với số liệu quá hạn đến hôm nay).`}</div>}
           </div>
         </div>

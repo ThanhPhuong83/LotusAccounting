@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 16/12/2026 — Hỏi giá nhiều nhà cung cấp từ đề nghị mua (migration 260)
+- Migration 260: bảng `quote_requests` (một dòng mỗi nhà cung cấp, gửi lại thì cập nhật); mẫu thư loại `quote-request`.
+- `QuoteRequestEndpoints.cs`, `VoucherPrint.QuoteRequest`, `QuoteRequestDialog.tsx`. Đã báo giá tính theo báo giá NCC không phải nháp của đề nghị (`QuotedSql`), không lưu trạng thái riêng.
+- Kiểm mọi nơi nhận trước khi gửi thư đầu tiên; một nơi gửi lỗi thì báo lỗi nơi đó, nơi khác vẫn gửi. Chỉ đề nghị Chờ đặt mua đã duyệt xong mới gửi được. Đề nghị đã hỏi giá không xoá được.
+- Kiểm thử: t318 (thêm phần yêu cầu báo giá), ui/erp-327, MailTemplatesTests, t102. Chạy lại t048, t158, t177, t184, t190, t201, t202, t212, t292, t317.
+
 ## 16/12/2026 — In và gửi thư đơn hàng, báo giá (migration 259)
 - Migration 259: `orders.emailed_at`, `emailed_to`; mẫu thư loại `order`.
 - `OrderPrint.cs`, `OrderDocEndpoints.cs` (`/orders/{id}/pdf`, GET / POST `/orders/{id}/email`), `OrderMailDialog.tsx`. Ghi mail_log loại order và nhật ký kiểm toán.

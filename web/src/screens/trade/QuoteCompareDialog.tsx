@@ -24,6 +24,8 @@ type CmpLine = {
 type Comparison = {
   request: { id: number; order_no: string; order_date: string; delivery_date: string | null; status: string; description: string | null; partner_name: string; approved: boolean };
   quotes: Quote[]; lines: CmpLine[];
+  /** Nhà cung cấp đã hỏi giá mà chưa trả lời. */
+  waiting: { partner_name: string; reply_by: string }[];
 };
 type Pick = { quote_line_id: number | null; quantity: number | null };
 
@@ -113,13 +115,14 @@ export function QuoteCompareDialog({ requestId, requestNo, canEdit, onClose, onD
         {data && <span className="muted small">Người đề nghị: {data.request.partner_name}{data.request.delivery_date ? ` · cần ngày ${fmtDate(data.request.delivery_date)}` : ''}
           {data.request.description ? ` · ${data.request.description}` : ''}</span>}
       </div>
+      {data && data.waiting.length > 0 && <div className="muted small" style={{ marginBottom: 8 }}>Chưa trả lời: {data.waiting.map((w) => `${w.partner_name} (hạn ${fmtDate(w.reply_by)})`).join(', ')}</div>}
       {!approved && (
         <div className="notice" style={{ marginBottom: 8 }}>
           <AlertTriangle size={15} /> Đề nghị chưa được duyệt theo quy trình — mở đề nghị, bấm Gửi duyệt; duyệt xong mới lập đơn mua được.
         </div>
       )}
       {!data ? <div className="muted">Đang tải…</div> : quotes.length === 0 ? (
-        <div className="muted">Chưa có báo giá nhà cung cấp nào theo đề nghị này — bấm Lập báo giá NCC ở màn đề nghị mua hàng.</div>
+        <div className="muted">Chưa có báo giá nhà cung cấp nào theo đề nghị này — bấm Hỏi giá NCC hoặc Lập báo giá NCC ở màn đề nghị mua hàng.</div>
       ) : (
         <div style={{ overflowX: 'auto' }}>
           <table className="mini-table quote-compare" data-testid="quote-compare">
