@@ -1,8 +1,13 @@
 # TASK LOG
 
+## 16/12/2026 — Kho nhận trên đề nghị mua hàng (không đổi CSDL)
+- Dùng lại `order_lines.warehouse_id` (258) cho đề nghị mua (PR); báo giá NCC không ghi kho, đơn mua lấy kho theo dòng đề nghị (`request_line_id`). Đề nghị đã có báo giá vẫn đổi được kho. Người bị giới hạn kho không ghi được kho ngoài phạm vi.
+- MRP: luồng PR mang kho; lần chạy đúng một kho thì đề nghị mua lập ra nhận về kho đó.
+- Kiểm thử: t317 (thêm phần đề nghị mua), ui/erp-324. Chạy lại t184, t190, t201, t202, t209, t211, t212, t283, t290, t297, t308, t315, t316.
+
 ## 16/12/2026 — Hoạch định riêng một kho (không đổi CSDL)
 - `MrpEndpoints.ComputeAsync`: chọn kho thì bỏ mọi luồng hàng có `MrpFlow.Warehouse` khác kho đó hoặc trống; trước đây luồng trống kho tính vào mọi lần chạy theo kho nên một đơn bị tính nhiều lần.
-- Khoản trống kho trong kỳ được đếm vào cảnh báo của lần chạy. Đề nghị mua, dự báo chưa có ô kho.
+- Khoản trống kho trong kỳ được đếm vào cảnh báo của lần chạy. Dự báo chưa có ô kho.
 - Màn MRP: đổi nhãn Tồn mọi kho thành Mọi kho, ghi kho của lần chạy, điền sẵn kho cho lệnh sản xuất.
 - Kiểm thử: t317 (thêm phần hoạch định theo kho; `run mrp` dừng ở phần này), ui/erp-324. Chạy lại các bài có hoạch định, lệnh sản xuất, gia công.
 

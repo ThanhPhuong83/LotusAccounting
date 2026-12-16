@@ -209,10 +209,9 @@ Dòng đã lập hiện số chứng từ ở cột Đã lập và không lập 
 - Nhà cung cấp, giá gợi ý: nhà cung cấp thường mua của mặt hàng, không có thì lần mua gần nhất; giá mua gần nhất, không có thì giá trong danh mục.
 
 # Hoạch định riêng một kho
-- Chọn một kho ở ô kho (mặc định Mọi kho). Chỉ tính: tồn của kho, đơn mua nhận về kho, đơn bán xuất ở kho, thành phẩm của lệnh sản xuất / gia công nhập kho đó, nguyên vật liệu của lệnh lấy ở kho đó.
-- Đơn, lệnh chưa ghi kho, đề nghị mua, dự báo không tính cho kho nào, chỉ tính khi chạy Mọi kho. Kết quả nêu số khoản bị bỏ ra; ghi kho trên đơn, lệnh rồi chạy lại nếu muốn tính.
-- Đơn mua lập từ lần chạy này nhận về kho đó; Kho xuất NVL, Kho nhập TP của lệnh sản xuất điền sẵn kho đó, sửa được.
-! Đề nghị mua không có ô kho: lập đề nghị mua từ lần chạy riêng một kho rồi chạy lại kho đó thì hàng vẫn bị đề xuất lần nữa. Nên lập thẳng đơn mua.
+- Chọn một kho ở ô kho (mặc định Mọi kho). Chỉ tính: tồn của kho, đơn mua và đề nghị mua nhận về kho, đơn bán xuất ở kho, thành phẩm của lệnh sản xuất / gia công nhập kho đó, nguyên vật liệu của lệnh lấy ở kho đó.
+- Đơn, đề nghị, lệnh chưa ghi kho và dự báo không tính cho kho nào, chỉ tính khi chạy Mọi kho. Kết quả nêu số khoản bị bỏ ra; ghi kho trên đơn, lệnh rồi chạy lại nếu muốn tính.
+- Đơn mua, đề nghị mua lập từ lần chạy này nhận về kho đó; Kho xuất NVL, Kho nhập TP của lệnh sản xuất điền sẵn kho đó, sửa được.
 - Kho thiếu mà kho khác còn thừa: phần mềm vẫn đề xuất mua / sản xuất. Xem chuyển kho ở agent Tồn kho, đặt hàng ([[ai/agents]]) trước khi đặt.
 
 # Phần mềm tự kiểm tra

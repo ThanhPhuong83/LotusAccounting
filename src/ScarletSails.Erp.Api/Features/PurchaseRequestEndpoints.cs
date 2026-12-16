@@ -115,6 +115,8 @@ public static class PurchaseRequestEndpoints
                 picked.Add((p, o));
             }
             if (picked.Count == 0) throw new ErpException("Chưa chọn báo giá cho dòng nào.");
+            // Kho nhận theo dòng đề nghị; kho đã ngừng dùng thì để trống, chọn khi nhập hàng.
+            var wh = (await conn.QueryAsync<(long Line, int? Wh)>("select l.id, w.id from order_lines l left join warehouses w on w.id = l.warehouse_id and w.is_active where l.order_id = @id", new { id }, tx)).ToDictionary(x => x.Line, x => x.Wh);
             var created = new List<object>();
             foreach (var grp in picked.GroupBy(x => x.Offer.QuoteId))
             {
@@ -131,7 +133,7 @@ public static class PurchaseRequestEndpoints
                     var f = o.UomFactor ?? 0;
                     var inUom = o.Uom is not null && f > 0 && decimal.Round(qty / f, 3) * f == qty;
                     return new OrderLineInput(o.ItemId, o.Description, inUom ? decimal.Round(qty / f, 3) : qty, inUom ? o.UomPrice : o.UnitPrice,
-                        o.DiscountRate > 0 ? o.DiscountRate : null, disc, o.VatRate, Uom: inUom ? o.Uom : null, RequestLineId: x.Pick.RequestLineId);
+                        o.DiscountRate > 0 ? o.DiscountRate : null, disc, o.VatRate, Uom: inUom ? o.Uom : null, RequestLineId: x.Pick.RequestLineId, WarehouseId: wh.GetValueOrDefault(x.Pick.RequestLineId));
                 }).ToList();
                 var rate = await conn.ExecuteScalarAsync<decimal>("select exchange_rate from orders where id = @q", new { q = first.QuoteId }, tx);
                 var poId = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, ctx.UserId(), null, new OrderInput(

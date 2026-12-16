@@ -170,7 +170,7 @@ public static class MrpEndpoints
             if (kind != "MO" && rows.Values.Any(r => r.Make)) throw new ErpException("Lệnh sản xuất dự kiến không lập được đơn mua / đề nghị mua.");
             decimal Qty(MrpConvertLine p) => decimal.Round(p.Quantity ?? rows[p.Id].Quantity, 3);
             var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Theo hoạch định nhu cầu vật tư (MRP) lần chạy #{id}" : i.Description.Trim();
-            // Hoạch định cho đúng một kho thì đơn mua nhận về kho đó.
+            // Hoạch định cho đúng một kho thì đơn mua, đề nghị mua nhận về kho đó.
             var only = await conn.ExecuteScalarAsync<int?>("select (options->'warehouse_ids'->>0)::int from mrp_runs where id = @id and jsonb_typeof(options->'warehouse_ids') = 'array' and jsonb_array_length(options->'warehouse_ids') = 1", new { id }, tx);
             var created = new List<object>();
 
@@ -198,7 +198,7 @@ public static class MrpEndpoints
                 {
                     if (i.RequesterId is not int requester) throw new ErpException("Hãy chọn người đề nghị (đối tượng được đánh dấu nhân viên).");
                     var lines = picks.Select(p => new OrderLineInput(rows[p.Id].ItemId, null, Qty(p), p.UnitPrice ?? rows[p.Id].UnitPrice ?? 0, null, null,
-                        rows[p.Id].VatRate)).ToList();
+                        rows[p.Id].VatRate, WarehouseId: only)).ToList();
                     var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, userId, null,
                         new OrderInput("PR", null, od, Delivery(picks), requester, desc, "open", lines));
                     await MarkAsync(conn, tx, userId, picks.Select(p => p.Id).ToArray(), oid, null);
@@ -318,16 +318,16 @@ public static class MrpEndpoints
 
         // Đề nghị mua đang mở: phần chưa đặt mua.
         if (i.IncludeRequests)
-            supplies.AddRange(await conn.QueryAsync<MrpFlow>("""
-                select x."ItemId", x."Date", x."Quantity", x."Kind", x."Source" from (
-                    select ol.item_id as "ItemId", coalesce(o.delivery_date, o.order_date)::timestamp as "Date",
+            supplies.AddRange((await conn.QueryAsync<(int ItemId, DateTime Date, decimal Quantity, string Source, int? Wh)>("""
+                select x."ItemId", x."Date", x."Quantity", x."Source", x.warehouse_id from (
+                    select ol.item_id as "ItemId", ol.warehouse_id, coalesce(o.delivery_date, o.order_date)::timestamp as "Date",
                            ol.quantity - coalesce((select sum(x.quantity) from order_lines x join orders xo on xo.id = x.order_id
                                                    where x.request_line_id = ol.id and xo.kind = 'PO' and xo.status <> 'cancelled'), 0) as "Quantity",
-                           'PR'::text as "Kind", 'Đề nghị mua ' || o.order_no as "Source"
+                           'Đề nghị mua ' || o.order_no as "Source"
                     from orders o join order_lines ol on ol.order_id = o.id join items i on i.id = ol.item_id
                     where o.company_id = @companyId and o.status = 'open' and o.kind = 'PR' and i.item_type <> 'service'
                 ) x where x."Quantity" > 0
-                """, p, tx));
+                """, p, tx)).Select(x => new MrpFlow(x.ItemId, x.Date, x.Quantity, "PR", x.Source) { Warehouse = x.Wh }));
 
         var (prodSupplies, prodDemands) = await ProductionFlowsAsync(conn, tx, companyId, start);
         supplies.AddRange(prodSupplies);
@@ -344,7 +344,7 @@ public static class MrpEndpoints
             demands.AddRange(i.ConsumeForecasts ? Mrp.ConsumeForecast(fc, sales) : fc);
         }
 
-        // Hoạch định riêng một số kho: chỉ tính đơn, lệnh ghi các kho đó. Khoản chưa ghi kho (đề nghị mua, dự báo không có ô kho) chỉ thuộc lần chạy mọi kho — nêu ra để không đặt thiếu.
+        // Hoạch định riêng một số kho: chỉ tính đơn, lệnh ghi các kho đó. Khoản chưa ghi kho (dự báo không có ô kho) chỉ thuộc lần chạy mọi kho — nêu ra để không đặt thiếu.
         var warnings = new List<string>();
         if (wh is not null)
         {

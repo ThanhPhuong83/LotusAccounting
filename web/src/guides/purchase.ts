@@ -41,6 +41,11 @@ Bộ phận cần hàng lập đề nghị mua hàng: mặt hàng, số lượng
 5. Xem dải ngân sách phía trên (nếu đơn vị bật kiểm soát): ngân sách kỳ, đã dùng, chứng từ này, còn lại / vượt.
 6. Đính kèm tệp ở khung cuối; có quy trình duyệt thì bấm Gửi duyệt. Bấm Lưu.
 
+# Kho nhận hàng
+- Đơn vị có nhiều kho: ô Kho nhận ghi cho mọi dòng, cột Kho nhận đổi từng dòng; để trống được. Dịch vụ không có kho.
+- Đơn mua lập từ đề nghị (So sánh báo giá hoặc từ báo giá NCC) lấy sẵn kho này.
+- Hoạch định riêng một kho ở [[purchase/mrp]] tính đề nghị mua có ghi kho đó là nguồn sẽ về.
+
 # Lập báo giá, chọn nhà cung cấp
 1. Chọn đề nghị, bấm Lập báo giá NCC: form báo giá mới chép phần chưa đặt mua của đề nghị; chọn nhà cung cấp, ghi giá chào, lưu. Lặp lại cho từng nhà cung cấp.
 2. Bấm So sánh báo giá: mỗi dòng đề nghị một hàng, mỗi báo giá một cột — đơn giá VND sau chiết khấu, chưa thuế, theo đơn vị cơ bản; dấu sao là giá rẻ nhất trong các báo giá còn chọn được. Cột tên nhà cung cấp kèm xếp hạng đánh giá gần nhất.
@@ -53,7 +58,7 @@ Bộ phận cần hàng lập đề nghị mua hàng: mặt hàng, số lượng
 
 # Phần mềm tự kiểm tra
 - Người đề nghị phải là nhân viên; đề nghị lập bằng VND; ngày cần hàng không trước ngày đề nghị.
-- Đề nghị đã có báo giá NCC / đơn mua: không sửa dòng hàng (chỉ ngày cần, diễn giải, trạng thái, mã thống kê, vụ việc, khoản mục phí), không xoá được — chuyển Huỷ.
+- Đề nghị đã có báo giá NCC / đơn mua: không sửa dòng hàng (chỉ ngày cần, diễn giải, trạng thái, kho nhận, mã thống kê, vụ việc, khoản mục phí), không xoá được — chuyển Huỷ.
 - Có quy trình duyệt áp cho đề nghị: phải duyệt xong mới lập đơn mua theo đề nghị ([[overview/approvals]]).
 - Vượt ngân sách khi đơn vị chọn chặn: không lưu được; người có quyền vượt ngân sách được hỏi lý do (ghi nhật ký).
 - Mỗi báo giá chỉ lập được một đơn mua; báo giá hết hiệu lực, Không chọn hoặc đã lập đơn thì không chọn được.
@@ -855,10 +860,9 @@ Hoạch định nhu cầu vật tư (MRP): so nhu cầu (đơn bán còn phải 
 - Diễn biến tồn dự kiến: bấm một dòng để xem từng nhu cầu, nguồn, lệnh dự kiến theo ngày và Tồn dự kiến sau mỗi dòng (âm thì tô đỏ).
 
 # Hoạch định riêng một kho
-- Chọn một kho ở ô kho (mặc định Mọi kho). Chỉ tính: tồn của kho, đơn mua nhận về kho, đơn bán xuất ở kho, thành phẩm của lệnh sản xuất / gia công nhập kho đó, nguyên vật liệu của lệnh lấy ở kho đó.
-- Đơn, lệnh chưa ghi kho, đề nghị mua, dự báo không tính cho kho nào, chỉ tính khi chạy Mọi kho. Kết quả nêu số khoản bị bỏ ra; ghi kho trên đơn, lệnh rồi chạy lại nếu muốn tính.
-- Đơn mua lập từ lần chạy này nhận về kho đó; Kho xuất NVL, Kho nhập TP của lệnh sản xuất điền sẵn kho đó, sửa được.
-! Đề nghị mua không có ô kho: lập đề nghị mua từ lần chạy riêng một kho rồi chạy lại kho đó thì hàng vẫn bị đề xuất lần nữa. Nên lập thẳng đơn mua.
+- Chọn một kho ở ô kho (mặc định Mọi kho). Chỉ tính: tồn của kho, đơn mua và đề nghị mua nhận về kho, đơn bán xuất ở kho, thành phẩm của lệnh sản xuất / gia công nhập kho đó, nguyên vật liệu của lệnh lấy ở kho đó.
+- Đơn, đề nghị, lệnh chưa ghi kho và dự báo không tính cho kho nào, chỉ tính khi chạy Mọi kho. Kết quả nêu số khoản bị bỏ ra; ghi kho trên đơn, lệnh rồi chạy lại nếu muốn tính.
+- Đơn mua, đề nghị mua lập từ lần chạy này nhận về kho đó; Kho xuất NVL, Kho nhập TP của lệnh sản xuất điền sẵn kho đó, sửa được.
 - Kho thiếu mà kho khác còn thừa: phần mềm vẫn đề xuất mua / sản xuất. Xem chuyển kho ở agent Tồn kho, đặt hàng ([[ai/agents]]) trước khi đặt.
 
 # Phần mềm tự kiểm tra

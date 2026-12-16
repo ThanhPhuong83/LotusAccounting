@@ -155,6 +155,22 @@ if step == "run":
     r = mrp([w3]); pl = [x for x in call("GET", f"/mrp/runs/{r['id']}")["orders"] if x["item_id"] == a] if "orders" in r or True else []
     c = call("POST", f"/mrp/runs/{r['id']}/convert", {"kind": "PO", "lines": [{"id": pl[0]["id"], "quantity": None, "supplier_id": n1, "unit_price": 1000}]})
     check(whs(c[0]["id"]) == ["CH2"], "hoạch định cho một kho: đơn mua nhận về kho đó"); call("DELETE", f"/orders/{c[0]['id']}", expect=(200, 204))
+    # Đề nghị mua có kho nhận: lần chạy sau của kho đó tính là nguồn, không đề xuất lại; đơn mua theo đề nghị lấy kho này
+    nv = call("POST", "/partners", {"code": "NV", "name": "Nhan vien", "is_customer": False, "is_supplier": False, "is_employee": True, "is_active": True})["id"]
+    mrq = lambda wh: call("POST", "/mrp/runs", {"bucket": "day", "use_safety_stock": True, "include_forecasts": False, "consume_forecasts": False, "include_requests": True, "warehouse_ids": wh})
+    plan = lambda r: sum(float(x["quantity"]) for x in call("GET", f"/mrp/runs/{r['id']}")["orders"] if x["item_id"] == a)
+    r = mrq([w3]); pl = [x["id"] for x in call("GET", f"/mrp/runs/{r['id']}")["orders"] if x["item_id"] == a]
+    pr = call("POST", f"/mrp/runs/{r['id']}/convert", {"kind": "PR", "requester_id": nv, "lines": [{"id": i} for i in pl]})[0]["id"]
+    check(whs(pr) == ["CH2"] and plan(r) == 10 and plan(mrq([w3])) == 0, "đề nghị mua từ hoạch định một kho: nhận về kho đó, chạy lại không đề xuất nữa")
+    o2 = mrq([w2]); check(sup(o2) == 20 and not any("đề nghị mua" in w for w in o2["warnings"]), "kho khác: không tính đề nghị này")
+    po(nv, [(a, 1, 999999)], kind="PR", expect=400); p2 = po(nv, [(a, 1, w2), (d, 1, w2)], kind="PR")["id"]; check(whs(p2) == ["CH1", None], "đề nghị mua: kho theo dòng, dịch vụ không có kho"); call("DELETE", f"/orders/{p2}", expect=(200, 204))
+    L0 = call("GET", f"/orders/{pr}")["lines"][0]["id"]
+    rq = call("POST", "/orders", {"kind": "RQ", "order_no": None, "order_date": day(0), "delivery_date": None, "partner_id": n1, "description": None, "status": "open", "valid_until": day(9), "request_id": pr,
+                                  "lines": [{"item_id": a, "description": None, "quantity": 10, "unit_price": 900, "discount_rate": None, "vat_rate": 10, "request_line_id": L0}]})["id"]
+    po(nv, [(a, 10, w2)], kind="PR", oid=pr); check(whs(pr) == ["CH1"], "đề nghị đã có báo giá: vẫn đổi được kho nhận")
+    np = call("POST", f"/purchase-requests/{pr}/purchase-orders", {"order_date": day(0), "picks": [{"request_line_id": L0, "quote_line_id": call("GET", f"/orders/{rq}")["lines"][0]["id"], "quantity": 10}]})[0]["id"]
+    check(whs(np) == ["CH1"] and sup(mrq([w2])) == 30, "đơn mua từ so sánh báo giá: lấy kho nhận của đề nghị, không tính hai lần")
+    for x in (np, rq, pr): call("DELETE", f"/orders/{x}", expect=(200, 204))
 
     # ---- Đã lập hoá đơn: vẫn đổi được kho nhận, không đổi được số lượng
     ol = {l["item_code"]: l["id"] for l in call("GET", f"/orders/{o1}")["lines"]}
@@ -216,7 +232,7 @@ if step == "run":
     check([fig(x, a)[1] for x in rs] == [7, 0, 7, 0], f"thành phẩm của lệnh: chỉ kho thành phẩm ({[fig(x, a) for x in rs]})")
     check([fig(x, b)[0] for x in rs] == [4 + 14, 0, 2 * 5, 4 + 14], f"vật tư của lệnh: chỉ kho vật tư; cửa hàng 1 chỉ có vật tư cho 5 A dự kiến làm thêm (tồn an toàn) ({[fig(x, b) for x in rs]})")
     check(all(not any("Chưa ghi kho" in w for w in x["warnings"]) for x in rs), "mọi đơn, lệnh có kho: không cảnh báo")
-    m2 = mk(None, None, 3); n0 = po(kh, [(a, 2, None)], kind="SO")["id"]; q0 = po(n1, [(a, 6, None)])["id"]; nv = call("POST", "/partners", {"code": "NV", "name": "Nhan vien", "is_customer": False, "is_supplier": False, "is_employee": True, "is_active": True})["id"]; po(nv, [(a, 9, None)], kind="PR")
+    m2 = mk(None, None, 3); n0 = po(kh, [(a, 2, None)], kind="SO")["id"]; q0 = po(n1, [(a, 6, None)])["id"]; po(nv, [(a, 9, None)], kind="PR")
     sql(f"insert into mrp_forecasts(company_id, item_id, need_date, quantity) values ({cid}, {a}, '{day(4)}', 5)")
     r0, r2 = full(None), full([w2]); msg = next((w for w in r2["warnings"] if "Chưa ghi kho" in w), "")
     check(fig(r2, a) == fig(rs[2], a) and fig(r0, a)[0] == fig(rs[0], a)[0] + 2 + 5 and fig(r0, a)[1] == 7 + 3 + 6 + 9, f"chưa ghi kho: không tính vào kho, vẫn tính khi chạy mọi kho ({fig(r2, a)}, {fig(r0, a)})")

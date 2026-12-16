@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 16/12/2026 — Kho nhận trên đề nghị mua hàng
+- Đơn vị nhiều kho: chọn Kho nhận cho cả đề nghị mua hoặc riêng từng dòng. Đơn mua lập từ đề nghị, từ so sánh báo giá hay từ báo giá nhà cung cấp, lấy sẵn kho đó.
+- Hoạch định riêng một kho: đề nghị mua lập ra ghi kho đó và được tính là nguồn ở lần chạy sau, không bị đề xuất mua lần nữa.
+
 ## 16/12/2026 — Hoạch định nhu cầu riêng một kho
 - Chọn một kho khi chạy MRP: chỉ tính tồn, đơn mua, đơn bán của kho đó, thành phẩm của lệnh sản xuất, gia công nhập kho đó và vật tư lấy ở kho đó.
 - Đơn, lệnh chưa ghi kho, đề nghị mua, dự báo chỉ tính khi chạy Mọi kho (trước đây bị tính vào mọi kho được chọn). Kết quả nêu số khoản bị bỏ ra.
