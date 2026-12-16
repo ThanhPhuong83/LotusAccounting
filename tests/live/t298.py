@@ -160,7 +160,7 @@ if step == "run":
     pay("vat", 1000000, "2026-10-05", "Y", "2026-12-31", expect=400)
     pay("vat", 12000000, "2026-10-06")
     rows, _, _ = status("2026-10-10")
-    check(float(rows[("vat", "Tháng 08/2026")]["unpaid"]) == 0 and float(rows[("vat", "Tháng 09/2026")]["unpaid"]) == 5000000, "không ghi kỳ: trừ kỳ có hạn sớm trước")
+    check(float(rows[("vat", "Tháng 08/2026")]["unpaid"]) == 10000000 and float(rows[("vat", "Tháng 09/2026")]["unpaid"]) == 7000000, "nộp từ 01/07/2026 không ghi kỳ: không tự trừ")
     # Huỷ chứng từ nộp bằng bút toán huỷ: phần đã ghi không còn tính
     x = pay("contractor_cit", 100000, "2026-10-07", "D", "2026-08-05")
     call("POST", f"/vouchers/{x}/reverse", {"date": "2026-10-08", "description": "Huy"})

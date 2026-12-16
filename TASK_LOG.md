@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 16/12/2026 — Thứ tự thanh toán tiền thuế: tiền nộp từ 01/07/2026 chưa ghi kỳ không tự trừ
+- Đã đọc nguyên văn khoản 4 Điều 14 Luật 108/2025/QH15 (Công báo) và Điều 42 Thông tư 89/2026/TT-BTC: nộp theo mã khoản phải nộp người nộp thuế chọn; không có mã thì không tự trừ, người nộp thuế chọn sau.
+  Luật mới không còn điều về thứ tự thanh toán; trước đó theo Điều 57 Luật 38/2019/QH14 (khoản đến hạn sớm trước).
+- `TaxDebtRules.NoAutoFrom`, `Payment.Hold`, `Result.Unassigned`: phần chưa ghi kỳ để riêng; nộp trước 01/07/2026 và khoản phải nộp ngay (thuế khâu nhập khẩu, phí, tiền chậm nộp) giữ cách cũ.
+- `GET /tax/payment-suggestions`, `POST /tax/payment-vouchers/allocations` (một lần nhiều chứng từ, sai một chứng từ thì không ghi chứng từ nào). Chứng từ chưa ghi loại thuế khi còn thuế nhà thầu cùng TK thì không chọn sẵn.
+- Sửa luôn: chứng từ nộp đã huỷ bằng bút toán huỷ trước đây thành "nộp X, phải nộp thêm X" — nay bỏ cả hai; hàng bán bị trả lại bằng tiền, huỷ phiếu thu bán lẻ là giảm số phải nộp, không phải tiền nộp thuế.
+- Dự báo dòng tiền trừ tiền đã nộp chưa ghi kỳ vào số còn nợ, không tính trùng.
+- Không đổi CSDL. Kiểm thử: TaxAllocationTests; t305, ui/erp-311; chạy lại t298 + erp-305, t044, t046, t052, t075–t078, t093, t096, t111, t114, t121, t167.
+
 ## 16/12/2026 — Phiếu nhập thành phẩm khi báo hoàn thành qua phê duyệt (migration 250)
 - Cách làm phổ biến: nhập kho tự động khi xác nhận sản xuất ghi sổ ngay, không có bước duyệt riêng; báo hoàn thành và nhập kho là hai việc tách nhau. Nên theo đúng quy trình đơn vị tự khai: có quy trình cho phiếu nhập kho thì duyệt, không có thì ghi ngay.
 - Trước đó đơn vị có quy trình thì không báo hoàn thành được, và phiếu nháp duyệt xong cũng không ghi sổ được (bị coi là phiếu phần mềm lập). Nay `LinkedPosting` nhận phiếu này.

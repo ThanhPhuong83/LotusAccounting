@@ -5,7 +5,7 @@
 Chờ người dùng quyết định (không tự chọn):
 - [x] Thuế GTGT đầu vào dùng chung khi kỳ không có doanh thu (249): kế toán ghi tỷ lệ + căn cứ, chưa ghi thì không lập được tờ khai. Còn: nhắc điều chỉnh trong 3 năm với TSCĐ giai đoạn đầu tư; hỏi cơ quan thuế cho kỳ không doanh thu ngoài giai đoạn đầu tư (không tìm thấy công văn).
 - [x] Phiếu nhập thành phẩm lập khi báo hoàn thành (250): theo quy trình duyệt phiếu nhập kho của đơn vị; không có quy trình thì ghi sổ ngay.
-- [ ] Tiền nộp thuế không ghi kỳ đang trừ vào kỳ đến hạn sớm nhất — có đúng thứ tự thanh toán tiền thuế theo luật không?
+- [x] Thứ tự thanh toán tiền thuế: nộp từ 01/07/2026 chưa ghi kỳ thì để riêng, không tự trừ (Luật 108/2025, TT 89/2026). Còn có thể: ghi mã khoản phải nộp (ID) trên chứng từ nộp thuế.
 - [ ] Nhập hoá đơn mua từ Excel có mã hàng chưa khai: có làm danh sách chờ như tệp XML (246) không?
 
 Chờ tài liệu / mẫu thật:

@@ -94,6 +94,7 @@ Lưu ý:
 - t303 (AI qua CLI 248 — đơn vị T303, dùng tài khoản admin; tự chạy chương trình trên máy với lệnh claude giả `fake_cli.cmd`, còn chạy tới khi clean; giao diện ui/erp-310 chạy giữa run và clean).
   Sửa `Resources/scarlet-ai-runner.ps1`: giữ UTF-8 có BOM, tăng `$Version` cùng `AiCli.RunnerVersion`.
 - t299 (phân bổ, điều chỉnh tờ khai 01/GTGT 244 — đơn vị T299) → ui/erp-306-shot.js <cid T299> trước clean (lập bút toán thật, chụp lại thì clean + run)
+- t305 (tiền nộp thuế chưa ghi kỳ — đơn vị T305; `run ui` để lại chứng từ chưa ghi kỳ) → ui/erp-311-shot.js <cid T305> trước clean
 - t298 (loại thuế, kỳ tính thuế của tiền nộp 243 — đơn vị T298) → ui/erp-305-shot.js <cid T298> trước clean (ghi kỳ thật, chụp lại thì clean + run)
 - t297 (nhập kho khi báo hoàn thành 242 — đơn vị T297) → ui/erp-304-shot.js <cid T297> trước clean (báo hoàn thành, tính giá thành thật, chụp lại thì clean + run)
 - t296 (đợt 10: chi phí mua chịu ở màn không dùng tiền mặt, thuế chi phí mua ở Mua hàng phân tích, thực hiện đơn theo phạm vi, gia công ngoài chọn lô — đơn vị T296, người dùng t296v) → ui/erp-303-shot.js <cid T296> trước clean (lập phiếu thật, chụp lại thì clean + run)

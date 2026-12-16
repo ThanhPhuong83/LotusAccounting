@@ -27,6 +27,8 @@ public static class LegalParams
         new("vat.reduction", "vat", "Giảm thuế suất GTGT", $"{VatReductionRules.StandardRate.ToString("0.##", Vi)}% → {VatReductionRules.ReducedRate.ToString("0.##", Vi)}%, đến hết {D(VatReductionRules.PolicyEnd)}",
             "Bảng kê giảm thuế GTGT, gợi ý thuế suất", null, VatReductionRules.PolicyEnd),
         new("tax.late_rate", "tax", "Tỷ lệ tính tiền chậm nộp thuế", (TaxDebtRules.LateRatePerDay * 100).ToString("0.###", Vi) + "%/ngày", "Theo dõi nộp thuế (tiền chậm nộp ước tính)", null),
+        new("tax.no_auto_allocation_from", "tax", "Tiền nộp thuế chưa ghi kỳ không tự trừ vào khoản đến hạn sớm nhất, từ ngày", D(TaxDebtRules.NoAutoFrom),
+            "Nộp thuế & tiền chậm nộp, dự báo dòng tiền", "Điều 14 Luật 108/2025/QH15, Điều 42 Thông tư 89/2026/TT-BTC"),
         new("vat.allocation_undeclared_from", "vat", "Tử số phân bổ thuế đầu vào gồm doanh thu không phải kê khai thuế, từ ngày", D(VatAllocationRules.UndeclaredCountsFrom),
             "Tờ khai 01/GTGT (phân bổ thuế đầu vào dùng chung)", "Nghị định 144/2026/NĐ-CP"),
         new("vat.allocation_no_revenue", "vat", "Phân bổ thuế đầu vào dùng chung khi kỳ không có doanh thu", "Kế toán ghi tỷ lệ và căn cứ",

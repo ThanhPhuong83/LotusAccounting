@@ -212,7 +212,8 @@ public static class CashForecastEndpoints
     /// (2) Ước tính (includeEstimates): kỳ đang mở và các kỳ sau có hạn nộp trong khoảng dự báo = bình quân 3 kỳ đã kết thúc gần nhất (GTGT thuần, TNDN,
     /// TNCN, TTĐB, bảo vệ môi trường, tài nguyên) − số đã ghi nhận của kỳ; TNDN quý đã kết thúc chưa ghi nhận = lợi nhuận quý × thuế suất.
     /// Kỳ tính từ ngày phát sinh đầu tiên trên sổ (không trước ngày bắt đầu sử dụng); bình quân bỏ các kỳ đầu chưa phát sinh loại thuế đó.
-    /// Số nộp trước / nộp thừa chưa gán kỳ trừ vào kỳ ước tính sớm nhất.
+    /// Số nộp trước / nộp thừa chưa gán kỳ trừ vào kỳ ước tính sớm nhất. Tiền đã nộp chưa ghi kỳ (màn Nộp thuế để riêng) là tiền đã ra khỏi quỹ: trừ vào số còn nợ
+    /// theo hạn sớm nhất trước, còn lại trừ vào kỳ ước tính.
     /// </summary>
     private static async Task TaxItemsAsync(IDbConnection conn, int companyId, DateTime asOf, DateTime horizon, bool overdue, bool includeEstimates,
         List<CashItem> items, List<string> warnings, IReadOnlyList<(DateTime Date, decimal Vat)> importVat)
@@ -241,8 +242,11 @@ public static class CashForecastEndpoints
                          Balance(r.PeriodEnd < asOf ? r.PeriodEnd : asOf)))))
                 net[n.Period] = n;
         }
+        var held = status.ToDictionary(k => k.Kind.Code, k => k.Result.Unassigned);
+        foreach (var k in status.Where(k => k.Result.Unassigned > 0))
+            warnings.Add($"{k.Kind.Name}: {Vnd(k.Result.Unassigned)} đã nộp chưa ghi kỳ — dự báo tạm trừ vào kỳ còn nợ có hạn sớm nhất; ghi kỳ ở màn Nộp thuế.");
         foreach (var k in status)
-            foreach (var r in k.Result.Rows)
+            foreach (var r in k.Result.Rows.OrderBy(r => r.Due))
             {
                 var unpaid = r.Unpaid;
                 var doc = $"{k.Kind.Name} {r.Period.ToLowerInvariant()}";
@@ -250,6 +254,13 @@ public static class CashForecastEndpoints
                 {
                     unpaid = n.Unpaid;
                     doc += $" (đã trừ thuế đầu vào chưa khấu trừ {Vnd(n.Deduction)})";
+                }
+                var used = Math.Min(held[k.Kind.Code], Math.Max(0, unpaid));
+                if (used > 0)
+                {
+                    held[k.Kind.Code] -= used;
+                    unpaid -= used;
+                    doc += $" (đã trừ tiền nộp chưa ghi kỳ {Vnd(used)})";
                 }
                 if (unpaid > 0 && (overdue || r.Due >= asOf))
                     items.Add(new("tax", null, k.Kind.PayAccount, "Ngân sách nhà nước", doc, r.Due, unpaid));
@@ -305,7 +316,7 @@ public static class CashForecastEndpoints
             // Đã có số phát sinh ở kỳ đang mở nhưng chưa có kỳ nào kết thúc có phát sinh → không có căn cứ ước tính.
             if (TaxForecast.History(periods, asOf).Count == 0 && periods.Any(p => p.End >= asOf && p.Recorded > 0))
                 warnings.Add($"{k.Kind.Name}: chưa có kỳ khai nào đã kết thúc có phát sinh — chưa ước tính được thuế các kỳ sau (chỉ tính số đã ghi nhận).");
-            foreach (var e in TaxForecast.Estimate(periods, asOf, horizon, k.Result.Advance, closedBasis))
+            foreach (var e in TaxForecast.Estimate(periods, asOf, horizon, k.Result.Advance + held[k.Kind.Code], closedBasis))
             {
                 var doc = $"{k.Kind.Name} {e.Period.ToLowerInvariant()} — ước tính theo {e.Basis}";
                 if (e.Recorded > 0) doc += $", đã ghi nhận {Vnd(e.Recorded)}";

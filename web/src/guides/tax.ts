@@ -712,13 +712,14 @@ Theo dõi từng loại thuế phải nộp theo kỳ: phát sinh, đã nộp, c
 
 # Nộp thuế
 1. Nhấp đúp một dòng, hoặc bấm Nộp thuế.
-2. Kiểm tra Loại thuế, Kỳ tính thuế, Số tiền, Ngày nộp, TK tiền (mặc định 1121), Tài khoản ngân hàng, Diễn giải.
+2. Kiểm tra Loại thuế, Kỳ tính thuế, Số tiền, Ngày nộp, TK tiền (mặc định 1121), Tài khoản ngân hàng, Diễn giải. Kỳ chọn sẵn là kỳ còn nợ có hạn sớm nhất; sửa lại cho đúng khoản đã chọn trên giấy nộp tiền. Nộp nhiều kỳ thì lập mỗi kỳ một lần.
 3. Lưu. Phần mềm lập và ghi sổ ngay giấy báo nợ Nợ 333 / Có 112, hoặc phiếu chi Nợ 333 / Có 111.
 
 # Ghi loại thuế, kỳ cho chứng từ đã lập
 1. Bấm Chứng từ nộp thuế, chọn khoảng ngày, bấm Xem chứng từ. Danh sách gồm cả phiếu chi, giấy báo nợ lập ở màn khác có Nợ TK 333.
 2. Nhấp đúp chứng từ, chọn Loại thuế, Kỳ tính thuế, Số tiền. Một lần nộp cho nhiều loại hoặc nhiều kỳ thì bấm Thêm dòng.
 3. Bấm Lưu. Sổ cái không đổi nên làm được cả với kỳ đã khoá sổ; số trên [[tax/cit-annual]] và bước khấu trừ GTGT sẽ tính lại theo.
+4. Nhiều chứng từ chưa ghi kỳ: bấm Gợi ý ghi kỳ. Phần mềm xếp tiền nộp vào kỳ còn nợ có hạn sớm nhất; đối chiếu với giấy nộp tiền, tích chứng từ đúng, bấm Ghi kỳ.
 
 # Ghi nhận tiền chậm nộp
 1. Bấm Ghi nhận tiền chậm nộp, nhập số tiền theo thông báo, ngày.
@@ -726,7 +727,8 @@ Theo dõi từng loại thuế phải nộp theo kỳ: phát sinh, đã nộp, c
 
 # Các ô / cột chính
 - Phải nộp: Có TK 333 trừ phần giảm không phải trả tiền (ví dụ khấu trừ).
-- Đã nộp: Nợ TK 333 đối ứng tài khoản tiền. Có ghi kỳ thì trừ đúng kỳ, phần thừa chuyển sang kỳ còn nợ có hạn sớm nhất; không ghi thì trừ vào kỳ có hạn sớm trước.
+- Đã nộp: Nợ TK 333 đối ứng tài khoản tiền. Có ghi kỳ thì trừ đúng kỳ, phần thừa chuyển sang kỳ còn nợ có hạn sớm nhất. Không ghi kỳ: nộp trước 01/07/2026 thì trừ vào kỳ có hạn sớm trước; nộp từ ngày đó thì chưa trừ vào kỳ nào.
+- Chưa ghi kỳ: tiền đã nộp từ 01/07/2026 chưa ghi kỳ. Khi còn số này, Còn nợ, Quá hạn và Tiền chậm nộp có thể cao hơn thực tế.
 - Hạn nộp: tháng là ngày 20 tháng sau; quý của thuế GTGT, TNCN là cuối tháng đầu quý sau; TNDN tạm nộp là ngày 30 tháng đầu quý sau; quyết toán năm là 31/03; thuế nhà thầu là ngày thứ 10 sau ngày phát sinh, hoặc ngày 20 tháng sau nếu đã đăng ký khai theo tháng (chọn ở [[sys/settings]]). Trùng ngày nghỉ thì lùi sang ngày làm việc kế tiếp.
 - Tiền chậm nộp: ước tính theo mức 0,03%/ngày ghi trong phần mềm, xem ở [[sys/legal-params]].
 - Tình trạng: Đã nộp đủ, Đã nộp, có chậm, Kỳ chưa kết thúc, Chưa đến hạn, Quá hạn.
@@ -735,9 +737,12 @@ Theo dõi từng loại thuế phải nộp theo kỳ: phát sinh, đã nộp, c
 - Kỳ chưa chạy khấu trừ thuế GTGT: cảnh báo số phải nộp có thể cao hơn thực tế.
 - Chọn TK 112 thì phải chọn tài khoản ngân hàng.
 - Số ghi theo loại thuế, kỳ không vượt số nộp trên chứng từ; sửa chứng từ giảm số tiền dưới số đã ghi thì bị chặn.
-- Thuế nhà thầu còn nợ mà có tiền nộp cùng tài khoản chưa ghi loại thuế: hiện cảnh báo.
+- Thuế nhà thầu còn nợ mà có tiền nộp cùng tài khoản chưa ghi loại thuế: hiện cảnh báo, và chứng từ đó không được tích sẵn ở Gợi ý ghi kỳ.
+- Tiền nộp từ 01/07/2026 chưa ghi kỳ: cảnh báo theo từng loại thuế. Thuế khâu nhập khẩu, phí, tiền chậm nộp vẫn trừ theo ngày phát sinh.
+- Chứng từ nộp đã huỷ bằng bút toán huỷ: không tính cả hai. Tiền trả lại khách khi hàng bán bị trả lại: giảm số phải nộp, không phải tiền nộp thuế.
 
 # Lưu ý
+! Từ 01/07/2026 tiền nộp thuế trừ theo khoản người nộp thuế chọn, không tự trừ vào khoản đến hạn sớm nhất (Điều 14 Luật 108/2025/QH15, Điều 42 Thông tư 89/2026/TT-BTC). Kỳ ghi ở đây phải khớp với khoản đã chọn khi nộp.
 ! Màn này chỉ ghi sổ. Việc chuyển tiền vào ngân sách thực hiện với ngân hàng hoặc hệ thống của cơ quan thuế.
 ! Tiền chậm nộp là số ước tính. Ghi sổ theo số của cơ quan thuế; khoản này được gợi ý là chi phí không được trừ ở [[tax/cit]].
 ! Thuế nhà thầu dùng chung TK 33311, 3334 với thuế của đơn vị. Tiền nộp chưa ghi loại thuế luôn tính là thuế của đơn vị.

@@ -62,14 +62,18 @@ if step == "run":
                                       "email": None, "director": None, "chief_accountant": None, "cashier": None, "start_date": "2026-01-01", "is_active": True})["id"]
     st["cid"] = cid; save()
     H["X-Company-Id"] = str(cid)
+    # Nộp từ 01/07/2026 phải ghi kỳ mới trừ.
+    def ghi(vid, t, end, amount):
+        call("PUT", f"/tax/payment-vouchers/{vid}/allocations", {"items": [{"kind": "cit", "period_type": t, "period_end": end, "amount": amount}]})
+
     # Tạm nộp 3 quý mỗi quý 10 tr (ghi nhận + nộp đúng hạn), quý 4 không ghi; quyết toán phải nộp thêm 70 tr (cả năm 100 tr).
     for q, (rec, pay) in enumerate([("2026-03-31", "2026-04-20"), ("2026-06-30", "2026-07-20"), ("2026-09-30", "2026-10-20")], 1):
         pk(rec, "8211", "3334", 10_000_000, f"Tam tinh TNDN quy {q}")
-        pk(pay, "3334", "1111", 10_000_000, f"Nop TNDN quy {q}", t="PC")
+        ghi(pk(pay, "3334", "1111", 10_000_000, f"Nop TNDN quy {q}", t="PC"), "Q", rec, 10_000_000)
     pk("2026-01-02", "1111", "4111", 500_000_000, "Gop von")
     st_vid = pk("2026-12-31", "8211", "3334", 70_000_000, "Chenh lech quyet toan TNDN 2026")
     sql(f"insert into cit_settlements(company_id, year, voucher_id, amount) values ({cid}, 2026, {st_vid}, 70000000)")
-    pk("2027-03-31", "3334", "1111", 70_000_000, "Nop quyet toan TNDN 2026", t="PC")
+    ghi(pk("2027-03-31", "3334", "1111", 70_000_000, "Nop quyet toan TNDN 2026", t="PC"), "Y", "2026-12-31", 70_000_000)
 
     def rows(asof="2027-04-05"):
         r = call("GET", f"/tax/payment-status?asOf={asof}")

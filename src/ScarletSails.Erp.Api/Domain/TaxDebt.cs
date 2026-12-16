@@ -1,7 +1,8 @@
 namespace ScarletSails.Erp.Api.Domain;
 
 /// <summary>
-/// Theo dõi nộp thuế: nghĩa vụ từng kỳ (số phải nộp, hạn nộp) đối trừ với tiền đã nộp theo thứ tự hạn nộp sớm trước.
+/// Theo dõi nộp thuế: nghĩa vụ từng kỳ (số phải nộp, hạn nộp) đối trừ với tiền đã nộp. Tiền đã ghi kỳ trừ đúng kỳ; chưa ghi kỳ thì nộp trước
+/// <see cref="NoAutoFrom"/> trừ theo hạn nộp sớm trước, nộp từ ngày đó để riêng chờ ghi kỳ.
 /// Tiền chậm nộp (ước tính) = số nộp chậm × 0,03% × số ngày, số ngày tính từ ngày tiếp theo hạn nộp đến ngày liền kề trước ngày nộp;
 /// phần còn nợ tạm tính đến hết ngày xem.
 /// </summary>
@@ -9,17 +10,57 @@ public static class TaxDebtRules
 {
     public const decimal LateRatePerDay = 0.0003m;
 
+    /// <summary>
+    /// Từ ngày này tiền nộp thuế không tự trừ vào khoản đến hạn sớm nhất: nộp theo mã khoản phải nộp người nộp thuế chọn, không có mã thì chờ người nộp thuế chọn
+    /// (Điều 14 Luật Quản lý thuế 108/2025/QH15, Điều 42 Thông tư 89/2026/TT-BTC). Trước đó theo thứ tự thanh toán ở Điều 57 Luật 38/2019/QH14.
+    /// </summary>
+    public static readonly DateTime NoAutoFrom = new(2026, 7, 1);
+
     /// <param name="Key">Khoá kỳ (<see cref="PeriodKey"/>) để ghép với tiền nộp đã ghi kỳ.</param>
     public sealed record Obligation(string Period, DateTime PeriodEnd, DateTime Due, decimal Amount, string? Key = null);
 
     /// <summary>Tiền nộp (dương) hoặc được hoàn (âm) vào một ngày.</summary>
     /// <param name="Key">Kỳ người nộp đã ghi trên chứng từ (243); trống = trừ vào kỳ có hạn nộp sớm nhất trước.</param>
-    public sealed record Payment(DateTime Date, decimal Amount, string? Key = null);
+    /// <param name="Hold">Chưa ghi kỳ và không được tự trừ (nộp từ <see cref="NoAutoFrom"/>): để riêng ở <see cref="Result.Unassigned"/>.</param>
+    public sealed record Payment(DateTime Date, decimal Amount, string? Key = null, bool Hold = false);
 
     public sealed record Settled(string Period, DateTime PeriodEnd, DateTime Due, decimal Amount, decimal Paid, decimal PaidLate, DateTime? LastPaid,
         int LateDays, decimal Interest, decimal Unpaid, int OverdueDays, decimal AccruingInterest, string? Key = null);
 
-    public sealed record Result(List<Settled> Rows, decimal Advance);
+    /// <param name="Unassigned">Tiền đã nộp chưa ghi kỳ, chưa trừ vào kỳ nào.</param>
+    public sealed record Result(List<Settled> Rows, decimal Advance, decimal Unassigned = 0);
+
+    /// <summary>Phần tiền nộp chưa ghi kỳ của một chứng từ.</summary>
+    public sealed record HeldPayment(long VoucherId, DateTime Date, decimal Amount);
+
+    public sealed record PeriodSuggestion(long VoucherId, string Key, DateTime Due, decimal Amount);
+
+    /// <summary>
+    /// Gợi ý ghi kỳ cho tiền nộp chưa ghi kỳ: chứng từ nộp trước vào kỳ còn nợ có hạn sớm nhất trước, tối đa <paramref name="limit"/> (số chưa ghi kỳ còn lại của
+    /// loại thuế). Chỉ là gợi ý — kế toán đối chiếu với khoản đã chọn lúc nộp rồi mới ghi.
+    /// </summary>
+    public static List<PeriodSuggestion> SuggestPeriods(IEnumerable<Settled> rows, IEnumerable<HeldPayment> held, decimal limit)
+    {
+        var open = rows.Where(r => r.Unpaid > 0 && r.Key is not null).OrderBy(r => r.Due).ThenBy(r => r.PeriodEnd).Select(r => (Row: r, Left: r.Unpaid)).ToList();
+        var list = new List<PeriodSuggestion>();
+        foreach (var h in held.OrderBy(h => h.Date).ThenBy(h => h.VoucherId))
+        {
+            var left = Math.Min(h.Amount, limit);
+            limit -= Math.Max(0, left);
+            for (var i = 0; i < open.Count && left > 0; i++)
+            {
+                var take = Math.Min(left, open[i].Left);
+                if (take <= 0) continue;
+                open[i] = (open[i].Row, open[i].Left - take);
+                left -= take;
+                // Hai dòng cùng kỳ (quyết toán TNDN: phần tạm nộp thiếu và phần còn lại) ghi gộp một dòng.
+                var same = list.FindIndex(x => x.VoucherId == h.VoucherId && x.Key == open[i].Row.Key);
+                if (same >= 0) list[same] = list[same] with { Amount = list[same].Amount + take };
+                else list.Add(new(h.VoucherId, open[i].Row.Key!, open[i].Row.Due, take));
+            }
+        }
+        return list;
+    }
 
     /// <summary>Khoá kỳ tính thuế: M tháng, Q quý, Y quyết toán năm, D từng lần phát sinh, O số dư đầu kỳ + ngày cuối kỳ.</summary>
     public static string PeriodKey(char type, DateTime end) => $"{type}:{end:yyyy-MM-dd}";
@@ -111,6 +152,8 @@ public static class TaxDebtRules
             }
             return take;
         }
+        var unassigned = pays.Where(p => p is { Hold: true, Key: null }).Sum(p => p.Amount);
+        pays.RemoveAll(p => p is { Hold: true, Key: null });
         // Tiền nộp đã ghi kỳ trừ đúng kỳ đó trước; nộp thừa của kỳ chuyển sang kỳ có hạn sớm nhất còn nợ. Ghi cho kỳ chưa có số phải nộp → giữ là nộp trước.
         var rest = new List<Payment>();
         foreach (var p in pays.Where(p => p.Amount > 0))
@@ -137,6 +180,6 @@ public static class TaxDebtRules
             var overdue = unpaid > 0 && asOf.Date > o.Due.Date ? (asOf.Date - o.Due.Date).Days : 0;
             return new Settled(o.Period, o.PeriodEnd, o.Due, o.Amount, paid[k], late[k], last[k], lateDays[k], interest[k], unpaid, overdue, Interest(unpaid, overdue), o.Key);
         }).ToList();
-        return new Result(rows, advance);
+        return new Result(rows, advance, unassigned);
     }
 }

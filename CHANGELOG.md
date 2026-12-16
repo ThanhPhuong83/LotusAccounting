@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Tiền nộp thuế chưa ghi kỳ
+- Tiền nộp từ 01/07/2026 chưa ghi kỳ không còn tự trừ vào kỳ đến hạn sớm nhất (Điều 14 Luật 108/2025/QH15): hiện riêng ở cột Chưa ghi kỳ và có cảnh báo. Nộp trước ngày đó, thuế khâu nhập khẩu, phí, tiền chậm nộp giữ như cũ.
+- Nộp thuế: chọn sẵn kỳ còn nợ có hạn sớm nhất. Chứng từ nộp thuế: nút Gợi ý ghi kỳ, soát rồi ghi nhiều chứng từ một lần.
+- Chứng từ nộp thuế đã huỷ và tiền trả lại khách hàng không còn bị tính là tiền nộp thuế. Dự báo dòng tiền không tính trùng tiền đã nộp.
+
 ## 16/12/2026 — Phiếu nhập thành phẩm khi báo hoàn thành theo quy trình duyệt
 - Đơn vị có quy trình duyệt phiếu nhập kho: báo hoàn thành vẫn được ghi nhận, phiếu nhập lưu nháp và gửi duyệt, duyệt xong ghi sổ thì hàng mới vào kho. Không có quy trình thì ghi sổ ngay như trước.
 - Tính giá thành báo rõ phiếu nhập thành phẩm còn chờ duyệt.

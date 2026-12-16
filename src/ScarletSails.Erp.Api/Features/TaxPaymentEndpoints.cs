@@ -8,13 +8,13 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record LateInterestInput(string Kind, decimal Amount, DateTime Date, string? Description);
 
-/// <param name="PeriodType">Kỳ tính thuế của số nộp (243): M / Q / Y / D / O cùng <paramref name="PeriodEnd"/>; trống = trừ kỳ có hạn sớm trước.</param>
+/// <param name="PeriodType">Kỳ tính thuế của số nộp (243): M / Q / Y / D / O cùng <paramref name="PeriodEnd"/>; trống = chưa ghi kỳ (<see cref="TaxDebtRules.NoAutoFrom"/>).</param>
 public sealed record TaxPayInput(string Kind, decimal Amount, DateTime Date, string? CashAccount, int? BankAccountId, string? Description,
     string? PeriodType = null, DateTime? PeriodEnd = null);
 
 /// <summary>
 /// Theo dõi nộp thuế GTGT, GTGT hàng nhập khẩu, xuất nhập khẩu, TTĐB, TNDN, TNCN, bảo vệ môi trường, phí: số phải nộp từng kỳ lấy từ sổ (phát sinh Có TK 333x trừ phát sinh Nợ không phải tiền), số đã nộp là
-/// Nợ 333x / Có 111, 112; đối trừ theo hạn nộp sớm trước, ra số còn nợ, quá hạn, tiền chậm nộp ước tính. Lập giấy báo nợ / phiếu chi nộp thuế.
+/// Nợ 333x / Có 111, 112; đối trừ theo kỳ đã ghi, ra số còn nợ, quá hạn, tiền chậm nộp ước tính. Lập giấy báo nợ / phiếu chi nộp thuế.
 /// </summary>
 public static class TaxPaymentEndpoints
 {
@@ -98,14 +98,22 @@ public static class TaxPaymentEndpoints
             // Thuế nhà thầu cùng TK (33311, 3334): số phải nộp = chứng từ NT, số đã nộp = tiền nộp đã ghi loại thuế nhà thầu.
             var shared = Kinds.Any(x => x.Contractor && x.Prefix == k.Prefix);
             // Nộp thuế = Nợ 333x đối ứng tiền; mọi phát sinh khác (kể cả Có 333x đối ứng tiền như bán lẻ thu tiền ngay) là nghĩa vụ của kỳ.
+            // Hàng bán bị trả lại và bút toán huỷ ghi Nợ 333x / Có tiền là giảm số phải nộp của kỳ, không phải tiền nộp ngân sách. Chứng từ nộp thuế đã huỷ: bỏ cả
+            // chứng từ lẫn bút toán huỷ (không thì thành nộp X và phải nộp thêm X).
             // Settle: bút toán chênh lệch quyết toán TNDN (lập ở màn 03/TNDN) — kỳ riêng "Quyết toán năm", hạn ngày cuối tháng thứ 3 năm sau.
             var moves = (await conn.QueryAsync<(DateTime Date, bool Now, bool Settle, decimal Due, decimal Paid)>("""
                 select posting_date::timestamp, voucher_type = any(@now),
                        exists(select 1 from cit_settlements s where s.voucher_id = ledger_entries.voucher_id),
-                       sum(credit) - coalesce(sum(debit) filter (where coalesce(contra_account, '') not like '11%'), 0),
-                       coalesce(sum(debit) filter (where contra_account like '11%'), 0)
-                from ledger_entries where company_id = @companyId and account like @p and posting_date <= @asOf::date
+                       sum(credit) - coalesce(sum(debit) filter (where coalesce(contra_account, '') not like '11%' or voucher_type = 'TL' or rv.of_id is not null), 0),
+                       coalesce(sum(debit) filter (where contra_account like '11%' and voucher_type <> 'TL' and rv.of_id is null), 0)
+                from ledger_entries
+                left join lateral (select v.reversal_of as of_id from vouchers v where v.id = ledger_entries.voucher_id) rv on true
+                where company_id = @companyId and account like @p and posting_date <= @asOf::date
                   and (@nt::boolean is null or (voucher_type = 'NT') = @nt)
+                  and not (coalesce(contra_account, '') like '11%' and (
+                        (debit <> 0 and voucher_type <> 'TL' and rv.of_id is null and exists (select 1 from vouchers r
+                            where r.reversal_of = ledger_entries.voucher_id and r.status = 'posted' and r.posting_date <= @asOf::date))
+                     or (credit <> 0 and rv.of_id is not null and exists (select 1 from vouchers o where o.id = rv.of_id and o.voucher_type <> 'TL'))))
                 group by 1, 2, 3
                 """, new { companyId, p = k.Prefix + "%", asOf = asOf.Date, now = k.ImmediateTypes ?? [], nt = shared ? k.Contractor : (bool?)null })).ToList();
             var own = allocations.Where(a => a.Kind == k.Code).ToList();
@@ -141,7 +149,9 @@ public static class TaxPaymentEndpoints
             var type = k.Contractor ? (s.ContractorTaxPeriod == "M" ? "M" : "D") : quarterly || cit ? "Q" : "M";
             string? KeyOf(TaxAllocations.Allocation a) => a.PeriodType is null || (a.PeriodType is "M" or "Q" && a.PeriodType != type)
                 || (k.Contractor && a.PeriodType != type) ? null : a.Key;
-            var payments = own.Select(a => new Payment(a.Date, a.Amount, KeyOf(a))).ToList();
+            // Nộp từ 01/07/2026 chưa ghi kỳ: để riêng, không tự trừ (trừ khoản phải nộp ngay — nộp theo tờ khai / thông báo).
+            bool Hold(DateTime d) => !k.Immediate && d.Date >= NoAutoFrom;
+            var payments = own.Select(a => new Payment(a.Date, a.Amount, KeyOf(a), a.PeriodType is null && Hold(a.Date))).ToList();
             decimal paidTotal = own.Sum(a => a.Amount);
             if (!k.Contractor)
             {
@@ -150,7 +160,7 @@ public static class TaxPaymentEndpoints
                 foreach (var g in moves.Where(m => m.Paid != 0).GroupBy(m => m.Date.Date))
                 {
                     var rest = g.Sum(m => m.Paid) - tagged.GetValueOrDefault(g.Key);
-                    if (rest != 0) payments.Add(new Payment(g.Key, rest));
+                    if (rest != 0) payments.Add(new Payment(g.Key, rest, null, Hold(g.Key)));
                     paidTotal += rest;
                 }
             }
@@ -197,7 +207,8 @@ public static class TaxPaymentEndpoints
                 amount = k.Result.Rows.Sum(r => r.Amount), paid = k.Result.Rows.Sum(r => r.Paid), unpaid = k.Result.Rows.Sum(r => r.Unpaid),
                 overdue = k.Result.Rows.Where(r => r.OverdueDays > 0).Sum(r => r.Unpaid),
                 due_soon = k.Result.Rows.Where(r => r.Unpaid > 0 && r.OverdueDays == 0 && r.PeriodEnd <= date).Sum(r => r.Unpaid),
-                interest = k.Result.Rows.Sum(r => r.Interest + r.AccruingInterest), advance = k.Result.Advance, ledger_balance = k.Ledger,
+                interest = k.Result.Rows.Sum(r => r.Interest + r.AccruingInterest), advance = k.Result.Advance, unassigned = k.Result.Unassigned,
+                ledger_balance = k.Ledger,
             }).ToList();
 
             var warnings = new List<string>();
@@ -215,6 +226,9 @@ public static class TaxPaymentEndpoints
                     warnings.Add($"{k.Kind.Name} còn {DebtSettlementEndpoints.Vnd(k.Result.Rows.Sum(r => r.Unpaid))} chưa nộp, trong khi có {DebtSettlementEndpoints.Vnd(untagged)} tiền nộp TK {k.Kind.Prefix} "
                         + "chưa ghi loại thuế (đang tính là thuế của đơn vị) — nếu đã nộp thay nhà thầu thì ghi loại thuế, kỳ ở Chứng từ nộp thuế.");
             }
+            foreach (var k in all.Where(x => x.Result.Unassigned > 0))
+                warnings.Add($"{k.Kind.Name}: {DebtSettlementEndpoints.Vnd(k.Result.Unassigned)} đã nộp từ {NoAutoFrom:dd'/'MM'/'yyyy} chưa ghi kỳ nên chưa trừ vào kỳ nào"
+                    + $"{(k.Result.Rows.Any(r => r.Unpaid > 0) ? " — số còn nợ, quá hạn, tiền chậm nộp dưới đây có thể cao hơn thực tế" : "")}. Ghi kỳ ở Chứng từ nộp thuế.");
             foreach (var r in rows.Where(r => r.status == "overdue"))
                 warnings.Add($"{r.kind_name} {r.period.ToLowerInvariant()} quá hạn {r.overdue_days} ngày (hạn {r.due:dd'/'MM'/'yyyy}), còn nợ {DebtSettlementEndpoints.Vnd(r.unpaid)} — "
                     + $"tiền chậm nộp tạm tính {DebtSettlementEndpoints.Vnd(r.accruing)}.");
@@ -236,12 +250,14 @@ public static class TaxPaymentEndpoints
             }
             return Results.Ok(new
             {
-                as_of = date, vat_period = s.VatPeriod, rows, summary, warnings,
-                totals = new { unpaid = summary.Sum(x => x.unpaid), overdue = summary.Sum(x => x.overdue), interest = summary.Sum(x => x.interest), advance = summary.Sum(x => x.advance) },
+                as_of = date, vat_period = s.VatPeriod, no_auto_from = NoAutoFrom, rows, summary, warnings,
+                totals = new { unpaid = summary.Sum(x => x.unpaid), overdue = summary.Sum(x => x.overdue), interest = summary.Sum(x => x.interest), advance = summary.Sum(x => x.advance),
+                    unassigned = summary.Sum(x => x.unassigned) },
                 note = "Tiền chậm nộp là số ước tính (0,03%/ngày trên số nộp chậm, từ ngày tiếp theo hạn nộp đến ngày liền kề trước ngày nộp) — số chính thức theo "
                     + "thông báo của cơ quan thuế. TNDN theo số ghi nhận từng quý, hạn ngày 30 tháng đầu quý sau; bút toán chênh lệch quyết toán năm (lập ở màn Quyết toán 03/TNDN) "
                     + "hạn ngày cuối tháng thứ 3 năm sau — riêng phần làm tổng tạm nộp 4 quý thấp hơn tỷ lệ tối thiểu (Hệ thống › Tuỳ chọn, mặc định 80%) hạn như tạm nộp quý 4. "
                     + (s.ContractorTaxPeriod == "M" ? "Thuế nhà thầu nước ngoài khai theo tháng, hạn ngày 20 tháng sau. " : "Thuế nhà thầu nước ngoài khai từng lần phát sinh, hạn ngày thứ 10. ")
+                    + $"Tiền nộp từ {NoAutoFrom:dd'/'MM'/'yyyy} trừ đúng khoản người nộp thuế chọn, không tự trừ vào khoản đến hạn sớm nhất (Điều 14 Luật 108/2025/QH15). "
                     + "Thuế khâu nhập khẩu (GTGT, xuất nhập khẩu, TTĐB, bảo vệ môi trường của hàng nhập khẩu) phải nộp ngay theo tờ khai — không ước tính chậm nộp.",
             });
         }).RequirePerm(Perm.ReportView);

@@ -7,6 +7,8 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record TaxAllocationInput(string Kind, string? PeriodType, DateTime? PeriodEnd, decimal Amount);
 public sealed record TaxAllocationsInput(List<TaxAllocationInput>? Items);
+public sealed record TaxVoucherAllocations(long Id, List<TaxAllocationInput>? Items);
+public sealed record TaxBulkAllocationsInput(List<TaxVoucherAllocations>? Vouchers);
 
 /// <summary>
 /// Loại thuế, kỳ tính thuế của tiền nộp thuế (243): mỗi chứng từ Nợ 333x / Có 11x chia cho một hay nhiều loại × kỳ. Tách thuế nộp thay nhà thầu nước ngoài khỏi
@@ -104,6 +106,80 @@ public static class TaxAllocations
         };
     }
 
+    private static async Task AssignAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, long id, List<TaxAllocationInput> items)
+    {
+        var no = await conn.ExecuteScalarAsync<string?>("select voucher_no from vouchers where id = @id and company_id = @companyId and status = 'posted' for update",
+            new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy chứng từ nộp thuế đã ghi sổ.", 404);
+        await SaveAsync(conn, tx, companyId, userId, id, items);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "tax-period", "voucher", id, items.Count == 0 ? $"{no}: bỏ ghi loại thuế, kỳ"
+            : $"{no}: " + string.Join("; ", items.Select(x => $"{TaxPaymentEndpoints.KindOf(x.Kind).Name} "
+                + $"{(x.PeriodType is string pt ? TaxDebtRules.PeriodLabel(pt[0], x.PeriodEnd!.Value) : "chưa ghi kỳ")} {x.Amount:0}")));
+    }
+
+    /// <summary>
+    /// Chứng từ nộp từ <see cref="TaxDebtRules.NoAutoFrom"/> còn phần chưa ghi kỳ, kèm kỳ gợi ý (hạn sớm nhất trước) và toàn bộ phần ghi của chứng từ nếu nhận gợi ý.
+    /// </summary>
+    private static async Task<IEnumerable<object>> SuggestAsync(IDbConnection conn, int companyId, DateTime asOf)
+    {
+        var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
+        var status = (await TaxPaymentEndpoints.StatusAsync(conn, companyId, asOf, s)).Where(k => k.Result.Unassigned > 0 || k.Kind.Contractor).ToList();
+        if (status.All(k => k.Result.Unassigned <= 0)) return [];
+        var paid = (await conn.QueryAsync<(long Id, string Type, string No, DateTime Date, string? Description, string Account, decimal Amount)>($"""
+            select v.id, v.voucher_type, v.voucher_no, v.posting_date::timestamp, v.description, l.debit_account, sum(l.amount_vnd)
+            from vouchers v join voucher_lines l on l.voucher_id = v.id
+            where v.company_id = @companyId and v.status = 'posted' and v.posting_date between @from::date and @asOf::date and {NotReversed}
+              and v.voucher_type <> 'TL' and l.debit_account like '333%' and l.credit_account like '11%'
+            group by 1, 2, 3, 4, 5, 6
+            """, new { companyId, from = TaxDebtRules.NoAutoFrom, asOf })).ToList();
+        var saved = (await LoadAsync(conn, null, companyId, asOf)).ToLookup(a => a.VoucherId);
+        var lines = new List<(long Id, TaxPaymentEndpoints.TaxKind Kind, TaxDebtRules.PeriodSuggestion S)>();
+        foreach (var k in status.Where(k => k.Result.Unassigned > 0))
+        {
+            var held = paid.GroupBy(p => p.Id).Select(g =>
+            {
+                var tags = saved[g.Key].ToList();
+                // Đã ghi loại thuế nhưng chưa ghi kỳ; chưa ghi loại thuế thì là thuế của đơn vị.
+                var open = tags.Where(a => a.Kind == k.Kind.Code && a.PeriodType is null).Sum(a => a.Amount);
+                if (!k.Kind.Contractor)
+                    open += g.Where(p => p.Account.StartsWith(k.Kind.Prefix, StringComparison.Ordinal)).Sum(p => p.Amount)
+                        - tags.Where(a => TaxPaymentEndpoints.KindOf(a.Kind).Prefix == k.Kind.Prefix).Sum(a => a.Amount);
+                return new TaxDebtRules.HeldPayment(g.Key, g.First().Date, open);
+            }).Where(h => h.Amount > 0);
+            lines.AddRange(TaxDebtRules.SuggestPeriods(k.Result.Rows, held, k.Result.Unassigned).Select(x => (x.VoucherId, k.Kind, x)));
+        }
+        return lines.GroupBy(x => x.Id).OrderBy(g => paid.First(p => p.Id == g.Key).Date).ThenBy(g => g.Key).Select(g =>
+        {
+            var f = paid.First(p => p.Id == g.Key);
+            var items = saved[g.Key].Select(a => new TaxAllocationInput(a.Kind, a.PeriodType, a.PeriodEnd, a.Amount)).ToList();
+            foreach (var (_, kind, x) in g)
+            {
+                // Phần đã ghi loại thuế, chưa ghi kỳ chuyển sang kỳ gợi ý; cùng kỳ đã ghi thì cộng thêm.
+                var left = x.Amount;
+                var none = items.FindIndex(i => i.Kind == kind.Code && i.PeriodType is null);
+                if (none >= 0)
+                {
+                    var take = Math.Min(left, items[none].Amount);
+                    if (take == items[none].Amount) items.RemoveAt(none);
+                    else items[none] = items[none] with { Amount = items[none].Amount - take };
+                }
+                var end = DateTime.ParseExact(x.Key[2..], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                var same = items.FindIndex(i => i.Kind == kind.Code && i.PeriodType == x.Key[..1] && i.PeriodEnd == end);
+                if (same >= 0) items[same] = items[same] with { Amount = items[same].Amount + x.Amount };
+                else items.Add(new(kind.Code, x.Key[..1], end, x.Amount));
+            }
+            // Cùng TK còn thuế nộp thay nhà thầu chưa nộp mà chứng từ chưa ghi loại thuế: phải soát, không chọn sẵn.
+            var contractor = g.Any(x => !x.Kind.Contractor && !saved[g.Key].Any(a => a.Kind == x.Kind.Code)
+                && status.Any(c => c.Kind.Contractor && c.Kind.Prefix == x.Kind.Prefix && c.Result.Rows.Any(r => r.Unpaid > 0)));
+            return (object)new
+            {
+                id = f.Id, voucher_type = f.Type, voucher_no = f.No, date = f.Date, description = f.Description, amount = paid.Where(p => p.Id == g.Key).Sum(p => p.Amount),
+                contractor, items,
+                lines = g.Select(x => new { kind = x.Kind.Code, kind_name = x.Kind.Name, period = TaxDebtRules.PeriodLabel(x.S.Key[0],
+                    DateTime.ParseExact(x.S.Key[2..], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)), due = x.S.Due, amount = x.S.Amount }),
+            };
+        }).ToList();
+    }
+
     public static void Map(RouteGroupBuilder t)
     {
         // Chứng từ nộp thuế trong khoảng ngày kèm loại thuế / kỳ đã ghi.
@@ -116,7 +192,7 @@ public static class TaxAllocations
                 select v.id, v.voucher_type, v.voucher_no, v.posting_date::timestamp, v.description, l.debit_account, sum(l.amount_vnd)
                 from vouchers v join voucher_lines l on l.voucher_id = v.id
                 where v.company_id = @companyId and v.status = 'posted' and v.posting_date between @from::date and @to::date and {NotReversed}
-                  and l.debit_account like '333%' and l.credit_account like '11%'
+                  and v.voucher_type <> 'TL' and l.debit_account like '333%' and l.credit_account like '11%'
                 group by 1, 2, 3, 4, 5, 6 order by v.posting_date desc, v.id desc
                 """, new { companyId, from = from.Date, to = to.Date })).ToList();
             var alloc = (await LoadAsync(conn, null, companyId, to.Date)).ToLookup(a => a.VoucherId);
@@ -143,16 +219,33 @@ public static class TaxAllocations
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var no = await conn.ExecuteScalarAsync<string?>("select voucher_no from vouchers where id = @id and company_id = @companyId and status = 'posted' for update",
-                new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy chứng từ nộp thuế đã ghi sổ.", 404);
-            var items = i.Items ?? [];
-            await SaveAsync(conn, tx, companyId, ctx.UserId(), id, items);
-            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "tax-period", "voucher", id, items.Count == 0 ? $"{no}: bỏ ghi loại thuế, kỳ"
-                : $"{no}: " + string.Join("; ", items.Select(x => $"{TaxPaymentEndpoints.KindOf(x.Kind).Name} "
-                    + $"{(x.PeriodType is string pt ? TaxDebtRules.PeriodLabel(pt[0], x.PeriodEnd!.Value) : "chưa ghi kỳ")} {x.Amount:0}")));
+            await AssignAsync(conn, tx, companyId, ctx.UserId(), id, i.Items ?? []);
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.VoucherPost);
+
+        // Ghi kỳ cho nhiều chứng từ một lần (theo bảng gợi ý đã soát).
+        t.MapPost("/payment-vouchers/allocations", async (HttpContext ctx, Db db, TaxBulkAllocationsInput i) =>
+        {
+            var list = i.Vouchers ?? [];
+            if (list.Count == 0) throw new ErpException("Chưa chọn chứng từ nào.");
+            if (list.GroupBy(x => x.Id).Any(g => g.Count() > 1)) throw new ErpException("Một chứng từ chỉ ghi một lần.");
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            foreach (var x in list.OrderBy(x => x.Id)) await AssignAsync(conn, tx, companyId, ctx.UserId(), x.Id, x.Items ?? []);
+            await tx.CommitAsync();
+            return Results.Ok(new { count = list.Count });
+        }).RequirePerm(Perm.VoucherPost);
+
+        // Gợi ý ghi kỳ cho tiền nộp chưa ghi kỳ: kỳ còn nợ có hạn sớm nhất trước. Không ghi gì — người dùng soát rồi gửi "items" của từng chứng từ.
+        t.MapGet("/payment-suggestions", async (HttpContext ctx, Db db, DateTime? asOf) =>
+        {
+            var companyId = ctx.CompanyId();
+            var date = (asOf ?? DateTime.Today).Date;
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await SuggestAsync(conn, companyId, date));
+        }).RequirePerm(Perm.ReportView);
 
         // Kỳ chọn được của một loại thuế: kỳ có số phải nộp và các kỳ gần đây (nộp trước khi ghi nhận số thuế).
         t.MapGet("/payment-periods", async (HttpContext ctx, Db db, string kind) =>
@@ -165,19 +258,20 @@ public static class TaxAllocations
             var off = s.Holidays.Select(d => d.Date).ToHashSet();
             var rows = (await TaxPaymentEndpoints.StatusAsync(conn, companyId, today, s)).First(x => x.Kind.Code == kind).Result.Rows;
             var list = rows.Where(r => r.Key is not null).GroupBy(r => r.Key!)
-                .ToDictionary(g => g.Key, g => (End: g.First().PeriodEnd, Amount: g.Sum(r => r.Amount), Unpaid: g.Sum(r => r.Unpaid)));
+                .ToDictionary(g => g.Key, g => (End: g.First().PeriodEnd, Amount: g.Sum(r => r.Amount), Unpaid: g.Sum(r => r.Unpaid), Due: (DateTime?)g.Min(r => r.Due)));
             if (!k.Immediate && !(k.Contractor && s.ContractorTaxPeriod == "D"))
                 for (var n = 0; n < 12; n++)
                 {
                     var p = TaxPaymentEndpoints.PeriodFor(k, today.AddMonths(-n), s, off);
-                    list.TryAdd(p.Key, (p.End, 0, 0));
+                    list.TryAdd(p.Key, (p.End, 0, 0, p.Due));
                 }
             if (k.Code == "cit")
                 foreach (var y in new[] { today.Year, today.Year - 1, today.Year - 2 })
-                    list.TryAdd(TaxDebtRules.PeriodKey('Y', new DateTime(y, 12, 31)), (new DateTime(y, 12, 31), 0, 0));
+                    list.TryAdd(TaxDebtRules.PeriodKey('Y', new DateTime(y, 12, 31)), (new DateTime(y, 12, 31), 0, 0, null));
             return Results.Ok(list.OrderByDescending(x => x.Value.End).ThenBy(x => x.Key, StringComparer.Ordinal).Select(x => new
             {
                 key = x.Key, period_type = x.Key[..1], period_end = x.Value.End, label = TaxDebtRules.PeriodLabel(x.Key[0], x.Value.End), amount = x.Value.Amount, unpaid = x.Value.Unpaid,
+                due = x.Value.Due,
             }));
         }).RequirePerm(Perm.ReportView);
     }
