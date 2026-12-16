@@ -464,6 +464,7 @@ Lập lệnh sản xuất và theo dõi từ lúc xuất nguyên vật liệu (N
 
 # Báo hoàn thành, kết thúc
 1. Bấm Báo hoàn thành: chọn Ngày hoàn thành, ghi số lượng từng thành phẩm (gợi ý số còn lại), Số lô, Hạn dùng nếu mặt hàng có theo dõi.
+Đơn vị bật nhập kho khi báo hoàn thành ([[sys/settings]]): ghi thêm Giá tạm tính (trống thì lấy giá gợi ý), Serial, vị trí; bấm Lưu là ghi sổ phiếu nhập kho.
 2. Thành phẩm có công đoạn: mở thẻ Công đoạn, bấm Báo cáo ở từng công đoạn; công đoạn cuối tự ghi số hoàn thành.
 3. Xong lệnh thì bấm Kết thúc lệnh. Không làm nữa thì bấm Huỷ lệnh; cần làm tiếp thì bấm Mở lại.
 
@@ -478,10 +479,10 @@ Lập lệnh sản xuất và theo dõi từ lúc xuất nguyên vật liệu (N
 - Số hoàn thành không vượt kế hoạch; ngày hoàn thành không trước ngày lệnh; kỳ chưa khoá và tháng đó chưa tính giá thành.
 - Đã báo hoàn thành thì không đổi thành phẩm, không giảm số lượng dưới số đã hoàn thành.
 - Không xoá lệnh đã có phiếu kho, lần báo hoàn thành hoặc báo cáo công đoạn; không huỷ lệnh đã báo hoàn thành.
-- Lần báo đã nhập kho thành phẩm hoặc do báo cáo công đoạn sinh ra thì không xoá trực tiếp được.
+- Lần báo do báo cáo công đoạn sinh ra thì xoá ở báo cáo công đoạn. Xoá lần báo đã nhập kho theo giá tạm tính thì phiếu nhập bị xoá theo, trừ khi hàng đã xuất.
 
 # Lưu ý
-! Báo hoàn thành không nhập kho thành phẩm. Hàng chỉ vào kho khi chạy [[costing/run]], lấy số lượng hoàn thành của tháng.
+! Mặc định báo hoàn thành không nhập kho; hàng vào kho khi chạy [[costing/run]]. Bật nhập kho khi báo hoàn thành thì hàng vào kho ngay theo giá tạm tính, [[costing/run]] thay bằng giá thực tế.
 ! Sửa định mức ở danh mục không đổi lệnh đã lập, vì lệnh giữ định mức lúc lưu.
 - Lệnh cũng có thể lập từ [[sales/orders]] hoặc [[costing/mrp]].
 

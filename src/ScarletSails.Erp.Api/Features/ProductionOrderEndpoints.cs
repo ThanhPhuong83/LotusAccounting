@@ -10,8 +10,10 @@ public sealed record ProductionOrderInput(string? Code, DateTime OrderDate, Date
     string? Description, List<ProductionLineInput> Lines);
 public sealed record ProductionStatusInput(string Status);
 /// <param name="LotNo">Số lô thành phẩm của lần hoàn thành (159) — thành phẩm theo dõi lô để trống thì tự sinh; <paramref name="ExpiryDate"/> bắt buộc với
-/// thành phẩm theo dõi hạn dùng. Tính giá thành nhập kho từng lần hoàn thành thành một dòng (một lô).</param>
-public sealed record CompletionLineInput(int LineId, decimal Quantity, string? Note, string? LotNo = null, DateTime? ExpiryDate = null);
+/// thành phẩm theo dõi hạn dùng. <paramref name="UnitCost"/> (giá tạm tính, trống = gợi ý), <paramref name="Serials"/>, <paramref name="BinId"/>: chỉ dùng
+/// khi đơn vị nhập kho ngay lúc báo hoàn thành (242). Tính giá thành nhập kho từng lần hoàn thành thành một dòng (một lô).</param>
+public sealed record CompletionLineInput(int LineId, decimal Quantity, string? Note, string? LotNo = null, DateTime? ExpiryDate = null,
+    decimal? UnitCost = null, List<string>? Serials = null, int? BinId = null);
 public sealed record CompletionInput(DateTime Date, List<CompletionLineInput> Lines);
 
 /// <summary>
@@ -184,7 +186,7 @@ public static class ProductionOrderEndpoints
         }).RequirePerm(Perm.VoucherEdit);
 
         // Báo cáo hoàn thành: ngày + SL từng thành phẩm. Tháng đã tính giá thành / đã khoá sổ thì không thêm, không xoá được.
-        g.MapPost("/{id:int}/completions", async (HttpContext ctx, Db db, int id, CompletionInput i) =>
+        g.MapPost("/{id:int}/completions", async (HttpContext ctx, Db db, TradeService trade, int id, CompletionInput i) =>
         {
             var companyId = ctx.CompanyId();
             var lines = (i.Lines ?? []).Where(l => l.Quantity != 0).ToList();
@@ -214,14 +216,17 @@ public static class ProductionOrderEndpoints
                 if (v.Completed + g.Sum(l => l.Quantity) > v.Planned)
                     throw new ErpException($"{v.Code}: vượt số lượng kế hoạch (còn {Math.Max(0, v.Planned - v.Completed):0.###}) — sản xuất thêm thì sửa lệnh tăng số lượng trước.");
             }
+            var receipts = new List<string>();
             foreach (var l in lines)
             {
                 var v = valid[l.LineId];
-                await InsertCompletionAsync(conn, tx, companyId, id, i.Date.Date, l, v.Code, v.TrackLot, v.TrackExpiry, ctx.UserId());
+                var cid = await InsertCompletionAsync(conn, tx, companyId, id, i.Date.Date, l, v.Code, v.TrackLot, v.TrackExpiry, ctx.UserId());
+                if (await CompletionReceipts.CreateAsync(conn, tx, trade, companyId, ctx.UserId(), cid, l) is string no) receipts.Add(no);
             }
-            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "complete", "production_orders", id, $"{o.Code} {i.Date:dd'/'MM'/'yyyy}");
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "complete", "production_orders", id,
+                $"{o.Code} {i.Date:dd'/'MM'/'yyyy}{(receipts.Count > 0 ? " — " + string.Join(", ", receipts) : "")}");
             await tx.CommitAsync();
-            return Results.Ok();
+            return Results.Ok(new { receipts });
         }).RequirePerm(Perm.VoucherEdit);
 
         g.MapDelete("/completions/{cid:int}", async (HttpContext ctx, Db db, int cid) =>
@@ -237,17 +242,31 @@ public static class ProductionOrderEndpoints
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_operation_reports where completion_id = @cid)", new { cid }, tx))
                 throw new ErpException("Lần hoàn thành do báo cáo công đoạn cuối lập — xoá báo cáo công đoạn đó ở tab Công đoạn.", 409);
             await EnsureMonthOpenAsync(conn, tx, companyId, c.Date);
-            // Lô thành phẩm (159): lần hoàn thành đã nhập kho thành một lô — xoá thì mất liên kết truy xuất lô về NVL của lệnh.
-            var receipt = await conn.ExecuteScalarAsync<string?>("""
-                select string_agg(distinct v.voucher_no, ', ') from trade_lines t join vouchers v on v.id = t.voucher_id where t.completion_id = @cid
-                """, new { cid }, tx);
-            if (receipt is not null)
-                throw new ErpException($"Lần báo hoàn thành đã nhập kho thành phẩm ({receipt}) — huỷ tính giá thành tháng / sửa phiếu nhập trước khi xoá.", 409);
-            await conn.ExecuteAsync("delete from production_completions where id = @cid", new { cid }, tx);
+            await CompletionReceipts.DeleteCompletionAsync(conn, tx, companyId, cid);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "uncomplete", "production_orders", c.OrderId, $"{c.Date:dd'/'MM'/'yyyy}");
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.VoucherEdit);
+
+        // Giá tạm tính gợi ý cho các thành phẩm của lệnh (242); enabled = đơn vị nhập kho ngay khi báo hoàn thành.
+        g.MapGet("/{id:int}/provisional-costs", async (HttpContext ctx, Db db, int id, DateTime? date) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
+            var lines = (await conn.QueryAsync<(int LineId, int ItemId, int? JobId)>("""
+                select l.id, l.item_id, o.job_id from production_order_lines l join production_orders o on o.id = l.order_id
+                where o.id = @id and o.company_id = @companyId order by l.line_no
+                """, new { id, companyId })).ToList();
+            var rows = new List<object>();
+            if (s.CompletionReceipt)
+                foreach (var l in lines)
+                {
+                    var (cost, source) = await CompletionReceipts.SuggestAsync(conn, null, companyId, l.ItemId, l.JobId, (date ?? DateTime.Today).Date, s.CompletionPrice);
+                    rows.Add(new { line_id = l.LineId, unit_cost = cost, source });
+                }
+            return Results.Ok(new { enabled = s.CompletionReceipt, lines = rows });
+        }).RequirePerm(Perm.VoucherView);
 
         // SL hoàn thành trong tháng theo vụ việc của lệnh × thành phẩm × kho thành phẩm — để điền vào màn tính giá thành.
         g.MapGet("/completions", async (HttpContext ctx, Db db, int year, int month) =>
@@ -255,17 +274,19 @@ public static class ProductionOrderEndpoints
             if (month is < 1 or > 12) throw new ErpException("Tháng không hợp lệ.");
             var from = new DateTime(year, month, 1);
             await using var conn = await db.OpenAsync();
+            // Đã nhập kho khi báo hoàn thành (242): mỗi lần hoàn thành một dòng, kèm phiếu nhập.
             // Thành phẩm theo dõi lô / hạn dùng (159): mỗi lần hoàn thành một dòng (lô riêng, gắn lần hoàn thành); mặt hàng khác cộng theo vụ việc × kho.
             return Results.Ok(await conn.QueryAsync("""
-                select o.job_id, l.item_id, o.finished_warehouse_id as warehouse_id, c.quantity, o.code as orders, c.id as completion_id, c.lot_no, c.expiry_date
+                select o.job_id, l.item_id, o.finished_warehouse_id as warehouse_id, c.quantity, o.code as orders, c.id as completion_id, c.lot_no, c.expiry_date,
+                       v.voucher_no as receipt_no, c.provisional_cost
                 from production_completions c join production_order_lines l on l.id = c.line_id join production_orders o on o.id = c.order_id
-                join items i on i.id = l.item_id
-                where o.company_id = @companyId and c.completion_date between @from::date and @to::date and (i.track_lot or i.track_expiry)
+                join items i on i.id = l.item_id left join vouchers v on v.id = c.receipt_voucher_id
+                where o.company_id = @companyId and c.completion_date between @from::date and @to::date and (i.track_lot or i.track_expiry or c.receipt_voucher_id is not null)
                 union all
-                select o.job_id, l.item_id, o.finished_warehouse_id, sum(c.quantity), string_agg(distinct o.code, ', '), null, null, null
+                select o.job_id, l.item_id, o.finished_warehouse_id, sum(c.quantity), string_agg(distinct o.code, ', '), null, null, null, null, null
                 from production_completions c join production_order_lines l on l.id = c.line_id join production_orders o on o.id = c.order_id
                 join items i on i.id = l.item_id
-                where o.company_id = @companyId and c.completion_date between @from::date and @to::date and not (i.track_lot or i.track_expiry)
+                where o.company_id = @companyId and c.completion_date between @from::date and @to::date and not (i.track_lot or i.track_expiry) and c.receipt_voucher_id is null
                 group by o.job_id, l.item_id, o.finished_warehouse_id
                 order by 1 nulls first, 2, 6
                 """, new { companyId = ctx.CompanyId(), from, to = from.AddMonths(1).AddDays(-1) }));
@@ -403,11 +424,14 @@ public static class ProductionOrderEndpoints
             .ToDictionary(x => x.Id);
         var completions = await conn.QueryAsync("""
             select c.id, c.line_id, c.completion_date, c.quantity, c.note, i.code as item_code, i.name as item_name, i.unit, u.full_name as created_by_name,
-                   c.lot_no, c.expiry_date,
+                   c.lot_no, c.expiry_date, c.receipt_voucher_id, c.provisional_cost,
+                   (select max(t.unit_price) from trade_lines t where t.voucher_id = c.receipt_voucher_id) as unit_cost,
+                   exists(select 1 from period_jobs j where j.company_id = @companyId and j.job = 'costing'
+                            and make_date(j.year, j.month, 1) = date_trunc('month', c.completion_date)::date) as costed,
                    (select string_agg(distinct v.voucher_no, ', ') from trade_lines t join vouchers v on v.id = t.voucher_id where t.completion_id = c.id) as receipt_no
             from production_completions c join production_order_lines l on l.id = c.line_id join items i on i.id = l.item_id left join users u on u.id = c.created_by
             where c.order_id = @id order by c.completion_date, c.id
-            """, new { id });
+            """, new { id, companyId });
         var vouchers = await conn.QueryAsync("""
             select v.id, v.voucher_type, v.voucher_no, v.voucher_date, v.description, v.status, v.header_account,
                    (select sum(t.cost_amount) from trade_lines t where t.voucher_id = v.id) as amount

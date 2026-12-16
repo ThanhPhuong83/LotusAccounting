@@ -180,6 +180,15 @@ export function ReportDialog({ op, onClose, onDone }: { op: Op; onClose: () => v
   const [err, setErr] = useState('');
   const it = items.find((x) => x.code === op.item_code);
   const needLot = op.is_last && (!!it?.track_lot || !!it?.track_expiry);
+  // Công đoạn cuối + đơn vị nhập kho ngay khi báo hoàn thành (242): giá tạm tính, serial của phiếu nhập.
+  const [prov, setProv] = useState<{ enabled: boolean; lines: { line_id: number; unit_cost: number | null; source: string | null }[] } | null>(null);
+  const [unitCost, setUnitCost] = useState<number | null>(null);
+  const [serials, setSerials] = useState('');
+  useEffect(() => {
+    if (op.is_last) get<NonNullable<typeof prov>>(`/production-orders/${op.order_id}/provisional-costs`, { date }).then(setProv, (e) => setErr(errorText(e)));
+  }, [op.is_last, op.order_id, date]);
+  const receive = op.is_last && !!prov?.enabled && (good ?? 0) > 0;
+  const hint = prov?.lines.find((l) => l.line_id === op.line_id);
   // Giờ chuẩn: chuẩn bị ở lần báo đầu + giờ máy × (đạt + hỏng); giờ công = giờ máy × số người — để trống ô giờ thì lấy theo giờ chuẩn.
   const stdM = (op.reports === 0 ? op.setup_hours : 0) + op.run_hours * ((good ?? 0) + (scrap ?? 0));
   async function save() {
@@ -187,9 +196,11 @@ export function ReportDialog({ op, onClose, onDone }: { op: Op; onClose: () => v
     setBusy(true);
     setErr('');
     try {
-      await post(`/production-ops/${op.id}/reports`, { date, good: good ?? 0, scrap: scrap ?? 0, machine_hours: mh, labor_hours: lh, worker: worker || null,
-        note: note || null, lot_no: needLot ? lot.trim() || null : null, expiry_date: needLot ? expiry : null });
-      toast(op.is_last && (good ?? 0) > 0 ? 'Đã báo cáo công đoạn cuối và báo hoàn thành thành phẩm.' : 'Đã báo cáo công đoạn.');
+      const r = await post<{ receipt_no: string | null }>(`/production-ops/${op.id}/reports`, { date, good: good ?? 0, scrap: scrap ?? 0, machine_hours: mh, labor_hours: lh, worker: worker || null,
+        note: note || null, lot_no: needLot ? lot.trim() || null : null, expiry_date: needLot ? expiry : null,
+        ...(receive ? { unit_cost: unitCost, serials: it?.track_serial ? serials.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : null } : {}) });
+      toast(op.is_last && (good ?? 0) > 0 ? `Đã báo cáo công đoạn cuối và báo hoàn thành thành phẩm${r?.receipt_no ? `, nhập kho ${r.receipt_no} theo giá tạm tính` : ''}.`
+        : 'Đã báo cáo công đoạn.');
       onDone();
     } catch (e) {
       setErr(errorText(e));
@@ -218,6 +229,11 @@ export function ReportDialog({ op, onClose, onDone }: { op: Op; onClose: () => v
             onChange={(e) => setLot(e.target.value)} /></label>
           {it?.track_expiry && <label className="fld"><span>Hạn dùng<i className="req">*</i></span><DateInput value={expiry} onChange={setExpiry} /></label>}
         </>}
+        {receive && <label className="fld" data-testid="op-rp-cost" title="Đơn giá nhập kho tạm tính; trống = giá gợi ý. Tính giá thành tháng thay bằng giá thực tế">
+          <span>Giá tạm tính nhập kho{hint?.source ? ` (${hint.source})` : ''}</span>
+          <MoneyInput value={unitCost} decimals={2} placeholder={hint?.unit_cost ? fmtMoney(hint.unit_cost, 2) : 'Nhập giá'} onChange={setUnitCost} /></label>}
+        {receive && it?.track_serial && <label className="fld span2"><span>Serial nhập kho (mỗi dòng một số)</span>
+          <textarea className="inp" rows={3} value={serials} onChange={(e) => setSerials(e.target.value)} /></label>}
         <label className="fld span3"><span>Ghi chú</span><input className="inp" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
       </div>
     </Dialog>

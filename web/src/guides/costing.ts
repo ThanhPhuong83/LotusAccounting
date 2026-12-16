@@ -57,10 +57,12 @@ Tính giá thành sản phẩm của một tháng: gom chi phí 621, 622, 623, 6
 # Hạch toán phần mềm tự sinh
 - Chứng từ kết chuyển (GT), ngày cuối tháng: Nợ 154 / Có 621, 622, 623, 627. Phân bước có thêm bút toán 154 bước sau / 154 bước trước.
 - Phiếu nhập kho (NK): Nợ TK kho thành phẩm / Có 154 theo giá thành.
+- Đơn vị bật nhập kho khi báo hoàn thành ([[sys/settings]]): dòng ghi "Đã nhập kho …" không lập phiếu mới; phần mềm thay giá tạm tính trên chính phiếu đã lập bằng giá thành thực tế, rồi tính lại giá vốn hàng đã xuất trong tháng.
 
 # Phần mềm tự kiểm tra
 - Phải có thành phẩm và số lượng; dở dang cuối kỳ không lớn hơn chi phí; mỗi vụ việc chọn một lần.
 - Thiếu căn cứ phân bổ, thiếu giá thành định mức (khi chia theo định mức) thì báo và dừng.
+- Mọi phiếu nhập theo giá tạm tính trong tháng phải có trong bảng; thiếu thì không tính được, bấm Lấy SL hoàn thành từ lệnh sản xuất. Tháng chưa có chi phí sản xuất thì chưa tính được.
 - Dòng lấy từ lần báo hoàn thành phải đúng số lượng đã báo; thành phẩm theo dõi serial phải đủ serial.
 - Kỳ đã khoá sổ thì không tính, không huỷ. Huỷ mà làm tồn kho thành phẩm âm thì bị chặn.
 
@@ -68,6 +70,8 @@ Tính giá thành sản phẩm của một tháng: gom chi phí 621, 622, 623, 6
 ! Dải vàng "Chi phí hoặc dở dang đã thay đổi sau lần tính": có chứng từ 621, 622, 623, 627 hoặc 154 được thêm, sửa, xoá. Phần mềm báo nhưng không tự tính lại: bấm Huỷ để tính lại, tính lại, rồi chạy [[inventory/recalc-cost]]. Cảnh báo này cũng hiện ở [[costing/period-end]] và kiểm tra trước khi khoá sổ.
 ! Tính lại một tháng cũ thì phải tính lại lần lượt các tháng sau, vì dở dang và giá vốn chuyển sang tháng sau. Màn liệt kê các tháng sau đã tính; tháng chữ đỏ là cần tính lại, bấm để mở.
 ! Vụ việc có dở dang mà không đưa vào lần tính thì chi phí vẫn nằm lại TK 154; phần mềm nhắc ở màn.
+! Huỷ kết quả: các phiếu nhập lập khi báo hoàn thành trở về giá tạm tính. Nếu không tính lại giá thành ngay, chạy [[inventory/recalc-cost]] để giá vốn khớp.
+- Sửa hệ số hoặc giá định mức ở một dòng lấy từ lần báo hoàn thành thì áp cho mọi dòng cùng thành phẩm trong nhóm.
 - Khi tính theo vụ việc, số hoàn thành của lệnh sản xuất không gắn vụ việc bị bỏ qua lúc lấy số từ lệnh.
 - Đổi phương pháp giữa năm cần có lý do và thuyết minh trên báo cáo tài chính.
 
@@ -77,7 +81,7 @@ Tính giá thành sản phẩm của một tháng: gom chi phí 621, 622, 623, 6
 
 g['costing/production-orders'] = `
 # Màn này dùng để làm gì
-Lập lệnh sản xuất, xuất nguyên vật liệu theo lệnh, báo số lượng hoàn thành và theo dõi tiến độ. Cuối tháng [[costing/run]] lấy số đã báo hoàn thành ở đây để tính giá thành và nhập kho.
+Lập lệnh sản xuất, xuất nguyên vật liệu theo lệnh, báo số lượng hoàn thành và theo dõi tiến độ. Cuối tháng [[costing/run]] lấy số đã báo hoàn thành ở đây để tính giá thành và nhập kho; hoặc nhập kho ngay khi báo hoàn thành nếu đơn vị bật tuỳ chọn này ở [[sys/settings]].
 
 # Trước khi bắt đầu
 - Thành phẩm có ở [[inventory/items]], loại thành phẩm hoặc hàng hoá.
@@ -101,7 +105,8 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 1. Chọn lệnh, bấm Báo hoàn thành, nhập ngày và số lượng lần này.
 2. Thành phẩm theo dõi lô: ghi Số lô hoặc để trống cho tự sinh. Theo dõi hạn dùng: bắt buộc nhập Hạn dùng.
 3. Thành phẩm có công đoạn thì nút này không dùng được: vào thẻ Công đoạn, báo cáo công đoạn cuối, phần mềm tự báo hoàn thành.
-4. Báo sai: thẻ Báo hoàn thành, chọn dòng, bấm Xoá lần báo đã chọn.
+4. Đơn vị bật nhập kho khi báo hoàn thành: có thêm ô Giá tạm tính (để trống thì lấy giá gợi ý ghi dưới ô), Serial, Để vào vị trí. Bấm Lưu là ghi sổ phiếu nhập kho Nợ TK thành phẩm / Có 154, mỗi thành phẩm một phiếu.
+5. Báo sai: thẻ Báo hoàn thành, chọn dòng, bấm Xoá lần báo đã chọn.
 
 # Các thẻ chi tiết
 - Nguyên vật liệu: Định mức theo kế hoạch, Đã xuất (chỉ phiếu đã ghi sổ, đã trừ nhập lại), Còn phải xuất; Chênh lệch màu đỏ là xuất vượt định mức của số đã hoàn thành.
@@ -114,11 +119,14 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 # Phần mềm tự kiểm tra
 - Ngày hoàn thành không trước ngày lệnh; tổng hoàn thành không vượt số kế hoạch. Làm thêm thì Sửa lệnh tăng số lượng trước.
 - Lệnh đã báo hoàn thành hoặc có báo cáo công đoạn: chỉ sửa được số lượng, không đổi thành phẩm.
+- Nhập kho khi báo hoàn thành: phải có giá tạm tính lớn hơn 0 (nhập tay, giá thành định mức ở [[costing/standard-costs]] hoặc giá thành tháng trước); thành phẩm theo dõi serial phải đủ serial.
+- Xoá lần báo đã nhập kho thì phiếu nhập bị xoá theo; hàng đã xuất làm tồn âm thì không xoá được. Phiếu nhập này không sửa, xoá ở màn chứng từ.
 - Tháng đã tính giá thành hoặc đã khoá sổ: không thêm, xoá báo hoàn thành. Huỷ tính giá thành tháng đó trước.
 - Lệnh đã có phiếu kho, báo hoàn thành hoặc báo cáo công đoạn thì không xoá được.
 
 # Lưu ý
-! Báo hoàn thành chưa làm tăng tồn kho. Thành phẩm vào kho khi tính giá thành cuối tháng.
+! Mặc định báo hoàn thành chưa làm tăng tồn kho, thành phẩm vào kho khi tính giá thành cuối tháng. Cần bán, giao ngay trong tháng thì bật nhập kho khi báo hoàn thành ở [[sys/settings]].
+- Thẻ Báo hoàn thành có cột Giá tạm tính và Giá thành thực tế; giá thực tế có sau khi tính giá thành tháng.
 ! Đổi định mức sau khi lập lệnh không ảnh hưởng lệnh đã lập.
 - Lệnh lập từ [[costing/mrp]] chưa có kho: bấm Sửa để chọn Kho xuất NVL, Kho nhập thành phẩm.
 
@@ -140,7 +148,7 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 1. Thẻ Công việc theo trung tâm: chọn Trung tâm, lọc Chưa xong hoặc Quá hạn.
 2. Chọn công đoạn, bấm Báo cáo công đoạn. Nhập Ngày, SL đạt, SL hỏng, Tổ / người làm.
 3. Giờ máy, Giờ công để trống thì lấy theo giờ chuẩn ghi ngay trên ô.
-4. Công đoạn cuối: số đạt tự thành báo hoàn thành thành phẩm của lệnh; nhập lô, hạn dùng nếu sản phẩm có theo dõi.
+4. Công đoạn cuối: số đạt tự thành báo hoàn thành thành phẩm của lệnh; nhập lô, hạn dùng nếu sản phẩm có theo dõi. Đơn vị bật nhập kho khi báo hoàn thành thì có thêm ô Giá tạm tính nhập kho, Serial, và phiếu nhập được ghi sổ luôn.
 5. Xoá báo cáo sai ở [[costing/production-orders]], thẻ Báo cáo công đoạn.
 
 # Lịch và năng lực

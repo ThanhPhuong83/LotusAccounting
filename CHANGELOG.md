@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Nhập kho thành phẩm ngay khi báo hoàn thành
+- Tuỳ chọn đơn vị mới: báo hoàn thành lệnh sản xuất (hoặc công đoạn cuối) là nhập kho ngay theo giá tạm tính, bán / giao được hàng trong tháng. Mặc định tắt.
+- Tính giá thành cuối tháng thay giá tạm tính bằng giá thành thực tế trên các phiếu đã nhập và tính lại giá vốn hàng đã xuất trong tháng.
+- Kiểm tra trước khi khoá sổ báo các phiếu nhập thành phẩm còn giá tạm tính.
+
 ## 16/12/2026 — Gia công ngoài chọn lô, thuế và báo cáo mua hàng (TODO đợt 10)
 - Gia công ngoài: chọn lô nguyên vật liệu khi giao, nhận lại, nhận thành phẩm và quyết toán; không chọn thì phần mềm lấy lô nhập trước.
 - Hoá đơn phải thanh toán không dùng tiền mặt gồm cả chi phí mua chịu ghi trên phiếu kế toán, chi phí mua hàng, hoá đơn nhận sau.

@@ -15,6 +15,18 @@ public sealed record OrderMaterial(int MaterialId, decimal NormPlanned, decimal 
 /// </summary>
 public static class ProductionOrders
 {
+    /// <summary>
+    /// Giá tạm tính nhập kho thành phẩm khi báo hoàn thành (242): <paramref name="mode"/> "standard" — giá thành định mức trước, không có thì giá thành thực tế
+    /// gần nhất; "last" — ngược lại. Không có cả hai → null (người báo phải ghi giá).
+    /// </summary>
+    public static (decimal? Cost, string? Source) ProvisionalCost(string mode, decimal? standard, decimal? last, string lastLabel)
+    {
+        static decimal? Round(decimal? v) => v is decimal x && decimal.Round(x, 2, MidpointRounding.AwayFromZero) is > 0 and var r ? r : null;
+        (decimal? Cost, string? Source) std = Round(standard) is decimal s ? (s, "giá thành định mức") : (null, null);
+        (decimal? Cost, string? Source) act = Round(last) is decimal l ? (l, lastLabel) : (null, null);
+        return mode == "last" ? (act.Cost is null ? std : act) : (std.Cost is null ? act : std);
+    }
+
     public static decimal PerUnit(decimal bomQuantity, decimal lossRate) => decimal.Round(bomQuantity * (1 + lossRate / 100), 6, MidpointRounding.AwayFromZero);
 
     public static List<OrderMaterial> Materials(IReadOnlyCollection<OrderLineQty> lines, IReadOnlyCollection<OrderNorm> norms,

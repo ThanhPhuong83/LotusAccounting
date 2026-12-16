@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 16/12/2026 — Nhập kho thành phẩm khi báo hoàn thành lệnh sản xuất, giá tạm tính (migration 242)
+- Người dùng chốt: nhập kho theo từng lần báo hoàn thành giá tạm tính, điều chỉnh khi tính giá thành cuối tháng. Làm thành tuỳ chọn theo đơn vị (Tuỳ chọn đơn vị › Nhập kho thành phẩm sản xuất), mặc định tắt.
+- Mỗi lần báo × thành phẩm một phiếu NK Nợ 155 / Có 154 ghi sổ ngay (CompletionReceipts.cs), kể cả báo cáo công đoạn cuối. Giá tạm tính: nhập tay, hoặc gợi ý từ giá thành định mức / giá thành
+  thực tế gần nhất (thứ tự theo tuỳ chọn); không có giá thì chặn.
+- Tính giá thành: loại Có 154 tạm tính khỏi dở dang, ghi đơn giá thực tế lên chính phiếu đã lập (không có phiếu điều chỉnh), tự tính lại giá xuất kho của tháng; huỷ thì trả về giá tạm tính.
+  Thiếu phiếu tạm tính trong bảng thì không cho tính. Phần hoàn thành chưa nhập kho vẫn vào phiếu nhập cuối tháng.
+- Kiểm tra khoá sổ: còn giá tạm tính là mức cao. MRP / khả năng đáp ứng không tính trùng. Phiếu nhập không sửa / xoá lẻ; xoá lần báo thì xoá phiếu (hàng đã xuất thì chặn).
+- Kiểm thử: tests/live/t297.py, tests/live/ui/erp-304-shot.js, ProvisionalCostTests; 18 kịch bản live liên quan 0 BAD (t150, t149, t209, t206, t205, t200, t194, t190, t203, t039, t178, t176, t290, t208, t140, t032, t036, t175);
+  dotnet test 1612/1612, tsc, guides-check.
+
 ## 16/12/2026 — Sửa lỗi TODO đợt 10 (các mục còn lại làm được không cần quyết định thiết kế)
 - Gia công ngoài: chọn lô NVL bằng tay ở giao / nhận lại, NVL tiêu hao của lần nhận, từng cách xử lý khi quyết toán (LotPickDialog.tsx; máy chủ thêm `lots` ở dòng quyết toán,
   tự chọn lô chừa phần đã chọn tay ở cách xử lý khác). Không chọn thì vẫn nhập trước xuất trước. Sửa lần nhận giữ các lô đã xuất.

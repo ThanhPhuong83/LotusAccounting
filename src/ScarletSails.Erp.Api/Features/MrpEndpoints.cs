@@ -281,7 +281,8 @@ public static class MrpEndpoints
             select l.item_id as "ItemId", @start::timestamp as "Date", sum(c.quantity) as "Quantity", 'WIP'::text as "Kind",
                    'Đã báo hoàn thành tháng ' || to_char(c.completion_date, 'MM/YYYY') || ', chưa nhập kho (chờ tính giá thành)' as "Source"
             from production_completions c join production_order_lines l on l.id = c.line_id join production_orders o on o.id = c.order_id
-            where o.company_id = @companyId and c.completion_date <= @start::date
+            where o.company_id = @companyId and c.receipt_voucher_id is null -- đã nhập kho khi báo hoàn thành (242): nằm trong tồn kho
+              and c.completion_date <= @start::date
               and date_trunc('month', c.completion_date) > coalesce((select m from last), (date_trunc('month', @start::date) - interval '2 month')::date)
             group by l.item_id, to_char(c.completion_date, 'MM/YYYY')
             """, p, tx));

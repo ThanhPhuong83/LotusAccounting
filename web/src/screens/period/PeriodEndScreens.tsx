@@ -297,7 +297,7 @@ export function PeriodEndScreen() {
 
 type CostEntryRow = { account: string; name: string; job_id: number | null; job_code: string | null; amount: number };
 type PlanProduct = { job_id: number | null; item_id: number; warehouse_id: number | null; bin_id?: number | null; quantity: number; coefficient: number; norm_cost: number | null; amount: number; unit_cost: number;
-  serials?: string[]; completion_id?: number | null; lot_no?: string | null; expiry_date?: string | null };
+  serials?: string[]; completion_id?: number | null; lot_no?: string | null; expiry_date?: string | null; receipt_no?: string | null; provisional_cost?: number | null };
 type PlanPool = {
   job_id: number | null; job_code: string | null; job_name: string | null; wip_before: number; direct_cost: number; shared_cost: number;
   material: number; wip_quantity: number | null; wip_closing: number; total: number; products: PlanProduct[];
@@ -318,11 +318,15 @@ type CostingInfo = {
     stale?: boolean } | null;
   /** Các tháng sau đã tính giá thành (dở dang đầu kỳ phụ thuộc tháng này). */
   later?: { year: number; month: number; stale: boolean }[];
+  /** Phiếu nhập thành phẩm lập khi báo hoàn thành trong tháng, theo giá tạm tính (242). */
+  provisional?: { count: number; amount: number };
 };
 type ProductRow = { item_id: string | null; warehouse_id: string | null; bin_id?: string | null; quantity: number | null; coefficient: number | null; norm_cost: number | null;
   serials?: string[];
   /** Lần báo hoàn thành của lệnh sản xuất (159): thành phẩm theo dõi lô / hạn dùng nhập kho một dòng (một lô) mỗi lần hoàn thành. */
-  completion_id?: number | null; lot_no?: string | null; expiry_date?: string | null };
+  completion_id?: number | null; lot_no?: string | null; expiry_date?: string | null;
+  /** Phiếu nhập kho đã lập khi báo hoàn thành theo giá tạm tính (242) — tính giá thành chỉ thay đơn giá. */
+  receipt_no?: string | null; provisional_cost?: number | null };
 type PoolRow = { job_id: string | null; wip_closing: number | null; wip_quantity: number | null; output_quantity?: number | null; products: ProductRow[] };
 type CostMode = 'simple' | 'job' | 'step';
 /** Gợi ý phương pháp tính giá thành theo số liệu tháng (/costing/suggest). */
@@ -341,7 +345,7 @@ function poolsFromPlan(d: CostingPlan): PoolRow[] {
   const toRow = (p: PlanProduct): ProductRow => ({
     item_id: String(p.item_id), warehouse_id: p.warehouse_id ? String(p.warehouse_id) : null, bin_id: p.bin_id ? String(p.bin_id) : null, quantity: p.quantity,
     coefficient: p.coefficient, norm_cost: p.norm_cost ?? null, serials: p.serials ?? [],
-    completion_id: p.completion_id ?? null, lot_no: p.lot_no ?? null, expiry_date: p.expiry_date ?? null,
+    completion_id: p.completion_id ?? null, lot_no: p.lot_no ?? null, expiry_date: p.expiry_date ?? null, receipt_no: p.receipt_no ?? null, provisional_cost: p.provisional_cost ?? null,
   });
   if (!d.pools?.length) return [{ job_id: null, wip_closing: d.wip_closing, wip_quantity: 0, products: d.products.map(toRow) }];
   return d.pools.map((p) => ({
@@ -439,13 +443,14 @@ export function CostingScreen() {
   async function fromOrders() {
     try {
       const rows = await get<{ job_id: number | null; item_id: number; warehouse_id: number | null; quantity: number; orders: string;
-        completion_id: number | null; lot_no: string | null; expiry_date: string | null }[]>(
+        completion_id: number | null; lot_no: string | null; expiry_date: string | null; receipt_no: string | null; provisional_cost: number | null }[]>(
         '/production-orders/completions', { year, month });
       if (rows.length === 0) return toast('Tháng này chưa có lệnh sản xuất báo hoàn thành.', 'error');
       const toRow = (r: (typeof rows)[number]): ProductRow => {
         const bin = bs.suggest(r.item_id, r.warehouse_id ?? bs.defaultWh, true);
         return { item_id: String(r.item_id), warehouse_id: r.warehouse_id ? String(r.warehouse_id) : null, bin_id: bin ? String(bin) : null,
-          quantity: Number(r.quantity), coefficient: 1, norm_cost: null, completion_id: r.completion_id, lot_no: r.lot_no, expiry_date: r.expiry_date };
+          quantity: Number(r.quantity), coefficient: 1, norm_cost: null, completion_id: r.completion_id, lot_no: r.lot_no, expiry_date: r.expiry_date,
+          receipt_no: r.receipt_no, provisional_cost: r.provisional_cost };
       };
       const orders = [...new Set(rows.flatMap((r) => r.orders.split(', ')))].join(', ');
       if (!byJob) {
@@ -484,8 +489,9 @@ export function CostingScreen() {
   async function runIt() {
     setBusy(true);
     try {
-      await post('/costing/run', body());
-      toast('Đã tính giá thành và nhập kho thành phẩm.');
+      const r = await post<{ repriced: number; warning: string | null }>('/costing/run', body());
+      if (r?.warning) toast(r.warning, 'error');
+      else toast(r?.repriced ? `Đã tính giá thành; ${r.repriced} phiếu nhập giá tạm tính đã lấy giá thực tế, giá vốn trong tháng đã tính lại.` : 'Đã tính giá thành và nhập kho thành phẩm.');
       invalidate();
       await load();
     } catch (e) {
@@ -496,7 +502,7 @@ export function CostingScreen() {
   }
 
   async function undo() {
-    if (!(await confirmDialog('Huỷ kết quả tính giá thành tháng này? Chứng từ kết chuyển và phiếu nhập kho thành phẩm sẽ bị xoá.', { danger: true, okText: 'Huỷ kết quả' }))) return;
+    if (!(await confirmDialog('Huỷ kết quả tính giá thành tháng này? Chứng từ kết chuyển và phiếu nhập kho thành phẩm do tính giá thành lập sẽ bị xoá; phiếu nhập khi báo hoàn thành trở về giá tạm tính (chạy lại Tính giá xuất kho nếu chưa tính lại giá thành ngay).', { danger: true, okText: 'Huỷ kết quả' }))) return;
     try {
       await del(`/costing?year=${year}&month=${month}`);
       toast('Đã huỷ.');
@@ -525,6 +531,9 @@ export function CostingScreen() {
   const suggestSame = !!suggest && suggest.mode === mode && suggest.alloc_method === allocMethod && suggest.wip_method === wipMethod
     && (mode === 'simple' || suggest.shared_basis === basis);
   const setPool = (i: number, patch: Partial<PoolRow>) => setPools(pools.map((p, k) => (k === i ? { ...p, ...patch } : p)));
+  /** Hệ số / giá định mức: dòng theo lần báo hoàn thành thì áp cho mọi dòng cùng thành phẩm của nhóm (một thành phẩm một hệ số). */
+  const setRate = (i: number, j: number, patch: Partial<ProductRow>) => setPools((cur) => cur.map((p, k) => (k !== i ? p : {
+    ...p, products: p.products.map((x, n) => (n === j || (p.products[j].completion_id && x.completion_id && x.item_id === p.products[j].item_id) ? { ...x, ...patch } : x)) })));
   const setProd = (i: number, j: number, patch: Partial<ProductRow>) =>
     setPool(i, { products: pools[i].products.map((p, k) => (k === j ? { ...p, ...patch } : p)) });
 
@@ -697,27 +706,32 @@ export function CostingScreen() {
                         const r = k >= 0 ? pp?.products[k] : undefined;
                         return (
                           <tr key={j}>
-                            <td className="w-220"><Combo value={p.item_id} options={itemOpts} disabled={off} placeholder="Chọn thành phẩm"
-                              onChange={(v) => { const b = bs.suggest(v ? Number(v) : null, whOfRow(p), true); setProd(i, j, { item_id: v, bin_id: b ? String(b) : null, completion_id: null, lot_no: null, expiry_date: null }); }} />
-                              {(p.completion_id || p.lot_no) && (
+                            <td className="w-220"><Combo value={p.item_id} options={itemOpts} disabled={off || !!p.receipt_no} placeholder="Chọn thành phẩm"
+                              onChange={(v) => { const b = bs.suggest(v ? Number(v) : null, whOfRow(p), true); setProd(i, j, { item_id: v, bin_id: b ? String(b) : null, completion_id: null, lot_no: null, expiry_date: null, receipt_no: null, provisional_cost: null }); }} />
+                              {p.receipt_no && (
+                                <div className="acc-hint" style={{ whiteSpace: 'normal' }} data-testid="costing-receipt" title="Đã nhập kho khi báo hoàn thành — tính giá thành chỉ thay đơn giá tạm tính bằng giá thực tế">
+                                  Đã nhập kho {p.receipt_no} · giá tạm tính {fmtMoney(p.provisional_cost ?? 0, 2)}
+                                </div>
+                              )}
+                              {(p.lot_no || (p.completion_id && !p.receipt_no)) && (
                                 <div className="acc-hint" data-testid="costing-lot" title="Nhập kho theo lần báo hoàn thành của lệnh sản xuất — giữ đúng số lượng của lần hoàn thành">
                                   Lô {p.lot_no ?? 'tự sinh'}{p.expiry_date ? ` · HSD ${fmtDate(p.expiry_date)}` : ''}{p.completion_id ? ' · theo lần báo hoàn thành' : ''}
                                 </div>
                               )}</td>
-                            <td style={{ minWidth: 110 }}><Combo value={p.warehouse_id} options={whOpts} disabled={off} placeholder="Kho chính" showValue allowClear
+                            <td style={{ minWidth: 110 }}><Combo value={p.warehouse_id} options={whOpts} disabled={off || !!p.receipt_no} placeholder="Kho chính" showValue allowClear
                               onChange={(v) => { const b = bs.suggest(p.item_id ? Number(p.item_id) : null, v ? Number(v) : bs.defaultWh, true); setProd(i, j, { warehouse_id: v, bin_id: b ? String(b) : null }); }} /></td>
-                            {bs.hasBins && <td style={{ minWidth: 100 }}>{bs.whHasBins(whOfRow(p))
+                            {bs.hasBins && <td style={{ minWidth: 100 }}>{!p.receipt_no && bs.whHasBins(whOfRow(p))
                               ? <Combo value={p.bin_id ?? null} options={bs.options(whOfRow(p), p.item_id ? Number(p.item_id) : null, p.bin_id ? Number(p.bin_id) : null)} disabled={off}
                                   placeholder="Chưa xếp vị trí" showValue allowClear dropdownWidth={300} onChange={(v) => setProd(i, j, { bin_id: v })} />
                               : <span className="muted small">—</span>}</td>}
-                            <td className="r"><MoneyInput value={p.quantity} decimals={3} onChange={(v) => setProd(i, j, { quantity: v })} disabled={off} /></td>
+                            <td className="r"><MoneyInput value={p.quantity} decimals={3} onChange={(v) => setProd(i, j, { quantity: v })} disabled={off || !!p.receipt_no} /></td>
                             <td className="r">
                               {allocMethod === 'norm'
-                                ? <MoneyInput value={p.norm_cost} decimals={2} onChange={(v) => setProd(i, j, { norm_cost: v })} disabled={off}
+                                ? <MoneyInput value={p.norm_cost} decimals={2} onChange={(v) => setRate(i, j, { norm_cost: v })} disabled={off}
                                     placeholder={r?.norm_cost ? `${fmtMoney(r.norm_cost, 2)} (danh mục)` : 'Theo danh mục'} />
-                                : <MoneyInput value={p.coefficient} decimals={2} onChange={(v) => setProd(i, j, { coefficient: v })} disabled={off} />}
+                                : <MoneyInput value={p.coefficient} decimals={2} onChange={(v) => setRate(i, j, { coefficient: v })} disabled={off} />}
                             </td>
-                            {pool.products.some((x) => isSerial(x.item_id)) && <td>{isSerial(p.item_id)
+                            {pool.products.some((x) => isSerial(x.item_id)) && <td>{isSerial(p.item_id) && !p.receipt_no
                               ? <button type="button" className={'link-btn small ' + ((p.serials ?? []).length === Number(p.quantity ?? 0) ? 'link' : 'text-err')}
                                   disabled={off} onClick={() => setSerialOf({ pool: i, row: j })}>{(p.serials ?? []).length}/{fmtMoney(p.quantity ?? 0, 0)}</button>
                               : <span className="muted small">—</span>}</td>}
@@ -735,6 +749,12 @@ export function CostingScreen() {
               );
             })}
             {!off && byJob && <button className="btn btn-sm" onClick={() => setPools([...pools, emptyPool()])}><Plus size={13} /> {steps ? 'Thêm bước' : 'Thêm vụ việc'}</button>}
+            {!off && !!info?.provisional?.count && (
+              <div className="check-strip" data-testid="costing-provisional">
+                {info.provisional.count} phiếu nhập thành phẩm đã lập khi báo hoàn thành theo giá tạm tính ({fmtMoney(info.provisional.amount)} đ). Bấm Lấy SL hoàn thành từ lệnh sản xuất để đưa đủ
+                vào bảng; tính giá thành sẽ thay giá tạm tính bằng giá thực tế và tính lại giá vốn hàng đã xuất trong tháng.
+              </div>
+            )}
             <div className="row-inline costing-actions">
               {off ? (
                 <>

@@ -156,6 +156,8 @@ public static class PeriodCloseCheckEndpoints
         var intra = await IntraService.IssuesAsync(conn, companyId, from, to);
         var construction = (await ConstructionEndpoints.DueAsync(conn, companyId, to)).Select(x => x.Code).ToList();
 
+        var provisional = await CompletionReceipts.MonthAsync(conn, null, companyId, year, month);
+
         var facts = new CloseCheckFacts
         {
             Year = year, Month = month,
@@ -166,6 +168,8 @@ public static class PeriodCloseCheckEndpoints
             ResidualValue = residual.Count, ResidualAmount = residual.Sum(Math.Abs),
             CostDirtyFrom = cost.Dirty, RecalcAt = cost.At, AverageOut = outs.Average, OtherOut = outs.Other,
             Jobs = jobs, ProductionCost = production,
+            ProvisionalReceipts = provisional.Count,
+            ProvisionalAmount = provisional.Sum(r => decimal.Round(r.Quantity * r.UnitCost, 0, MidpointRounding.AwayFromZero)),
             PartnerGaps = partnerGaps, PartnerGapEntries = partnerGapEntries,
             StockGaps = stockGaps, StockAccounts = stockGaps.Count,
             Anomalies = anomalies,

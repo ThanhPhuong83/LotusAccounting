@@ -40,6 +40,7 @@ export type CompanySettings = {
   qc_pending_available?: boolean;
   /** Mẫu số lô tự sinh (159): tiền tố + phần ngày nhập + số tự tăng. */
   lot_no_prefix?: string; lot_no_date?: string; lot_no_digits?: number;
+  completion_receipt?: boolean; completion_price?: 'standard' | 'last';
   /** Chiết khấu thương mại theo doanh số (157): TK ghi Nợ khoản chiết khấu cho khách; TK Nợ / Có trích trước hằng tháng (trống = không trích).
    *  Gửi chuỗi rỗng để bỏ chọn (null = giữ nguyên). */
   rebate_sale_account?: string | null;
@@ -234,6 +235,24 @@ export function CompanySettingsScreen() {
             <label className="fld fld-check span2"><input type="checkbox" data-testid="qc-pending-available" checked={s.qc_pending_available ?? false} disabled={!canEdit}
               onChange={(e) => set({ qc_pending_available: e.target.checked })} /> Tính hàng chờ kiểm là đủ hàng khi xét khả năng đáp ứng đơn bán / MRP
               (hàng không đạt luôn bị loại)</label>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Nhập kho thành phẩm sản xuất</div>
+          <div className="form-grid">
+            <label className="fld fld-check span2">
+              <input type="checkbox" data-testid="completion-receipt" checked={!!s.completion_receipt} disabled={!canEdit} onChange={(e) => set({ completion_receipt: e.target.checked })} />
+              Nhập kho ngay khi báo hoàn thành lệnh sản xuất (giá tạm tính)
+            </label>
+            <label className="fld"><span>Giá tạm tính gợi ý</span>
+              <select className="inp" data-testid="completion-price" value={s.completion_price ?? 'standard'} disabled={!canEdit || !s.completion_receipt}
+                onChange={(e) => set({ completion_price: e.target.value as 'standard' | 'last' })}>
+                <option value="standard">Giá thành định mức, không có thì giá thành gần nhất</option>
+                <option value="last">Giá thành gần nhất, không có thì giá thành định mức</option>
+              </select></label>
+            <span className="muted small span3">
+              Bật: mỗi lần báo hoàn thành lập và ghi sổ ngay một phiếu nhập Nợ TK thành phẩm / Có 154 theo giá tạm tính, bán / giao được ngay trong tháng; khi tính giá thành
+              tháng, chính các phiếu đó lấy giá thành thực tế và giá vốn hàng đã xuất được tính lại. Tắt: thành phẩm nhập kho ngày cuối tháng khi tính giá thành.
+              Áp dụng cho lần báo hoàn thành từ khi đổi; nên đổi vào đầu tháng.
+            </span>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Số lô tự sinh</div>
           <div className="form-grid">

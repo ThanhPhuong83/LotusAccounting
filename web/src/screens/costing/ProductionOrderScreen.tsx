@@ -4,10 +4,12 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
+import { useBinStock } from '../../lib/binStock';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
+import { SerialPickDialog } from '../trade/SerialPickDialog';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import type { TradePrefill } from '../trade/TradeEditor';
 import { DatesDialog, OrderOpsDialog, ReportDialog, closeOp, useOpColumns, type Op, type OpReport } from './OperationsScreen';
@@ -26,7 +28,9 @@ type Material = { item_id: number; item_code: string; item_name: string; unit: s
 type Completion = { id: number; line_id: number; completion_date: string; quantity: number; note: string | null; item_code: string; item_name: string; unit: string;
   created_by_name: string | null;
   /** Lô thành phẩm của lần hoàn thành (159); phiếu nhập kho thành phẩm (tính giá thành) đã nhận lô. */
-  lot_no: string | null; expiry_date: string | null; receipt_no: string | null };
+  lot_no: string | null; expiry_date: string | null; receipt_no: string | null;
+  /** Phiếu nhập lập ngay khi báo hoàn thành (242): giá tạm tính, đơn giá đang ghi, tháng đã tính giá thành. */
+  receipt_voucher_id: number | null; provisional_cost: number | null; unit_cost: number | null; costed: boolean };
 type LinkedVoucher = { id: number; voucher_type: string; voucher_no: string; voucher_date: string; description: string | null; status: string; amount: number | null };
 type Detail = Omit<OrderRow, 'products' | 'planned' | 'completed' | 'overdue' | 'voucher_count'> & {
   lines: Line[]; materials: Material[]; completions: Completion[]; vouchers: LinkedVoucher[];
@@ -136,7 +140,10 @@ export function ProductionOrderScreen() {
     { key: 'quantity', title: 'Số lượng', type: 'number', decimals: 3, width: 110, total: true },
     { key: 'lot_no', title: 'Số lô', width: 120 },
     { key: 'expiry_date', title: 'Hạn dùng', type: 'date', width: 100 },
-    { key: 'receipt_no', title: 'Phiếu nhập kho', width: 120 },
+    { key: 'receipt_no', title: 'Phiếu nhập kho', width: 120,
+      render: (r) => (r.receipt_voucher_id ? <button type="button" className="link-btn" onClick={() => openTradeVoucher('NK', r.receipt_voucher_id!)}>{r.receipt_no}</button> : r.receipt_no) },
+    { key: 'provisional_cost', title: 'Giá tạm tính', type: 'money', decimals: 2, width: 110 },
+    { key: 'actual_cost', title: 'Giá thành thực tế', type: 'money', decimals: 2, width: 120, value: (r) => (r.receipt_voucher_id && r.costed ? r.unit_cost : null) },
     { key: 'note', title: 'Ghi chú', width: 200 },
     { key: 'created_by_name', title: 'Người báo', width: 140 },
   ], []);
@@ -174,7 +181,7 @@ export function ProductionOrderScreen() {
     }
   }
   async function removeCompletion(c: Completion) {
-    if (!(await confirmDialog(`Xoá lần báo hoàn thành ${fmtMoney(c.quantity, 3)} ${c.unit} ${c.item_code} ngày ${fmtDate(c.completion_date)}?`))) return;
+    if (!(await confirmDialog(`Xoá lần báo hoàn thành ${fmtMoney(c.quantity, 3)} ${c.unit} ${c.item_code} ngày ${fmtDate(c.completion_date)}?${c.receipt_voucher_id ? ` Phiếu nhập kho ${c.receipt_no} cũng bị xoá.` : ''}`))) return;
     try {
       await del(`/production-orders/completions/${c.id}`);
       toast('Đã xoá.');
@@ -376,6 +383,9 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
   );
 }
 
+/** Giá tạm tính gợi ý khi đơn vị nhập kho thành phẩm ngay lúc báo hoàn thành (242). */
+export type ProvisionalCosts = { enabled: boolean; lines: { line_id: number; unit_cost: number | null; source: string | null }[] };
+
 function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: () => void; onDone: () => void }) {
   // Thành phẩm có công đoạn (162) báo hoàn thành bằng báo cáo công đoạn cuối.
   const plain = order.lines.filter((l) => !order.operations.some((o) => o.line_id === l.id));
@@ -389,12 +399,28 @@ function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: 
   // Thành phẩm theo dõi lô / hạn dùng (159): mỗi lần hoàn thành là một lô — số lô trống thì tự sinh theo mẫu ở Tuỳ chọn đơn vị.
   const flags = (itemId: number) => { const it = items.find((x) => x.id === itemId); return { lot: !!it?.track_lot, exp: !!it?.track_expiry }; };
   const anyLot = plain.some((l) => flags(l.item_id).lot || flags(l.item_id).exp);
+  // Nhập kho ngay khi báo hoàn thành (242): giá tạm tính, serial, vị trí của phiếu nhập.
+  const [prov, setProv] = useState<ProvisionalCosts | null>(null);
+  const [rec, setRec] = useState<Record<number, { unit_cost: number | null; serials: string[]; bin_id: number | null }>>({});
+  const [serialOf, setSerialOf] = useState<number | null>(null);
+  const recOf = (id: number) => rec[id] ?? { unit_cost: null, serials: [], bin_id: null };
+  const setRecOf = (id: number, p: Partial<ReturnType<typeof recOf>>) => setRec((m) => ({ ...m, [id]: { ...(m[id] ?? { unit_cost: null, serials: [], bin_id: null }), ...p } }));
+  useEffect(() => {
+    get<ProvisionalCosts>(`/production-orders/${order.id}/provisional-costs`, { date }).then(setProv, (e) => setErr(errorText(e)));
+  }, [order.id, date]);
+  const receive = !!prov?.enabled;
+  const bs = useBinStock(date);
+  const wh = order.finished_warehouse_id ?? bs.defaultWh;
+  const bins = receive && bs.whHasBins(wh);
+  const isSerial = (itemId: number) => !!items.find((x) => x.id === itemId)?.track_serial;
+  const anySerial = receive && plain.some((l) => isSerial(l.item_id));
   async function save() {
     if (!date) return setErr('Nhập ngày hoàn thành.');
     const lines = plain.filter((l) => (qty[l.id] ?? 0) > 0).map((l) => ({
       line_id: l.id, quantity: qty[l.id], note: note || null,
       lot_no: flags(l.item_id).lot || flags(l.item_id).exp ? (lot[l.id]?.lot_no ?? '').trim() || null : null,
       expiry_date: flags(l.item_id).exp ? lot[l.id]?.expiry_date ?? null : null,
+      ...(receive ? { unit_cost: recOf(l.id).unit_cost, serials: isSerial(l.item_id) ? recOf(l.id).serials : null, bin_id: bins ? recOf(l.id).bin_id : null } : {}),
     }));
     if (lines.length === 0) return setErr('Nhập số lượng hoàn thành.');
     const noExp = lines.find((x) => flags(plain.find((l) => l.id === x.line_id)!.item_id).exp && !x.expiry_date);
@@ -402,8 +428,8 @@ function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: 
     setBusy(true);
     setErr('');
     try {
-      await post(`/production-orders/${order.id}/completions`, { date, lines });
-      toast('Đã báo hoàn thành.');
+      const r = await post<{ receipts: string[] }>(`/production-orders/${order.id}/completions`, { date, lines });
+      toast(r?.receipts?.length ? `Đã báo hoàn thành và nhập kho ${r.receipts.join(', ')} theo giá tạm tính.` : 'Đã báo hoàn thành.');
       onDone();
     } catch (e) {
       setErr(errorText(e));
@@ -412,9 +438,10 @@ function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: 
     }
   }
   return (
-    <Dialog title={`Báo hoàn thành — lệnh ${order.code}`} onClose={onClose} width={anyLot ? 900 : 680}
+    <Dialog title={`Báo hoàn thành — lệnh ${order.code}`} onClose={onClose} width={Math.min(1180, (anyLot ? 900 : 680) + (receive ? 150 : 0) + (anySerial ? 90 : 0) + (bins ? 150 : 0))}
       footer={<>
-        {err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">Cuối tháng, màn Tính giá thành lấy SL hoàn thành để nhập kho thành phẩm.</span>}
+        {err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">{receive ? 'Lưu là ghi sổ phiếu nhập kho theo giá tạm tính; tính giá thành tháng sẽ thay bằng giá thực tế.'
+          : 'Cuối tháng, màn Tính giá thành lấy SL hoàn thành để nhập kho thành phẩm.'}</span>}
         <button className="btn" onClick={onClose}>Huỷ</button>
         <button className="btn btn-primary" disabled={busy} onClick={save}>Lưu</button>
       </>}>
@@ -424,7 +451,9 @@ function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: 
       </div>
       <table className="mini-table" style={{ marginTop: 10 }}>
         <thead><tr><th>Thành phẩm</th><th className="num">Kế hoạch</th><th className="num">Đã hoàn thành</th><th className="num" style={{ width: 160 }}>Hoàn thành lần này</th>
-          {anyLot && <><th style={{ width: 130 }} title="Số lô thành phẩm của lần hoàn thành — theo dõi lô để trống thì tự sinh">Số lô</th><th style={{ width: 130 }}>Hạn dùng</th></>}</tr></thead>
+          {anyLot && <><th style={{ width: 130 }} title="Số lô thành phẩm của lần hoàn thành — theo dõi lô để trống thì tự sinh">Số lô</th><th style={{ width: 130 }}>Hạn dùng</th></>}
+          {receive && <th style={{ width: 140 }} title="Đơn giá nhập kho tạm tính; trống = giá gợi ý">Giá tạm tính</th>}{anySerial && <th style={{ width: 80 }}>Serial</th>}
+          {bins && <th style={{ width: 140 }}>Để vào vị trí</th>}</tr></thead>
         <tbody>
           {plain.map((l) => {
             const f = flags(l.item_id);
@@ -441,11 +470,27 @@ function CompletionDialog({ order, onClose, onDone }: { order: Detail; onClose: 
                       <td>{f.exp ? <DateInput value={cur.expiry_date} onChange={(v) => setLot((m) => ({ ...m, [l.id]: { ...cur, expiry_date: v } }))} /> : <span className="muted small">—</span>}</td>
                     </>
                   : <><td><span className="muted small">—</span></td><td /></>)}
+                {receive && (() => {
+                  const s = prov!.lines.find((x) => x.line_id === l.id);
+                  return <td data-testid={`cp-cost-${l.item_code}`}><MoneyInput value={recOf(l.id).unit_cost} decimals={2} placeholder={s?.unit_cost ? fmtMoney(s.unit_cost, 2) : 'Nhập giá'}
+                    onChange={(v) => setRecOf(l.id, { unit_cost: v })} /><div className="muted small">{recOf(l.id).unit_cost ? 'nhập tay' : s?.source ?? 'chưa có giá gợi ý'}</div></td>;
+                })()}
+                {anySerial && <td>{isSerial(l.item_id)
+                  ? <button type="button" className={'link-btn small ' + (recOf(l.id).serials.length === Number(qty[l.id] ?? 0) ? 'link' : 'text-err')} onClick={() => setSerialOf(l.id)}>
+                      {recOf(l.id).serials.length}/{fmtMoney(qty[l.id] ?? 0, 0)}</button>
+                  : <span className="muted small">—</span>}</td>}
+                {bins && <td><Combo value={recOf(l.id).bin_id ? String(recOf(l.id).bin_id) : null} options={bs.options(wh, l.item_id, recOf(l.id).bin_id)} showValue allowClear
+                  dropdownWidth={300} placeholder="Vị trí…" onChange={(v) => setRecOf(l.id, { bin_id: v ? Number(v) : null })} /></td>}
               </tr>
             );
           })}
         </tbody>
       </table>
+      {serialOf != null && (() => {
+        const l = plain.find((x) => x.id === serialOf)!;
+        return <SerialPickDialog itemId={l.item_id} itemLabel={l.item_code} mode="in" warehouseId={wh} date={date} voucherId={null} partnerId={null} quantity={Number(qty[l.id] ?? 0)}
+          value={recOf(l.id).serials} onClose={() => setSerialOf(null)} onOk={(s) => { setRecOf(l.id, { serials: s }); setSerialOf(null); }} />;
+      })()}
     </Dialog>
   );
 }

@@ -42,6 +42,9 @@ public sealed record CloseCheckFacts
     public IReadOnlyList<PeriodJobState> Jobs { get; init; } = [];
     /// <summary>Phát sinh Nợ 621, 622, 627 trong tháng (để biết có cần tính giá thành).</summary>
     public decimal ProductionCost { get; init; }
+    /// <summary>Phiếu nhập thành phẩm khi báo hoàn thành (242) trong tháng: số phiếu, giá trị đang ghi sổ.</summary>
+    public int ProvisionalReceipts { get; init; }
+    public decimal ProvisionalAmount { get; init; }
     /// <summary>TK theo dõi đối tượng: số dư phần không gắn đối tượng (Detail = 0, Ledger = phần thiếu).</summary>
     public IReadOnlyList<CloseCheckGap> PartnerGaps { get; init; } = [];
     public int PartnerGapEntries { get; init; }
@@ -166,7 +169,11 @@ public static class CloseCheckRules
         {
             if (j.Job == "costing")
             {
-                if (!j.HasRun && f.ProductionCost > 0)
+                if (!j.HasRun && f.ProvisionalReceipts > 0)
+                    items.Add(new("job-costing", "high", "Thành phẩm nhập kho còn giá tạm tính",
+                        $"{f.ProvisionalReceipts} phiếu nhập thành phẩm lập khi báo hoàn thành ({Money(f.ProvisionalAmount)} đ) chưa lấy giá thành thực tế — tính giá thành trước khi khoá sổ.",
+                        f.ProvisionalReceipts, f.ProvisionalAmount, "costing/run"));
+                else if (!j.HasRun && f.ProductionCost > 0)
                     items.Add(new("job-costing", "warn", "Chưa tính giá thành sản phẩm",
                         $"Chi phí sản xuất trong tháng {Money(f.ProductionCost)} đ (621, 622, 627) chưa kết chuyển vào giá thành.",
                         1, f.ProductionCost, "costing/run"));

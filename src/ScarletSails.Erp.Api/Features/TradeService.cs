@@ -116,6 +116,8 @@ public sealed class TradeService(Db db)
             throw new ErpException($"Phiếu này do biên bản kiểm kê {kk} lập — hãy Huỷ xử lý ở màn Kiểm kê kho.", 409);
         // Gia công ngoài (161): chứng từ do lệnh gia công lập chỉ sửa / xoá qua màn Gia công ngoài.
         await SubcontractEndpoints.EnsureVoucherFreeAsync(conn, tx, id);
+        // Nhập kho thành phẩm theo lần báo hoàn thành (242).
+        await CompletionReceipts.EnsureVoucherFreeAsync(conn, tx, id);
     }
 
     /// <summary>Dựng lại chứng từ hàng hoá trong giao dịch có sẵn (lệnh lắp ráp đổi đơn giá phiếu nhập sau khi tính giá xuất kho).</summary>

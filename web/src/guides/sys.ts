@@ -471,6 +471,7 @@ Các tuỳ chọn nghiệp vụ của đơn vị đang làm việc: kỳ kê kha
 - Đối chiếu hoá đơn mua với đơn mua: chặn thanh toán khi lệch, dung sai giá / số lượng (%).
 - Khả năng đáp ứng đơn bán: bật kiểm tra, số ngày nhắc.
 - Kiểm tra chất lượng khi nhập: loại chứng từ cần kiểm; hàng chờ kiểm có tính là đủ hàng không.
+- Nhập kho thành phẩm sản xuất: tích Nhập kho ngay khi báo hoàn thành lệnh sản xuất để bán, giao được hàng ngay trong tháng theo giá tạm tính; Giá tạm tính gợi ý chọn lấy giá thành định mức ([[costing/standard-costs]]) hay giá thành tháng gần nhất trước. Không tích thì thành phẩm vào kho ngày cuối tháng ở [[costing/run]]. Nên đổi vào đầu tháng.
 - Số lô tự sinh: tiền tố, phần ngày, số chữ số.
 - Chiết khấu thương mại theo doanh số: tài khoản quyết toán, tài khoản trích trước Nợ / Có.
 - Tệp đính kèm: hạn mức dung lượng (MB) của đơn vị.
