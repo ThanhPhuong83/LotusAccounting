@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 16/12/2026 — Tài liệu kiểm thử
+- Bổ sung [9 tình huống cần kiểm tra](docs/REVIEW_LUONG_DU_LIEU_20261216.md) về hóa đơn, kho, ngân hàng, công nợ và thuế. Chưa thay đổi chức năng.
+
 ## 16/12/2026 — Agent dòng tiền
 - Agent mới báo trước ngày thiếu tiền hoặc tồn quỹ xuống dưới mức muốn giữ, kèm khoản chi phải đúng hạn, khoản nhà cung cấp có thể xin giãn, nợ quá hạn cần đòi.
 - Đề xuất khoản nhà cung cấp nên trả trước, sau khi dành tiền cho lương, thuế, nợ vay; nhắc nợ vay đến hạn.

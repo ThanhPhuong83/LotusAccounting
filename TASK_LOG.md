@@ -1,5 +1,8 @@
 # TASK LOG
 
+## 16/12/2026 — Bàn giao rà soát luồng dữ liệu
+- [LD01–LD09](docs/REVIEW_LUONG_DU_LIEU_20261216.md) ghi cách tái hiện và tiêu chí kiểm thử từ mốc `ed905e3`. Chưa sửa nghiệp vụ hoặc dữ liệu. Khi bàn giao, 1.758 kiểm thử .NET và TypeScript đạt, chưa chạy live cho các tình huống này.
+
 ## 16/12/2026 — Agent Dòng tiền (không đổi CSDL)
 - `CashWatchRules`, `CashWatchAgent`. Số liệu từ `CashForecastEndpoints.LoadAsync` (tách từ màn Dự báo dòng tiền), thói quen trả chậm từ `DebtCollectAgent.UsualLateAsync`, lời hẹn từ `debt_promises`.
 - Thận trọng hơn màn dự báo: khoản thu quá hạn không coi là thu ngay. Khoản nhà cung cấp chỉ đề xuất trả khi sau đó không ngày nào trong khoảng xem trước xuống dưới mức tối thiểu.

@@ -1,5 +1,7 @@
 # PROJECT MEMORY — Scarlet Sails ERP
 
+Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công nợ và tờ khai được ghi tại [LD01–LD09](docs/REVIEW_LUONG_DU_LIEU_20261216.md).
+
 ## Kiến trúc
 - Repo riêng, độc lập với HRM (`D:\Aplication\Lotus-System`); chỉ dùng chung công nghệ + bảng màu.
 - API .NET 10 minimal API, Npgsql + Dapper (không EF). JSON **snake_case** cả vào lẫn ra

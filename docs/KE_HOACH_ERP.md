@@ -1,5 +1,7 @@
 # Kế hoạch phát triển Scarlet Sails ERP
 
+Ưu tiên kiểm tra tính nhất quán dữ liệu trước khi mở rộng tự ghi sổ theo [danh sách LD01–LD09](REVIEW_LUONG_DU_LIEU_20261216.md).
+
 Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch toán vào lõi kế toán** (bảng `vouchers`,
 `voucher_lines`, `ledger_entries`), nên sổ sách và báo cáo tài chính dùng chung một nguồn số liệu.
 

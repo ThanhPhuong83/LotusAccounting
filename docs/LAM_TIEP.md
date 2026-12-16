@@ -1,5 +1,7 @@
 # LÀM TIẾP — bàn giao cho phiên làm việc mới
 
+**Việc chờ xử lý** — [Rà soát luồng dữ liệu LD01–LD09](REVIEW_LUONG_DU_LIEU_20261216.md). Ba tình huống đã tái hiện ở lớp nghiệp vụ, sáu tình huống cần xác nhận. Xem danh sách P0 trước khi bật tự ghi sổ.
+
 Tài liệu này gom mọi thứ cần để mở riêng thư mục `D:\Aplication\LotusAccounting` và làm tiếp Scarlet Sails ERP,
 không cần tới repo HRM (`D:\Aplication\Lotus-System`). Đọc kèm: AGENTS.md, PROJECT_MEMORY.md (kiến trúc, nghiệp vụ),
 TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOACH_ERP.md (lộ trình).
