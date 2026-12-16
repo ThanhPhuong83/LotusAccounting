@@ -393,9 +393,10 @@ Tìm hoá đơn mua có thuế GTGT (hoá đơn mua hàng, dòng thuế Nợ 133
 - Chuyển khoản: giấy báo nợ đã đối trừ, hoặc hoá đơn ghi thẳng Có TK 112.
 - Tiền mặt: phiếu chi đã đối trừ, hoặc hoá đơn ghi thẳng Có TK 111.
 - Bù trừ / khác: đối trừ bằng chứng từ khác, ví dụ phiếu kế toán bù trừ công nợ, trả lại hàng.
+- Qua tạm ứng: dòng thuế ghi Có TK 141 (nhân viên trả người bán bằng tiền tạm ứng). Phần mềm không biết nhân viên trả bằng cách nào nên chỉ nhắc xem chứng từ.
 - Chưa trả = tổng thanh toán trừ các phần trên.
 - Thuế có thể không được khấu trừ = Thuế GTGT × tỷ lệ phần trả tiền mặt trên tổng thanh toán.
-- Tình trạng: Có trả tiền mặt (tô màu), Chưa thanh toán hết, Đã chuyển khoản / bù trừ.
+- Tình trạng: Có trả tiền mặt (tô màu), Chưa thanh toán hết, Trả qua tạm ứng — kiểm chứng từ, Đã chuyển khoản / bù trừ.
 - Cùng ngày, cùng người bán: chỉ có số khi hoá đơn dưới ngưỡng nhưng tổng các hoá đơn cùng ngày hoá đơn, cùng người bán (theo MST, không có MST thì theo tên) từ ngưỡng trở lên.
 - Dòng thuế trên phiếu chi tính là trả tiền mặt, trên giấy báo nợ là chuyển khoản; có hoá đơn riêng trên dòng thì kê theo hoá đơn đó.
 - Chi phí mua chịu: dòng thuế Nợ 133 / Có 331 trên phiếu kế toán, chứng từ chi phí mua hàng, chứng từ nhận hoá đơn về sau. Số đã trả lấy theo đối trừ (hoá đơn về sau: đối trừ với hoá đơn mua gốc). Một chứng từ có nhiều hoá đơn hoặc khoản phải trả khác của cùng người bán thì số đã trả chia theo tỷ lệ tổng thanh toán. Dòng ghi Có 111 tính là tiền mặt, Có 112 là chuyển khoản.
@@ -403,7 +404,9 @@ Tìm hoá đơn mua có thuế GTGT (hoá đơn mua hàng, dòng thuế Nợ 133
 
 # Lưu ý
 ! Phần mềm không tự giảm thuế đầu vào trên [[tax/vat-return]]. Phần không đủ điều kiện phải do kế toán điều chỉnh.
-! Dòng thuế ghi Có tài khoản khác 331, 111, 112 (ví dụ quyết toán tạm ứng Có 141) và thuế trên chi phí mua khai ngay trong hoá đơn mua hàng không hiện ở đây; soát riêng ở [[tax/vat-in]].
+! Trả qua nhân viên vẫn được khấu trừ khi có quy chế / uỷ quyền, nhân viên trả người bán không dùng tiền mặt và đơn vị hoàn lại cho nhân viên không dùng tiền mặt. Lưu sao kê của nhân viên kèm hoá đơn.
+- Chi phí mua khai ngay trong hoá đơn mua hàng: tiền trả bên vận chuyển, bốc xếp không tính là tiền trả người bán hàng; cùng người bán thì chia theo tỷ lệ. Chi phí có thuế GTGT phải lập ở [[purchase/costs]].
+- Dòng thuế ghi Có tài khoản khác 331, 111, 112, 141 không hiện ở đây; soát riêng ở [[tax/vat-in]].
 - Hoá đơn cộng cùng ngày chỉ để nhắc xem xét thuế GTGT; gợi ý loại chi phí khi tính thuế TNDN vẫn xét từng hoá đơn từ ngưỡng.
 - Hoá đơn chưa trả chưa tính là rủi ro; khi đến hạn phải trả không dùng tiền mặt.
 - Phần chi phí trả tiền mặt tương ứng được gợi ý loại khi tính thuế TNDN ở [[tax/cit]], nút Gợi ý từ sổ sách.

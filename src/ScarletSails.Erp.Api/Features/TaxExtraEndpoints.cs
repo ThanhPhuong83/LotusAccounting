@@ -15,12 +15,12 @@ public static class TaxExtraEndpoints
     private sealed record GlVat(long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? Description, decimal Vat);
     private sealed record Purchase(long Id, string VoucherNo, DateTime VoucherDate, string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName,
         string? TaxCode, string? HeaderAccount, decimal Total, decimal Vat, string VoucherType, DateTime PostingDate);
-    private sealed record Paid(long InvoiceId, string PayType, string? PayNo, decimal Amount);
     /// <summary>Phần của một hoá đơn chi phí mua chịu: DebtId = chứng từ mang công nợ (hoá đơn mua gốc nếu là chứng từ nhận hoá đơn).</summary>
     private sealed record CreditPiece(long Id, string VoucherNo, DateTime VoucherDate, string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName,
         string? TaxCode, decimal Total, decimal Vat, string VoucherType, DateTime PostingDate, string Account, int? PartnerId, long DebtId);
     private sealed record PartnerPaid(long InvoiceId, string Account, int PartnerId, string PayType, string? PayNo, decimal Amount);
-    private sealed record Settled(decimal Bank, decimal Cash, decimal Other, decimal Unpaid, List<string> PayNos);
+    /// <param name="Advance">Trả qua tạm ứng của nhân viên (Có 141): phải xem chứng từ nhân viên trả người bán.</param>
+    private sealed record Settled(decimal Bank, decimal Cash, decimal Other, decimal Unpaid, List<string> PayNos, decimal Advance = 0);
 
     /// <summary>
     /// Bảng kê 01/TNDN: (1) hoá đơn mua hàng (MH, không nhập khẩu) không có số hoá đơn — dòng hàng và chi phí mua của cùng người bán; (2) chứng từ chi phí
@@ -216,13 +216,14 @@ public static class TaxExtraEndpoints
 
     internal sealed record NoncashRow(long VoucherId, string VoucherNo, DateTime VoucherDate, string? InvoiceNo, DateTime? InvoiceDate, string? PartnerName,
         string? TaxCode, decimal Total, decimal Vat, decimal PaidBank, decimal PaidCash, decimal PaidOther, decimal Unpaid, string Status, string Payments, decimal VatAtRisk,
-        string VoucherType, decimal SameDayTotal);
+        string VoucherType, decimal SameDayTotal, decimal PaidAdvance = 0);
 
     /// <summary>
     /// Hoá đơn mua có thuế, tổng từ ngưỡng: phần đã trả chuyển khoản / tiền mặt / khác, còn nợ (theo đối trừ đích danh và TK đầu chứng từ).
     /// Gồm hoá đơn mua hàng (MH) và dòng thuế Nợ 133 ghi trên phiếu chi (tiền mặt) / báo nợ (chuyển khoản) — theo hoá đơn riêng của dòng nếu có.
     /// Gồm cả chi phí mua chịu: dòng thuế Nợ 133 / Có 331 (hoặc Có 111, 112) trên phiếu kế toán (PK), chứng từ chi phí mua (CP), chứng từ nhận hoá đơn (NH —
     /// thanh toán theo hoá đơn mua gốc). Chứng từ có nhiều hoá đơn / khoản phải trả cùng người bán: số đã trả chia theo tỷ lệ tổng thanh toán.
+    /// Gồm cả dòng thuế Có 141 (trả qua tạm ứng — PaidAdvance, trạng thái advance).
     /// Hoá đơn dưới ngưỡng vẫn kê khi tổng các hoá đơn cùng ngày hoá đơn, cùng người bán (MST, không có thì tên) từ ngưỡng (SameDayTotal).
     /// </summary>
     internal static async Task<List<NoncashRow>> NoncashAsync(System.Data.IDbConnection conn, int companyId, DateTime from, DateTime to, decimal min)
@@ -230,7 +231,8 @@ public static class TaxExtraEndpoints
         var invoices = (await conn.QueryAsync<Purchase>("""
             select v.id as "Id", v.voucher_no as "VoucherNo", v.voucher_date::timestamp as "VoucherDate", v.invoice_no as "InvoiceNo",
                    v.invoice_date::timestamp as "InvoiceDate", coalesce(v.partner_name, p.name) as "PartnerName", p.tax_code as "TaxCode",
-                   v.header_account as "HeaderAccount", v.total_amount_vnd as "Total", v.total_vat as "Vat", 'MH' as "VoucherType",
+                   v.header_account as "HeaderAccount", v.total_amount_vnd as "Total",
+                   (select coalesce(sum(t.vat_vnd), 0) from trade_lines t where t.voucher_id = v.id) as "Vat", 'MH' as "VoucherType",
                    v.posting_date::timestamp as "PostingDate"
             from vouchers v left join partners p on p.id = v.partner_id
             where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and v.total_vat > 0
@@ -262,17 +264,21 @@ public static class TaxExtraEndpoints
         decimal Day(Purchase x) => sameDay[(Seller(x), (x.InvoiceDate ?? x.VoucherDate).Date)];
         invoices = all.Where(x => x.Total >= min || Day(x) >= min).OrderBy(x => x.PostingDate).ThenBy(x => x.VoucherNo).ToList();
         var ids = invoices.Where(x => x.VoucherType == "MH").Select(x => x.Id).ToArray();
-        var paid = (await conn.QueryAsync<Paid>("""
-            select s.invoice_voucher_id as "InvoiceId", pv.voucher_type as "PayType", pv.voucher_no as "PayNo", sum(s.amount) as "Amount"
-            from debt_settlements s join vouchers pv on pv.id = s.payment_voucher_id
-            where s.invoice_voucher_id = any(@ids) group by 1, 2, 3
+        // Chỉ lấy tiền trả người bán của hoá đơn; chi phí mua khai trên hoá đơn cùng người bán dùng chung khoản phải trả nên chia theo tỷ lệ.
+        var paid = (await conn.QueryAsync<PartnerPaid>("""
+            select s.invoice_voucher_id as "InvoiceId", s.account as "Account", s.partner_id as "PartnerId", pv.voucher_type as "PayType", pv.voucher_no as "PayNo",
+                   round(sum(s.amount) * least(v.total_amount_vnd / greatest((select sum(e.credit - e.debit) from ledger_entries e
+                       where e.voucher_id = v.id and e.account = s.account and e.partner_id = s.partner_id), v.total_amount_vnd, 1), 1), 0) as "Amount"
+            from debt_settlements s join vouchers pv on pv.id = s.payment_voucher_id join vouchers v on v.id = s.invoice_voucher_id
+            where s.invoice_voucher_id = any(@ids) and s.partner_id = v.partner_id
+            group by s.invoice_voucher_id, s.account, s.partner_id, pv.voucher_type, pv.voucher_no, v.id
             """, new { ids })).ToLookup(x => x.InvoiceId);
         var rows = invoices.Select(v =>
         {
             if (creditPaid.TryGetValue(v, out var cp))
                 return new NoncashRow(v.Id, v.VoucherNo, v.VoucherDate, v.InvoiceNo, v.InvoiceDate, v.PartnerName, v.TaxCode, v.Total, v.Vat,
-                    cp.Bank, cp.Cash, cp.Other, cp.Unpaid, cp.Cash > 0 ? "cash" : cp.Unpaid > 0 ? "unpaid" : "ok", string.Join(", ", cp.PayNos),
-                    cp.Cash > 0 ? decimal.Round(v.Vat * Math.Min(cp.Cash / v.Total, 1), 0) : 0, v.VoucherType, v.Total >= min ? 0 : Day(v));
+                    cp.Bank, cp.Cash, cp.Other, cp.Unpaid, cp.Cash > 0 ? "cash" : cp.Unpaid > 0 ? "unpaid" : cp.Advance > 0 ? "advance" : "ok", string.Join(", ", cp.PayNos),
+                    cp.Cash > 0 ? decimal.Round(v.Vat * Math.Min(cp.Cash / v.Total, 1), 0) : 0, v.VoucherType, v.Total >= min ? 0 : Day(v), cp.Advance);
             var direct = v.HeaderAccount ?? "";
             var cashDirect = direct.StartsWith("111") ? v.Total : 0;
             var bankDirect = direct.StartsWith("112") ? v.Total : 0;
@@ -280,11 +286,12 @@ public static class TaxExtraEndpoints
             var cash = cashDirect + pays.Where(p => p.PayType == "PC").Sum(p => p.Amount);
             var bank = bankDirect + pays.Where(p => p.PayType is "BN").Sum(p => p.Amount);
             var other = pays.Where(p => p.PayType is not ("PC" or "BN")).Sum(p => p.Amount);
-            var unpaid = direct.StartsWith("11") ? 0 : Math.Max(v.Total - cash - bank - other, 0);
-            var status = cash > 0 ? "cash" : unpaid > 0 ? "unpaid" : "ok";
+            var advance = direct.StartsWith("141") ? v.Total : 0;
+            var unpaid = direct.StartsWith("11") || advance > 0 ? 0 : Math.Max(v.Total - cash - bank - other, 0);
+            var status = cash > 0 ? "cash" : unpaid > 0 ? "unpaid" : advance > 0 ? "advance" : "ok";
             return new NoncashRow(v.Id, v.VoucherNo, v.VoucherDate, v.InvoiceNo, v.InvoiceDate, v.PartnerName, v.TaxCode, v.Total, v.Vat,
                 bank, cash, other, unpaid, status, string.Join(", ", pays.Select(p => p.PayNo)),
-                cash > 0 ? decimal.Round(v.Vat * Math.Min(cash / v.Total, 1), 0) : 0, v.VoucherType, v.Total >= min ? 0 : Day(v));
+                cash > 0 ? decimal.Round(v.Vat * Math.Min(cash / v.Total, 1), 0) : 0, v.VoucherType, v.Total >= min ? 0 : Day(v), advance);
         }).ToList();
         return rows;
     }
@@ -308,7 +315,7 @@ public static class TaxExtraEndpoints
             left join partners p on p.id = coalesce(l.partner_id, v.partner_id)
             where v.company_id = @companyId and v.voucher_type in ('PK', 'CP', 'NH') and v.status = 'posted' and v.reversal_of is null
               and not exists (select 1 from vouchers r where r.reversal_of = v.id and r.status = 'posted')
-              and l.debit_account like '133%' and l.credit_account ~ '^(331|111|112)'
+              and l.debit_account like '133%' and l.credit_account ~ '^(331|111|112|141)'
               and v.posting_date between @from::date and @to::date
             group by v.id, p.id, p.name, p.tax_code, i.own, i.other, l.invoice_no, l.invoice_date, l.invoice_partner_name, l.invoice_tax_code,
                      l.credit_account, coalesce(l.debt_voucher_id, v.id)
@@ -332,12 +339,13 @@ public static class TaxExtraEndpoints
         var result = new Dictionary<Purchase, Settled>(ReferenceEqualityComparer.Instance);
         foreach (var g in pieces.GroupBy(x => (x.Id, x.InvoiceNo, x.InvoiceDate, x.PartnerName, x.TaxCode)))
         {
-            decimal bank = 0, cash = 0, other = 0, unpaid = 0;
+            decimal bank = 0, cash = 0, other = 0, unpaid = 0, advance = 0;
             var nos = new List<string>();
             foreach (var x in g)
             {
                 if (x.Account.StartsWith("111")) { cash += x.Total; continue; }
                 if (x.Account.StartsWith("112")) { bank += x.Total; continue; }
+                if (x.Account.StartsWith("141")) { advance += x.Total; continue; }
                 var key = (x.DebtId, x.Account, x.PartnerId ?? 0);
                 var net = nets.GetValueOrDefault(key);
                 var share = net > 0 ? Math.Min(x.Total / net, 1) : 0;
@@ -350,7 +358,7 @@ public static class TaxExtraEndpoints
             }
             var f = g.First();
             result[new Purchase(f.Id, f.VoucherNo, f.VoucherDate, f.InvoiceNo, f.InvoiceDate, f.PartnerName, f.TaxCode, null, g.Sum(x => x.Total), g.Sum(x => x.Vat),
-                f.VoucherType, f.PostingDate)] = new Settled(bank, cash, other, unpaid, nos.Distinct().ToList());
+                f.VoucherType, f.PostingDate)] = new Settled(bank, cash, other, unpaid, nos.Distinct().ToList(), advance);
         }
         return (result.Keys.ToList(), result);
     }

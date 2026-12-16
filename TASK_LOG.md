@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 16/12/2026 — Thanh toán không dùng tiền mặt: khoản trả qua tạm ứng (không đổi CSDL)
+- `TaxExtraEndpoints.NoncashAsync`: chỉ lấy đối trừ của người bán trên hoá đơn; chi phí cùng người bán thì chia theo tỷ lệ; PaidAdvance cho dòng Có 141 (không tính là thuế rủi ro).
+- Kiểm thử: t296, ui/erp-325; chạy lại t034, t039, t293.
+
 ## 16/12/2026 — Sổ chi tiết bán hàng, bảng kê mua vào khi có ngoại tệ (không đổi CSDL)
 - `/trade-vouchers/lines`: unit_price, amount, discount_amount là VND; thêm unit_price_fc, net_fc. Tiền hàng = giá trị ghi sổ + chiết khấu quy đổi để khớp doanh số.
 - Áp cho cả Lãi lỗ theo đơn đặt hàng (dùng chung nguồn).

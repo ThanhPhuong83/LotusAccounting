@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 16/12/2026 — Thanh toán không dùng tiền mặt: khoản trả qua tạm ứng
+- Hoá đơn quyết toán tạm ứng (thuế ghi Có 141) hiện ở màn Hoá đơn mua phải thanh toán không dùng tiền mặt, trạng thái Trả qua tạm ứng — kiểm chứng từ.
+- Tiền trả bên vận chuyển khai trên hoá đơn mua không còn bị tính là tiền trả người bán hàng. Thuế của hoá đơn mua ngoại tệ hiện bằng tiền Việt.
+
 ## 16/12/2026 — Sổ chi tiết bán hàng, bảng kê mua vào khi có ngoại tệ
 - Đơn giá, tiền hàng, chiết khấu của chứng từ ngoại tệ quy ra tiền Việt như các cột khác nên cộng đúng. Kỳ có ngoại tệ thì thêm cột Loại tiền, Tỷ giá, Đơn giá ngoại tệ, Thành tiền ngoại tệ.
 

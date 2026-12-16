@@ -146,6 +146,26 @@ if step == "run":
     r = nc(ir["voucher_id"])
     check(len(r) == 1 and (float(r[0]["total"]), float(r[0]["paid_cash"]), float(r[0]["unpaid"]), float(r[0]["vat_at_risk"])) == (11000000, 11000000, 0, 1000000), f"NH: trả tiền mặt đủ theo hoá đơn mua gốc ({r})")
 
+    # Chi phí mua khai trên hoá đơn mua: tiền trả bên vận chuyển không tính là trả người bán hàng
+    c1 = lambda amt, p, acc="331": {"description": "Van chuyen", "account": acc, "partner_id": p, "amount": amt, "vat_rate": None}
+    nv = call("POST", "/partners", {"code": "NV", "name": "Nhan vien", "is_customer": False, "is_supplier": False, "is_employee": True, "is_active": True})["id"]
+    by = lambda vid, t=5000000: {x["partner_name"]: tuple(float(x[k]) for k in ("total", "vat", "paid_bank", "paid_cash", "paid_advance", "unpaid")) + (x["status"],) for x in nc(vid, threshold=t)}
+    m3 = tv("MH", "2026-03-10", [{"item_id": A, "quantity": 10, "unit_price": 2000000}], n1, inv="0000601", costs=[c1(6000000, n2)])
+    settle_debt(n2, pay("1111", n2, 6000000), m3, 6000000); r = by(m3)
+    check(r == {"NCC N1": (22000000, 2000000, 0, 0, 0, 22000000, "unpaid")}, f"trả tiền mặt bên vận chuyển: hoá đơn hàng vẫn chưa trả ({r})")
+    m4 = tv("MH", "2026-03-11", [{"item_id": A, "quantity": 10, "unit_price": 2000000}], n3, inv="0000602", costs=[c1(10000000, n3)])
+    settle_debt(n3, pay("1121", n3, 16000000), m4, 16000000); r = sorted((float(x["total"]), float(x["paid_bank"]), float(x["unpaid"])) for x in nc(m4))
+    check(r == [(22000000, 11000000, 11000000)], f"cùng người bán: số đã trả chia theo tỷ lệ ({r})")
+    qt = vch("PK", "2026-03-12", [{"debit_account": "6427", "credit_account": "141", "amount": 8000000}, {"debit_account": "1331", "credit_account": "141", "amount": 800000, "vat_rate": 10, "vat_base": 8000000, **inv("0000701", None, "Khach san X", "0101000009")}], nv)
+    r = nc(qt); check(len(r) == 1 and (r[0]["status"], r[0]["partner_name"], float(r[0]["paid_advance"]), float(r[0]["vat_at_risk"])) == ("advance", "Khach san X", 8800000, 0), f"quyết toán tạm ứng: nhắc kiểm chứng từ ({r})")
+
+    # Sổ chi tiết bán hàng: chứng từ ngoại tệ quy ra VND, cộng được với chứng từ VND
+    kx = call("POST", "/partners", {"code": "KX", "name": "Khach USD", "tax_code": None, "is_customer": True, "is_supplier": False, "is_active": True})["id"]
+    hd = tv("HD", "2026-03-25", [{"item_id": A, "quantity": 2, "unit_price": 10.5, "discount_amount": 1.25, "vat_rate": 0}], kx, acc="131", inv="0000801", currency="USD", exchange_rate=25000)
+    l = [x for x in call("GET", "/trade-vouchers/lines?type=HD&from=2026-03-01&to=2026-03-31") if x["voucher_id"] == hd][0]
+    check(tuple(float(l[k]) for k in ("unit_price", "amount", "discount_amount", "net_amount", "unit_price_fc", "net_fc")) == (262500, 525000, 31250, 493750, 10.5, 19.75), f"ngoại tệ: tiền hàng − chiết khấu = doanh số, đều VND ({l})")
+    l = [x for x in call("GET", "/trade-vouchers/lines?type=MH&from=2026-03-01&to=2026-03-31") if x["voucher_id"] == m4][0]; check((float(l["amount"]), l["unit_price_fc"], l["net_fc"]) == (20000000, None, None), "VND: như cũ")
+
     # ---- 2. Thuế GTGT của chi phí mua ở Mua hàng phân tích
     m2 = tv("MH", "2026-02-02", [{"item_id": A, "quantity": 10, "unit_price": 100000}, {"item_id": B2, "quantity": 10, "unit_price": 200000}], n1, inv="0000501")
     src = [int(x) for x in sql(f"select id from trade_lines where voucher_id = {m2} order by line_no").splitlines()]
@@ -173,6 +193,18 @@ if step == "run":
     uid = call("POST", "/users", {"must_change_password": False, "username": "t296v", "full_name": "Nguoi dung T296V", "email": None, "password": "Thu@123456", "role_id": rid,
                                   "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]
     st["user"] = uid; save()
+    # Đổi quyền của vai trò có hiệu lực ngay trên phiên đang mở
+    adm, mine = H["Authorization"], "Bearer " + call("POST", "/auth/login", {"username": "t296v", "password": "Thu@123456"})["token"]
+    def as_user(f):
+        H["Authorization"] = mine
+        try: return f()
+        finally: H["Authorization"] = adm
+    setp = lambda p: call("PUT", f"/roles/{rid}", {"code": "T296V", "name": "Vai tro T296V", "permissions": p})
+    rp = "/tax/noncash-payments?from=2026-03-01&to=2026-03-31"
+    as_user(lambda: call("GET", rp)); setp(["voucher.view"]); as_user(lambda: call("GET", rp, expect=403))
+    check(as_user(lambda: call("GET", "/auth/me"))["user"]["permissions"] == ["voucher.view"], "thu quyền xem báo cáo: mất ngay, không cần đăng nhập lại"); setp(["voucher.view", "report.view"]); as_user(lambda: call("GET", rp))
+    u = {"must_change_password": False, "username": "t296v", "full_name": "Nguoi dung T296V", "email": None, "password": None, "role_id": rid, "is_active": True, "company_ids": [cid]}
+    call("PUT", f"/users/{uid}", {**u, "is_admin": True}); as_user(lambda: call("GET", "/roles")); call("PUT", f"/users/{uid}", {**u, "is_admin": False}); as_user(lambda: call("GET", "/roles", expect=403)); check(True, "bỏ quyền quản trị: mất ngay")
     admin = H["Authorization"]
     prog = lambda: sorted({x["order_id"] for x in call("GET", "/reports/order-progress?kind=SO&from=2026-03-01&to=2026-03-31")})
     check(prog() == sorted(so), "quản trị thấy cả hai đơn")

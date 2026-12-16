@@ -339,11 +339,11 @@ export function CitScreen() {
 
 type NcRow = {
   voucher_id: number; voucher_no: string; voucher_date: string; invoice_no: string | null; invoice_date: string | null; partner_name: string | null; tax_code: string | null;
-  total: number; vat: number; paid_bank: number; paid_cash: number; paid_other: number; unpaid: number; status: 'ok' | 'cash' | 'unpaid'; payments: string; vat_at_risk: number;
+  total: number; vat: number; paid_bank: number; paid_cash: number; paid_other: number; unpaid: number; status: 'ok' | 'cash' | 'unpaid' | 'advance'; paid_advance: number; payments: string; vat_at_risk: number;
   voucher_type: string; same_day_total: number;
 };
 type NcParams = Range & { threshold: number | null; onlyIssues: boolean };
-const NC_STATUS = { ok: 'Đã chuyển khoản / bù trừ', cash: 'Có trả tiền mặt', unpaid: 'Chưa thanh toán hết' };
+const NC_STATUS = { ok: 'Đã chuyển khoản / bù trừ', cash: 'Có trả tiền mặt', unpaid: 'Chưa thanh toán hết', advance: 'Trả qua tạm ứng — kiểm chứng từ' };
 
 export function NonCashPaymentScreen() {
   const [params, setParams] = useState<NcParams>({ ...presetRange('quarter'), threshold: null, onlyIssues: true });
@@ -366,8 +366,9 @@ export function NonCashPaymentScreen() {
     { key: 'paid_bank', title: 'Chuyển khoản', type: 'money', width: 116, total: true },
     { key: 'paid_cash', title: 'Tiền mặt', type: 'money', width: 110, total: true, cellClass: (r) => (r.paid_cash > 0 ? 'text-err' : undefined) },
     { key: 'paid_other', title: 'Bù trừ / khác', type: 'money', width: 110, total: true },
+    { key: 'paid_advance', title: 'Qua tạm ứng', type: 'money', width: 110, total: true },
     { key: 'unpaid', title: 'Chưa trả', type: 'money', width: 110, total: true },
-    { key: 'status', title: 'Tình trạng', width: 170, value: (r) => NC_STATUS[r.status] },
+    { key: 'status', title: 'Tình trạng', width: 200, value: (r) => NC_STATUS[r.status] },
     { key: 'payments', title: 'Chứng từ thanh toán', width: 180 },
     { key: 'same_day_total', title: 'Cùng ngày, cùng người bán', type: 'money', width: 130,
       value: (r) => r.same_day_total || null },
@@ -381,7 +382,7 @@ export function NonCashPaymentScreen() {
       <div className="report-head">
         <h2>HOÁ ĐƠN MUA VÀO PHẢI THANH TOÁN KHÔNG DÙNG TIỀN MẶT</h2>
         <div className="muted">
-          Hoá đơn mua có thuế GTGT (hoá đơn mua hàng, dòng thuế trên phiếu chi / báo nợ, chi phí mua chịu), tổng thanh toán từ {fmtMoney(data?.threshold ?? params.threshold ?? 0)} đồng,
+          Hoá đơn mua có thuế GTGT (hoá đơn mua hàng, dòng thuế trên phiếu chi / báo nợ, chi phí mua chịu, quyết toán tạm ứng), tổng thanh toán từ {fmtMoney(data?.threshold ?? params.threshold ?? 0)} đồng,
           hoặc dưới mức đó nhưng cộng các hoá đơn cùng ngày, cùng người bán từ mức đó · phần trả tiền mặt không đủ điều kiện khấu trừ thuế đầu vào;
           hoá đơn trả chậm phải thanh toán không dùng tiền mặt khi đến hạn.
         </div>
