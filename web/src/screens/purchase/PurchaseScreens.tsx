@@ -19,7 +19,7 @@ function useItemGroupOpts() {
 
 type ReRow = {
   item_id: number; item_code: string; item_name: string; unit: string; group_name: string | null; min_stock: number; max_stock: number;
-  on_hand: number; on_order: number; reserved: number; available: number; suggest_qty: number;
+  on_hand: number; on_order: number; reserved: number; available: number; suggest_qty: number; pending: number;
   supplier_id: number | null; supplier_code: string | null; supplier_name: string | null; unit_price: number | null; last_price: number | null; last_date: string | null;
   /** Lần mua gần nhất theo từng nhà cung cấp (khoá: id NCC; máy chủ có thể trả chuỗi JSON). */
   supplier_prices: Record<string, { price: number; date: string }> | string | null; purchase_price: number | null;
@@ -128,7 +128,7 @@ export function ReorderScreen() {
                     <td><input type="checkbox" aria-label={`Chọn ${r.item_code}`} checked={p.on} onChange={(e) => set(r.item_id, { on: e.target.checked })} /></td>
                     <td>{r.item_code}</td><td>{r.item_name}{r.group_name ? <span className="muted small"> · {r.group_name}</span> : null}</td><td>{r.unit}</td>
                     <td className="num">{fmtMoney(r.on_hand, 0)}</td><td className="num">{fmtMoney(r.on_order, 0)}</td><td className="num">{fmtMoney(r.reserved, 0)}</td>
-                    <td className="num"><b>{fmtMoney(r.available, 0)}</b></td><td className="num">{fmtMoney(r.min_stock, 0)}</td><td className="num">{fmtMoney(r.max_stock, 0)}</td>
+                    <td className="num"><b>{fmtMoney(r.available, 0)}</b>{Number(r.pending) > 0 && <div className="acc-hint text-warn" title="Đơn mua nháp, đề nghị mua chưa đặt: chưa tính vào khả dụng, xem trước khi đặt thêm">chờ {fmtMoney(r.pending, 0)}</div>}</td><td className="num">{fmtMoney(r.min_stock, 0)}</td><td className="num">{fmtMoney(r.max_stock, 0)}</td>
                     <td><Combo value={p.supplier ? String(p.supplier) : null} options={supplierOpts} dropdownWidth={380} onChange={(v) => {
                       // Đổi nhà cung cấp: giá theo lần mua gần nhất từ NCC đó, chưa mua lần nào thì giá mua trong danh mục.
                       const lp = v ? lastOf(r, Number(v)) : null;

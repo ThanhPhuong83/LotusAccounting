@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Agent tồn kho, đặt hàng
+- Agent mới gom hàng dưới tồn tối thiểu theo nhà cung cấp, kèm số ngày đủ dùng; sửa số lượng, giá rồi bấm một nút để lập đơn mua nháp. Không đặt trùng với đơn nháp, đề nghị mua đang có.
+- Báo đơn mua trễ giao, lô hết hạn và sắp hết hạn, hàng tồn lâu, tồn âm, vượt tồn tối đa, hàng sắp hết mà chưa khai tồn tối thiểu.
+- Màn Gợi ý đặt hàng: làm tròn theo số lượng đặt tối thiểu, bội số đặt; hiện lượng đang chờ ở đơn nháp, đề nghị mua.
+
 ## 16/12/2026 — Sửa 9 lỗi luồng dữ liệu
 - Hoá đơn mua: không tự ghi sổ khi thuế tính theo dòng khác hoá đơn, hoặc chứng từ sẽ vượt mức tiền. Không còn bỏ sót hoá đơn mới khi có nhiều việc chờ; sang tháng mới việc chưa xong vẫn mở.
 - Đơn vị tính trên hoá đơn (thùng, kiện…) được quy đổi ra đơn vị kho khi nhập từ tệp, từ ảnh. Chưa có hệ số thì phần mềm hỏi và nhớ cho lần sau.

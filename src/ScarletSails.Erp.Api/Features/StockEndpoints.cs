@@ -365,30 +365,33 @@ public static class StockEndpoints
             var minDays = days ?? 90;
             if (minDays < 0) throw new ErpException("Số ngày không được âm.");
             await using var conn = await db.OpenAsync();
-            return Results.Ok(await conn.QueryAsync("""
-                with stock as (
-                    select item_id, sum(q) as q, sum(v) as v from (
-                        select item_id, quantity as q, value as v from item_openings where company_id = @companyId
-                        union all
-                        select item_id, qty_in - qty_out, value_in - value_out from stock_entries where company_id = @companyId and posting_date <= @d::date
-                    ) x group by item_id having sum(q) > 0
-                ), moves as (
-                    select item_id, max(posting_date) filter (where qty_out > 0) as last_out, max(posting_date) filter (where qty_in > 0) as last_in,
-                           sum(qty_out) filter (where posting_date > @d::date - 365) as out_12m
-                    from stock_entries where company_id = @companyId and posting_date <= @d::date and voucher_type <> 'CK'
-                    group by item_id
-                )
-                select s.item_id, i.code as item_code, i.name as item_name, i.unit, g.name as group_name, s.q as quantity, s.v as value,
-                       m.last_in::timestamp as last_in, m.last_out::timestamp as last_out, coalesce(m.out_12m, 0) as out_12m,
-                       (@d::date - coalesce(m.last_out, m.last_in, c.start_date)) as idle_days,
-                       case when coalesce(m.out_12m, 0) > 0 then round(s.q / (m.out_12m / 12.0), 1) end as months_of_stock
-                from stock s join items i on i.id = s.item_id join companies c on c.id = i.company_id
-                left join item_groups g on g.id = i.group_id left join moves m on m.item_id = s.item_id
-                where (@d::date - coalesce(m.last_out, m.last_in, c.start_date)) >= @minDays and (@groupId::int is null or i.group_id = @groupId)
-                order by s.v desc
-                """, new { companyId = ctx.CompanyId(), d, minDays, groupId }));
+            return Results.Ok(await conn.QueryAsync(SlowSql, new { companyId = ctx.CompanyId(), d, minDays, groupId }));
         }).RequirePerm(Perm.ReportView);
     }
+
+    /// <summary>Hàng còn tồn mà không xuất từ @minDays ngày (màn Hàng chậm luân chuyển và agent Tồn kho dùng chung).</summary>
+    internal const string SlowSql = """
+        with stock as (
+            select item_id, sum(q) as q, sum(v) as v from (
+                select item_id, quantity as q, value as v from item_openings where company_id = @companyId
+                union all
+                select item_id, qty_in - qty_out, value_in - value_out from stock_entries where company_id = @companyId and posting_date <= @d::date
+            ) x group by item_id having sum(q) > 0
+        ), moves as (
+            select item_id, max(posting_date) filter (where qty_out > 0) as last_out, max(posting_date) filter (where qty_in > 0) as last_in,
+                   sum(qty_out) filter (where posting_date > @d::date - 365) as out_12m
+            from stock_entries where company_id = @companyId and posting_date <= @d::date and voucher_type <> 'CK'
+            group by item_id
+        )
+        select s.item_id, i.code as item_code, i.name as item_name, i.unit, g.name as group_name, s.q as quantity, s.v as value,
+               m.last_in::timestamp as last_in, m.last_out::timestamp as last_out, coalesce(m.out_12m, 0) as out_12m,
+               (@d::date - coalesce(m.last_out, m.last_in, c.start_date)) as idle_days,
+               case when coalesce(m.out_12m, 0) > 0 then round(s.q / (m.out_12m / 12.0), 1) end as months_of_stock
+        from stock s join items i on i.id = s.item_id join companies c on c.id = i.company_id
+        left join item_groups g on g.id = i.group_id left join moves m on m.item_id = s.item_id
+        where (@d::date - coalesce(m.last_out, m.last_in, c.start_date)) >= @minDays and (@groupId::int is null or i.group_id = @groupId)
+        order by s.v desc
+        """;
 
     /// <summary>Lập đầu biên bản kiểm kê (số KK theo tháng). Biên bản đếm luân phiên (169): cycle, đếm mù blind.</summary>
     internal static async Task<(int Id, string No)> CreateHeaderAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction tx, int companyId, int userId,

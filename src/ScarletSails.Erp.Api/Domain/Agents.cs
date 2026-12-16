@@ -11,7 +11,7 @@ public sealed record AgentInfo(string Code, string Name, string Description, str
 public static class AgentRules
 {
     public const string Suggest = "suggest", Draft = "draft", Auto = "auto";
-    public const string InvoiceFetch = "invoice-fetch", InvoicePost = "invoice-post", BankMatch = "bank-match", DebtCollect = "debt-collect", CloseReview = "close-review", TaxReview = "tax-review", CashWatch = "cash-watch";
+    public const string InvoiceFetch = "invoice-fetch", InvoicePost = "invoice-post", BankMatch = "bank-match", DebtCollect = "debt-collect", CloseReview = "close-review", TaxReview = "tax-review", CashWatch = "cash-watch", StockWatch = "stock-watch";
 
     public static readonly AgentInfo[] All =
     [
@@ -28,6 +28,8 @@ public static class AgentRules
         new(TaxReview, "Thuế", "Nhắc lập và nộp tờ khai, soát thuế GTGT trước khi nộp, so tờ khai đã nộp với sổ sách để biết phải khai bổ sung, nhắc tiền thuế đến hạn. Không nộp tờ khai, không ghi sổ.",
             [Perm.ReportView, Perm.VoucherView], [Suggest], 1440),
         new(CashWatch, "Dòng tiền", "Báo trước ngày thiếu tiền và nguồn bù, đề xuất khoản nhà cung cấp nên trả trước, nhắc nợ vay đến hạn. Không chuyển tiền, không lập chứng từ.",
+            [Perm.ReportView, Perm.VoucherView], [Suggest], 1440),
+        new(StockWatch, "Tồn kho, đặt hàng", "Đề xuất đặt hàng theo nhà cung cấp, báo đơn mua trễ giao, lô sắp hết hạn, hàng tồn lâu, tồn âm. Bạn bấm mới lập đơn mua nháp; không gửi đơn, không lập phiếu kho.",
             [Perm.ReportView, Perm.VoucherView], [Suggest], 1440),
     ];
 

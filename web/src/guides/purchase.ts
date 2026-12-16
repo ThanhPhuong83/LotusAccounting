@@ -799,7 +799,8 @@ Liệt kê các mặt hàng có lượng khả dụng xuống dưới tồn tố
 - Đang đặt mua: số lượng đặt của các đơn mua hàng Đang thực hiện trừ phần đã nhập theo chứng từ đã ghi sổ (chứng từ nháp chưa trừ).
 - Đã nhận đặt bán: số lượng đặt của các đơn đặt hàng bán Đang thực hiện trừ phần đã xuất theo chứng từ đã ghi sổ (phiếu giao hoặc hoá đơn; hoá đơn lập từ phiếu giao không trừ lần nữa; chứng từ nháp chưa trừ).
 - Khả dụng = Tồn kho + Đang đặt mua − Đã nhận đặt bán. Mặt hàng chỉ hiện khi khả dụng nhỏ hơn tồn tối thiểu.
-- SL đặt gợi ý = Tồn tối đa − Khả dụng; nếu tồn tối đa không lớn hơn tồn tối thiểu thì đặt bù lên tồn tối thiểu.
+- SL đặt gợi ý = Tồn tối đa − Khả dụng; nếu tồn tối đa không lớn hơn tồn tối thiểu thì đặt bù lên tồn tối thiểu. Làm tròn theo SL đặt tối thiểu, bội số đặt của mặt hàng.
+- Chữ "chờ …" dưới cột Khả dụng: lượng đang nằm ở đơn mua nháp, đề nghị mua chưa đặt. Chưa tính vào khả dụng, xem trước khi đặt thêm.
 - Nhà cung cấp mặc định: nhà cung cấp thường mua trên danh mục; để trống thì lấy nhà cung cấp của lần mua gần nhất.
 - Đơn giá mặc định: giá lần mua gần nhất từ nhà cung cấp đang chọn (tiền Việt sau chiết khấu, chưa thuế, từ hoá đơn mua đã ghi sổ); chưa mua của NCC đó thì lấy giá mua trên danh mục, danh mục chưa có giá thì lấy lần mua gần nhất từ NCC bất kỳ. Đổi nhà cung cấp thì đơn giá đổi theo. Dòng chữ nhỏ "Lần trước" dưới ô giá: giá và ngày hạch toán lần mua gần nhất từ NCC đang chọn.
 - Thành tiền = SL đặt × Đơn giá (chưa thuế). Dòng cuối bảng cộng số mặt hàng, số nhà cung cấp và tổng giá trị đã chọn.
@@ -811,6 +812,7 @@ Liệt kê các mặt hàng có lượng khả dụng xuống dưới tồn tố
 - Nhà cung cấp phải là đối tượng được đánh dấu nhà cung cấp của đơn vị đang làm việc.
 
 # Lưu ý
+- Agent Tồn kho, đặt hàng ở [[ai/agents]] dùng cùng cách tính, báo tự động và lập đơn mua nháp theo từng nhà cung cấp.
 - Đơn lập ra có trạng thái Đang thực hiện, thuế suất GTGT theo mặt hàng, ngày giao chung cho mọi đơn.
 - Đơn giá gợi ý là tiền Việt; đổi nhà cung cấp không tự đổi giá — sửa giá tay nếu nhà cung cấp mới báo giá khác.
 - Tồn kho tính trên mọi kho. Cần hoạch định theo ngày cần, theo đơn bán, dự báo và định mức nguyên vật liệu: dùng [[purchase/mrp]].

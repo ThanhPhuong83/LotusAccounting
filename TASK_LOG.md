@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 16/12/2026 — Agent Tồn kho, đặt hàng (không đổi CSDL)
+- `StockWatchRules`, `StockWatchAgent`. Dùng chung SQL với màn hình: `PurchaseEndpoints.ReorderSql`, `StockEndpoints.SlowSql`, `TradeEndpoints.ExpiryLotsAsync`; lập đơn qua `PurchaseEndpoints.CreateOrdersAsync` trạng thái nháp.
+- Đơn mua nháp, đề nghị mua chưa tính vào khả dụng nhưng trừ khi tính số lượng đặt. Lúc bấm lập đơn, xét lại mặt hàng còn thiếu không.
+- Mặt hàng tự sản xuất (khai, hoặc có định mức): không đề xuất đặt mua.
+- Chưa làm: tồn tối thiểu theo từng kho, so lô sắp hết hạn với tốc độ bán, tự gửi đơn cho nhà cung cấp.
+- Kiểm thử: StockWatchRulesTests; t315, ui/erp-321. Chạy lại t030, t031, t061, t090, t176, t292, t311, t313.
+
 ## 16/12/2026 — Sửa LD01–LD09 (migration 256)
 - Tái hiện từng điểm trên bản chưa sửa rồi mới sửa; kết quả từng mục ở [bàn giao](docs/REVIEW_LUONG_DU_LIEU_20261216.md).
 - LD03 sửa ở hàm dùng chung `PurchaseXmlEndpoints.UnitAsync` nên áp cho cả hoá đơn bán từ XML, phiếu nhập từ ảnh; `item_units` nhận hệ số 1 (hai tên gọi của cùng một đơn vị).

@@ -160,6 +160,13 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 4. Nợ vay sắp đến hạn, quá hạn: bấm Mở màn để trả ở [[cash/loan-schedule]].
 5. Khách hẹn trả ngày nào thì ghi lời hẹn ở việc của agent Thu hồi công nợ, dự báo sẽ tính khoản đó.
 
+# Agent Tồn kho, đặt hàng
+1. Khai tồn tối thiểu, tối đa, nhà cung cấp thường mua, thời gian mua trên mặt hàng ở [[purchase/items]]. Trong Cấu hình, đặt số ngày không xuất và số ngày đủ dùng cần báo.
+2. Hàng dưới tồn tối thiểu: mỗi nhà cung cấp một việc. Sửa số lượng, đơn giá, ngày giao, bỏ tick mặt hàng không đặt, rồi bấm Lập đơn mua nháp. Đặt với nhà cung cấp xong, chuyển đơn sang Đang thực hiện ở [[purchase/orders]].
+3. Hàng tự sản xuất: lập lệnh ở [[inventory/production-orders]]. Hàng chưa khai tồn tối thiểu mà sắp hết: khai theo mức gợi ý.
+4. Đơn mua trễ giao: hỏi nhà cung cấp, sửa ngày giao hoặc kết thúc đơn, vì lượng này vẫn được tính là sắp về.
+5. Lô hết hạn, sắp hết hạn; hàng tồn lâu; tồn âm; vượt tồn tối đa: xem danh sách kèm theo, bấm Mở màn để xử lý.
+
 # Xử lý việc chờ
 1. Mở thẻ Việc chờ. Việc quan trọng nằm trên.
 2. Thư chỉ có đường dẫn: kiểm tra người gửi, mở đường dẫn, tải tệp XML, rồi tải lên [[purchase/input-invoices]].
@@ -169,7 +176,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 6. Hoá đơn chưa được hạch toán: đọc lý do, bấm Mở màn để xử lý ở [[purchase/input-invoices]].
 7. Sao kê còn dòng chưa có chứng từ: dòng đủ căn cứ được chọn sẵn. Soát tài khoản, đối tượng các dòng khác rồi chọn, bấm Lập và ghi sổ. Dòng đúng hoá đơn được đối trừ công nợ luôn. Giấy báo đã ghi sổ mà chưa đối trừ được thành một việc riêng: xử lý nguyên nhân rồi bấm Đối trừ lại.
 8. Khách nợ quá hạn: bấm Gửi thư nhắc (sửa lời nhắn, xem mẫu thư rồi bấm Gửi thư), Tạo việc gọi điện, hoặc Ghi lời hẹn trả. Có lời hẹn thì agent chờ đến ngày hẹn.
-9. Không cần làm: bấm Bỏ qua. Việc đã bỏ qua không hiện lại ở lượt sau; việc soát sổ, thuế, dòng tiền hiện lại nếu nặng hơn.
+9. Không cần làm: bấm Bỏ qua. Việc đã bỏ qua không hiện lại ở lượt sau; việc soát sổ, thuế, dòng tiền, tồn kho hiện lại nếu nặng hơn.
 
 # Các ô / cột chính
 - Đã xem, Tự làm, Chờ người, Lỗi: số việc của một lượt chạy.
@@ -194,6 +201,8 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Thuế: so tờ khai đã nộp lần sau cùng với số liệu sổ sách hiện tại, kèm chứng từ thêm hoặc sửa sau khi lập tờ khai. Kỳ cũ chưa có tờ khai chỉ báo khi đơn vị đã lưu tờ khai của kỳ trước đó trên phần mềm.
 - Thuế: quá 5 năm từ hạn nộp tờ khai thì không đề xuất khai bổ sung. Tiền chậm nộp là số tạm tính.
 - Dòng tiền: nợ khách đã quá hạn không tính là thu được, trừ phần khách đã hẹn trả; khoản chưa đến hạn lùi theo số ngày khách thường trả chậm. Vì vậy kết quả thấp hơn màn Dự báo dòng tiền.
+- Tồn kho: khả dụng = tồn + đang đặt mua − đã nhận đặt bán. Lượng ở đơn mua nháp và đề nghị mua được trừ để không đặt trùng. Số lượng đặt theo số lượng đặt tối thiểu, bội số đặt của mặt hàng.
+- Tồn kho: số ngày đủ dùng = tồn ÷ lượng xuất bình quân ngày của 90 ngày gần đây, không kể chuyển kho; mặt hàng có số liệu dưới 30 ngày thì chưa tính.
 - Người chịu quyền bị khoá, mất quyền hoặc không còn vào đơn vị: agent tự tắt và ghi lý do.
 
 # Lưu ý
@@ -205,7 +214,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Chọn Giữ nguyên thư thì hộp thư không bị thay đổi gì.
 
 # Liên quan
-- [[purchase/input-invoices]], [[purchase/xml-import]], [[cash/bank-reconcile]], [[ar/aging]], [[ar/reminders]], [[gl/periods]], [[gl/close-checklist]], [[tax/filings]], [[tax/vat-return]], [[tax/payments]], [[cash/forecast]], [[ai/anomalies]], [[ai/admin]].`;
+- [[purchase/input-invoices]], [[purchase/xml-import]], [[cash/bank-reconcile]], [[ar/aging]], [[ar/reminders]], [[gl/periods]], [[gl/close-checklist]], [[tax/filings]], [[tax/vat-return]], [[tax/payments]], [[cash/forecast]], [[purchase/reorder]], [[inventory/slow-moving]], [[inventory/lot-expiry]], [[ai/anomalies]], [[ai/admin]].`;
 
 g['ai/my-machine'] = `# Màn này dùng để làm gì
 Chạy trợ lý AI bằng tài khoản Claude hoặc ChatGPT của chính bạn, qua chương trình đặt trên máy của bạn, thay cho nhà cung cấp AI của đơn vị. Dùng cho hỏi đáp số liệu, nhận xét tài chính, hộp hướng dẫn và đọc ảnh phiếu nhập kho (cả viết tay).

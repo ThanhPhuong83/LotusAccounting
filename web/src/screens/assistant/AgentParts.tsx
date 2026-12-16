@@ -27,6 +27,7 @@ export function AgentConfigFields({ code, mode, config, onChange }: { code: stri
   if (code === 'invoice-post') return <InvoicePostConfig mode={mode} config={config} onChange={onChange} />;
   if (code === 'close-review') return <CloseConfig config={config} onChange={onChange} />;
   if (code === 'cash-watch') return <CashConfig config={config} onChange={onChange} />;
+  if (code === 'stock-watch') return <StockConfig config={config} onChange={onChange} />;
   if (code === 'tax-review') return <TaxConfig config={config} onChange={onChange} />;
   if (code === 'debt-collect') return <DebtConfig config={config} onChange={onChange} />;
   if (code === 'bank-match') return <BankConfig mode={mode} config={config} onChange={onChange} />;
@@ -91,6 +92,16 @@ function CashConfig({ config, onChange }: { config: Config; onChange: (c: Config
   );
 }
 
+function StockConfig({ config, onChange }: { config: Config; onChange: (c: Config) => void }) {
+  const set = (p: Config) => onChange({ ...config, ...p });
+  return (
+    <>
+      <label className="fld"><span>Báo hàng không xuất từ (ngày)</span><input className="inp" type="number" min={30} max={1000} value={(config.slow_days as number) ?? 90} onChange={(e) => set({ slow_days: Number(e.target.value) })} /></label>
+      <label className="fld"><span>Hàng chưa khai tồn tối thiểu: báo khi chỉ đủ dùng (ngày)</span><input className="inp" type="number" min={1} max={180} value={(config.cover_days as number) ?? 14} onChange={(e) => set({ cover_days: Number(e.target.value) })} /></label>
+    </>
+  );
+}
+
 function TaxConfig({ config, onChange }: { config: Config; onChange: (c: Config) => void }) {
   const set = (p: Config) => onChange({ ...config, ...p });
   return (
@@ -123,10 +134,11 @@ export function AgentItemBody({ item, busy, onApprove }: { item: AgentItem; busy
       <div className="small">Đường dẫn trong thư (kiểm tra người gửi trước khi mở): {links.map((u) => <div key={u} className="agent-link"><a href={u} target="_blank" rel="noopener noreferrer nofollow">{u}</a></div>)}</div>
     );
   }
-  if (['check', 'bills', 'taxcheck', 'taxamend'].includes(item.kind)) return <DocList docs={item.payload.docs as DocRef[] | undefined} />;
+  if (['check', 'bills', 'taxcheck', 'taxamend', 'stock'].includes(item.kind)) return <DocList docs={item.payload.docs as DocRef[] | undefined} />;
   if (item.kind === 'cash') return <>{((item.payload.groups as { title: string; docs: DocRef[] }[] | undefined) ?? []).filter((g) => g.docs.length > 0).map((g) => (
     <div key={g.title}><div className="small" style={{ marginTop: 6 }}><b>{g.title}</b></div><DocList docs={g.docs} /></div>))}</>;
   if (item.kind === 'change') return <Changes rows={item.payload.rows as ChangeRow[]} />;
+  if (item.kind === 'reorder' && item.status === 'open') return <Reorder key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   if (item.kind === 'debt' && item.status === 'open') return <DebtItem key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   if (item.kind === 'bank' && item.status === 'open') return <BankLines key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   if (item.kind === 'post' && item.status === 'open') return <InvoicePost key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
@@ -228,6 +240,40 @@ function BankLines({ item, busy, onApprove }: { item: AgentItem; busy: boolean; 
           onClick={() => onApprove({ lines: chosen.map((l) => ({ line_id: l.line_id, account: edit[l.line_id].account.trim(), partner_id: edit[l.line_id].partner_id })) })}>Lập và ghi sổ {chosen.length} dòng</button>
         {chosen.length > 0 && <span className="muted small">Vào {fmtMoney(sum(1))}, ra {fmtMoney(sum(-1))}</span>}
         {bad > 0 && <span className="text-err small">{bad} dòng chưa có tài khoản</span>}
+      </div>
+    </div>
+  );
+}
+
+type ReLine = { item_id: number; code: string; name: string; unit: string | null; on_hand: number; on_order: number; reserved: number; pending: number; min: number; cover: number | null; lead_days: number; quantity: number; unit_price: number | null };
+
+/** Mặt hàng cần đặt của một nhà cung cấp: sửa số lượng, giá, ngày giao rồi lập một đơn mua nháp. */
+function Reorder({ item, busy, onApprove }: { item: AgentItem; busy: boolean; onApprove: (input: unknown) => void }) {
+  const p = item.payload as unknown as { lines: ReLine[]; delivery_date: string };
+  const [rows, setRows] = useState(() => p.lines.map((l) => ({ ...l, on: true, qty: Number(l.quantity) as number | null, price: l.unit_price === null ? null : Number(l.unit_price) })));
+  const [date, setDate] = useState<string | null>(p.delivery_date.slice(0, 10));
+  const set = (id: number, v: Partial<(typeof rows)[number]>) => setRows((x) => x.map((r) => (r.item_id === id ? { ...r, ...v } : r)));
+  const chosen = rows.filter((r) => r.on && (r.qty ?? 0) > 0);
+  return (
+    <div className="agent-post">
+      <table className="mini-table">
+        <thead><tr><th style={{ width: 28 }} /><th>Mặt hàng</th><th className="num">Tồn</th><th className="num">Sắp về</th><th className="num">Đã nhận đặt</th><th className="num">Tối thiểu</th><th className="num">Đủ dùng (ngày)</th>
+          <th className="num" style={{ width: 110 }}>Số lượng đặt</th><th className="num" style={{ width: 120 }}>Đơn giá</th><th className="num" style={{ width: 110 }}>Thành tiền</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr key={r.item_id}>
+            <td><input type="checkbox" checked={r.on} aria-label={`Chọn ${r.code}`} onChange={(e) => set(r.item_id, { on: e.target.checked })} /></td>
+            <td>{r.code} — {r.name} <span className="muted">({r.unit})</span>{r.pending > 0 && <div className="small text-warn">Đơn nháp, đề nghị mua đang có {fmtMoney(r.pending, 3)}, đã trừ</div>}</td>
+            <td className="num">{fmtMoney(r.on_hand, 3)}</td><td className="num">{fmtMoney(r.on_order, 3)}</td><td className="num">{fmtMoney(r.reserved, 3)}</td><td className="num">{fmtMoney(r.min, 3)}</td>
+            <td className={'num' + (r.cover !== null && r.cover < r.lead_days ? ' text-err' : '')} title={r.lead_days ? `Thời gian mua hàng ${r.lead_days} ngày` : undefined}>{r.cover ?? ''}</td>
+            <td><MoneyInput value={r.qty} decimals={3} onChange={(v) => set(r.item_id, { qty: v })} /></td><td><MoneyInput value={r.price} decimals={2} onChange={(v) => set(r.item_id, { price: v })} /></td>
+            <td className="num">{fmtMoney((r.qty ?? 0) * (r.price ?? 0))}</td>
+          </tr>))}</tbody>
+      </table>
+      <div className="agent-acts">
+        <span className="small">Ngày giao</span><span style={{ width: 130 }}><DateInput value={date} onChange={setDate} /></span>
+        <button className="btn btn-sm btn-primary" disabled={busy || chosen.length === 0 || !can('voucher.edit')} title={can('voucher.edit') ? '' : 'Cần quyền lập chứng từ'}
+          onClick={() => onApprove({ delivery_date: date, lines: chosen.map((r) => ({ item_id: r.item_id, quantity: r.qty, unit_price: r.price })) })}><FilePlus2 size={13} /> Lập đơn mua nháp {chosen.length} mặt hàng</button>
+        <span className="muted small">{fmtMoney(chosen.reduce((s, r) => s + (r.qty ?? 0) * (r.price ?? 0), 0))} chưa thuế</span>
       </div>
     </div>
   );
