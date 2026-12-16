@@ -28,7 +28,7 @@ public static class StockWatchRules
     public static decimal OrderQty(decimal available, decimal pending, decimal min, decimal max, decimal minOrderQty, decimal multiple)
         => available + pending >= min ? 0 : Mrp.LotSize((max > min ? max : min) - available - pending, minOrderQty, multiple);
 
-    /// <param name="Have">Tồn thực tế, cộng phiếu chuyển nháp và đơn mua sắp về kho.</param>
+    /// <param name="Have">Tồn thực tế, cộng phiếu chuyển nháp và đơn mua sắp về kho, trừ phần khách đặt ở kho đó.</param>
     /// <param name="Free">Lượng đang có thật chuyển đi được mà kho còn đủ mức tối thiểu; 0 với kho không lấy hàng được.</param>
     public sealed record Place(int WarehouseId, decimal Have, decimal Free, decimal Min, decimal Max);
     public sealed record Move(int From, int To, decimal Quantity);
@@ -43,7 +43,7 @@ public static class StockWatchRules
         static decimal Full(Place p) => Math.Max(p.Max, p.Min);
         var above = places.ToDictionary(p => p.WarehouseId, p => Math.Max(0, Math.Min(p.Free, p.Have - Full(p))));
         var band = places.ToDictionary(p => p.WarehouseId, p => Math.Max(0, Math.Min(p.Free, p.Have - p.Min)) - above[p.WarehouseId]);
-        var lacking = places.Where(p => p.Min > 0 && p.Have < p.Min).OrderBy(p => p.Have / p.Min).ThenBy(p => p.WarehouseId).ToList();
+        var lacking = places.Where(p => p.Have < p.Min).OrderBy(p => p.Min > 0 ? p.Have / p.Min : -1).ThenBy(p => p.WarehouseId).ToList();
         var have = lacking.ToDictionary(p => p.WarehouseId, p => p.Have);
         var moves = new Dictionary<(int From, int To), decimal>();
         foreach (var (free, target) in new (Dictionary<int, decimal>, Func<Place, decimal>)[] { (above, p => p.Min), (band, p => p.Min), (above, Full) })

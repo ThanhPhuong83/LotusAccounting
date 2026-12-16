@@ -704,7 +704,7 @@ public static class AssistantAgent
         var partner = (await PartnersAsync(conn, c.CompanyId, [p.PartnerCode]))[p.PartnerCode];
         var items = await ItemsAsync(conn, c.CompanyId, p.Lines.Select(l => l.ItemCode));
         var sale = p.Kind != "PO";
-        // Sửa đơn mua: trợ lý không đổi kho nhận, giữ kho đang ghi của mặt hàng.
+        // Sửa đơn: trợ lý không đổi kho nhận, kho xuất, giữ kho đang ghi của mặt hàng.
         var kept = targetId is null ? [] : (await conn.QueryAsync<(int Item, int? Wh)>("select item_id, min(warehouse_id) from order_lines where order_id = @targetId group by item_id", new { targetId })).ToDictionary(x => x.Item, x => x.Wh);
         // Sửa: giữ nguyên số đơn (không truyền thì màn lưu cấp số mới).
         var oin = new OrderInput(p.Kind, targetNo, p.Date, p.DeliveryDate, partner.Id,

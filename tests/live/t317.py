@@ -1,7 +1,7 @@
 import datetime, io, json, threading, time, os, subprocess, sys, urllib.request, urllib.error, uuid
 sys.stdout.reconfigure(encoding="utf-8")
 
-# Thử live (258): kho nhận trên đơn mua — ghi theo dòng, đổi được sau khi đã lập hoá đơn, tính vào mức tồn của kho, MRP theo kho, gợi ý đặt hàng và agent ghi kho nhận, tình hình đơn mua.
+# Thử live (258): kho nhận trên đơn mua, kho xuất trên đơn bán — ghi theo dòng, đổi được sau khi đã lập hoá đơn, tính vào mức tồn của kho, MRP theo kho, gợi ý đặt hàng và agent ghi kho nhận, tình hình đơn mua.
 # Chạy: python tests/live/t317.py run | clean (run ui: đợi Enter — ui/erp-323-shot.js). Hoá đơn mua từ hộp hoá đơn theo kho của đơn: t308.
 B = "http://localhost:5190/api"
 H = {"X-Company-Id": "1"}
@@ -136,7 +136,8 @@ if step == "run":
     po(n1, [(a, 1, 999999)], expect=400)
     o1 = po(n1, [(a, 20, w2), (b, 5, None), (d, 1, w2)])["id"]
     check(whs(o1) == ["CH1", None, None], f"lưu kho nhận theo dòng; dịch vụ không có kho ({whs(o1)})")
-    so = po(kh, [(a, 1, w2)], kind="SO")["id"]; check(whs(so) == [None], "đơn bán: bỏ qua kho nhận"); call("PUT", f"/orders/{so}/status", {"status": "cancelled"}, expect=(200, 204))
+    qt = po(kh, [(a, 1, w2)], kind="QT")["id"]; check(whs(qt) == [None], "báo giá: không ghi kho"); po(kh, [(a, 1, 999999)], kind="SO", expect=400)
+    so = po(kh, [(a, 1, w2), (d, 1, w2)], kind="SO")["id"]; check(whs(so) == ["CH1", None], "đơn bán: ghi kho xuất theo dòng"); call("PUT", f"/orders/{so}/status", {"status": "cancelled"}, expect=(200, 204))
     pr = {(x["order_no"], x["item_code"]): x["warehouse_code"] for x in call("GET", f"/reports/order-progress?kind=PO&from={day(-30)}&to={day(0)}")}
     check(sorted(map(str, pr.values())) == ["CH1", "None", "None"], "tình hình đơn mua: có kho nhận")
 
@@ -169,11 +170,39 @@ if step == "run":
     levels(a, [(w1, 100, 0), (w2, 20, 0)]); run(); x = items()[f"reorder:{n1}"]
     call("POST", f"/agents/items/{x['id']}/approve", {"input": {"delivery_date": day(3), "warehouse_id": w1, "lines": [{"item_id": a, "quantity": 40, "unit_price": 1000}]}})
     oid = int(sql(f"select max(id) from orders where company_id = {cid} and kind = 'PO'")); check(whs(oid) == [code1], "agent: đơn mua nháp có kho nhận")
+
+    # ---- Kho xuất trên đơn bán: phần khách đặt giữ ở kho đó
+    sql(f"update orders set status = 'cancelled' where company_id = {cid}"); levels(a, [(w1, 30, 0), (w2, 5, 0)]); run(); xs = items()
+    check(not any(k.startswith("transfer") for k in xs), f"chưa có đơn: kho 1 có 60, cửa hàng 1 có 8, đủ mức ({sorted(xs)})")
+    s1 = po(kh, [(a, 15, w2)], kind="SO")["id"]; s2 = po(kh, [(b, 4, w3)], kind="SO")["id"]; run(); xs = items()
+    L = lambda w: [(l["code"], l["from_code"], float(l["quantity"]), float(l["have"]), float(l["reserved"])) for l in xs[f"transfer:{w}"]["payload"]["lines"]]
+    check(L(w2) == [("A", code1, 12, -7, 15)], f"khách đặt 15 ở cửa hàng 1 chỉ có 8: chuyển 12 để giao đủ và còn 5 ({L(w2)})")
+    check(L(w3) == [("B", None, 4, -4, 4)], f"mặt hàng không khai mức, kho không đủ giao: báo đặt mua ({L(w3)})")
+    check(any(x["key"] == "warehouse-min" and x["count"] == 2 for x in call("GET", "/todo")["items"]), "Việc cần làm: 2 mặt hàng cần bổ sung")
+    s3 = po(kh, [(a, 25, w1)], kind="SO")["id"]; run(); xs = items()
+    check(L(w2) == [("A", code1, 5, -7, 15), ("A", None, 7, -7, 15)], f"kho 1 đã hứa giao 25: chỉ chuyển đi được 60 − 25 − 30 = 5 ({L(w2)})")
+    dem = lambda r: float(next((x["demand"] for x in r["items"] if x["item_id"] == a), 0))
+    check((dem(mrp(None)), dem(mrp([w2])), dem(mrp([w1]))) == (40, 15, 25), "MRP theo kho: đơn bán xuất kho khác không tính")
+    ol = {l["item_code"]: l["id"] for l in call("GET", f"/orders/{s1}")["lines"]}
+    tv("HD", day(0), kh, [(a, 8, 2000, {"order_line_id": ol["A"], "warehouse_id": w2})]); run(); xs = items()
+    check(L(w2)[0][3:] == (-7, 7) and sum(x[2] for x in L(w2)) == 12, "giao 8: còn giữ 7 cho khách")
+    po(kh, [(a, 15, w1)], kind="SO", oid=s1); run(); check(f"transfer:{w2}" in items() and float(items()[f"transfer:{w2}"]["payload"]["lines"][0]["reserved"]) == 0, "đơn đã giao một phần: đổi được kho xuất của phần còn lại")
+
+    # ---- Người bị giới hạn kho: không ghi được kho ngoài phạm vi
+    role = call("POST", "/roles", {"code": "T317R", "name": "Vai tro T317", "permissions": ["voucher.view", "voucher.edit"]})["id"]; st["role"] = role; save()
+    st["uid"] = call("POST", "/users", {"must_change_password": False, "username": "t317u", "full_name": "Nguoi dung T317", "email": None, "password": "Thu@123456", "role_id": role, "is_admin": False, "is_active": True, "company_ids": [cid]})["id"]; save()
+    call("PUT", f"/data-scope/users/{st['uid']}", {"warehouse_ids": [w2], "stat_code_ids": [], "job_ids": []}, expect=(200, 204))
+    adm = H["Authorization"]; H["Authorization"] = "Bearer " + call("POST", "/auth/login", {"username": "t317u", "password": "Thu@123456"})["token"]
+    check("kho xuất ngoài" in po(n1, [(a, 1, w1)], expect=403)["message"] and "kho xuất ngoài" in po(kh, [(a, 1, w3)], kind="SO", expect=403)["message"], "kho ngoài phạm vi: chặn cả đơn mua, đơn bán")
+    check("kho xuất ngoài" not in po(n1, [(a, 1, w2)], expect=403)["message"], "kho trong phạm vi: qua bước kiểm kho (đơn vẫn phân quyền theo bộ phận, dự án)"); H["Authorization"] = adm
     print("XONG", cid)
     if len(sys.argv) > 2:
+        sql(f"update orders set status = 'open' where company_id = {cid} and kind = 'PO'")
         print("CID", cid, "— Enter để kết thúc", flush=True); sys.stdin.readline()
 
 elif step == "clean":
+    if st.get("uid"): print(sql(f"delete from users where id = {st['uid']}"))
+    if st.get("role"): print(sql(f"delete from roles where id = {st['role']}"))
     cid = st.get("cid")
     if cid:
         print(sql(f"delete from agent_items where company_id = {cid}; delete from stock_entries where company_id = {cid}; delete from mrp_runs where company_id = {cid}; delete from vouchers where company_id = {cid}; delete from orders where company_id = {cid}; "

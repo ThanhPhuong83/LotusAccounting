@@ -64,7 +64,7 @@ export function OrderProgressScreen({ kind }: { kind: 'SO' | 'PO' }) {
         { key: 'item_code', title: 'Mã hàng', width: 90 },
         { key: 'item_name', title: 'Tên hàng', width: 200 },
         { key: 'unit', title: 'ĐVT', width: 56 },
-        ...(sale ? [] : [{ key: 'warehouse_code', title: 'Kho nhận', width: 84 } as Column<Agg>]),
+        { key: 'warehouse_code', title: sale ? 'Kho xuất' : 'Kho nhận', width: 84 },
         { key: 'quantity', title: 'SL đặt', type: 'number', decimals: 3, width: 86, total: true },
         { key: 'invoiced_qty', title: sale ? 'SL đã xuất HĐ' : 'SL đã nhận HĐ', type: 'number', decimals: 3, width: 100, total: true },
         { key: 'remaining_qty', title: 'SL còn lại', type: 'number', decimals: 3, width: 90, total: true },

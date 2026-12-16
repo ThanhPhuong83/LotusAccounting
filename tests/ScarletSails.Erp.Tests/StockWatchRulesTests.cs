@@ -73,6 +73,15 @@ public class StockWatchRulesTests
     }
 
     [Fact]
+    public void A_warehouse_that_cannot_deliver_its_orders_is_supplied_first()
+    {
+        // Kho 2 không khai mức nhưng khách đặt quá số có 5; kho 3 dưới tối thiểu 10; kho 1 chỉ thừa 8.
+        var (moves, lack) = Transfers([P(1, 8), P(2, -5), P(3, 0, 10)]);
+        Assert.Equal([new Move(1, 2, 5), new Move(1, 3, 3)], moves);
+        Assert.Equal(7, lack[3]);
+    }
+
+    [Fact]
     public void Takes_the_largest_surplus_first_and_never_locked_goods()
     {
         var (moves, lack) = Transfers([P(1, 10), P(2, 60), P(3, 0, 65)]);

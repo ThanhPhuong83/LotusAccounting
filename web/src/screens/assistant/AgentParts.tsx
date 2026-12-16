@@ -283,9 +283,9 @@ function Reorder({ item, busy, onApprove }: { item: AgentItem; busy: boolean; on
   );
 }
 
-type MoveLine = { item_id: number; code: string; name: string; unit: string | null; by_lot: boolean; have: number; min: number; max: number; from_id: number | null; from_code: string | null; quantity: number };
+type MoveLine = { item_id: number; code: string; name: string; unit: string | null; by_lot: boolean; have: number; reserved: number; min: number; max: number; from_id: number | null; from_code: string | null; quantity: number };
 
-/** Kho dưới mức tối thiểu của kho: chọn mặt hàng lấy từ kho còn thừa rồi lập một phiếu chuyển kho nháp. */
+/** Kho dưới mức tối thiểu, hoặc không đủ giao đơn bán: chọn mặt hàng lấy từ kho còn thừa rồi lập một phiếu chuyển kho nháp. */
 function TransferLines({ item, busy, onApprove }: { item: AgentItem; busy: boolean; onApprove: (input: unknown) => void }) {
   const [rows, setRows] = useState(() => (item.payload.lines as MoveLine[]).map((l, k) => ({ ...l, k, on: l.from_id !== null && !l.by_lot, qty: Number(l.quantity) as number | null })));
   const set = (k: number, v: Partial<(typeof rows)[number]>) => setRows((x) => x.map((r) => (r.k === k ? { ...r, ...v } : r)));
@@ -293,12 +293,12 @@ function TransferLines({ item, busy, onApprove }: { item: AgentItem; busy: boole
   return (
     <div className="agent-post">
       <table className="mini-table">
-        <thead><tr><th style={{ width: 28 }} /><th>Mặt hàng</th><th className="num">Đang có</th><th className="num">Tối thiểu</th><th className="num">Tối đa</th><th style={{ width: 200 }}>Lấy từ kho</th><th className="num" style={{ width: 120 }}>Số lượng</th></tr></thead>
+        <thead><tr><th style={{ width: 28 }} /><th>Mặt hàng</th><th className="num" title="Tồn, cộng hàng sắp về kho, trừ phần khách đặt">Khả dụng</th><th className="num">Khách đặt</th><th className="num">Tối thiểu</th><th className="num">Tối đa</th><th style={{ width: 200 }}>Lấy từ kho</th><th className="num" style={{ width: 120 }}>Số lượng</th></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.k}>
             <td>{r.from_id !== null && !r.by_lot && <input type="checkbox" checked={r.on} aria-label={`Chọn ${r.code} từ ${r.from_code}`} onChange={(e) => set(r.k, { on: e.target.checked })} />}</td>
             <td>{r.code} — {r.name} <span className="muted">({r.unit})</span></td>
-            <td className={'num' + (r.have <= 0 ? ' text-err' : '')}>{fmtMoney(r.have, 3)}</td><td className="num">{fmtMoney(r.min, 3)}</td><td className="num">{r.max ? fmtMoney(r.max, 3) : ''}</td>
+            <td className={'num' + (r.have <= 0 ? ' text-err' : '')}>{fmtMoney(r.have, 3)}</td><td className="num">{r.reserved ? fmtMoney(r.reserved, 3) : ''}</td><td className="num">{fmtMoney(r.min, 3)}</td><td className="num">{r.max ? fmtMoney(r.max, 3) : ''}</td>
             <td>{r.from_id === null ? <span className="text-warn">Không kho nào thừa, đặt mua</span> : <>{r.from_code}{r.by_lot && <span className="text-warn small"> · theo lô, lập ở màn Chuyển kho</span>}</>}</td>
             <td>{r.from_id !== null && !r.by_lot ? <MoneyInput value={r.qty} decimals={3} onChange={(v) => set(r.k, { qty: v })} /> : <div className="num">{fmtMoney(r.quantity, 3)}</div>}</td>
           </tr>))}</tbody>

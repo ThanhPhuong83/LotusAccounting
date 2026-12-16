@@ -309,7 +309,7 @@ public static class MrpEndpoints
                        o.kind::text as "Kind", (case o.kind when 'SO' then 'Đơn bán ' else 'Đơn mua ' end) || o.order_no || ' · ' || p.code as "Source"
                 from orders o join order_lines ol on ol.order_id = o.id join items i on i.id = ol.item_id join partners p on p.id = o.partner_id
                 where o.company_id = @companyId and o.status = 'open' and o.kind in ('SO', 'PO') and i.item_type <> 'service'
-                  -- Tính theo một số kho: bỏ đơn mua đã ghi nhận về kho khác.
+                  -- Tính theo một số kho: bỏ đơn mua nhận về kho khác, đơn bán xuất ở kho khác.
                   and (@wh::int[] is null or ol.warehouse_id is null or ol.warehouse_id = any(@wh))
             ) x where x."Quantity" > 0
             """, p, tx)).ToList();

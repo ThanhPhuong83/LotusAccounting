@@ -647,9 +647,9 @@ public static class TodoEndpoints
 
         await Try("warehouse-min", async () =>
         {
-            var r = StockLevelEndpoints.Short(await StockLevelEndpoints.LoadAsync(conn, companyId, today)).ToList();
+            var r = (await StockLevelEndpoints.LoadAsync(conn, companyId, today)).Where(x => x.Short).ToList();
             if (r.Count > 0)
-                items.Add(new("warehouse-min", "info", $"{r.Count} mặt hàng dưới tồn tối thiểu của kho", $"Ở {string.Join(", ", r.Select(x => x.WarehouseCode).Distinct().Take(5))}. Chuyển từ kho còn thừa, hoặc đặt mua.", r.Count, null, "inventory/by-warehouse"));
+                items.Add(new("warehouse-min", "info", $"{r.Count} mặt hàng cần bổ sung cho kho", $"Dưới tồn tối thiểu của kho hoặc không đủ giao đơn bán, ở {string.Join(", ", r.Select(x => x.WarehouseCode).Distinct().Take(5))}. Chuyển từ kho còn thừa, hoặc đặt mua.", r.Count, null, "inventory/by-warehouse"));
         });
 
         await Try("assembly", async () =>

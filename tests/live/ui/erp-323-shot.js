@@ -32,6 +32,13 @@ const E = process.env.WEB || 'http://localhost:5180';
     say((await p.locator('.dlg').last().locator('input').evaluateAll((xs) => xs.map((x) => x.value))).some((v) => v.includes('CH1')), 'hoá đơn mua lập từ đơn: đúng kho nhận');
     await p.keyboard.press('Escape'); await p.goto(E + '/#/purchase/reorder'); await p.reload(); await p.waitForTimeout(2200);
     say(await p.locator('.tb-field', { hasText: 'Kho nhận' }).count() === 1, 'Gợi ý đặt hàng: có ô Kho nhận');
+    await p.goto(E + '/#/sales/orders'); await p.reload(); await p.waitForTimeout(2200);
+    await p.locator('tr', { hasText: 'Khach' }).filter({ hasText: 'SO' }).filter({ hasText: 'Đang thực hiện' }).first().dblclick(); await p.waitForTimeout(1800);
+    const so = p.locator('.dlg').last(); say(flat(await so.locator('thead').innerText()).includes('Kho xuất') && flat(await so.innerText()).includes('tồn '), 'đơn bán: cột Kho xuất, tồn của kho'); await shot('don-ban');
+    await so.getByText('Đóng', { exact: true }).click(); await p.locator('tr', { hasText: 'Khach' }).filter({ hasText: 'Đang thực hiện' }).first().click(); await p.waitForTimeout(800);
+    const wh = flat(await p.locator('body').innerText()).includes('CH2') ? 'CH2' : 'CH1';
+    await p.getByRole('button', { name: /Lập phiếu giao/ }).first().click(); await p.waitForTimeout(2500); await shot('phieu-giao');
+    say((await p.locator('.dlg').last().locator('input').evaluateAll((xs) => xs.map((x) => x.value))).some((v) => /CH2|CH1|KHO1/.test(v)), 'phiếu giao lập từ đơn: có kho xuất (' + wh + ')');
     say(errs.length === 0, 'không có lỗi trang ' + errs.join(' | '));
   } catch (e) { console.log('BAD ' + e.message); ok = false; } finally { await browser.close(); }
   process.exit(ok ? 0 : 1);

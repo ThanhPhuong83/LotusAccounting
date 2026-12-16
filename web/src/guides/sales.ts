@@ -112,12 +112,13 @@ Lập, theo dõi đơn đặt hàng của khách: mặt hàng, số lượng, gi
 2. Chọn Khách hàng (bắt buộc), Trạng thái, NV bán hàng, Hợp đồng; ghi Diễn giải.
 3. Số đơn để trống thì tự cấp. Ghi Ngày đặt, Ngày giao dự kiến; đơn ngoại tệ chọn Loại tiền, Tỷ giá.
 4. Nhập dòng: Mặt hàng, Số lượng (và đơn vị quy đổi), Đơn giá, CK %, Thuế, Mã thống kê (nếu có khai), Ghi chú. Bấm Áp khuyến mại nếu cần.
-5. Xem hai dải kiểm tra phía trên (khi đơn Đang thực hiện): hạn mức nợ của khách và khả năng đáp ứng — mặt hàng không đủ giao vào ngày giao, ngày sớm nhất đủ hàng; bấm Dời ngày giao đến … để đổi ngày giao.
-6. Bấm Lưu.
+5. Đơn vị có nhiều kho: chọn Kho xuất ở đầu đơn để ghi cho mọi dòng, hoặc chọn riêng từng dòng; dưới ô kho là tồn hiện tại của kho, màu đỏ khi không đủ. Để trống thì chọn khi lập phiếu giao, hoá đơn.
+6. Xem hai dải kiểm tra phía trên (khi đơn Đang thực hiện): hạn mức nợ của khách và khả năng đáp ứng — mặt hàng không đủ giao vào ngày giao, ngày sớm nhất đủ hàng; bấm Dời ngày giao đến … để đổi ngày giao.
+7. Bấm Lưu.
 
 # Thực hiện đơn
 - Lập phiếu giao hàng: xuất kho phần chưa giao (Nợ 157), lập hoá đơn sau — xem [[sales/deliveries]].
-- Lập hoá đơn bán: phần đã giao bằng phiếu giao chưa lập hoá đơn được lấy từ phiếu giao (không xuất kho lại); phần chưa giao xuất kho thẳng trên hoá đơn. Giá, chiết khấu, thuế theo đơn.
+- Lập hoá đơn bán: phần đã giao bằng phiếu giao chưa lập hoá đơn được lấy từ phiếu giao (không xuất kho lại); phần chưa giao xuất kho thẳng trên hoá đơn. Kho, giá, chiết khấu, thuế theo đơn.
 - Đối tượng THCP: tạo / gắn vụ việc cho đơn để tập hợp chi phí, tính giá thành, lãi gộp theo đơn; dòng hoá đơn chưa ghi vụ việc nhận vụ việc của đơn.
 - Lập lệnh sản xuất: cho thành phẩm còn phải giao — [[costing/production-orders]].
 
@@ -131,11 +132,13 @@ Lập, theo dõi đơn đặt hàng của khách: mặt hàng, số lượng, gi
 - Đơn đã huỷ: không lập phiếu giao hàng, hoá đơn theo đơn; chuyển đơn về Đang thực hiện trước. Xoá đơn lập từ báo giá thì báo giá trở lại Chờ khách, lập đơn khác được.
 - Phải chọn khách hàng; ngày giao không được trước ngày đặt; NV bán hàng phải là đối tượng đánh dấu nhân viên.
 - Hạn mức nợ: khi lưu đơn Đang thực hiện làm tăng số đơn, ở chế độ chặn mà vượt hạn mức hoặc khách nợ quá hạn thì không lưu; người có quyền duyệt vượt được hỏi Duyệt vượt (ghi nhật ký). Đổi trạng thái sang Đang thực hiện trên danh sách cũng kiểm như vậy.
-- Đơn đã lập hoá đơn (kể cả hoá đơn nháp): chỉ sửa ngày giao, diễn giải, trạng thái, mã thống kê; không đổi dòng hàng, loại tiền, hợp đồng; không xoá được — chuyển trạng thái Huỷ.
+- Đơn đã lập hoá đơn (kể cả hoá đơn nháp): chỉ sửa ngày giao, diễn giải, trạng thái, kho xuất, mã thống kê; không đổi dòng hàng, loại tiền, hợp đồng; không xoá được — chuyển trạng thái Huỷ.
 - Có quy trình phê duyệt áp cho đơn thì phải duyệt xong mới lập phiếu giao, hoá đơn, lệnh sản xuất.
 
 # Lưu ý
 ! Hoá đơn lập từ đơn phải cùng loại tiền với đơn.
+- Đơn Đang thực hiện có ghi Kho xuất: phần chưa giao được giữ cho khách ở kho đó. Agent Tồn kho ở [[ai/agents]] không lấy phần này chuyển đi, và báo khi kho không đủ giao.
+- Dải khả năng đáp ứng xét tồn chung cả đơn vị, chưa xét riêng từng kho.
 - Tiến độ chi tiết: [[sales/order-progress]]; khả năng đáp ứng nhiều đơn: [[sales/availability]]; lãi lỗ theo đơn: [[sales/order-profit]].
 
 # Liên quan
@@ -793,6 +796,7 @@ Theo dõi từng dòng đơn đặt hàng của khách: số lượng đặt, đ
 
 # Các ô / cột chính
 - Ngày đặt, Số đơn, Mã khách, Khách hàng, NV bán hàng, Ngày giao (ngày hẹn giao ghi trên đơn).
+- Kho xuất: kho ghi trên dòng đơn, trống nếu chưa chọn.
 - SL đặt, SL đã xuất HĐ, SL còn lại: còn lại = đặt − đã lập hoá đơn, không âm. Chỉ tính hoá đơn đã ghi sổ.
 - SL trên HĐ nháp, HĐ nháp (chưa tính): số lượng và số chứng từ của hoá đơn nháp lập theo dòng đơn — chưa tính là đã lập hoá đơn; ghi sổ hoá đơn nháp thì chuyển sang SL đã xuất HĐ.
 - Giá trị đặt: thành tiền dòng trừ chiết khấu, quy VND theo tỷ giá trên đơn, chưa thuế.

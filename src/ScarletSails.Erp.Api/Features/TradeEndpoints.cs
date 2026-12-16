@@ -10,7 +10,7 @@ public sealed record OpeningStockInput(int ItemId, int WarehouseId, decimal Quan
     DateTime? ExpiryDate = null, bool CreateOnly = false);
 public sealed record RecalcInput(DateTime From, DateTime To);
 /// <param name="Uom">Đơn vị quy đổi (140); Quantity / UnitPrice khi đó là UomQuantity / UomPrice theo đơn vị này.</param>
-/// <param name="WarehouseId">Kho nhận của dòng đơn mua hàng (258); loại đơn khác bỏ qua.</param>
+/// <param name="WarehouseId">Kho nhận của dòng đơn mua, kho xuất của dòng đơn bán (258); báo giá, đề nghị mua bỏ qua.</param>
 public sealed record OrderLineInput(int ItemId, string? Description, decimal Quantity, decimal? UnitPrice,
     decimal? DiscountRate, decimal? DiscountAmount, decimal? VatRate, int? PromotionId = null, int? StatCodeId = null,
     string? Uom = null, decimal? UomQuantity = null, decimal? UomPrice = null, long? RequestLineId = null, int? JobId = null, int? ExpenseItemId = null, int? WarehouseId = null);
@@ -939,12 +939,12 @@ public static class TradeEndpoints
         if (statIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
                 "select count(*) from stat_codes where company_id = @companyId and id = any(@statIds)", new { companyId, statIds }, tx) != statIds.Length)
             throw new ErpException("Mã thống kê không thuộc đơn vị đang làm việc.");
-        // Kho nhận: chỉ đơn mua, chỉ hàng có tồn kho.
-        var warehouses = input.Lines.Select(l => kind == "PO" && items[l.ItemId].IsStock ? l.WarehouseId : null).ToList();
+        // Kho nhận (đơn mua), kho xuất (đơn bán): chỉ hàng có tồn kho.
+        var warehouses = input.Lines.Select(l => kind is "PO" or "SO" && items[l.ItemId].IsStock ? l.WarehouseId : null).ToList();
         var whIds = warehouses.OfType<int>().Distinct().ToArray();
         if (whIds.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*) from warehouses where company_id = @companyId and id = any(@whIds) and not is_subcontract and (is_active or @id::int is not null)",
                 new { companyId, whIds, id }, tx) != whIds.Length)
-            throw new ErpException("Kho nhận không hợp lệ: phải là kho đang dùng của đơn vị, không phải kho tại bên gia công.");
+            throw new ErpException($"{(kind == "PO" ? "Kho nhận" : "Kho xuất")} không hợp lệ: phải là kho đang dùng của đơn vị, không phải kho tại bên gia công.");
         var partnerOk = await conn.ExecuteScalarAsync<bool>(
             $"select exists(select 1 from partners where id = @p and company_id = @companyId and {(kind == "PR" ? "is_employee" : sale ? "is_customer" : "is_supplier")})",
             new { p = input.PartnerId, companyId }, tx);
@@ -1031,7 +1031,7 @@ public static class TradeEndpoints
                 if (!same || existing.Currency != currency)
                     throw new ErpException(requested
                         ? "Đề nghị mua hàng đã có báo giá nhà cung cấp / đơn mua, không sửa dòng hàng được (chỉ sửa ngày cần, diễn giải, trạng thái, mã thống kê, vụ việc, khoản mục phí)."
-                        : "Đơn đã lập hoá đơn, không sửa dòng hàng, loại tiền được (chỉ sửa ngày giao, diễn giải, trạng thái, kho nhận, mã thống kê, vụ việc, khoản mục phí).");
+                        : "Đơn đã lập hoá đơn, không sửa dòng hàng, loại tiền được (chỉ sửa ngày giao, diễn giải, trạng thái, kho nhận / kho xuất, mã thống kê, vụ việc, khoản mục phí).");
                 if (previousContract != contractId) throw new ErpException("Đơn đã lập hoá đơn, không đổi hợp đồng được.");
                 if (previousRequest != requestId) throw new ErpException("Đơn đã lập hoá đơn, không đổi đề nghị mua hàng được.");
                 foreach (var l in lines)

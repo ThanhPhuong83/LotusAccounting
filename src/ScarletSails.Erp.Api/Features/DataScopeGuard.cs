@@ -84,7 +84,7 @@ public static class DataScopeGuard
         }
         var kind = input.Kind?.Trim().ToUpperInvariant();
         var lineJobs = kind is "PR" or "PO" or "RQ" ? (input.Lines ?? []).Select(l => l.JobId).ToList() : null;
-        if (kind == "PO" && (input.Lines ?? []).Any(l => !ctx.DataScope().WarehouseOk(l.WarehouseId))) throw new ErpException("Kho nhận ngoài phạm vi dữ liệu của bạn.", 403);
+        if (kind is "PO" or "SO" && (input.Lines ?? []).Any(l => !ctx.DataScope().WarehouseOk(l.WarehouseId))) throw new ErpException("Kho nhận / kho xuất ngoài phạm vi dữ liệu của bạn.", 403);
         var err = DataScopeRules.CheckOrder(ctx.DataScope(), job, (input.Lines ?? []).Select(l => l.StatCodeId).ToList(), lineJobs);
         if (err is not null) throw new ErpException(err, 403);
     }

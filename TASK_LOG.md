@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 16/12/2026 — Kho xuất trên đơn bán (không đổi CSDL)
+- Dùng lại `order_lines.warehouse_id` (258) cho đơn bán; báo giá, đề nghị mua không ghi.
+- `StockLevelEndpoints.Row` thêm Reserved, Short: thiếu khi dưới mức tối thiểu của kho hoặc không đủ giao đơn bán; kho nguồn không chuyển đi phần khách đặt.
+- Dải khả năng đáp ứng trên đơn vẫn xét tồn chung cả đơn vị; tồn riêng của kho hiện dưới ô Kho xuất.
+- Kiểm thử: StockWatchRulesTests; t317 (thêm đơn bán, giới hạn phạm vi kho), ui/erp-323. Chạy lại 33 bài có đơn bán. t009 không đạt vì dùng mặt hàng mẫu BAN01 của công ty 01 đã ngừng dùng từ trước.
+
 ## 16/12/2026 — Kho nhận trên đơn mua hàng (migration 258)
 - `order_lines.warehouse_id`: chỉ đơn mua, chỉ dòng hàng có tồn kho; đơn đã lập hoá đơn vẫn đổi được kho nhận. Người bị giới hạn kho không ghi được kho ngoài phạm vi.
 - `StockLevelEndpoints.Row`: Have (tồn, phiếu chuyển nháp, đơn mua sắp về kho), Free (chỉ hàng đang có thật) dùng chung cho agent, Việc cần làm.

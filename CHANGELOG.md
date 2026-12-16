@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Kho xuất trên đơn bán
+- Đơn vị nhiều kho: chọn Kho xuất cho cả đơn đặt hàng hoặc riêng từng dòng, thấy ngay tồn của kho, màu đỏ khi không đủ. Phiếu giao, hoá đơn bán lập từ đơn điền sẵn kho đó.
+- Phần khách đặt chưa giao được giữ ở kho đã ghi: agent Tồn kho không lấy đi chuyển kho khác, và báo khi kho không đủ giao dù mặt hàng chưa khai tồn tối thiểu.
+- Hoạch định nhu cầu theo kho bỏ đơn bán xuất ở kho khác. Tình hình thực hiện đơn đặt hàng có cột Kho xuất.
+
 ## 16/12/2026 — Kho nhận trên đơn mua hàng
 - Đơn vị nhiều kho: chọn Kho nhận cho cả đơn mua hoặc riêng từng dòng. Hoá đơn mua lập từ đơn, kể cả do agent lập từ hoá đơn điện tử, nhập về đúng kho đó.
 - Hàng đang đặt về kho nào được tính cho kho đó khi xét tồn tối thiểu theo kho, đề xuất chuyển kho, hoạch định nhu cầu theo kho.
