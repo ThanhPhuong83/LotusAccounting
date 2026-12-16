@@ -598,6 +598,49 @@ So sánh giá thành thực tế của từng sản phẩm, từng tháng với 
 - [[costing/history]].
 `;
 
+g['costing/customs-norms'] = `
+# Màn này dùng để làm gì
+Tính định mức thực tế của sản phẩm xuất khẩu và lập bảng nộp hải quan, dùng cho đơn vị nhập vật tư để gia công hoặc sản xuất hàng xuất khẩu. Bảng theo mẫu số 27 Phụ lục II, bản giấy là mẫu 16/ĐMTT/GSQL của Thông tư 121/2025/TT-BTC, nộp cùng báo cáo quyết toán năm.
+
+# Trước khi bắt đầu
+- Bật phân hệ Hàng xuất khẩu, hải quan ở [[sys/modules]].
+- Trong năm: lập lệnh ở [[costing/production-orders]], phiếu xuất vật tư và phiếu nhập lại phải chọn đúng lệnh, báo hoàn thành đủ số lượng. Hàng thuê gia công lấy từ [[inventory/subcontract]].
+- Quyền: xem chứng từ để xem; lập / sửa chứng từ để lập bảng; ghi sổ chứng từ để chốt; sửa danh mục để khai mã hải quan.
+
+# Các bước thực hiện
+1. Thẻ Mã khai hải quan: bấm đúp từng mặt hàng để khai mã, tên, đơn vị tính đúng như trên tờ khai. Chọn nguồn vật tư.
+2. Bấm Lập bảng, nhập kỳ là năm tài chính của đơn vị.
+3. Thẻ Sản phẩm, vật tư đã dùng: đánh dấu sản phẩm xuất khẩu. Phần mềm đánh dấu sẵn sản phẩm đã bán với thuế suất 0% trong kỳ.
+4. Lệnh đang làm dở: sửa ô Đang dở dang theo kiểm kê cuối kỳ, bấm Lưu số dở dang.
+5. Xem thẻ Bảng theo mẫu 27, bấm Xuất Excel theo mẫu. Số đúng thì bấm Chốt.
+
+# Cách tính
+- Lượng cho 1 sản phẩm = (đưa vào sản xuất − thu hồi nhập lại kho − đang dở dang trên dây chuyền) / số sản phẩm thu được, tính từ đầu lệnh tới hết kỳ.
+- Số này gồm cả phần tiêu hao, phế liệu, phế phẩm, đúng hướng dẫn của mẫu.
+- Bán thành phẩm tự làm được quy ra vật tư theo định mức thực tế của chính nó.
+- Lệnh làm nhiều sản phẩm: vật tư chia theo định mức × số lượng kế hoạch.
+- Dở dang ước tính = phần đã đưa vào vượt định mức của số đã thu được.
+
+# Cột Ghi chú trên bảng
+- Để trống: vật tư nhập khẩu. X: mua trong nước. Một vật tư có cả hai nguồn thì tách hai dòng.
+- KXDĐM: vật tư không xây dựng được định mức, ví dụ phấn, dầu máy. Bảng không ghi lượng.
+- Nguồn tự nhận theo hoá đơn mua có đánh dấu nhập khẩu. Vật tư bên đặt gia công gửi sang không có hoá đơn mua nên phải chọn Nhập khẩu.
+
+# Phần mềm tự kiểm tra
+- Không chốt được khi chưa chọn sản phẩm, sản phẩm chưa có phiếu xuất vật tư, hoặc số đã dùng bị âm.
+- Nhắc phiếu xuất vật tư không gắn lệnh: các phiếu này chưa tính vào định mức.
+- Nhắc ở [[overview/todo]] trước hạn nộp 30 ngày. Hạn nộp là ngày thứ 90 kể từ ngày kết thúc năm tài chính.
+
+# Lưu ý
+! Chốt rồi thì số liệu được giữ nguyên làm hồ sơ, chứng từ sửa về sau không làm đổi bảng. Mở lại thì phần mềm tính lại theo sổ hiện tại.
+! Phần mềm chưa lập hai báo cáo nhập, xuất, tồn vật tư và sản phẩm (mẫu 25, 26), chưa gửi thẳng lên hệ thống hải quan. Dùng tệp Excel để nhập vào phần mềm khai hải quan.
+- Sản phẩm tái nhập để sửa chữa, tái chế (ghi chú TH, SPTN) chưa tính tự động: thêm tay vào tệp Excel.
+- Lắp ráp ở [[inventory/assembly]] không tính vào bảng này.
+
+# Liên quan
+- [[costing/production-orders]], [[costing/boms]], [[costing/material-usage]].
+`;
+
 g['costing/boms'] = `
 # Màn này dùng để làm gì
 Khai định mức nguyên vật liệu: làm sản phẩm cần những vật tư gì, bao nhiêu, hao hụt bao nhiêu, áp dụng từ ngày nào. Lệnh sản xuất, hoạch định mua hàng, gia công ngoài, lắp ráp và báo cáo vượt định mức đều lấy số ở đây.

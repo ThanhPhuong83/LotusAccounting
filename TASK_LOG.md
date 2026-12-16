@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 16/12/2026 — Định mức thực tế nộp hải quan, bật khi cấu hình (264)
+- CSDL: `264_customs_norms.sql` — `customs_items`, `customs_norm_reports` (bản chốt giữ ảnh chụp jsonb).
+- Căn cứ: Điều 55, Điều 60 Thông tư 38/2015/TT-BTC sửa bởi Thông tư 121/2025/TT-BTC; chỉ tiêu 27.1–27.10 Phụ lục II và mẫu 16/ĐMTT/GSQL Phụ lục V, đọc ở Công báo số 60 ngày 27/01/2026.
+- `Domain/CustomsNorms.cs` (công thức), `CustomsNormEndpoints` (API `/customs-norms`), phân hệ `customs` trong `AppModules`.
+- Chưa làm: mẫu 25, 26 (nhập, xuất, tồn), gửi qua hệ thống hải quan, sản phẩm tái nhập (TH, SPTN), lệnh lắp ráp.
+- Kiểm thử: CustomsNormsTests, t321, ui/erp-331; chạy lại t319, t320, t150, t209, t280, t290.
+
 ## 16/12/2026 — Quản lý định mức: nhiều bộ, có ngày áp dụng, lý do và duyệt (263)
 - CSDL: `263_bom_versions.sql` — `boms`, `bom_versions`, `bom_lines`, `bom_defaults`, view `bom_norms`; chuyển hết `item_boms`, `item_bom_history` sang rồi bỏ hai bảng này; `production_order_lines.bom_version_id`; `company_settings.bom_approval`; `attachments.bom_id`.
 - `BomEndpoints` (API `/boms`), `BomStore` (đọc định mức theo ngày), `Domain/Boms.cs` (ngày bắt đầu, lặp vòng, cây, nơi dùng). Bỏ `GET /boms/{id}/history`, thay bằng `/boms/{id}/sets`.

@@ -8,7 +8,8 @@
 - [x] Kỹ thuật sản phẩm đợt 1: quản lý định mức (263), theo [đề xuất](docs/DE_XUAT_KY_THUAT_SAN_PHAM.md).
 - [ ] Đợt 2: vật tư thay thế, hao hụt cố định mỗi lệnh.
 - [ ] Đợt 3: phụ phẩm, phế liệu thu hồi; vật tư vượt mức bình thường (kế toán xác nhận).
-- [ ] Chờ người dùng: có nhập vật tư miễn thuế làm hàng xuất khẩu không, có thì làm bảng định mức thực tế cho hải quan.
+- [x] Định mức thực tế nộp hải quan: tuỳ chọn bật theo đơn vị (264).
+- [ ] Nếu đơn vị cần trọn bộ quyết toán hải quan: mẫu 25 (nhập, xuất, tồn vật tư nhập khẩu theo loại hình), mẫu 26 (sản phẩm). Cần thêm loại hình nhập khẩu trên chứng từ kho.
 - [ ] Sau đó: kế hoạch tổng thể và lập lịch, nhiều nhà máy, chất lượng, phụ tùng và khuôn, nhận gia công.
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)

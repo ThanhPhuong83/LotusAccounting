@@ -1,6 +1,6 @@
 # Đề xuất: Kỹ thuật sản phẩm
 
-Ngày 16/12/2026. Đã duyệt. **Đợt 1 làm xong 16/12/2026 (263)**; đợt 2, đợt 3 chưa làm. Duyệt định mức là tuỳ chọn, mặc định tắt. Vật tư vượt mức do kế toán xác nhận từng lần. Câu hỏi 3 (hải quan) chưa có trả lời.
+Ngày 16/12/2026. Đã duyệt. **Đợt 1 làm xong 16/12/2026 (263)**; đợt 2, đợt 3 chưa làm. Duyệt định mức là tuỳ chọn, mặc định tắt. Vật tư vượt mức do kế toán xác nhận từng lần. Bảng định mức hải quan làm thành tuỳ chọn theo đơn vị, xong 16/12/2026 (264).
 
 Phần này giữ định mức của sản phẩm: làm bằng gì, bao nhiêu, đổi từ khi nào, ai cho đổi. Lệnh sản xuất, hoạch định vật tư, gia công ngoài, lắp ráp và giá thành đều lấy số từ đây.
 
@@ -66,7 +66,6 @@ Luật không ấn định "mức bình thường" là bao nhiêu nên đơn v�
 - **Công đoạn riêng cho từng bộ định mức.** Công đoạn vẫn khai theo sản phẩm. Chỉ cần khi hai cách làm cùng một sản phẩm đi qua máy khác nhau.
 - **Tự chọn bộ định mức theo cỡ lô,** tự chia tỷ lệ dùng vật tư thay thế.
 - **Sản phẩm chọn cấu hình** (khách chọn màu, cỡ thì sinh định mức).
-- **Bảng định mức thực tế nộp hải quan.** Chỉ làm nếu đơn vị nhập vật tư miễn thuế để làm hàng xuất khẩu.
 
 ## Ảnh hưởng
 

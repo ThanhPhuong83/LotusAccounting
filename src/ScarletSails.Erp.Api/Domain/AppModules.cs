@@ -42,6 +42,8 @@ public static class AppModules
             Any("production_orders", "subcontract_orders", "boms", "wip_openings", "standard_costs", "period_jobs where company_id = @companyId and job = 'costing'"), "định mức, lệnh sản xuất, lệnh gia công, giá thành định mức hoặc kỳ đã tính giá thành"),
         new("planning", "Hoạch định vật tư, công đoạn", "MRP, dự báo nhu cầu, trung tâm công việc, quy trình công nghệ, tải năng lực", ["costing/mrp", "costing/mrp-forecasts", "costing/operations", "purchase/mrp"],
             ["/mrp", "/mrp-forecasts", "/work-centers", "/routings", "/production-ops"], ["production"], Any("mrp_runs", "mrp_forecasts", "work_centers", "routing_operations"), "lần chạy hoạch định, dự báo, trung tâm công việc hoặc quy trình công nghệ"),
+        new("customs", "Hàng xuất khẩu, hải quan", "Định mức thực tế nộp hải quan cho hàng gia công, sản xuất xuất khẩu dùng vật tư nhập khẩu", ["costing/customs-norms"], ["/customs-norms"], ["production"],
+            Any("customs_norm_reports", "customs_items"), "bảng định mức hải quan hoặc bảng quy đổi mã hải quan"),
         new("quality", "Kiểm tra chất lượng", "Kế hoạch kiểm, phiếu kiểm hàng nhập và thành phẩm, xử lý hàng không đạt", ["inventory/quality"], ["/qc"], [],
             Any("qc_plans", "qc_inspections", "items where company_id = @companyId and qc_required"), "kế hoạch kiểm, phiếu kiểm hoặc mặt hàng bắt buộc kiểm"),
         new(Payroll, "Tiền lương", "Hạch toán bảng lương, trả lương, chi phí nhân sự nhận từ HRM", ["payroll/"], ["/payroll", "/hr-costs"], [], Any("payroll_batches", "hr_cost_batches", "payroll_payments"), "bảng lương hoặc chi phí nhân sự"),

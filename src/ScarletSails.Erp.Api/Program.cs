@@ -249,6 +249,7 @@ EInvoiceEndpoints.Map(api);
 OrderDocEndpoints.Map(api);
 ModuleEndpoints.Map(api);
 BomEndpoints.Map(api);
+CustomsNormEndpoints.Map(api);
 QuoteRequestEndpoints.Map(api);
 AssistantEndpoints.Map(api);
 AssistantAgent.Map(api);

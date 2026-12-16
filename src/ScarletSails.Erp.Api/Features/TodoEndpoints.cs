@@ -468,6 +468,17 @@ public static class TodoEndpoints
         });
 
         // Công đoạn sản xuất (162): công đoạn quá ngày kết thúc theo lịch chưa xong; trung tâm quá tải trong số ngày xét (tuỳ chọn năng lực).
+        // Bảng định mức hải quan còn nháp gần hết hạn nộp (264): ngày thứ 90 kể từ ngày kết thúc năm tài chính.
+        await Try("customs-norms", async () =>
+        {
+            foreach (var (from, to) in await conn.QueryAsync<(DateTime, DateTime)>(
+                "select from_date::timestamp, to_date::timestamp from customs_norm_reports where company_id = @companyId and status = 'draft' and to_date + 60 <= @today::date order by to_date", new { companyId, today }))
+            {
+                var due = CustomsNorms.Deadline(to);
+                items.Add(new("customs-norm-due", due < today ? "high" : "warn", $"Định mức hải quan kỳ {Day(from)} – {Day(to)} chưa chốt", $"Hạn nộp báo cáo quyết toán cho hải quan: {Day(due)}.", 1, null, "costing/customs-norms"));
+            }
+        });
+
         // Định mức chờ duyệt, bị trả lại (263).
         await Try("bom-approval", async () =>
         {

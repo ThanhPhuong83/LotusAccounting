@@ -89,6 +89,7 @@ import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inv
 import { CycleCountScreen } from './inventory/CycleCountScreen';
 import { BinMoveScreen, BinStockScreen } from './inventory/BinScreens';
 import { BomScreen } from './costing/BomScreen';
+import { CustomsNormScreen } from './costing/CustomsNormScreen';
 import { CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
 import { AssetCountScreen, AssetMovementScreen, AssetRegisterScreen, AssetUsageScreen, DepreciationByDepartmentScreen } from './assets/AssetExtraScreens';
 import { MaintenanceScreen } from './assets/MaintenanceScreen';
@@ -456,6 +457,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'costing/wip-openings', title: 'Chi phí dở dang đầu kỳ', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'do dang dau ky 154 doi tuong tap hop chi phi cong trinh don hang hop dong khoan muc 621 622 623 627 so du ban dau', render: () => <CatalogScreen key="wip" spec={wipOpeningCatalog} /> },
   { key: 'costing/standard-costs', title: 'Giá thành định mức / kế hoạch', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'gia thanh dinh muc ke hoach ty le san pham khoan muc nvl nhan cong san xuat chung', render: () => <CatalogScreen key="stdcost" spec={standardCostCatalog} /> },
   { key: 'costing/cost-variance', title: 'So sánh giá thành thực tế với định mức', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 'chenh lech gia thanh thuc te dinh muc ke hoach vuot', render: () => <CostVarianceScreen /> },
+  { key: 'costing/customs-norms', title: 'Định mức thực tế nộp hải quan', module: 'costing', group: 'Báo cáo', perm: 'voucher.view', keywords: 'hai quan xuat khau gia cong sxxk quyet toan mau 27 16 dmtt ma hai quan', render: () => <CustomsNormScreen /> },
   { key: 'costing/boms', title: 'Định mức nguyên vật liệu', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'bom dinh muc vat tu thanh pham hao hut phien ban duyet cay cau truc noi dung ban ve', render: () => <BomScreen /> },
   { key: 'costing/period-end', title: 'Thực hiện cuối kỳ', module: 'costing', group: 'Cuối kỳ', perm: 'voucher.view', render: () => <PeriodEndScreen /> },
 

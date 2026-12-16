@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 16/12/2026 — Định mức thực tế nộp hải quan, bật khi cấu hình
+- Phân hệ mới Hàng xuất khẩu, hải quan ở màn Phân hệ sử dụng. Đơn vị nhập vật tư để gia công, sản xuất hàng xuất khẩu thì bật; không gói nào bật sẵn. Đơn vị đang dùng tất cả phân hệ thì có luôn, tắt được nếu không cần.
+- Màn Giá thành › Định mức thực tế nộp hải quan: tính từ lệnh sản xuất, phiếu xuất và nhập lại vật tư, lệnh gia công ngoài; bán thành phẩm quy ra vật tư; sửa được số dở dang theo kiểm kê.
+- Bảng theo mẫu 27 / 16/ĐMTT/GSQL, xuất Excel, chốt để giữ hồ sơ. Khai được mã, tên, đơn vị tính hải quan, nguồn nhập khẩu hay mua trong nước, vật tư không xây dựng được định mức.
+- Việc cần làm nhắc trước hạn nộp 30 ngày (ngày thứ 90 kể từ ngày kết thúc năm tài chính).
+
 ## 16/12/2026 — Quản lý định mức: nhiều bộ, có ngày áp dụng, lý do và duyệt
 - Một sản phẩm có nhiều bộ định mức: sản xuất, gia công ngoài, làm thử. Đặt bộ mặc định từ một ngày; lệnh sản xuất chọn được bộ khác.
 - Đổi định mức phải ghi lý do, màn nêu dòng đổi và tiền vật tư tăng giảm trước khi lưu. Các bản cũ giữ lại, xem được ai lập, ai duyệt. Khai được cho nhiều sản phẩm, ví dụ cho 100 cái.
