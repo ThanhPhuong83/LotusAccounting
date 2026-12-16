@@ -119,8 +119,8 @@ if step == "run":
 
     # 1) Danh sách loại thư.
     kinds = call("GET", "/mail-templates")
-    check([k["key"] for k in kinds] == ["debt-reminder", "other-reminder", "prepay-reminder", "invoice-request", "einvoice"] and all(k["levels"] == 0 for k in kinds),
-          "5 loại mẫu thư, chưa soạn mức nào")
+    check([k["key"] for k in kinds] == ["debt-reminder", "other-reminder", "prepay-reminder", "invoice-request", "einvoice", "order"] and all(k["levels"] == 0 for k in kinds),
+          "6 loại mẫu thư, chưa soạn mức nào")
     call("GET", "/mail-templates/bogus", expect=404)
     g = call("GET", "/mail-templates/other-reminder")
     keys = [f["key"] for f in g["fields"]]
@@ -155,7 +155,7 @@ if step == "run":
     x = pv(pid["KH01"], "131")
     check("công nợ quá hạn" in x["subject"], "mẫu phải thu khác không ảnh hưởng thư nhắc nợ khách hàng")
     kinds = {k["key"]: k["levels"] for k in call("GET", "/mail-templates")}
-    check(kinds == {"debt-reminder": 0, "other-reminder": 2, "prepay-reminder": 0, "invoice-request": 0, "einvoice": 0}, f"số mức theo loại ({kinds})")
+    check(kinds == {"debt-reminder": 0, "other-reminder": 2, "prepay-reminder": 0, "invoice-request": 0, "einvoice": 0, "order": 0}, f"số mức theo loại ({kinds})")
     check("other-reminder: 2 mức" in sql(f"select string_agg(detail, ' ') from audit_log where company_id = {cid} and entity = 'mail_templates'"), "nhật ký lưu mẫu theo loại")
 
     # 4) Mẫu trả trước tuỳ chỉnh + xem thử.

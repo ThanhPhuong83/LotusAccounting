@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — In và gửi thư đơn hàng, báo giá
+- Nút In trên đơn mua hàng, đơn đặt hàng, báo giá, đề nghị mua hàng: bản PDF theo loại tiền, đơn vị tính của đơn; đơn mua ghi nơi giao hàng theo kho nhận.
+- Nút Gửi thư: gửi đơn mua cho nhà cung cấp, báo giá và đơn đặt hàng cho khách kèm PDF, xem thư trước khi gửi. Danh sách có cột Đã gửi thư.
+- Đơn nháp, đã huỷ hoặc chưa duyệt xong thì không gửi được. Nội dung thư sửa ở Mẫu thư.
+
 ## 16/12/2026 — Thanh toán không dùng tiền mặt: khoản trả qua tạm ứng
 - Hoá đơn quyết toán tạm ứng (thuế ghi Có 141) hiện ở màn Hoá đơn mua phải thanh toán không dùng tiền mặt, trạng thái Trả qua tạm ứng — kiểm chứng từ.
 - Tiền trả bên vận chuyển khai trên hoá đơn mua không còn bị tính là tiền trả người bán hàng. Thuế của hoá đơn mua ngoại tệ hiện bằng tiền Việt.

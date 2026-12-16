@@ -197,7 +197,7 @@ public static class AiAdminEndpoints
             }));
         });
 
-        g.MapPut("/roles/{id:int}", async (HttpContext ctx, Db db, int id, AiRoleInput i) =>
+        g.MapPut("/roles/{id:int}", async (HttpContext ctx, Db db, SessionGuard guard, int id, AiRoleInput i) =>
         {
             await using var conn = await db.OpenAsync();
             var perms = await conn.ExecuteScalarAsync<string[]?>("select permissions from roles where id = @id", new { id }) ?? throw new ErpException("Vai trò không tồn tại.", 404);
@@ -208,6 +208,7 @@ public static class AiAdminEndpoints
             if (i.AiAdmin) set.Add(Perm.AiAdmin);
             if (agent) set.Add(Perm.AiAgent);
             await conn.ExecuteAsync("update roles set permissions = @set where id = @id", new { set = set.ToArray(), id });
+            guard.InvalidateAll();
             await Audit.WriteAsync(conn, null, null, ctx.UserId(), "update", "role", id, $"AI: hỏi đáp {i.AiUse}, nhận xét {i.AiInsights}, quản trị {i.AiAdmin}, lập chứng từ {agent}");
             return Results.Ok();
         });

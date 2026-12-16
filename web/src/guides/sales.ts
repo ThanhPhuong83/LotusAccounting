@@ -82,6 +82,12 @@ Lập, theo dõi báo giá gửi khách hàng: mặt hàng, số lượng, đơn
 1. Chọn báo giá, bấm Lập đơn đặt hàng — form đơn mới chép khách hàng, NV bán hàng, loại tiền, dòng hàng.
 2. Lưu đơn: báo giá chuyển Đã chốt đơn, cột Đơn đặt hàng hiện số đơn. Cơ hội bán hàng đang gắn báo giá chuyển sang đơn và ghi thắng.
 
+# In, gửi qua thư
+- In: mở PDF của báo giá, in theo loại tiền và đơn vị tính ghi trên dòng. Có ngày hiệu lực thì in kèm.
+- Gửi thư: kiểm địa chỉ (lấy từ email của khách hàng, sửa được), thêm lời nhắn nếu cần, xem thư rồi bấm Gửi. Thư kèm PDF; cột Đã gửi thư ghi lần gửi gần nhất.
+- Chỉ gửi được khi không còn nháp, chưa huỷ và đã duyệt xong (nếu có quy trình duyệt). Sửa lại sau khi gửi thì phải tự gửi lại.
+- Nội dung thư sửa ở nút Mẫu thư trong hộp gửi (cần quyền quản trị). Máy chủ thư khai ở [[sys/mail]].
+
 # Các ô / cột chính
 - Trạng thái: Nháp, Chờ khách, Đã chốt đơn, Không thành. Đổi nhanh ở ô trạng thái trên thanh công cụ.
 - Hiệu lực đến: báo giá Chờ khách đã quá hạn hiện chữ đỏ "(hết hạn)".
@@ -121,6 +127,12 @@ Lập, theo dõi đơn đặt hàng của khách: mặt hàng, số lượng, gi
 - Lập hoá đơn bán: phần đã giao bằng phiếu giao chưa lập hoá đơn được lấy từ phiếu giao (không xuất kho lại); phần chưa giao xuất kho thẳng trên hoá đơn. Kho, giá, chiết khấu, thuế theo đơn.
 - Đối tượng THCP: tạo / gắn vụ việc cho đơn để tập hợp chi phí, tính giá thành, lãi gộp theo đơn; dòng hoá đơn chưa ghi vụ việc nhận vụ việc của đơn.
 - Lập lệnh sản xuất: cho thành phẩm còn phải giao — [[costing/production-orders]].
+
+# In, gửi qua thư
+- In: mở PDF của đơn đặt hàng, in theo loại tiền và đơn vị tính ghi trên dòng. Kho xuất là thông tin nội bộ nên không in.
+- Gửi thư: kiểm địa chỉ (lấy từ email của khách hàng, sửa được), thêm lời nhắn nếu cần, xem thư rồi bấm Gửi. Thư kèm PDF; cột Đã gửi thư ghi lần gửi gần nhất.
+- Chỉ gửi được khi không còn nháp, chưa huỷ và đã duyệt xong (nếu có quy trình duyệt). Sửa lại sau khi gửi thì phải tự gửi lại.
+- Nội dung thư sửa ở nút Mẫu thư trong hộp gửi (cần quyền quản trị). Máy chủ thư khai ở [[sys/mail]].
 
 # Các ô / cột chính
 - Trạng thái: Nháp, Đang thực hiện, Hoàn thành, Huỷ. Đơn Hoàn thành / Huỷ không lập phiếu giao, hoá đơn từ nút trên thanh công cụ.

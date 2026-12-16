@@ -713,7 +713,7 @@ public static class TradeEndpoints
                        o.valid_until, o.salesperson_id, sp.code as salesperson_code, sp.name as salesperson_name,
                        src.order_no as source_order_no, (select d.order_no from orders d where d.source_order_id = o.id) as converted_order_no,
                        (select count(*) from attachments a where a.order_id = o.id)::int as file_count,
-                       o.job_id, jb.code as job_code, jb.name as job_name,
+                       o.emailed_at, o.emailed_to, o.job_id, jb.code as job_code, jb.name as job_name,
                        o.request_id, rq.order_no as request_no, coalesce(q.purchased, 0) as purchased_qty,
                        (select count(*) from orders x where x.request_id = o.id and x.kind = 'RQ')::int as quote_count,
                        (select string_agg(x.order_no, ', ' order by x.order_no) from orders x where x.request_id = o.id and x.kind = 'PO') as purchase_orders

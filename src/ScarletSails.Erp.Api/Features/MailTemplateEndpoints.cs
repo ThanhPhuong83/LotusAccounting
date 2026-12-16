@@ -51,7 +51,7 @@ public static class MailTemplateEndpoints
             var k = KindOf(kind);
             var list = (i.Templates ?? []).Select(t => new MailTemplates.Template(t.MinDays, (t.Subject ?? "").Trim(), (t.Body ?? "").Trim())).ToList();
             if (MailTemplates.Validate(list, k.Fields) is string err) throw new ErpException(err);
-            if (k.Key == MailTemplates.EInvoiceKind && list.Any(t => t.MinDays != 0)) throw new ErpException("Thư gửi hoá đơn điện tử chỉ có một mẫu (mức 0 ngày).");
+            if (k.Key is MailTemplates.EInvoiceKind or MailTemplates.OrderKind && list.Any(t => t.MinDays != 0)) throw new ErpException($"{k.Title}: chỉ có một mẫu (mức 0 ngày).");
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
@@ -83,6 +83,12 @@ public static class MailTemplateEndpoints
                     """, new { companyId = ctx.CompanyId(), pid = i.PartnerId })
                     ?? throw new ErpException("Đơn vị chưa có hoá đơn điện tử đã cấp số để xem thử.");
                 var (subject, html) = await EInvoiceService.RenderMailAsync(ce, ctx.CompanyId(), eid, t);
+                return Results.Ok(new { subject, html, overdue = 0m, invoices = 1 });
+            }
+            if (k.Key == MailTemplates.OrderKind)
+            {
+                await using var co = await db.OpenAsync();
+                var (subject, html) = await OrderDocEndpoints.PreviewAsync(co, ctx.CompanyId(), i.PartnerId, t);
                 return Results.Ok(new { subject, html, overdue = 0m, invoices = 1 });
             }
             if (k.Key == MailTemplates.InvoiceKind)

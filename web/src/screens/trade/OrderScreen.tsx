@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BadgePercent, ClipboardList, Factory, FileCheck2, FilePlus2, Paperclip, Pencil, Plus, RefreshCw, Save, Scale, Target, Trash2, Truck } from 'lucide-react';
+import { BadgePercent, ClipboardList, Factory, FileCheck2, FilePlus2, Mail, Paperclip, Pencil, Plus, Printer, RefreshCw, Save, Scale, Target, Trash2, Truck } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, post, put } from '../../lib/api';
+import { del, errorText, get, post, put, openPdf } from '../../lib/api';
+import { OrderMailDialog } from './OrderMailDialog';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
-import { fmtDate, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
+import { fmtDate, fmtMoney, isoToday, isoYearStart, fmtDateTime } from '../../lib/format';
 import { can } from '../../lib/session';
 import { TRADE_TYPES, calcLine } from './tradeTypes';
 import { applyPromotions } from './promotions';
@@ -49,7 +50,7 @@ type Row = {
   /** invoiced_qty: theo hoá đơn đã ghi sổ; draft_invoiced_qty: trên hoá đơn nháp (chưa tính là đã lập). */
   ordered_qty: number; invoiced_qty: number; draft_invoiced_qty?: number; delivered_qty?: number; draft_delivered_qty?: number; vouchers: string | null; currency: string; exchange_rate: number;
   valid_until: string | null; salesperson_id: number | null; salesperson_code?: string | null; salesperson_name?: string | null; contract_id?: number | null;
-  source_order_no: string | null; converted_order_no: string | null; file_count: number;
+  source_order_no: string | null; converted_order_no: string | null; file_count: number; emailed_at?: string | null; emailed_to?: string | null;
   /** Đơn bán: vụ việc (đối tượng tập hợp chi phí) của đơn (129). */
   job_id?: number | null; job_code?: string | null; job_name?: string | null;
   /** Báo giá NCC / đơn mua theo đề nghị mua hàng; đề nghị: đã đặt mua, số báo giá NCC, các đơn mua (142). */
@@ -126,6 +127,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
   const [editor, setEditor] = useState<{ id: number | null; prefill?: OrderPrefill } | null>(
     drill?.open ? { id: drill.open } : drill?.prefill ? { id: null, prefill: drill.prefill } : null);
   const canEdit = can('voucher.edit');
+  const [mailOf, setMailOf] = useState<Row | null>(null);
   const [filesOf, setFilesOf] = useState<Row | null>(null);
   const [jobOf, setJobOf] = useState<Row | null>(null);
   const [compareOf, setCompareOf] = useState<Row | null>(null);
@@ -182,6 +184,11 @@ export function OrderScreen({ kind }: { kind: Kind }) {
 
   /** Lập hoá đơn bán/mua cho phần còn lại của đơn. */
   /** Đơn / báo giá thuộc quy trình phê duyệt mà chưa duyệt xong → báo, không lập tiếp (máy chủ cũng chặn). */
+  const mailable = quote || kind === 'SO' || kind === 'PO';
+  /** Đơn gửi đi được: không còn nháp, chưa huỷ (chưa duyệt thì máy chủ chặn). */
+  const sent = (r: Row) => r.status === 'open' || r.status === 'done';
+  const print = (r: Row) => openPdf(`/orders/${r.id}/pdf`, `${r.order_no}.pdf`).catch((e) => toast(errorText(e), 'error'));
+
   async function approvedOrWarn(r: Row) {
     const a = await get<ApprovalDoc>('/approvals/doc', { orderId: r.id });
     if (!a.rule || a.approved) return true;
@@ -340,6 +347,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
       key: 'file_count', title: 'Tệp', width: 56, align: 'center', type: 'number', decimals: 0,
       render: (r) => <FileCountCell count={Number(r.file_count ?? 0)} onOpen={() => setFilesOf(r)} />,
     };
+    const mailCol: Column<Row>[] = mailable ? [{ key: 'emailed_at', title: 'Đã gửi thư', width: 124, value: (r) => (r.emailed_at ? fmtDateTime(r.emailed_at) : ''), render: (r) => (r.emailed_at ? <span title={`Gửi tới ${r.emailed_to}`}>{fmtDateTime(r.emailed_at)}</span> : '') }] : [];
     const head: Column<Row>[] = [
     { key: 'order_date', title: M.date, type: 'date', width: 92 },
     { key: 'order_no', title: M.no, width: 112, render: (r) => <span className="link">{r.order_no}</span> },
@@ -384,7 +392,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
           key: 'status', title: 'Trạng thái', width: 120, align: 'center', value: (r) => STATUS[r.status],
           render: (r) => <span className={'badge ' + STATUS_CLASS[r.status]}>{STATUS[r.status]}</span>,
         },
-        fileCol,
+        ...mailCol, fileCol,
       ];
     }
     return [...head,
@@ -407,7 +415,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
       key: 'status', title: 'Trạng thái', width: 120, align: 'center', value: (r) => STATUS[r.status],
       render: (r) => <span className={'badge ' + STATUS_CLASS[r.status]}>{STATUS[r.status]}</span>,
     },
-    fileCol,
+    ...mailCol, fileCol,
     ];
   }, [sale, quote, req, rfq, M, STATUS]);
 
@@ -476,6 +484,8 @@ export function OrderScreen({ kind }: { kind: Kind }) {
             </button>
           </>
         )}
+        <button className="btn" disabled={!sel} onClick={() => sel && print(sel)} title={`In ${M.noun} ra PDF`} hidden={rfq}><Printer size={15} /> In</button>
+        {mailable && <button className="btn" disabled={!sel || !canEdit || !sent(sel)} onClick={() => sel && setMailOf(sel)} title={`Gửi ${M.noun} cho ${M.partner.toLowerCase()} qua thư, kèm PDF`}><Mail size={15} /> Gửi thư</button>}
         <select className="inp tb-select" disabled={!sel || !canEdit} value={sel?.status ?? ''} onChange={(e) => sel && changeStatus(sel, e.target.value as Status)} aria-label="Đổi trạng thái đơn">
           {(Object.keys(STATUS) as Status[]).map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}
         </select>
@@ -509,6 +519,8 @@ export function OrderScreen({ kind }: { kind: Kind }) {
               { label: 'Đối tượng tập hợp chi phí…', icon: <Target size={14} />, onClick: () => setJobOf(r) },
               { label: 'Lập lệnh sản xuất', icon: <Factory size={14} />, onClick: () => makeProduction(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' },
             ] : []),
+            ...(rfq ? [] : [{ label: 'In (PDF)', icon: <Printer size={14} />, onClick: () => print(r) }]),
+            ...(mailable ? [{ label: 'Gửi thư…', icon: <Mail size={14} />, onClick: () => setMailOf(r), disabled: !canEdit || !sent(r) }] : []),
             { label: 'Tệp đính kèm…', icon: <Paperclip size={14} />, onClick: () => setFilesOf(r) },
             { label: 'Xoá', icon: <Trash2 size={14} />, onClick: () => remove(r), disabled: !canEdit, danger: true },
           ]}
@@ -535,6 +547,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
       </div>
       {editor && <OrderEditor kind={kind} id={editor.id} prefill={editor.prefill} onClose={() => setEditor(null)} onSaved={(id) => load(id)} />}
       {jobOf && <OrderJobDialog order={rows.find((x) => x.id === jobOf.id) ?? jobOf} onClose={() => setJobOf(null)} onChanged={() => void load(jobOf.id)} />}
+      {mailOf && <OrderMailDialog id={mailOf.id} no={mailOf.order_no} onClose={() => setMailOf(null)} onSent={() => load()} />}
       {filesOf && (
         <AttachmentsDialog voucherId={filesOf.id} owner="order" title={`${M.noun} ${filesOf.order_no} · ${filesOf.partner_name}`}
           onClose={() => setFilesOf(null)} onChanged={() => load(filesOf.id)} />

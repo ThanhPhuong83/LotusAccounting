@@ -1,7 +1,7 @@
 # TODO
 
 - [x] Xử lý [9 phát hiện về luồng dữ liệu LD01–LD09](docs/REVIEW_LUONG_DU_LIEU_20261216.md).
-- [ ] Soát hoá đơn đã nhập từ XML trước bản 256 có đơn vị tính khác đơn vị kho (số lượng nhập kho có thể sai).
+- [ ] Soát hoá đơn đã nhập từ XML trước bản 256 có đơn vị tính khác đơn vị kho (số lượng nhập kho có thể sai) — kiểm 16/12: dữ liệu máy thử không có hoá đơn nào nhập từ XML; chỉ cần soát ở máy chủ đã dùng thật.
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)
 - [x] Khung agent + agent 1 Lấy hoá đơn từ hộp thư (252). Còn: thử với Gmail, Microsoft 365 thật (cần tài khoản của người dùng); công cụ lấy hoá đơn từ cổng cơ quan thuế do người dùng bấm chạy.
@@ -11,7 +11,7 @@
 - [x] Agent 5 Soát sổ, khoá kỳ. Còn có thể: đề xuất bút toán trích trước chi phí, gửi tóm tắt cho kế toán trưởng qua email.
 - [x] Agent 6 Thuế (255). Còn có thể: soát quyết toán TNCN, TNDN năm, tờ khai thuế nhà thầu, TTĐB, tài nguyên (hiện chỉ nhắc hạn); tải kết quả nộp tờ khai, nộp tiền từ cổng cơ quan thuế.
 - [x] Agent 7 Dòng tiền. Còn có thể: lập sẵn lệnh trả tiền từ việc chờ, báo tiền nhàn rỗi, dự báo riêng từng tài khoản ngân hàng.
-- [x] Agent 8 Tồn kho, đặt hàng. Tồn tối thiểu theo từng kho: xong (257). Kho nhận trên đơn mua: xong (258). Kho xuất trên đơn bán, khả năng đáp ứng theo từng kho: xong. Còn có thể: ô kho trên dự báo (hiện chỉ tính khi hoạch định mọi kho); hoạch định riêng một kho đề xuất chuyển từ kho khác (phải là tuỳ chọn khai theo mặt hàng, không mặc định), so lô sắp hết hạn với tốc độ bán, gửi đơn mua cho nhà cung cấp qua thư.
+- [x] Agent 8 Tồn kho, đặt hàng. Tồn tối thiểu theo từng kho: xong (257). Kho nhận trên đơn mua: xong (258). Kho xuất trên đơn bán, khả năng đáp ứng theo từng kho: xong. Còn có thể: ô kho trên dự báo (hiện chỉ tính khi hoạch định mọi kho); hoạch định riêng một kho đề xuất chuyển từ kho khác (phải là tuỳ chọn khai theo mặt hàng, không mặc định), so lô sắp hết hạn với tốc độ bán. ~~Gửi đơn mua cho nhà cung cấp qua thư~~ (xong 16/12 — 259, cả đơn đặt hàng, báo giá; còn có thể: gửi yêu cầu báo giá cho nhiều NCC từ đề nghị mua, tự gửi khi duyệt xong).
 - [ ] Sau 1–2 tháng chạy mức lập nháp: đo tỷ lệ chứng từ agent lập phải sửa rồi mới khuyên bật mức tự ghi sổ.
 
 

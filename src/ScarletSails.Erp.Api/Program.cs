@@ -246,6 +246,7 @@ CommissionEndpoints.Map(api);
 ServiceContractEndpoints.Map(api);
 ExportEndpoints.Map(api);
 EInvoiceEndpoints.Map(api);
+OrderDocEndpoints.Map(api);
 AssistantEndpoints.Map(api);
 AssistantAgent.Map(api);
 AiScheduleEndpoints.Map(api);

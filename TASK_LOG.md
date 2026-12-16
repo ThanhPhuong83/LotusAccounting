@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 16/12/2026 — In và gửi thư đơn hàng, báo giá (migration 259)
+- Migration 259: `orders.emailed_at`, `emailed_to`; mẫu thư loại `order`.
+- `OrderPrint.cs`, `OrderDocEndpoints.cs` (`/orders/{id}/pdf`, GET / POST `/orders/{id}/email`), `OrderMailDialog.tsx`. Ghi mail_log loại order và nhật ký kiểm toán.
+- Kho xuất của đơn bán không in ra cho khách. Phần mềm không tự gửi: người dùng bấm gửi từng đơn.
+- Kiểm thử: t318 (mới), ui/erp-326, MailTemplatesTests, t102 (thêm loại thư). Chạy lại t048, t158, t177, t184, t201, t202, t203, t208, t212, t292, t317.
+
 ## 16/12/2026 — Thanh toán không dùng tiền mặt: khoản trả qua tạm ứng (không đổi CSDL)
 - `TaxExtraEndpoints.NoncashAsync`: chỉ lấy đối trừ của người bán trên hoá đơn; chi phí cùng người bán thì chia theo tỷ lệ; PaidAdvance cho dòng Có 141 (không tính là thuế rủi ro).
 - Kiểm thử: t296, ui/erp-325; chạy lại t034, t039, t293.

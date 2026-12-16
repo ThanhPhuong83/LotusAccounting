@@ -160,6 +160,32 @@ public static partial class MailTemplates
 
     public static readonly Template DefaultEInvoice = new(0, DefaultEInvoiceSubject, DefaultEInvoiceBody);
 
+    /// <summary>Trường thư gửi đơn mua hàng, đơn đặt hàng, báo giá (259).</summary>
+    public static readonly Field[] OrderFields =
+    [
+        new("ten_doi_tuong", "Tên khách hàng / nhà cung cấp"), new("ma_doi_tuong", "Mã đối tượng"), new("nguoi_lien_he", "Người liên hệ"), new("loai", "Loại (đơn mua hàng / đơn đặt hàng / báo giá)"),
+        new("so", "Số đơn"), new("ngay", "Ngày đơn"), new("tong_tien", "Tổng tiền"), new("loai_tien", "Loại tiền"), new("ngay_giao", "Ngày giao hàng"), new("hieu_luc_den", "Hiệu lực đến (báo giá)"),
+        new("noi_dung", "Diễn giải"), new("yeu_cau", "Câu đề nghị theo loại đơn"),
+        new("ten_don_vi", "Tên đơn vị"), new("ma_so_thue", "Mã số thuế đơn vị"), new("dia_chi", "Địa chỉ đơn vị"), new("dien_thoai", "Điện thoại đơn vị"),
+        new("email_don_vi", "Email đơn vị"), new("chu_ky", "Khối ký tên đơn vị", true),
+    ];
+
+    public const string DefaultOrderSubject = "{{ten_don_vi}} — {{loai}} số {{so}} ngày {{ngay}}";
+
+    public const string DefaultOrderBody = """
+        Kính gửi {{ten_doi_tuong}},
+
+        {{ten_don_vi}} gửi {{loai}} số {{so}} ngày {{ngay}}, tổng tiền {{tong_tien}} {{loai_tien}}. Ngày giao hàng: {{ngay_giao}}.
+
+        {{yeu_cau}}
+
+        Chi tiết trong tệp PDF đính kèm.
+
+        {{chu_ky}}
+        """;
+
+    public static readonly Template DefaultOrder = new(0, DefaultOrderSubject, DefaultOrderBody);
+
     /// <summary>Một loại thư nhắc: mã lưu ở mail_templates.kind, tên, trường dùng được, mẫu mặc định của phần mềm.</summary>
     public sealed record Kind(string Key, string Title, Field[] Fields, Template Default);
 
@@ -168,6 +194,7 @@ public static partial class MailTemplates
     public const string PrepayKind = "prepay-reminder";
     public const string InvoiceKind = "invoice-request";
     public const string EInvoiceKind = "einvoice";
+    public const string OrderKind = "order";
 
     public static readonly Kind[] Kinds =
     [
@@ -176,6 +203,7 @@ public static partial class MailTemplates
         new(PrepayKind, "Thư nhắc giao hàng / hoá đơn cho khoản trả trước (TK 331)", PrepayFields, DefaultPrepay),
         new(InvoiceKind, "Thư đề nghị gửi hoá đơn (hàng về chưa có hoá đơn)", InvoiceFields, DefaultInvoice),
         new(EInvoiceKind, "Thư gửi hoá đơn điện tử cho người mua", EInvoiceFields, DefaultEInvoice),
+        new(OrderKind, "Thư gửi đơn mua hàng, đơn đặt hàng, báo giá", OrderFields, DefaultOrder),
     ];
 
     /// <summary>Loại thư theo mã; mã lạ → null.</summary>

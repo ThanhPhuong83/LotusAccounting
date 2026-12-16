@@ -51,6 +51,9 @@ Bộ phận cần hàng lập đề nghị mua hàng: mặt hàng, số lượng
 2. Bấm So sánh báo giá: mỗi dòng đề nghị một hàng, mỗi báo giá một cột — đơn giá VND sau chiết khấu, chưa thuế, theo đơn vị cơ bản; dấu sao là giá rẻ nhất trong các báo giá còn chọn được. Cột tên nhà cung cấp kèm xếp hạng đánh giá gần nhất.
 3. Chọn Ngày đặt mua, chọn báo giá và SL đặt ở từng dòng (mặc định báo giá rẻ nhất, số còn chưa đặt), bấm Lập đơn mua: mỗi báo giá được chọn thành một đơn mua Đang thực hiện.
 
+# In đề nghị
+- Nút In mở PDF đề nghị mua hàng để ký giấy. Đề nghị là chứng từ nội bộ nên không có nút gửi thư.
+
 # Các ô / cột chính
 - Trạng thái: Nháp, Chờ đặt mua, Đã đặt mua đủ, Huỷ. Phần mềm tự chuyển Chờ đặt mua ↔ Đã đặt mua đủ theo số lượng trên các đơn mua chưa huỷ.
 - Cột Báo giá NCC (số báo giá), Đã đặt mua (%), Đơn mua; chi tiết dưới lưới: SL đề nghị, Đã đặt mua, Còn lại, Số báo giá NCC.
@@ -169,6 +172,12 @@ Lập, theo dõi đơn mua hàng gửi nhà cung cấp: mặt hàng, số lượ
 
 # Lập hoá đơn mua từ đơn
 - Chọn đơn, bấm Lập hoá đơn mua: mở hoá đơn mua với phần chưa lập hoá đơn của từng dòng (trừ cả phần đã nằm trên chứng từ nháp); kho, giá, chiết khấu, thuế, loại tiền, hợp đồng, vụ việc, khoản mục phí theo đơn. Sửa số lượng theo hàng thực nhận rồi lưu ở [[purchase/invoices]].
+
+# In, gửi qua thư
+- In: mở PDF của đơn mua hàng, in theo loại tiền và đơn vị tính ghi trên dòng. Có kho nhận thì ghi nơi giao hàng là tên, địa chỉ kho.
+- Gửi thư: kiểm địa chỉ (lấy từ email của nhà cung cấp, sửa được), thêm lời nhắn nếu cần, xem thư rồi bấm Gửi. Thư kèm PDF; cột Đã gửi thư ghi lần gửi gần nhất.
+- Chỉ gửi được khi không còn nháp, chưa huỷ và đã duyệt xong (nếu có quy trình duyệt). Sửa lại sau khi gửi thì phải tự gửi lại.
+- Nội dung thư sửa ở nút Mẫu thư trong hộp gửi (cần quyền quản trị). Máy chủ thư khai ở [[sys/mail]].
 
 # Các ô / cột chính
 - Trạng thái: Nháp, Đang thực hiện, Hoàn thành, Huỷ. Đơn Hoàn thành / Huỷ không lập hoá đơn từ nút trên thanh công cụ.
