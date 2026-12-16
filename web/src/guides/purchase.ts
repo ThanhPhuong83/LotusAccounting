@@ -1066,7 +1066,7 @@ Bảng kê hàng hoá mua vào: liệt kê từng dòng hàng của hoá đơn m
 
 # Các ô / cột chính
 - Chi tiết từng dòng: Ngày, Số CT, Số HĐ, Mã NCC, Nhà cung cấp, Mã hàng, Tên hàng, ĐVT, Số lượng, Đơn giá.
-- Đơn giá, Tiền hàng, Chiết khấu: theo loại tiền ghi trên chứng từ.
+- Đơn giá, Tiền hàng, Chiết khấu: tiền Việt, chứng từ ngoại tệ quy đổi theo tỷ giá trên chứng từ. Kỳ có chứng từ ngoại tệ thì cách xem chi tiết có thêm Loại tiền, Tỷ giá, Đơn giá ngoại tệ, Thành tiền ngoại tệ (sau chiết khấu, chưa thuế).
 - Giá trị mua: tiền hàng sau chiết khấu, chưa thuế, quy tiền Việt. Thuế GTGT: tiền Việt.
 - Tổng thanh toán = Giá trị mua + Thuế GTGT. Hoá đơn nhập khẩu: thuế GTGT nộp hải quan nằm ở cột Thuế GTGT hàng NK, không cộng vào Tổng thanh toán.
 - Cách xem tổng hợp: sắp theo giá trị mua giảm dần (theo tháng thì theo thứ tự tháng). Theo nhà cung cấp có thêm cột Mã số thuế. Hàng chưa có nhóm hiện "(Chưa phân nhóm)".

@@ -277,6 +277,8 @@ type RegLine = {
   item_id: number; item_code: string; item_name: string; unit: string; group_name: string | null; warehouse_code: string | null;
   quantity: number; unit_price: number; amount: number; discount_amount: number; net_amount: number; vat_rate: number | null; vat_amount: number;
   total_amount: number; cost_amount: number; gross_profit: number | null;
+  /** Chứng từ ngoại tệ: đơn giá, tiền sau chiết khấu theo nguyên tệ (các cột khác là VND). */
+  currency: string; exchange_rate: number; unit_price_fc: number | null; net_fc: number | null;
   /** Hàng nhập khẩu: thuế GTGT nộp hải quan (không nằm trong Tổng thanh toán cho người bán). */
   import_vat: number;
   salesperson_id: number | null; salesperson_code: string | null; salesperson_name: string | null;
@@ -309,7 +311,7 @@ export function TradeRegisterScreen({ side, mode = 'detail', screen }: { side: '
     const n = (v: number | null) => (v === null ? null : Number(v) * k);
     return {
       ...r, key: `${r.voucher_id}-${r.line_no}`, quantity: n(r.quantity)!, amount: n(r.amount)!, discount_amount: n(r.discount_amount)!,
-      net_amount: n(r.net_amount)!, vat_amount: n(r.vat_amount)!, import_vat: n(r.import_vat ?? 0)!, total_amount: n(r.total_amount)!, cost_amount: n(r.cost_amount)!, gross_profit: n(r.gross_profit),
+      net_amount: n(r.net_amount)!, vat_amount: n(r.vat_amount)!, import_vat: n(r.import_vat ?? 0)!, total_amount: n(r.total_amount)!, cost_amount: n(r.cost_amount)!, gross_profit: n(r.gross_profit), net_fc: n(r.net_fc),
     };
   }), [data]);
 
@@ -333,6 +335,7 @@ export function TradeRegisterScreen({ side, mode = 'detail', screen }: { side: '
     return params.mode === 'month' ? out.sort((x, y) => x.key.localeCompare(y.key)) : out.sort((x, y) => y.net_amount - x.net_amount);
   }, [signed, params.mode]);
 
+  const hasFc = signed.some((r) => r.currency !== 'VND');
   const columns = useMemo<Column<AggRow>[]>(() => {
     const cols: Column<AggRow>[] = [];
     if (params.mode === 'detail') {
@@ -372,6 +375,14 @@ export function TradeRegisterScreen({ side, mode = 'detail', screen }: { side: '
         { key: 'unit', title: 'ĐVT', width: 56 },
         { key: 'quantity', title: 'Số lượng', type: 'number', decimals: 3, width: 88, total: true },
       );
+      if (params.mode === 'detail' && hasFc) {
+        cols.push(
+          { key: 'currency', title: 'Loại tiền', width: 70, value: (r) => (r.currency === 'VND' ? '' : r.currency) },
+          { key: 'exchange_rate', title: 'Tỷ giá', type: 'money', decimals: 2, width: 90, value: (r) => (r.currency === 'VND' ? null : Number(r.exchange_rate)) },
+          { key: 'unit_price_fc', title: 'Đơn giá ngoại tệ', type: 'money', decimals: 2, width: 110 },
+          { key: 'net_fc', title: 'Thành tiền ngoại tệ', type: 'money', decimals: 2, width: 124 },
+        );
+      }
       if (params.mode === 'detail') cols.push({ key: 'unit_price', title: 'Đơn giá', type: 'money', decimals: 2, width: 108 });
     }
     cols.push(
@@ -394,7 +405,7 @@ export function TradeRegisterScreen({ side, mode = 'detail', screen }: { side: '
       );
     }
     return cols;
-  }, [params.mode, sale]);
+  }, [params.mode, sale, hasFc]);
 
   return (
     <ReportFrame

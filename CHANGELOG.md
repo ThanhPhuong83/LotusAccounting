@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 16/12/2026 — Sổ chi tiết bán hàng, bảng kê mua vào khi có ngoại tệ
+- Đơn giá, tiền hàng, chiết khấu của chứng từ ngoại tệ quy ra tiền Việt như các cột khác nên cộng đúng. Kỳ có ngoại tệ thì thêm cột Loại tiền, Tỷ giá, Đơn giá ngoại tệ, Thành tiền ngoại tệ.
+
 ## 16/12/2026 — Đổi quyền có hiệu lực ngay
 - Đổi vai trò, sửa quyền của vai trò hoặc bỏ quyền quản trị có hiệu lực ngay trên phiên đang mở, không phải đợi người dùng đăng nhập lại. Menu theo quyền mới khi mở lại trang.
 

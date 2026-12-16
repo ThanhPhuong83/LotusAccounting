@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 16/12/2026 — Sổ chi tiết bán hàng, bảng kê mua vào khi có ngoại tệ (không đổi CSDL)
+- `/trade-vouchers/lines`: unit_price, amount, discount_amount là VND; thêm unit_price_fc, net_fc. Tiền hàng = giá trị ghi sổ + chiết khấu quy đổi để khớp doanh số.
+- Áp cho cả Lãi lỗ theo đơn đặt hàng (dùng chung nguồn).
+- Kiểm thử: t296, ui/erp-325; chạy lại t029, t076, t154, t162, t291, t292.
+
 ## 16/12/2026 — Đổi quyền có hiệu lực ngay (không đổi CSDL)
 - `SessionGuard.CheckAsync` trả kèm quyền hiện hành (giữ 15 giây như kiểm phiên, xoá ngay khi sửa vai trò / người dùng); `Program.cs` thay claim perm, adm của token bằng quyền này.
 - Web lấy lại `/auth/me` khi mở trang.

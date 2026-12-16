@@ -634,7 +634,12 @@ public static class TradeEndpoints
                        v.invoice_date, v.partner_id, p.code as partner_code, coalesce(v.partner_name, p.name) as partner_name,
                        p.tax_code as partner_tax_code, v.status,
                        t.line_no, t.item_id, i.code as item_code, i.name as item_name, i.unit, g.name as group_name,
-                       w.code as warehouse_code, case when v.price_only then 0 else t.quantity end as quantity, t.unit_price, t.amount, t.discount_amount,
+                       w.code as warehouse_code, case when v.price_only then 0 else t.quantity end as quantity,
+                       -- Chứng từ ngoại tệ: đơn giá, tiền hàng, chiết khấu quy ra VND (tiền hàng − chiết khấu = giá trị ghi sổ); số nguyên tệ ở cột riêng.
+                       case when v.currency = 'VND' then t.unit_price else round(t.unit_price * v.exchange_rate, 2) end as unit_price,
+                       case when v.currency = 'VND' then t.amount else t.net_vnd + round(t.discount_amount * v.exchange_rate, 0) end as amount,
+                       case when v.currency = 'VND' then t.discount_amount else round(t.discount_amount * v.exchange_rate, 0) end as discount_amount,
+                       case when v.currency <> 'VND' then t.unit_price end as unit_price_fc, case when v.currency <> 'VND' then t.amount - t.discount_amount end as net_fc,
                        v.currency, v.exchange_rate, v.price_only,
                        -- Hàng nhập khẩu: thuế GTGT nộp hải quan tách cột riêng — Thuế GTGT + Giá trị = Tổng thanh toán cho người bán.
                        t.net_vnd as net_amount, t.vat_rate, case when v.is_import then 0 else t.vat_vnd end as vat_amount,

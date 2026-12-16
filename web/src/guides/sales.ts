@@ -897,7 +897,7 @@ Sổ chi tiết bán hàng: liệt kê từng dòng hàng của hoá đơn bán 
 - Tiền hàng, Chiết khấu, Doanh số (tiền hàng sau chiết khấu, chưa thuế), Thuế GTGT, Tổng thanh toán (doanh số + thuế).
 - Giá vốn: giá trị xuất kho của dòng hàng. Chứng từ chỉ giảm giá: không có số lượng, không có giá vốn.
 - Lãi gộp = Doanh số − thuế TTĐB − thuế xuất khẩu − Giá vốn; % lãi = Lãi gộp ÷ Doanh số.
-- Doanh số, Thuế GTGT, Tổng thanh toán, Giá vốn, Lãi gộp là tiền Việt (chứng từ ngoại tệ đã quy đổi).
+- Mọi cột tiền là tiền Việt, chứng từ ngoại tệ quy đổi theo tỷ giá trên chứng từ. Kỳ có chứng từ ngoại tệ thì cách xem chi tiết có thêm Loại tiền, Tỷ giá, Đơn giá ngoại tệ, Thành tiền ngoại tệ (sau chiết khấu, chưa thuế).
 - Cách xem tổng hợp: sắp theo doanh số giảm dần (theo tháng thì theo thứ tự tháng). Theo khách hàng có thêm cột Mã số thuế. Hàng chưa có nhóm hiện "(Chưa phân nhóm)", hoá đơn chưa gán nhân viên hiện "(Chưa gán nhân viên)".
 
 # Thao tác
