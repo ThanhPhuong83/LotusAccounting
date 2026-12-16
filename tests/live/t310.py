@@ -112,8 +112,8 @@ def opening(partner, no, amount, due):
     call("POST", "/opening-invoices", {"id": None, "account": "131", "partner_id": partner, "invoice_no": no, "invoice_date": "2025-01-01", "due_date": due, "amount": amount})
 
 
-def receive(partner, amount):
-    call("POST", "/vouchers", {"voucher_type": "PT", "voucher_no": None, "voucher_date": day(0), "posting_date": day(0), "partner_id": partner, "partner_name": None, "partner_address": None, "contact_person": None, "description": "thu no",
+def receive(partner, amount, at=0):
+    return call("POST", "/vouchers", {"voucher_type": "PT", "voucher_no": None, "voucher_date": day(at), "posting_date": day(at), "partner_id": partner, "partner_name": None, "partner_address": None, "contact_person": None, "description": "thu no",
         "currency": None, "exchange_rate": None, "bank_account_id": None, "header_account": None, "attachments_count": 0, "post": True,
         "lines": [{"debit_account": "1111", "credit_account": "131", "amount": amount, "description": "thu no", "partner_id": partner, "job_id": None, "vat_rate": None, "vat_base": None}]})
 
@@ -160,13 +160,26 @@ if step == "run":
         act("K1", action="promise", date=day(3), amount=4000000, note="chi Lan hen")
         run(); check("K1" not in items(), "đã hẹn trả: chờ đến ngày hẹn")
         sql(f"update debt_promises set promised_date = '{day(-1)}', created_at = now() - interval '5 days' where company_id = {cid} and partner_id = {k1}")
-        receive(k1, 1000000)
+        receive(k1, 1000000, -2)
         r = run(); x = items().get("K1")
         check(x and x["level"] == "high" and "Hẹn trả 4.000.000" in x["detail"] and "mới nhận 1.000.000" in x["detail"] and "đã hẹn thanh toán 4.000.000 đồng" in x["payload"]["note"], f"thất hẹn: báo ngay, không đợi 7 ngày ({x and x['detail']})")
         check("1 khách chưa trả đủ" in r["message"], r["message"])
         act("K3", action="promise", date=day(10), amount=3000000); receive(k3, 3000000); r = run()
         check("1 khách giữ lời" in r["message"] and sql(f"select status from debt_promises where company_id = {cid} and partner_id = {k3}") == "kept" and "K3" not in items(), "trả đủ trước hẹn: ghi nhận giữ lời")
         p = call("GET", "/debt-promises"); check(len(p) == 2 and {q["status"] for q in p} == {"kept", "broken"}, "danh sách lời hẹn")
+
+        # ---- (LD08) Chỉ tiền về đến ngày hẹn mới tính là giữ lời
+        def hen(code, *thu, huy=False):
+            p = party(code, "Cong ty " + code); opening(p, code, 1000000, day(-30)); call("POST", "/debt-promises", {"partner_id": p, "date": day(1), "amount": 1000000, "note": None})
+            sql(f"update debt_promises set promised_date = '{day(-6)}', created_at = now() - interval '11 days' where company_id = {cid} and partner_id = {p}")
+            for d, a in thu:
+                vid = receive(p, a, d)["id"]
+                if huy: call("POST", f"/vouchers/{vid}/reverse", {"date": day(-5), "description": "Huy"})
+            return p
+        ps = {"TRE": hen("TRE", (-1, 1000000)), "DUNG": hen("DUNG", (-8, 400000), (-6, 600000)), "MAI": hen("MAI", (5, 1000000)), "HUY": hen("HUY", (-7, 1000000), huy=True)}
+        run(); kq = {k: sql(f"select status || '|' || coalesce(received, 0)::int from debt_promises where company_id = {cid} and partner_id = {p}") for k, p in ps.items()}
+        check(kq == {"TRE": "broken|0", "DUNG": "kept|1000000", "MAI": "broken|0", "HUY": "broken|0"}, f"trả muộn, chứng từ ngày mai, phiếu thu bị huỷ: không tính giữ lời ({kq})")
+        check("TRE" not in items() and "DUNG" not in items(), "khách đã hết nợ: không nhắc")
 
         # ---- Khiếu nại đang mở; gọi điện; trả hết
         sql(f"insert into crm_cases(company_id, code, partner_id, subject, category, priority, channel, status, first_response_due, resolve_due) values ({cid}, 'YC1', {k1}, 'Hang loi', 'complaint', 'normal', 'phone', 'new', now(), now())")

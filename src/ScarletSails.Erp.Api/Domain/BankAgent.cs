@@ -69,7 +69,6 @@ public static partial class BankAgentRules
         if (near is not null) return new(null, null, near, false, true, []);
         if (l.Amount < 0 && Has("nsnn", "ngan sach", "ngan sach nha nuoc", "kho bac", "kbnn", "nop thue"))
             return new(null, null, "Nộp ngân sách: lập ở màn Nộp thuế để ghi đúng loại thuế và kỳ.", false, true, []);
-        if (habit is { Count: >= 2 }) return new(habit.Account, habit.PartnerId, $"Giống {habit.Count} lần trước cùng nội dung.", true, false, []);
 
         // Nhận ra đối tượng: số tài khoản, mã số thuế, rồi tên.
         Party? who = null;
@@ -83,28 +82,38 @@ public static partial class BankAgentRules
             if (named.Where(p => CoreName(p.Name).Length == max).ToList() is [var p3]) (who, by) = (p3, "tên");
         }
 
+        // Lịch sử chỉ dựa vào chữ trong diễn giải (bỏ số tài khoản, số hoá đơn), nên căn cứ trực tiếp của dòng này luôn xét trước. Lịch sử gắn với một đối tượng chỉ đủ chắc khi
+        // chính dòng này cũng nhận ra đúng đối tượng đó; lịch sử không gắn đối tượng (cước, phí) đủ chắc khi dòng không chỉ ra đối tượng nào bằng số tài khoản, mã số thuế.
+        var often = habit is { Count: >= 2 };
+        var same = often ? $"Giống {habit!.Count} lần trước cùng nội dung." : "";
+        var clash = often && who is not null && habit!.PartnerId is int hp && hp != who.Id ? " Các lần trước cùng nội dung lại ghi cho đối tượng khác: kiểm tra." : "";
+
         // Các hoá đơn cộng lại đúng số tiền (theo số còn nợ, hoặc theo số chưa đối trừ): trả về kèm số đối trừ từng hoá đơn.
         List<OpenDoc>? Fit(List<OpenDoc> docs) => docs.Count == 0 ? null : docs.Sum(d => d.Remaining) == amount ? docs.Select(d => d with { Unsettled = d.Remaining }).ToList()
             : docs.Sum(d => d.Unsettled) == amount ? docs : null;
         var pool = who is null ? parties : [who];
         var told = pool.SelectMany(p => p.Docs.Where(d => Mentions(text, d)).Select(d => (Party: p, Doc: d))).ToList();
         if (told.Count > 0 && told.Select(x => x.Party.Id).Distinct().Count() == 1 && Fit(told.Select(x => x.Doc).ToList()) is { } paid)
-            return new(debtAccount, told[0].Party.Id, $"{told[0].Party.Name}: đúng số hoá đơn và đúng số tiền ({string.Join(", ", told.Select(x => x.Doc.InvoiceNo ?? x.Doc.DocNo))}).", true, false, paid);
+            return new(debtAccount, told[0].Party.Id, $"{told[0].Party.Name}: đúng số hoá đơn và đúng số tiền ({string.Join(", ", told.Select(x => x.Doc.InvoiceNo ?? x.Doc.DocNo))}).", clash == "" || by is "số tài khoản" or "mã số thuế", false, paid);
+        if (often && habit!.PartnerId is null && (who is null || by == "tên" || (l.Amount < 0 && amount <= MaxFee && Has("phi", "fee", "charge", "sms")))) return new(habit.Account, null, same, true, false, []);
         if (who is not null)
         {
+            var sure = clash == "" || by is "số tài khoản" or "mã số thuế";
             if (who.Docs.Select(d => Fit([d])).OfType<List<OpenDoc>>().ToList() is [[var one]])
-                return new(debtAccount, who.Id, $"{who.Name} (nhận ra theo {by}): đúng số tiền hoá đơn {one.InvoiceNo ?? one.DocNo}.", true, false, [one]);
+                return new(debtAccount, who.Id, $"{who.Name} (nhận ra theo {by}): đúng số tiền hoá đơn {one.InvoiceNo ?? one.DocNo}.{clash}", sure, false, [one]);
             if (who.Docs.Count > 1 && Fit(who.Docs) is { } every)
-                return new(debtAccount, who.Id, $"{who.Name} (nhận ra theo {by}): đúng tổng {who.Docs.Count} hoá đơn còn nợ.", true, false, every);
+                return new(debtAccount, who.Id, $"{who.Name} (nhận ra theo {by}): đúng tổng {who.Docs.Count} hoá đơn còn nợ.{clash}", sure, false, every);
+            if (often && habit!.PartnerId == who.Id) return new(habit.Account, who.Id, $"{who.Name} (nhận ra theo {by}). {same}", true, false, []);
             var due = who.Docs.Sum(d => d.Remaining);
-            return new(debtAccount, who.Id, $"{who.Name} (nhận ra theo {by}). " + (due == 0 ? "Không còn hoá đơn nợ: có thể là trả trước." : $"Số tiền khác các hoá đơn còn nợ (tổng {V(due)})."), false, false, []);
+            return new(debtAccount, who.Id, $"{who.Name} (nhận ra theo {by}). " + (due == 0 ? "Không còn hoá đơn nợ: có thể là trả trước." : $"Số tiền khác các hoá đơn còn nợ (tổng {V(due)}).") + clash, false, false, []);
         }
         if (Has("phi", "fee", "charge", "sms") && l.Amount < 0) return new("6427", null, "Phí ngân hàng.", amount <= MaxFee, false, []);
         if (Has("lai", "interest")) return new(l.Amount > 0 ? "515" : "635", null, l.Amount > 0 ? "Lãi tiền gửi." : "Trả lãi: kiểm tra có thuộc khế ước vay không.", false, false, []);
-        if (habit is not null) return new(habit.Account, habit.PartnerId, "Giống 1 lần trước cùng nội dung.", false, false, []);
+        if (habit is not null && (told.Count == 0 || told.All(x => x.Party.Id == habit.PartnerId)))
+            return new(habit.Account, habit.PartnerId, $"Giống {habit.Count} lần trước cùng nội dung" + (habit.PartnerId is null ? "." : ", nhưng dòng này không nêu tên, số tài khoản: kiểm tra đúng đối tượng không."), false, false, []);
         if (told.Count > 0) return new(debtAccount, told[0].Party.Id, $"Có nhắc hoá đơn {told[0].Doc.InvoiceNo ?? told[0].Doc.DocNo} của {told[0].Party.Name} nhưng số tiền khác.", false, false, []);
-        if (amount >= 100_000 && parties.SelectMany(p => p.Docs.Select(d => Fit([d])).OfType<List<OpenDoc>>().Select(d => (Party: p, Doc: d[0]))).ToList() is [var same])
-            return new(debtAccount, same.Party.Id, $"Chỉ có hoá đơn {same.Doc.InvoiceNo ?? same.Doc.DocNo} của {same.Party.Name} đúng số tiền này; diễn giải không nêu tên.", false, false, [same.Doc]);
+        if (amount >= 100_000 && parties.SelectMany(p => p.Docs.Select(d => Fit([d])).OfType<List<OpenDoc>>().Select(d => (Party: p, Doc: d[0]))).ToList() is [var only])
+            return new(debtAccount, only.Party.Id, $"Chỉ có hoá đơn {only.Doc.InvoiceNo ?? only.Doc.DocNo} của {only.Party.Name} đúng số tiền này; diễn giải không nêu tên.", false, false, [only.Doc]);
         return new(null, null, "Chưa tìm được căn cứ.", false, false, []);
     }
 

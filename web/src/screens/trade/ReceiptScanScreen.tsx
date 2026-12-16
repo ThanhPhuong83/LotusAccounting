@@ -216,7 +216,8 @@ export function ReceiptScanScreen() {
     pending.current = null;
     setBusy('Đang tạo chứng từ…');
     try {
-      const r = await post<{ voucher_id: number; voucher_no: string; voucher_type: 'NK' | 'MH' }>(`/receipt-scans/${sel.id}/create`, payload(doc));
+      const r = await post<{ voucher_id: number; voucher_no: string; voucher_type: 'NK' | 'MH'; warnings?: string[] }>(`/receipt-scans/${sel.id}/create`, payload(doc));
+      if (r.warnings?.length) toast(r.warnings.join(' '), 'warn');
       toast(`Đã tạo ${r.voucher_no} (nháp, chưa ghi sổ).`);
       const left = await reload(null);
       if (!left.length) openTradeVoucher(r.voucher_type, r.voucher_id);

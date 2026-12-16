@@ -98,6 +98,20 @@ public static partial class InvoicePostRules
     public static string ServiceKey(string? name)
         => Regex.Replace(Regex.Replace(Digits().Replace(InvoiceItemMatch.Key(name), " "), @"\b(thang|nam|ky|quy|tu ngay|den ngay|ngay)\b", " "), @"\s+", " ").Trim();
 
+    /// <summary>
+    /// Đơn vị tính trên hoá đơn so với mặt hàng: (null, 1) = cùng đơn vị kho hoặc hoá đơn không ghi; (đơn vị, hệ số) = đơn vị quy đổi đã khai; (đơn vị, null) = chưa khai hệ số, phải hỏi người dùng.
+    /// </summary>
+    public static (string? Unit, decimal? Factor) UnitOf(string? invoiceUnit, string? itemUnit, IReadOnlyDictionary<string, decimal>? units)
+    {
+        static string N(string? s) => (s ?? "").Trim().TrimEnd('.').Normalize(System.Text.NormalizationForm.FormC).ToLowerInvariant();
+        if (N(invoiceUnit) == "" || N(itemUnit) == "" || N(invoiceUnit) == N(itemUnit) || BankRecon.Norm(invoiceUnit) == BankRecon.Norm(itemUnit)) return (null, 1);
+        foreach (var (u, f) in units ?? new Dictionary<string, decimal>())
+            if (N(u) == N(invoiceUnit)) return (u, f);
+        return (invoiceUnit!.Trim(), null);
+    }
+
+    public static string UnitText(int stt, string unit, string? itemUnit) => $"Dòng {stt}: hoá đơn tính theo {unit}, kho tính theo {itemUnit}, chưa khai 1 {unit} bằng bao nhiêu {itemUnit}.";
+
     /// <summary>Ký hiệu hoá đơn: "C26TAA" / "1C26TAA" — chữ C: có mã của cơ quan thuế, K: không mã.</summary>
     public static bool NeedsAuthorityCode(string? series) => Regex.IsMatch((series ?? "").Trim().ToUpperInvariant(), @"^\d?C\d{2}");
 
@@ -129,9 +143,24 @@ public static partial class InvoicePostRules
         var net = inv.Lines.Sum(l => l.Amount);
         if (Math.Abs(net - inv.TotalNet) > inv.Lines.Count) warns.Add($"Cộng các dòng {V(net)} khác tổng tiền hàng {V(inv.TotalNet)} (chiết khấu cả hoá đơn?).");
         if (Math.Abs(inv.TotalNet + inv.TotalVat - inv.TotalPayment) > 1) warns.Add($"Tiền hàng cộng thuế {V(inv.TotalNet + inv.TotalVat)} khác tổng thanh toán {V(inv.TotalPayment)}.");
+        if (Math.Abs(BookedVat(inv) - inv.TotalVat) > inv.Lines.Count) warns.Add($"Thuế tính theo thuế suất từng dòng {V(BookedVat(inv))} khác tiền thuế trên hoá đơn {V(inv.TotalVat)}.");
         if (inv.Currency != "VND") warns.Add($"Hoá đơn {inv.Currency}, tỷ giá trên hoá đơn {inv.ExchangeRate:0.##}: kiểm tra tỷ giá ghi sổ.");
         return new(blocks, warns);
     }
+
+    /// <summary>Đơn giá ghi trên chứng từ: theo hoá đơn; số lượng × đơn giá − chiết khấu lệch thành tiền (làm tròn của người bán) thì lấy (thành tiền + chiết khấu) / số lượng.</summary>
+    public static decimal BookPrice(EInvoiceReader.Line l)
+        => Math.Abs(l.Quantity * l.UnitPrice - l.Discount - l.Amount) > 1 ? decimal.Round((l.Amount + l.Discount) / l.Quantity, 2) : l.UnitPrice;
+
+    private static decimal BookNet(EInvoiceReader.Line l, int decimals) => TradeRules.Money(l.Quantity * BookPrice(l), decimals) - TradeRules.Money(l.Discount, decimals);
+
+    /// <summary>Tiền thuế, tổng tiền chứng từ sẽ ghi: tính lại từng dòng như lúc lập hoá đơn mua (dòng hoá đơn số lượng ≤ 0 đã bị chặn trước).</summary>
+    public static decimal BookedVat(EInvoiceReader.Invoice inv)
+        => inv.Lines.Where(l => l.Quantity > 0).Sum(l => TradeRules.Money(BookNet(l, Dec(inv)) * (l.VatRate ?? 0) / 100, Dec(inv)));
+
+    public static decimal BookedTotal(EInvoiceReader.Invoice inv) => inv.Lines.Where(l => l.Quantity > 0).Sum(l => BookNet(l, Dec(inv))) + BookedVat(inv);
+
+    private static int Dec(EInvoiceReader.Invoice inv) => inv.Currency == "VND" ? 0 : 2;
 
     /// <summary>Đủ điều kiện tự ghi sổ không: null = đủ; chuỗi = lý do chỉ lập nháp.</summary>
     public static string? WhyNotAuto(Config c, decimal totalVnd, int warnings, bool newSupplier, int history, bool goods, bool goodsMatchOrder, bool sureItems)

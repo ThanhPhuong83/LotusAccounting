@@ -114,7 +114,6 @@ if step in ("run", "ui"):
     # 1) Khai đơn vị: kiểm tra.
     units([U("chai", 2)], expect=400)
     units([U("Thùng", 0)], expect=400)
-    units([U("Thùng", 1)], expect=400)
     units([U("Thùng", 24), U("thùng", 12)], expect=400)
     units([U("Thùng", 24, s=True), U("Lốc", 6, s=True)], expect=400)
     u = call("GET", f"/items/{st['item']}/units")

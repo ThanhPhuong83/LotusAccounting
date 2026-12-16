@@ -368,6 +368,7 @@ public static class ReceiptScanEndpoints
             var lookup = new PurchaseXmlEndpoints.ParseLookup(conn, companyId, tx);
             var lines = new List<TradeLineInput>();
             var missing = new List<string>();
+            var notes = new List<string>();
             foreach (var l in d.Lines)
             {
                 var hit = await lookup.ResolveAsync(key, l.ItemId, l.Code, l.Name);
@@ -377,7 +378,8 @@ public static class ReceiptScanEndpoints
                 if (d.Target == "MH" && l.Price is null) throw new ErpException($"Dòng {l.Stt} ({hit.Item.Code}): chưa có đơn giá.");
                 await BinEndpoints.EnsureFileLineBinAsync(conn, tx, companyId, $"Dòng {l.Stt} ({hit.Item.Code})", d.WarehouseId.Value, l.BinId);
                 lines.Add(new TradeLineInput(hit.Item.Id, d.WarehouseId, null, l.Name, l.Quantity.Value, l.Price, null, null, null, null, null, null,
-                    LotNo: l.LotNo, ExpiryDate: l.ExpiryDate, BinId: l.BinId));
+                    LotNo: l.LotNo, ExpiryDate: l.ExpiryDate, BinId: l.BinId,
+                    Uom: await PurchaseXmlEndpoints.UnitAsync(conn, tx, companyId, userId, l.Stt, l.Unit, l.Quantity.Value, hit.Item.Id, null, false, notes)));
                 if (hit.By == "chosen" && !string.IsNullOrWhiteSpace(l.Name)) await PurchaseXmlParkedEndpoints.RememberAsync(conn, tx, companyId, key, l.Name, hit.Item.Id);
             }
             if (missing.Count > 0)
@@ -399,7 +401,7 @@ public static class ReceiptScanEndpoints
             await conn.ExecuteAsync("delete from receipt_scans where id = @id", new { id }, tx);
             await Audit.WriteAsync(conn, tx, companyId, userId, "create", "receipt-scan", vid, $"{d.Target} {no} từ ảnh {row.FileName}");
             await tx.CommitAsync();
-            return Results.Ok(new { voucher_id = vid, voucher_no = no, voucher_type = d.Target });
+            return Results.Ok(new { voucher_id = vid, voucher_no = no, voucher_type = d.Target, warnings = notes });
         }).RequirePerm(Perm.VoucherEdit);
     }
 }

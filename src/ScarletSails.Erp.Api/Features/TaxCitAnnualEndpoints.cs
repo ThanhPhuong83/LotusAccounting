@@ -106,8 +106,9 @@ public static class TaxCitAnnualEndpoints
             """, new { companyId, from = prevQ4Due.AddDays(1), to = q4Due });
         var undated = inWindow - tags.Where(a => InWindow(a.Date) && !(a.Kind == "cit" && a.PeriodType is null or "O")).Sum(a => a.Amount);
         var prepaid = undated + quarters.Sum(a => a.Amount) - lateQuarters;
-        var (losses, usages) = await TaxCitEndpoints.LossDataAsync(conn, companyId);
-        var schedule = CitRules.LossSchedule(losses, usages, year);
+        var (losses, usages) = await TaxCitEndpoints.LossDataAsync(db, conn, companyId);
+        // Phụ lục 03-2A và chỉ tiêu C3a cùng một số: lỗ thực trừ của năm.
+        var schedule = CitRules.LossSchedule(losses, usages.Where(u => u.Year != year).Append((year, plan.LossUsed)).ToList(), year);
 
         var a1 = plan.YtdProfit;
         decimal b2 = K("add_revenue"), b3 = 0, b4 = K("nondeductible"), b5 = 0, b6 = K("rpt_adjust"), b7 = K("add_other");
@@ -217,7 +218,7 @@ public static class TaxCitAnnualEndpoints
             warnings.Add($"Chi phí thuế TNDN đã hạch toán năm {year} (TK 8211) là {DebtSettlementEndpoints.Vnd(plan.Recorded)}, khác số quyết toán {DebtSettlementEndpoints.Vnd(d)} — "
                          + $"bấm Lập bút toán chênh lệch quyết toán (ngày 31/12/{year}, hạn nộp phần chênh lệch {TaxDebtRules.CitSettlementDue(year):dd'/'MM'/'yyyy}).");
         if (K("loss") > c3a)
-            warnings.Add($"Đã khai chuyển lỗ {DebtSettlementEndpoints.Vnd(K("loss"))} nhưng chỉ trừ được {DebtSettlementEndpoints.Vnd(c3a)} (thu nhập không đủ) — giảm dòng chuyển lỗ cho bằng C3a để phần lỗ còn lại chuyển sang năm sau.");
+            warnings.Add($"Khai chuyển lỗ {DebtSettlementEndpoints.Vnd(K("loss"))} nhưng thu nhập chỉ đủ trừ {DebtSettlementEndpoints.Vnd(c3a)} (C3a, phụ lục 03-2A). Phần {DebtSettlementEndpoints.Vnd(K("loss") - c3a)} chưa trừ được chuyển sang năm sau nếu còn trong {CitRules.LossCarryYears} năm.");
         if (year >= RelatedParty.FirstYear)
         {
             var rpt = await conn.QuerySingleAsync<(bool HasTx, string? Status)>("""

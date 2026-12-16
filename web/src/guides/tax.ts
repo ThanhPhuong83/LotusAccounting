@@ -480,6 +480,7 @@ Tính thuế TNDN tạm nộp theo quý trên số luỹ kế từ đầu năm v
 ! Lập bút toán trước khi chạy Kết chuyển lãi lỗ tháng cuối quý; đã kết chuyển rồi thì chạy lại ở [[gl/period-end]].
 ! Gợi ý chỉ dò theo tài khoản và từ khoá. Kế toán phải tự xét từng khoản và bổ sung khoản phần mềm không tìm ra.
 - Khai lỗ trong hộp Lỗ được chuyển chưa làm giảm thuế; phải có thêm dòng điều chỉnh Chuyển lỗ các năm trước.
+- Khai chuyển nhiều hơn thu nhập của năm thì chỉ phần trừ được là đã chuyển; phần còn lại tự sang năm sau, trong 5 năm. Sửa số liệu năm cũ thì các năm sau tính lại. Năm chưa dùng phần mềm trọn năm: lấy số đã khai.
 - Số tính luỹ kế nên quý sau tự bù trừ sai lệch của quý trước. Đổi thuế suất trên màn chỉ dùng cho lần tính đó.
 
 # Liên quan
@@ -513,7 +514,7 @@ Lập bản nháp hồ sơ quyết toán thuế TNDN năm: Tờ khai 03/TNDN, ph
 
 # Phần mềm tự kiểm tra
 - Có tiền nộp TK 3334 chưa ghi kỳ; có tạm nộp quý nộp sau hạn quý 4 (không tính vào E).
-- A1 khác lợi nhuận trên PL 03-1A; số chuyển lỗ khai lớn hơn số trừ được.
+- A1 khác lợi nhuận trên PL 03-1A; số chuyển lỗ khai lớn hơn số trừ được (phụ lục 03-2A luôn lấy số thực trừ, bằng C3a).
 - Tạm nộp bốn quý thấp hơn tỷ lệ tối thiểu.
 - TK 8211 đã ghi khác số quyết toán.
 - Có giao dịch liên kết nhưng chưa chốt kê khai.

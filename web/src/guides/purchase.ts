@@ -396,11 +396,12 @@ Lập hoá đơn mua hàng từ tệp XML hoá đơn điện tử nhà cung cấ
 2. Bấm Chọn tệp hoá đơn hoặc kéo thả vào trang: tệp XML, PDF, gói ZIP / RAR / 7z (nén lồng nhau, chia thư mục đều được).
 3. Mỗi hoá đơn hiện một khung: người bán, MST, ký hiệu - số, ngày, tiền hàng, thuế, tổng; "Nhà cung cấp có sẵn: …" hoặc "Sẽ tạo nhà cung cấp mới".
 4. Cột Mặt hàng trong phần mềm: kiểm tra dòng đã ghép (theo bảng ghép mã, theo mã hàng, theo tên hàng). Dòng nền vàng là mã chưa có trong danh mục — xử lý như mục Hoá đơn có mã hàng chưa có. Dòng ghép với mặt hàng có sẵn hạch toán theo TK khai ở mặt hàng đó.
-5. Mặt hàng có sẵn theo dõi lô / hạn dùng: ghi Số lô, hạn dùng dưới mặt hàng. Mặt hàng theo dõi serial: bấm Serial … để dán hoặc tạo dãy serial.
-6. Kho nhập có khai báo vị trí ([[inventory/bins]]): chọn Vị trí để hàng dưới mặt hàng (kể cả hàng hoá tạo mới). Mặt hàng đang có ở kho thì phần mềm điền sẵn vị trí chứa nhiều nhất còn chỗ.
-7. Xem khung Đính kèm vào chứng từ; bấm tên tệp để xem, bấm X để bỏ. Tệp ở mục "tệp chưa gắn với hoá đơn" thì chọn Gắn vào hoá đơn…, không chọn thì tệp không được lưu.
-8. Bấm Lập hoá đơn mua ở từng khung (tick Ghi sổ ngay thì ghi sổ luôn), hoặc Lập tất cả: hoá đơn đủ mã được lập, hoá đơn còn thiếu mã được lưu vào Chờ mã hàng. Khung đã lập hiện "Đã lập …" — bấm để mở hoá đơn mua.
-9. Bấm Xoá danh sách để làm lượt mới (không xoá hoá đơn ở thẻ Chờ mã hàng).
+5. Đơn vị tính trên hoá đơn khác đơn vị kho (thùng, kiện…): phần mềm quy đổi theo hệ số đã khai. Chưa khai thì nhập hệ số ở dòng "1 Thùng = … Chai" dưới mặt hàng; hai tên gọi của cùng một đơn vị thì nhập 1. Phần mềm nhớ cho lần sau.
+6. Mặt hàng có sẵn theo dõi lô / hạn dùng: ghi Số lô, hạn dùng dưới mặt hàng. Mặt hàng theo dõi serial: bấm Serial … để dán hoặc tạo dãy serial.
+7. Kho nhập có khai báo vị trí ([[inventory/bins]]): chọn Vị trí để hàng dưới mặt hàng (kể cả hàng hoá tạo mới). Mặt hàng đang có ở kho thì phần mềm điền sẵn vị trí chứa nhiều nhất còn chỗ.
+8. Xem khung Đính kèm vào chứng từ; bấm tên tệp để xem, bấm X để bỏ. Tệp ở mục "tệp chưa gắn với hoá đơn" thì chọn Gắn vào hoá đơn…, không chọn thì tệp không được lưu.
+9. Bấm Lập hoá đơn mua ở từng khung (tick Ghi sổ ngay thì ghi sổ luôn), hoặc Lập tất cả: hoá đơn đủ mã được lập, hoá đơn còn thiếu mã được lưu vào Chờ mã hàng. Khung đã lập hiện "Đã lập …" — bấm để mở hoá đơn mua.
+10. Bấm Xoá danh sách để làm lượt mới (không xoá hoá đơn ở thẻ Chờ mã hàng).
 
 # Hoá đơn có mã hàng chưa có
 1. Dải vàng trên khung liệt kê các mã còn thiếu. Bấm Lưu chờ mã hàng: hoá đơn cùng tệp đính kèm, kho, thanh toán được lưu ở thẻ Chờ mã hàng — chưa có chứng từ, chưa vào sổ, kho, công nợ. Có thể xử lý thiếu mã ngay mà không cần lưu chờ.
@@ -433,6 +434,7 @@ Lập hoá đơn mua hàng từ tệp XML hoá đơn điện tử nhà cung cấ
 - Hoá đơn chờ được nhắc ở Việc cần làm và ở kiểm tra trước khi khoá sổ của tháng ghi trên hoá đơn. Mỗi đơn vị tối đa 1.000 hoá đơn chờ.
 - MST người mua khác MST đơn vị: dải đỏ cảnh báo — kiểm tra trước khi lập.
 - Dòng hàng hoá phải có kho nhập ("… là hàng hoá — chọn kho nhập").
+- Đơn vị tính khác đơn vị kho mà chưa có hệ số: không ghi sổ được; lập nháp thì có cảnh báo, sửa số lượng trước khi ghi sổ.
 - Sau khi lập: tiền hàng / thuế trên chứng từ lệch hoá đơn thì hiện cảnh báo vàng — mở [[purchase/invoices]] sửa đơn giá hoặc dòng thuế.
 - Tệp giữ tạm quá 1 ngày tự xoá (tệp của hoá đơn chờ mã hàng thì giữ đến khi lập hoặc xoá hoá đơn chờ); đơn vị giữ tạm tối đa 1 GB tệp chưa lập chứng từ; vượt số tệp đính kèm tối đa của một chứng từ hoặc hạn mức dung lượng thì tệp không được đính kèm (hoá đơn vẫn lập).
 - Mặt hàng theo dõi hạn dùng phải ghi hạn dùng (kể cả lưu nháp); theo dõi lô mà để trống số lô thì tự sinh số lô.

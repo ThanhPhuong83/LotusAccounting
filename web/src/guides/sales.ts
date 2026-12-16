@@ -1130,7 +1130,7 @@ Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng c�
 - Tài khoản phải là tài khoản chi tiết đang dùng; nhóm hàng, nhà cung cấp phải thuộc đơn vị (nhà cung cấp phải có vai trò nhà cung cấp).
 - Mặt hàng đã có phát sinh kho: không bật / tắt theo dõi lô, không bật theo dõi serial, không chuyển thành Dịch vụ — lập mã hàng mới.
 - Dịch vụ: phần mềm tự bỏ theo dõi lô, hạn dùng, serial, kiểm tra chất lượng.
-- Đơn vị quy đổi: tối đa 10 đơn vị; hệ số lớn hơn 0, khác 1, tối đa 6 số lẻ; không trùng tên, không khai lại đơn vị cơ bản; chỉ một đơn vị mặc định bán và một mặc định mua.
+- Đơn vị quy đổi: tối đa 10 đơn vị; hệ số lớn hơn 0, tối đa 6 số lẻ; không trùng tên, không khai lại đơn vị cơ bản; chỉ một đơn vị mặc định bán và một mặc định mua.
 - Mặt hàng đã dùng trên chứng từ thì không xoá được — bỏ tick Đang sử dụng.
 
 # Lưu ý

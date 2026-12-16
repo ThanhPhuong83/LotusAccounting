@@ -26,8 +26,9 @@ public static class TaxFilingEndpoints
         warnings::text as "Warnings", status as "Status", filed_at::timestamp as "FiledAt", transaction_no as "TransactionNo", note as "Note"
         """;
 
+    /// <summary>Có giao dịch thì khoá dòng: cập nhật số liệu, đánh dấu nộp, huỷ, xoá lần lượt chờ nhau và xét trạng thái mới nhất.</summary>
     private static async Task<Row> LoadRow(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, int id)
-        => await conn.QuerySingleOrDefaultAsync<Row>($"select {Cols} from tax_filings where id = @id and company_id = @companyId", new { id, companyId }, tx)
+        => await conn.QuerySingleOrDefaultAsync<Row>($"select {Cols} from tax_filings where id = @id and company_id = @companyId{(tx is null ? "" : " for update")}", new { id, companyId }, tx)
            ?? throw new ErpException("Không tìm thấy tờ khai.", 404);
 
     private static Dictionary<string, decimal> Values(string json) => JsonSerializer.Deserialize<Dictionary<string, decimal>>(json) ?? [];
@@ -234,10 +235,12 @@ public static class TaxFilingEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            var r = await LoadRow(conn, null, companyId, id);
+            await using var tx = await conn.BeginTransactionAsync();
+            var r = await LoadRow(conn, tx, companyId, id);
             if (r.Status != "draft") throw new ErpException("Tờ khai đã nộp không xoá được.", 409);
-            await conn.ExecuteAsync("delete from tax_filings where id = @id", new { id });
-            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "delete", "tax_filings", id, $"{r.Form} {TaxFilingRules.Label(r.PeriodKind, r.Year, r.Period)}");
+            await conn.ExecuteAsync("delete from tax_filings where id = @id", new { id }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "delete", "tax_filings", id, $"{r.Form} {TaxFilingRules.Label(r.PeriodKind, r.Year, r.Period)}");
+            await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.VoucherPost);
 

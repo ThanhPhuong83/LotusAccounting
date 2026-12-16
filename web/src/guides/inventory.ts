@@ -580,7 +580,7 @@ Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng c�
 - Bảo hành 0–240 tháng; thời gian mua / sản xuất 0–365 ngày.
 - Tài khoản phải là tài khoản chi tiết đang dùng.
 - Đã có phát sinh nhập xuất: không bật / tắt theo dõi serial; đã xuất hoặc chuyển kho không chọn lô thì không đổi sang giá đích danh. Đã có phát sinh hoặc tồn đầu kỳ: không bật / tắt theo dõi lô, không chuyển thành Dịch vụ — lập mã hàng mới.
-- Đơn vị quy đổi: tối đa 10 đơn vị; hệ số lớn hơn 0, khác 1, tối đa 6 số lẻ; chỉ một mặc định bán, một mặc định mua.
+- Đơn vị quy đổi: tối đa 10 đơn vị; hệ số lớn hơn 0, tối đa 6 số lẻ (hệ số 1 dùng cho hai tên gọi của cùng một đơn vị, ví dụ Chiếc và Cái); chỉ một mặc định bán, một mặc định mua.
 - Mặt hàng đã dùng trên chứng từ không xoá được — bỏ tick Đang sử dụng.
 
 # Lưu ý

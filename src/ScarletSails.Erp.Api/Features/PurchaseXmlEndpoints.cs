@@ -9,8 +9,9 @@ namespace ScarletSails.Erp.Api.Features;
 /// <param name="LotNo">Số lô của hàng theo dõi lô / hạn dùng (trống: hàng theo dõi lô tự sinh số lô).</param>
 /// <param name="ExpiryDate">Hạn dùng của lô — bắt buộc với mặt hàng theo dõi hạn dùng.</param>
 /// <param name="Serials">Serial nhập của dòng (mặt hàng theo dõi serial) — ghi sổ cần đủ bằng số lượng.</param>
+/// <param name="UnitFactor">1 đơn vị trên hoá đơn bằng bao nhiêu đơn vị kho của mặt hàng, người dùng khai khi danh mục chưa có — lưu vào đơn vị quy đổi.</param>
 public sealed record PurchaseXmlLineMap(int Stt, int? ItemId, string? NewType, string? ExpenseAccount, string? LotNo = null, DateTime? ExpiryDate = null,
-    List<string>? Serials = null, int? BinId = null, long? OrderLineId = null);
+    List<string>? Serials = null, int? BinId = null, long? OrderLineId = null, decimal? UnitFactor = null);
 /// <param name="AttachmentTokens">Tệp giữ tạm từ /purchase-xml/parse-batch (XML gốc, PDF) — đính kèm vào hoá đơn mua trong cùng giao dịch.</param>
 /// <param name="ParkedId">Lập từ hoá đơn chờ mã hàng: đọc lại XML đã lưu, lập xong thì bỏ khỏi danh sách chờ.</param>
 public sealed record PurchaseXmlCreateInput(string Xml, int? WarehouseId, string? HeaderAccount, bool Post, string? Description, List<PurchaseXmlLineMap>? Lines,
@@ -443,6 +444,7 @@ public static class PurchaseXmlEndpoints
 
             var lines = new List<TradeLineInput>();
             var itemsCreated = 0;
+            var unitNotes = new List<string>();
             var created = new Dictionary<string, int>();   // hai dòng cùng mã + tên hàng trên hoá đơn: tạo một mặt hàng
             foreach (var l in inv.Lines)
             {
@@ -478,13 +480,12 @@ public static class PurchaseXmlEndpoints
                         itemsCreated++;
                     }
                 }
+                var uom = service || m?.ItemId is null or <= 0 ? null : await UnitAsync(conn, tx, companyId, userId, l.Stt, l.Unit, l.Quantity, itemId, m.UnitFactor, post, unitNotes);
                 if (!service && i.WarehouseId is null) throw new ErpException($"Dòng {l.Stt} ({l.Name}) là hàng hoá — chọn kho nhập.");
                 if (!service) await BinEndpoints.EnsureFileLineBinAsync(conn, tx, companyId, $"Dòng {l.Stt} ({l.Name})", i.WarehouseId!.Value, m?.BinId);
-                // Đơn giá theo hoá đơn; nếu số lượng × đơn giá − chiết khấu lệch thành tiền (làm tròn của người bán) thì lấy đơn giá = (thành tiền + chiết khấu) / số lượng.
-                var price = Math.Abs(l.Quantity * l.UnitPrice - l.Discount - l.Amount) > 1 ? decimal.Round((l.Amount + l.Discount) / l.Quantity, 2) : l.UnitPrice;
-                lines.Add(new TradeLineInput(itemId, service ? null : i.WarehouseId, null, l.Name, l.Quantity, price, null, l.Discount == 0 ? null : l.Discount,
+                lines.Add(new TradeLineInput(itemId, service ? null : i.WarehouseId, null, l.Name, l.Quantity, InvoicePostRules.BookPrice(l), null, l.Discount == 0 ? null : l.Discount,
                     l.VatRate, lineAccount, null, m?.OrderLineId, LotNo: service ? null : m?.LotNo, ExpiryDate: service ? null : m?.ExpiryDate, Serials: service ? null : m?.Serials,
-                    BinId: service ? null : m?.BinId));
+                    BinId: service ? null : m?.BinId, Uom: uom));
                 if (inv.SellerTaxCode is not null)
                     await PurchaseXmlParkedEndpoints.RememberAsync(conn, tx, companyId, inv.SellerTaxCode.Trim(), l.Name, itemId);
             }
@@ -497,7 +498,7 @@ public static class PurchaseXmlEndpoints
                 select v.voucher_no, coalesce(sum(t.amount - t.discount_amount), 0), coalesce(sum(t.vat_amount), 0)
                 from vouchers v left join trade_lines t on t.voucher_id = v.id where v.id = @vid group by v.voucher_no
                 """, new { vid }, tx);
-            var warnings = new List<string>(inv.Warnings);
+            var warnings = new List<string>(inv.Warnings.Concat(unitNotes));
             if (Math.Abs(v.Net - inv.TotalNet) > lines.Count) warnings.Add($"Tiền hàng trên chứng từ {DebtSettlementEndpoints.Vnd(v.Net)} lệch hoá đơn {DebtSettlementEndpoints.Vnd(inv.TotalNet)} — kiểm tra đơn giá.");
             if (Math.Abs(v.Vat - inv.TotalVat) > lines.Count) warnings.Add($"Thuế GTGT trên chứng từ {DebtSettlementEndpoints.Vnd(v.Vat)} lệch hoá đơn {DebtSettlementEndpoints.Vnd(inv.TotalVat)} (làm tròn của người bán) — sửa dòng thuế nếu cần.");
             await Audit.WriteAsync(conn, tx, companyId, userId, "create", "purchase-xml", vid, $"HĐ {inv.Series}-{inv.Number} MST {inv.SellerTaxCode}");
@@ -513,6 +514,26 @@ public static class PurchaseXmlEndpoints
             await tx.CommitAsync();
             return new Created(vid, v.No, partnerId, partnerCreated, itemsCreated, attached, warnings);
         }
+    }
+
+    /// <summary>Đơn vị quy đổi để ghi lên dòng chứng từ; null = đơn vị kho. Chưa khai hệ số: nhận số người dùng khai (lưu vào danh mục); không có thì nháp kèm cảnh báo, ghi sổ thì báo lỗi.</summary>
+    internal static async Task<string?> UnitAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, int stt, string? lineUnit, decimal quantity, int itemId, decimal? given, bool post, List<string> notes)
+    {
+        var baseUnit = await conn.ExecuteScalarAsync<string?>("select unit from items where id = @itemId", new { itemId }, tx);
+        var units = (await conn.QueryAsync<(string Unit, decimal Factor)>("select unit, factor from item_units where item_id = @itemId", new { itemId }, tx)).ToDictionary(x => x.Unit, x => x.Factor);
+        var (unit, factor) = InvoicePostRules.UnitOf(lineUnit, baseUnit, units);
+        if (unit is null || factor is not null) return unit;
+        if (given is decimal f)
+        {
+            if (f <= 0 || decimal.Round(f, 6) != f || unit.Length > 30) throw new ErpException($"Dòng {stt}: hệ số quy đổi {unit} phải lớn hơn 0, tối đa 6 số lẻ.");
+            await conn.ExecuteAsync("insert into item_units(company_id, item_id, unit, factor) values (@companyId, @itemId, @unit, @f) on conflict (item_id, unit) do nothing", new { companyId, itemId, unit, f }, tx);
+            await Audit.WriteAsync(conn, tx, companyId, userId, "update", "item_units", itemId, $"{unit}={f} (theo hoá đơn)");
+            return unit;
+        }
+        var text = InvoicePostRules.UnitText(stt, unit, baseUnit);
+        if (post) throw new ErpException($"{text} Khai hệ số ở dòng đó hoặc ở danh mục mặt hàng, mục Đơn vị quy đổi (cùng một đơn vị thì khai 1), rồi ghi sổ.");
+        notes.Add($"{text} Chứng từ đang ghi {quantity:0.###} {baseUnit}: sửa số lượng hoặc khai hệ số trước khi ghi sổ.");
+        return null;
     }
 
     internal sealed record Created(long VoucherId, string VoucherNo, int? PartnerId, bool PartnerCreated, int ItemsCreated, int Attached, List<string> Warnings);

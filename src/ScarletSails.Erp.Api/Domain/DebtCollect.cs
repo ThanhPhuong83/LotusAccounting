@@ -34,7 +34,7 @@ public static class DebtCollectRules
     public static string Explain(Facts f)
     {
         var p = new List<string> { $"{f.Docs} khoản quá hạn, lâu nhất {f.MaxDays} ngày." };
-        if (f.Broken is { } b) p.Add($"Hẹn trả {V(b.Amount)} ngày {D(b.Date)}, mới nhận {V(b.Received)}.");
+        if (f.Broken is { } b) p.Add($"Hẹn trả {V(b.Amount)} ngày {D(b.Date)}, đến hạn mới nhận {V(b.Received)}.");
         if (f.Limit is > 0 && f.Balance > f.Limit) p.Add($"Vượt hạn mức nợ {V(f.Limit.Value)} (đang nợ {V(f.Balance)}).");
         if (f.UsualLate is { } u) p.Add(u <= 0 ? "Thường trả đúng hạn." : $"Thường trả chậm {u} ngày.");
         if (f.Reminders > 0) p.Add($"Đã gửi {f.Reminders} thư nhắc trong 90 ngày, gần nhất {D(f.LastReminder!.Value)}.");
@@ -49,7 +49,7 @@ public static class DebtCollectRules
 
     /// <summary>Lời nhắn đặt sau câu chào của mẫu thư nhắc nợ; người dùng sửa được trước khi gửi.</summary>
     public static string Note(Facts f)
-        => f.Broken is { } b ? $"Ngày {D(b.MadeOn)} Quý khách đã hẹn thanh toán {V(b.Amount)} đồng vào ngày {D(b.Date)}, đến nay chúng tôi {(b.Received > 0 ? $"mới nhận được {V(b.Received)} đồng" : "chưa nhận được tiền")}. Kính mong Quý khách cho biết ngày thanh toán cụ thể."
+        => f.Broken is { } b ? $"Ngày {D(b.MadeOn)} Quý khách đã hẹn thanh toán {V(b.Amount)} đồng vào ngày {D(b.Date)}, đến ngày hẹn chúng tôi {(b.Received > 0 ? $"mới nhận được {V(b.Received)} đồng" : "chưa nhận được tiền")}. Kính mong Quý khách cho biết ngày thanh toán cụ thể."
             : f.Reminders >= 2 ? $"Gần đây chúng tôi đã gửi {f.Reminders} thư nhưng chưa nhận được phản hồi. Nếu có vướng mắc về hàng hoá, hoá đơn, xin Quý khách báo lại để hai bên cùng giải quyết; nếu không, kính mong Quý khách cho biết ngày thanh toán cụ thể."
             : f.UsualLate is <= 3 && f.MaxDays <= 15 ? "Quý khách luôn thanh toán đúng hạn nên có thể các khoản dưới đây bị sót khi xử lý. Kính nhờ Quý khách kiểm tra giúp."
             : "";

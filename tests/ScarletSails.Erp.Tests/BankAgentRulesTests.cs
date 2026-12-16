@@ -59,6 +59,20 @@ public class BankAgentRulesTests
         Assert.True(S("Cuoc FPT", -300_000, new("6427", null, 5), "Gần trùng").Manual);      // gần trùng chứng từ đã ghi thắng thói quen
     }
 
+    [Fact]
+    public void Direct_evidence_beats_history()
+    {
+        Habit other = new("131", 2, 5);      // các lần trước cùng nội dung chung chung là của khách khác
+        var s = S("TT HD 4567 CK 190312345678", 2_000_000, other);
+        Assert.Equal((1, true, 1), (s.PartnerId, s.Sure, s.Docs.Count));                                                             // số tài khoản + số hoá đơn + số tiền
+        Assert.Equal((1, false), S("Minh Anh TT HD 4567", 2_000_000, other) is var n ? (n.PartnerId, n.Sure) : default);             // chỉ nhận theo tên mà lịch sử nói khác: người xem
+        Assert.Equal((1, false), S("CK 190312345678", 555_000, other) is var m ? (m.PartnerId, m.Sure) : default);                  // đúng tài khoản, không đúng hoá đơn
+        Assert.Equal((2, false), S("thanh toan", 555_000, other) is var h ? (h.PartnerId, h.Sure) : default);                       // dòng không nêu ai: lịch sử chỉ là gợi ý
+        Assert.True(S("Minh Anh tam ung", 555_000, new("131", 1, 3)).Sure);                                                            // lịch sử và dòng này cùng một khách
+        Assert.Equal(("6427", true), S("Phi CK toi 190312345678", -11_000, new("6427", null, 4)) is var f ? (f.Account, f.Sure) : default);   // phí lặp lại dù có số tài khoản người nhận
+        Assert.False(S("TT tien dien 190312345678", -5_000_000, new("6427", null, 4)).Sure);
+    }
+
     [Theory]
     [InlineData("Phi SMS thang 3/2026", "Phi SMS thang 4/2026", true)]
     [InlineData("Tra cuoc FPT thang 04 ma 0199", "TRA CUOC FPT THANG 05 MA 0299", true)]

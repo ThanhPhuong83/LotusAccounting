@@ -39,6 +39,7 @@ public sealed class BankMatchAgent(Db db, VoucherService vouchers, AgentAi ai, I
     }
 
     private static string Key(int id) => $"st:{id}";
+    private static string Left(int unsettled) => unsettled == 0 ? "" : $" {unsettled} giấy báo chưa đối trừ được với hoá đơn, xem ở Việc chờ.";
 
     public async Task<AgentOutcome> RunAsync(AgentContext c)
     {
@@ -54,10 +55,17 @@ public sealed class BankMatchAgent(Db db, VoucherService vouchers, AgentAi ai, I
             if (cfg.UseAi && await ai.WhyOffAsync(conn, c.CompanyId) is { } off) (cfg.UseAi, aiNote) = (false, off);
             // Sao kê đã khớp hết hoặc đã xoá: đóng việc.
             var keys = ids.Select(Key).ToHashSet();
-            var gone = (await conn.QueryAsync<string>("select item_key from agent_items where company_id = @CompanyId and agent = @Code and status = 'open'", new { c.CompanyId, Code })).Where(k => !keys.Contains(k)).ToArray();
+            var gone = (await conn.QueryAsync<string>("select item_key from agent_items where company_id = @CompanyId and agent = @Code and status = 'open' and item_key like 'st:%'", new { c.CompanyId, Code })).Where(k => !keys.Contains(k)).ToArray();
             if (gone.Length > 0) await AgentItems.CloseAsync(conn, null, c.CompanyId, Code, gone, "Sao kê đã khớp hết hoặc đã xoá.");
+            // Giấy báo chưa đối trừ: đã đối trừ ở màn khác, hoặc giấy báo không còn thì đóng việc.
+            await conn.ExecuteAsync("""
+                update agent_items i set status = 'done', decided_at = now(), updated_at = now(), result = case when v.id is null then 'Giấy báo không còn.' else 'Đã đối trừ.' end
+                from agent_items x left join vouchers v on v.id = x.voucher_id and v.status = 'posted'
+                where i.id = x.id and x.company_id = @CompanyId and x.agent = @Code and x.kind = 'settle' and x.status = 'open'
+                  and (v.id is null or (select coalesce(sum(d.amount), 0) from debt_settlements d where d.payment_voucher_id = v.id) >= x.amount)
+                """, new { c.CompanyId, Code });
         }
-        int found = 0, matched = 0, made = 0, errors = 0;
+        int found = 0, matched = 0, made = 0, errors = 0, unsettled = 0;
         foreach (var id in ids)
         {
             c.Ct.ThrowIfCancellationRequested();
@@ -73,7 +81,7 @@ public sealed class BankMatchAgent(Db db, VoucherService vouchers, AgentAi ai, I
                 foreach (var r in rows.Where(r => r.Sure && Math.Abs(r.Amount) <= cfg.MaxAmount).ToList())
                 {
                     c.Ct.ThrowIfCancellationRequested();
-                    try { await CreateAsync(c.CompanyId, c.RunAs, id, [r]); made++; }
+                    try { unsettled += (await CreateAsync(c.CompanyId, c.RunAs, id, [r])).Unsettled; made++; }
                     catch (Exception e) when (e is ErpException or PostgresException)
                     {
                         errors++;
@@ -85,6 +93,7 @@ public sealed class BankMatchAgent(Db db, VoucherService vouchers, AgentAi ai, I
         await using var end = await db.OpenAsync(c.Ct);
         var waiting = await end.ExecuteScalarAsync<int>("select count(*)::int from agent_items where company_id = @CompanyId and agent = @Code and status = 'open'", new { c.CompanyId, Code });
         var msg = found == 0 ? "Không có dòng sao kê nào chưa khớp." : $"Xét {found} dòng sao kê chưa khớp: khớp {matched}{(c.Setting.Mode == AgentRules.Auto ? $", lập và ghi sổ {made} chứng từ" : "")}{(errors > 0 ? $", {errors} dòng chưa lập được" : "")}.";
+        msg += Left(unsettled);
         return new(found, matched + made, waiting, errors, msg + (aiNote is null ? "" : $" Không dùng được AI: {aiNote}"));
     }
 
@@ -184,26 +193,42 @@ public sealed class BankMatchAgent(Db db, VoucherService vouchers, AgentAi ai, I
     }
 
     /// <summary>Lập giấy báo có / báo nợ cho các dòng trong một giao dịch, đối trừ với hoá đơn gợi ý khi vẫn đúng đối tượng.</summary>
-    private async Task<(int Count, string Nos)> CreateAsync(int companyId, int userId, int statementId, List<Row> rows)
+    /// <returns>Unsettled: số giấy báo đã ghi sổ mà chưa đối trừ được — mỗi giấy một việc chờ, cùng giao dịch.</returns>
+    private async Task<(int Count, string Nos, int Unsettled)> CreateAsync(int companyId, int userId, int statementId, List<Row> rows)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var made = await BankReconEndpoints.CreateAsync(conn, tx, vouchers, companyId, userId, statementId, rows.Select(r => new BankCreateLine(r.LineId, r.Account ?? "", r.PartnerId, null)).ToList());
+        var unsettled = 0;
         foreach (var r in rows.Where(r => r.Docs.Count > 0 && r.PartnerId is not null))
         {
+            var pay = made.First(m => m.LineId == r.LineId);
             await tx.SaveAsync("settle");
             try
             {
-                await DebtSettlementEndpoints.SaveItemsAsync(conn, tx, companyId, userId, r.Account!, r.PartnerId!.Value,
-                    r.Docs.Select(d => new SettlementItem(made.First(m => m.LineId == r.LineId).VoucherId, d.VoucherId, d.OpeningInvoiceId, d.Unsettled)).ToList());
+                await SettleAsync(conn, tx, companyId, userId, r.Account!, r.PartnerId!.Value, pay.VoucherId, r.Docs);
                 await tx.ReleaseAsync("settle");
             }
-            // Không đối trừ được (hoá đơn bị chặn thanh toán, vừa được đối trừ): vẫn giữ chứng từ tiền.
-            catch (Exception e) when (e is ErpException or PostgresException) { await tx.RollbackAsync("settle"); }
+            // Không đối trừ được (hoá đơn bị chặn thanh toán, vừa được đối trừ): vẫn giữ chứng từ tiền vì tiền đã qua ngân hàng, để lại việc đối trừ cho người.
+            catch (Exception e) when (e is ErpException or PostgresException)
+            {
+                await tx.RollbackAsync("settle");
+                unsettled++;
+                var docs = string.Join(", ", r.Docs.Select(d => d.InvoiceNo ?? d.DocNo));
+                await AgentItems.PutAsync(conn, tx, companyId, Code, null, new("settle", $"settle:{pay.VoucherId}", "warn", $"{pay.VoucherNo}, {r.PartnerName}: đã ghi sổ, chưa đối trừ với hoá đơn",
+                    $"Hoá đơn {docs}: {(e is PostgresException p ? p.MessageText : e.Message)} Xử lý nguyên nhân rồi bấm Đối trừ lại, hoặc đối trừ với hoá đơn khác ở màn đối trừ.", Math.Abs(r.Amount),
+                    r.Amount > 0 ? "ar/settlements" : "ap/settlements", new { account = r.Account, partner_id = r.PartnerId, docs = r.Docs }, pay.VoucherId));
+            }
         }
         await Audit.WriteAsync(conn, tx, companyId, userId, "create", "bank-statement", statementId, $"Agent: lập {made.Count} chứng từ từ sao kê: {string.Join(", ", made.Take(20).Select(m => m.VoucherNo))}");
         await tx.CommitAsync();
-        return (made.Count, string.Join(", ", made.Take(10).Select(m => m.VoucherNo)) + (made.Count > 10 ? "…" : ""));
+        return (made.Count, string.Join(", ", made.Take(10).Select(m => m.VoucherNo)) + (made.Count > 10 ? "…" : ""), unsettled);
+    }
+
+    private static async Task SettleAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, string account, int partnerId, long payment, List<BankAgentRules.OpenDoc> docs)
+    {
+        await DebtSettlementEndpoints.Lock(conn, tx, companyId, partnerId);
+        await DebtSettlementEndpoints.SaveItemsAsync(conn, tx, companyId, userId, account, partnerId, docs.Select(d => new SettlementItem(payment, d.VoucherId, d.OpeningInvoiceId, d.Unsettled)).ToList());
     }
 
     private sealed record PickLine(long LineId, string? Account, int? PartnerId);
@@ -212,6 +237,19 @@ public sealed class BankMatchAgent(Db db, VoucherService vouchers, AgentAi ai, I
 
     public async Task<AgentDecision> ApproveAsync(AgentDecisionContext c)
     {
+        if (c.Kind == "settle")
+        {
+            if (!c.User.HasPerm(Perm.VoucherPost)) throw new ErpException("Bạn không có quyền ghi sổ chứng từ.", 403);
+            await using var conn = await db.OpenAsync(c.Ct);
+            await using var tx = await conn.BeginTransactionAsync(c.Ct);
+            var pay = await conn.ExecuteScalarAsync<long?>("select v.id from agent_items i join vouchers v on v.id = i.voucher_id and v.status = 'posted' where i.id = @ItemId", new { c.ItemId }, tx)
+                ?? throw new ErpException("Giấy báo không còn.", 404);
+            var docs = c.Payload.GetProperty("docs").Deserialize<List<BankAgentRules.OpenDoc>>(InJson)!;
+            try { await SettleAsync(conn, tx, c.CompanyId, c.UserId, c.Payload.GetProperty("account").GetString()!, c.Payload.GetProperty("partner_id").GetInt32(), pay, docs); }
+            catch (PostgresException e) { throw new ErpException($"Chưa đối trừ được: {e.MessageText}", 409); }
+            await tx.CommitAsync(c.Ct);
+            return new("Đã đối trừ với hoá đơn.", pay);
+        }
         if (c.Kind != "bank") throw new ErpException("Sao kê này lập ở màn Đối chiếu ngân hàng — bấm Mở màn.");
         if (!c.User.HasPerm(Perm.VoucherPost)) throw new ErpException("Bạn không có quyền ghi sổ chứng từ.", 403);
         var picks = (c.Input is { ValueKind: JsonValueKind.Object } j ? j.Deserialize<PickInput>(InJson)?.Lines : null) ?? [];
@@ -226,11 +264,11 @@ public sealed class BankMatchAgent(Db db, VoucherService vouchers, AgentAi ai, I
             var same = p.Account.Trim() == r.Account && p.PartnerId == r.PartnerId;
             return r with { Account = p.Account.Trim(), PartnerId = p.PartnerId, Docs = same ? r.Docs : [] };
         }).ToList();
-        (int Count, string Nos) made;
+        (int Count, string Nos, int Unsettled) made;
         try { made = await CreateAsync(c.CompanyId, c.UserId, id, use); }
         catch (PostgresException e) when (e.SqlState == "ER001") { throw new ErpException(e.MessageText); }
         await RefreshAsync(c.CompanyId, id, null, null, c.Ct);
-        return new($"Đã lập và ghi sổ {made.Count} chứng từ: {made.Nos}.") { KeepOpen = rows.Count > use.Count };
+        return new($"Đã lập và ghi sổ {made.Count} chứng từ: {made.Nos}.{Left(made.Unsettled)}") { KeepOpen = rows.Count > use.Count };
     }
 
     // ---------------- AI gợi ý cho dòng chưa tìm được căn cứ ----------------

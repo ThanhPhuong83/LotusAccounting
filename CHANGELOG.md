@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 16/12/2026 — Sửa 9 lỗi luồng dữ liệu
+- Hoá đơn mua: không tự ghi sổ khi thuế tính theo dòng khác hoá đơn, hoặc chứng từ sẽ vượt mức tiền. Không còn bỏ sót hoá đơn mới khi có nhiều việc chờ; sang tháng mới việc chưa xong vẫn mở.
+- Đơn vị tính trên hoá đơn (thùng, kiện…) được quy đổi ra đơn vị kho khi nhập từ tệp, từ ảnh. Chưa có hệ số thì phần mềm hỏi và nhớ cho lần sau.
+- Đối chiếu ngân hàng: số tài khoản, số hoá đơn trên sao kê luôn xét trước lịch sử. Giấy báo chưa đối trừ được thành một việc riêng, có nút Đối trừ lại.
+- Chuyển lỗ thuế TNDN: phụ lục 03-2A, chỉ tiêu C3a và số còn chuyển sang năm sau cùng lấy số thực trừ.
+- Lấy hoá đơn từ thư: lưu lỗi thì không báo thành công, không chuyển thư, tự thử lại.
+- Lời hẹn trả nợ chỉ tính tiền về đến ngày hẹn. Tờ khai đã đánh dấu nộp không bị ghi đè số liệu.
+
 ## 16/12/2026 — Tài liệu kiểm thử
 - Bổ sung [9 tình huống cần kiểm tra](docs/REVIEW_LUONG_DU_LIEU_20261216.md) về hóa đơn, kho, ngân hàng, công nợ và thuế. Chưa thay đổi chức năng.
 

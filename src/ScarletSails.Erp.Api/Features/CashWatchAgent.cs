@@ -31,7 +31,7 @@ public sealed class CashWatchAgent(Db db) : IAgent
         var (end, payEnd) = (today.AddDays(cfg.Days - 1), today.AddDays(cfg.PayDays));
         await using var conn = await db.OpenAsync(c.Ct);
         var (opening, raw, warnings) = await CashForecastEndpoints.LoadAsync(conn, c.CompanyId, today, end);
-        var promises = (await conn.QueryAsync<(int Partner, DateTime Date, decimal Amount)>("select partner_id, promised_date::timestamp, amount from debt_promises where company_id = @CompanyId and status = 'open'", new { c.CompanyId }))
+        var promises = (await conn.QueryAsync<(int Partner, DateTime Date, decimal Amount)>($"select p.partner_id, p.promised_date::timestamp, greatest(p.amount - {DebtCollectAgent.PromiseReceived}, 0) from debt_promises p where p.company_id = @CompanyId and p.status = 'open'", new { c.CompanyId, today }))
             .ToDictionary(x => x.Partner, x => (x.Date, x.Amount));
         var (flows, stuck) = CashWatchRules.Expected(raw, today, await DebtCollectAgent.UsualLateAsync(conn, c.CompanyId, "131", today), promises);
         var items = new List<(AgentItem Item, decimal Count)>();

@@ -20,6 +20,9 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
     private sealed record Line(int Stt, string Name, string? Unit, decimal Quantity, decimal UnitPrice, decimal Amount, decimal? VatRate, int? ItemId, string? ItemCode, string? ItemName, string? By,
         bool Service, long? OrderLineId = null, string? OrderNo = null)
     {
+        /// <summary>1 đơn vị trên hoá đơn bằng bao nhiêu đơn vị kho; null = chưa khai (AskUnit: đơn vị kho cần hỏi).</summary>
+        public decimal? Factor { get; init; } = 1;
+        public string? AskUnit { get; init; }
         public int? AiItemId { get; init; }
         public string? AiItem { get; init; }
         public string? AiNew { get; init; }
@@ -59,8 +62,14 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
             Items = (await conn.QueryAsync<(int Id, string Code, string Name, string Type, bool Tracked)>(
                 "select id, code, name, item_type, track_lot or track_expiry or track_serial from items where company_id = @companyId and is_active", new { companyId }))
                 .ToDictionary(x => x.Id, x => (x.Code, x.Name, x.Type, x.Tracked));
+            BaseUnits = (await conn.QueryAsync<(int Id, string? Unit)>("select id, unit from items where company_id = @companyId and is_active", new { companyId })).ToDictionary(x => x.Id, x => x.Unit);
+            Units = (await conn.QueryAsync<(int Item, string Unit, decimal Factor)>("select item_id, unit, factor from item_units where company_id = @companyId", new { companyId }))
+                .GroupBy(x => x.Item).ToDictionary(g => g.Key, g => g.ToDictionary(x => x.Unit, x => x.Factor));
             return this;
         }
+
+        public Dictionary<int, string?> BaseUnits { get; private set; } = [];
+        public Dictionary<int, Dictionary<string, decimal>> Units { get; private set; } = [];
 
         /// <summary>Dịch vụ đã ghép lần trước của người bán, tên bỏ số / kỳ; một tên ra nhiều mã thì bỏ.</summary>
         public async Task<int?> ServiceAsync(string seller, string name)
@@ -86,20 +95,28 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
         var look = await new Lookup(conn, c.CompanyId).LoadAsync();
         if (look.CompanyTax is null) throw new ErpException("Đơn vị chưa khai mã số thuế — không kiểm được hoá đơn có phải của đơn vị không.");
         await CloseHandledAsync(conn, c.CompanyId);
-        var state = await InputInvoiceEndpoints.StatesAsync(conn, c.CompanyId, since, today);
+        // Việc đang mở có thể của hoá đơn trước khoảng quét (sang tháng mới, người dùng đổi ngày): vẫn xét, không coi là đã xử lý.
+        var openItems = (await conn.QueryAsync<(string Key, DateTime At, DateTime? Date)>("""
+            select a.item_key, a.updated_at::timestamp, coalesce(i.invoice_date, i.created_at::date)::timestamp
+            from agent_items a left join input_invoices i on i.company_id = a.company_id and 'inv:' || i.id = a.item_key
+            where a.company_id = @CompanyId and a.agent = @Code and a.status = 'open' and a.kind <> 'review'
+            """, new { c.CompanyId, Code })).ToDictionary(x => x.Key);
+        var from = openItems.Values.Select(x => x.Date ?? since).Append(since).Min();
+        var state = await InputInvoiceEndpoints.StatesAsync(conn, c.CompanyId, from, today);
         // Hoá đơn đã được xử lý ở màn khác, bị bỏ qua hoặc xoá khỏi hộp: đóng việc.
         var alive = state.Where(x => x.Status is "missing" or "pending" or "diff" or "dup").Select(x => Key(x.Id)).ToHashSet();
-        var openKeys = (await conn.QueryAsync<string>("select item_key from agent_items where company_id = @CompanyId and agent = @Code and status = 'open' and kind <> 'review'", new { c.CompanyId, Code })).ToList();
-        if (openKeys.Where(k => !alive.Contains(k)).ToArray() is { Length: > 0 } gone) await AgentItems.CloseAsync(conn, null, c.CompanyId, Code, gone, "Hoá đơn đã được xử lý.");
+        if (openItems.Keys.Where(k => !alive.Contains(k)).ToArray() is { Length: > 0 } gone) await AgentItems.CloseAsync(conn, null, c.CompanyId, Code, gone, "Hoá đơn đã được xử lý.");
         var skip = (await conn.QueryAsync<string>("select item_key from agent_items where company_id = @CompanyId and agent = @Code and (status <> 'open' or kind = 'review')", new { c.CompanyId, Code })).ToHashSet();
 
         int found = 0, drafted = 0, posted = 0, errors = 0, aiCalls = 0;
         string? aiNote = null;
         if (cfg.UseAi && await ai.WhyOffAsync(conn, c.CompanyId) is { } off) (cfg.UseAi, aiNote) = (false, off);
-        foreach (var x in state.Where(x => alive.Contains(Key(x.Id)) && !skip.Contains(Key(x.Id))).OrderBy(x => x.Date).Take(MaxPerRun))
+        // Hoá đơn chưa xét lần nào trước, rồi tới việc đang chờ lâu chưa xét lại nhất: nhiều việc chờ không chặn hoá đơn mới.
+        foreach (var x in state.Where(x => alive.Contains(Key(x.Id)) && !skip.Contains(Key(x.Id)) && (x.Date is null || x.Date >= since || openItems.ContainsKey(Key(x.Id))))
+                     .OrderBy(x => openItems.TryGetValue(Key(x.Id), out var o) ? o.At : DateTime.MinValue).ThenBy(x => x.Date))
         {
             c.Ct.ThrowIfCancellationRequested();
-            found++;
+            if (found >= MaxPerRun) break;
             try
             {
                 var row = await conn.QuerySingleOrDefaultAsync<InvoiceRow>("""
@@ -110,6 +127,7 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
                 var label = $"HĐ {row.Series}-{row.No}, {row.Seller}";
                 if (x.Status is "diff" or "dup")
                 {
+                    found++;
                     await Put(new("mismatch", Key(row.Id), "high", $"{label}: {(x.Status == "dup" ? "hạch toán trùng" : "chứng từ lệch tiền so với hoá đơn")}", x.Note, row.Total, "purchase/input-invoices"));
                     continue;
                 }
@@ -120,6 +138,7 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
                     await AgentItems.CloseAsync(conn, null, c.CompanyId, Code, [Key(row.Id)], "Người dùng đã xử lý ở màn khác.");
                     continue;
                 }
+                found++;
                 var chk = Check(look, inv, row.Xml, today);
                 if (x.Status == "pending")
                 {
@@ -146,6 +165,7 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
                 }
                 var needs = new List<string>();
                 if (missing.Count > 0) needs.Add($"{missing.Count} dòng chưa có mã hàng.");
+                needs.AddRange(lines.Where(l => l.AskUnit is not null).Select(l => InvoicePostRules.UnitText(l.Stt, l.Unit!, l.AskUnit)));
                 if (partner is null && cfg.NewSupplier == "ask") needs.Add("Nhà cung cấp mới, khi lập sẽ thêm vào danh mục.");
                 if (goods && wh is null) needs.Add("Chọn kho nhập.");
                 if (tracked) needs.Add("Có mặt hàng theo dõi lô, hạn dùng hoặc serial: lập ở màn Nhập hoá đơn mua từ tệp.");
@@ -158,7 +178,7 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
                 }
 
                 var why = c.Setting.Mode == AgentRules.Auto
-                    ? InvoicePostRules.WhyNotAuto(cfg, row.Total, chk.Warnings.Count, partner is null, partner?.Posted ?? 0, goods, lines.Where(l => !l.Service).All(l => l.OrderLineId is not null),
+                    ? InvoicePostRules.WhyNotAuto(cfg, Math.Max(row.Total, InvoicePostRules.BookedTotal(inv)), chk.Warnings.Count, partner is null, partner?.Posted ?? 0, goods, lines.Where(l => !l.Service).All(l => l.OrderLineId is not null),
                         lines.All(l => l.By is not "name"))
                     : "";
                 var r = await CreateAsync(c.CompanyId, c.RunAs, row, why is null, wh, lines.Select(l => new PurchaseXmlLineMap(l.Stt, l.ItemId, null, null, OrderLineId: l.OrderLineId)).ToList());
@@ -236,8 +256,10 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
             var id = hit?.Id;
             if (id is null && await look.ServiceAsync(inv.SellerTaxCode!.Trim(), l.Name) is int s) (id, by) = (s, "history");
             var it = id is int k && look.Items.TryGetValue(k, out var f) ? f : default;
+            var stock = it.Code is not null && it.Type != "service";
+            var factor = stock ? InvoicePostRules.UnitOf(l.Unit, look.BaseUnits.GetValueOrDefault(id!.Value), look.Units.GetValueOrDefault(id.Value)).Factor : 1;
             lines.Add(new(l.Stt, l.Name, l.Unit, l.Quantity, l.UnitPrice, l.Amount, l.VatRate, it.Code is null ? null : id, it.Code, it.Name, it.Code is null ? null : by,
-                it.Code is null ? EInvoiceReader.LooksLikeService(l) : it.Type == "service"));
+                it.Code is null ? EInvoiceReader.LooksLikeService(l) : it.Type == "service") { Factor = factor, AskUnit = factor is null ? look.BaseUnits.GetValueOrDefault(id!.Value) : null });
         }
         return await OrdersAsync(conn, companyId, inv, lines);
     }
@@ -256,8 +278,9 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
         var used = new Dictionary<long, decimal>();
         return lines.Select(l =>
         {
-            if (l.ItemId is null || open.Where(o => o.Item == l.ItemId && o.Left - used.GetValueOrDefault(o.Id) >= l.Quantity).ToList() is not [var o]) return l;
-            used[o.Id] = used.GetValueOrDefault(o.Id) + l.Quantity;
+            // Số lượng trên đơn theo đơn vị kho.
+            if (l.ItemId is null || l.Factor is not decimal f || open.Where(o => o.Item == l.ItemId && o.Left - used.GetValueOrDefault(o.Id) >= l.Quantity * f).ToList() is not [var o]) return l;
+            used[o.Id] = used.GetValueOrDefault(o.Id) + l.Quantity * f;
             return l with { OrderLineId = o.Id, OrderNo = o.No };
         }).ToList();
     }

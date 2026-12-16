@@ -215,6 +215,24 @@ if step == "run":
     r = run()
     check(r["done"] == 1 and len(srv.boxes["DaDoc"]) == 1 and "\\Seen" in srv.boxes["DaDoc"][0]["flags"] and not srv.boxes["INBOX"][-1]["flags"], "thư có hoá đơn chuyển sang DaDoc, thư thường giữ nguyên")
 
+    # ---- (LD05) Lỗi CSDL khi lưu PDF: không báo đã lấy được, không chuyển thư; lượt sau thử lại, không trùng
+    sql("create or replace function t307_fail() returns trigger language plpgsql as $$ begin if new.file_name in ('708.pdf', '710.pdf') then raise exception 'loi thu nghiem'; end if; return new; end $$; "
+        "drop trigger if exists t307_fail on input_invoice_files; create trigger t307_fail before insert on input_invoice_files for each row execute function t307_fail()")
+    try:
+        srv.add(mail("Hoa don 708", [("708.xml", inv("708")), ("708.pdf", PDF + b"8")]).as_bytes())
+        srv.add(mail("Hoa don 709 710", [("709.xml", inv("709")), ("710.xml", inv("710")), ("710.pdf", PDF + b"10")]).as_bytes())
+        r = run()
+        nos = lambda: sorted(x["invoice_no"] for x in call("GET", "/input-invoices?from=2026-01-01&to=2026-12-31"))
+        ms = {x["subject"]: x for x in call("GET", "/agents/mails")}
+        check("708" not in nos() and "709" in nos() and "710" not in nos() and r["done"] == 1, f"chỉ đếm hoá đơn đã lưu được ({r['message']})")
+        check(ms["Hoa don 708"]["status"] == "error" and ms["Hoa don 709 710"]["status"] == "error" and len(srv.boxes["DaDoc"]) == 1, f"thư lỗi, lỗi một phần: ghi lỗi, không chuyển thư ({ms['Hoa don 708']['status']}, {ms['Hoa don 709 710']['status']})")
+        check(len([i for i in items() if "chưa lưu được" in i["title"].lower()]) == 2, "có việc chờ cho từng thư lỗi")
+    finally:
+        sql("drop trigger if exists t307_fail on input_invoice_files; drop function if exists t307_fail()")
+    r = run()
+    check(all(nos().count(k) == 1 for k in ("708", "709", "710")) and r["done"] == 2 and len(srv.boxes["DaDoc"]) == 3, f"lượt sau thử lại: đủ ba hoá đơn, không trùng, chuyển thư ({r['message']})")
+    check(not [i for i in items() if "chưa lưu được" in i["title"].lower()], "việc tự đóng")
+
     # ---- Hoá đơn đã ghi sổ chưa có tệp
     ncc = call("POST", "/partners", {"code": "NCCB", "name": "Nha cung cap B", "tax_code": "0108888888", "is_customer": False, "is_supplier": True, "is_active": True})["id"]
     it1 = call("POST", "/items", {"unit": "Cái", "item_type": "service", "vat_rate": 10, "is_active": True, "cost_method": "average", "code": "DV1", "name": "Dich vu"})["id"]

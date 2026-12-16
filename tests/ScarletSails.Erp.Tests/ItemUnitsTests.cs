@@ -49,7 +49,7 @@ public class ItemUnitsTests
         Assert.Null(ItemUnits.Validate("Chai", [U("Thùng", 24, p: true), U("Lốc", 6, s: true)]));
         Assert.Contains("đơn vị cơ bản", ItemUnits.Validate("Chai", [U("chai", 2)]));
         Assert.Contains("hệ số", ItemUnits.Validate("Chai", [U("Thùng", 0)]));
-        Assert.Contains("hệ số 1", ItemUnits.Validate("Chai", [U("Thùng", 1)]));
+        Assert.Null(ItemUnits.Validate("Cái", [U("Chiếc", 1)]));        // hai tên gọi của cùng một đơn vị
         Assert.Contains("trùng", ItemUnits.Validate("Chai", [U("Thùng", 24), U("thùng", 12)]));
         Assert.Contains("mặc định khi bán", ItemUnits.Validate("Chai", [U("Thùng", 24, s: true), U("Lốc", 6, s: true)]));
     }

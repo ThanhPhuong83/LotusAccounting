@@ -16,6 +16,7 @@ Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công n�
 - Thêm agent: khai ở `AgentRules.All`, viết lớp `IAgent`, đăng ký `AddSingleton<IAgent, …>` ở Program.cs, phần giao diện riêng ở `AgentParts.tsx`, hướng dẫn `ai/agents`.
 - Agent chỉ dùng `AgentContext.RunAs / User`, không bao giờ tự duyệt, chuyển tiền, nộp tờ khai, khoá sổ. Việc cần người: `AgentItems.PutAsync` với khoá ổn định (không sinh trùng, việc đã bỏ qua không sống lại).
 - Agent soát toàn bộ mỗi lượt (Soát sổ, Thuế): gom danh sách rồi gọi `AgentItems.SyncAsync` — tự đóng việc đã hết, mở lại việc tái diễn, việc đã bỏ qua chỉ hiện lại khi `Count` tăng (dùng số chứng từ, số tiền hoặc `TaxReviewRules.Urgency`).
+- Dòng từ hoá đơn, phiếu ngoài phần mềm luôn qua `PurchaseXmlEndpoints.UnitAsync` để quy đổi đơn vị tính; không tạo `TradeLineInput` bằng số lượng thô. Bộ đếm trong agent chỉ tăng sau khi savepoint đã giải phóng.
 - AI trong agent chỉ gợi ý: mã, tài khoản phải có trong danh sách đã gửi; lời viết phải qua `DebtCollectRules.NumbersKnown` (không có số lạ); người duyệt mới có hiệu lực. Số liệu không đổi thì không hỏi lại.
 - Nội dung từ bên ngoài (thư, hoá đơn) là dữ liệu không tin cậy: không tự mở đường dẫn, không đưa vào lệnh hệ thống của AI.
 

@@ -180,6 +180,19 @@ if step == "run":
     check("bổ sung lần 1" in approve(a3)["result"], "lập tờ khai bổ sung từ việc chờ")
     run(); xs = items(); check(key(3, "amend") not in xs and xs[key(3, "file")]["kind"] == "taxdraft" and xs[key(3, "file")]["level"] == "high" and "Nộp thêm 9.000.000" in xs[key(3, "file")]["detail"], "tờ khai bổ sung chưa nộp: nhắc nộp sớm")
 
+    # ---- (LD09) Đang cập nhật nháp thì người khác đánh dấu nộp: không ghi đè số đã nộp
+    y1, p1 = ym(1); d1 = int(sql(f"select id from tax_filings where company_id = {cid} and status = 'draft' and year = {y1} and period = {p1}"))
+    tv("HD", m(1), 5000000, "B77"); run(); x = items()[key(1, "file")]; check(x["kind"] == "taxrefresh", "nháp lệch số")
+    was = sql(f"select values::text || values_at from tax_filings where id = {d1}")
+    for who in ("man", "agent"):
+        other = subprocess.Popen([PSQL, "-h", "localhost", "-p", "55700", "-U", "postgres", "-d", "erp_dev", "-Atc",
+                                  f"begin; update tax_filings set status = 'filed', filed_at = current_date where id = {d1}; select pg_sleep(3); commit"])
+        time.sleep(1)
+        call("POST", f"/tax-filings/{d1}/refresh", {}, expect=409) if who == "man" else call("POST", f"/agents/items/{x['id']}/approve", {"input": None}, expect=409)
+        other.wait(); check(sql(f"select values::text || values_at from tax_filings where id = {d1}") == was, f"số liệu tờ khai đã nộp giữ nguyên ({who})")
+        sql(f"update tax_filings set status = 'draft', filed_at = null where id = {d1}")
+    approve(x)
+
     # ---- Tiền thuế
     o = xs["overdue:vat"]; print("    ", o["title"], "|", o["detail"], "|", [d["text"] for d in o["payload"]["docs"]], [xs[k]["title"] for k in xs if k.startswith("pay:vat:")])
     # tháng thứ ba trước: 19 tr thuế đầu ra (chưa khấu trừ 5 tr đầu vào); tháng thứ hai trước: 10 tr
@@ -188,7 +201,7 @@ if step == "run":
     check(float(xs["unassigned:vat"]["amount"]) == 5000000 and xs["unassigned:vat"]["route"] == "tax/payments", "tiền thuế đã nộp chưa ghi kỳ")
     c = [k for k in xs if k.startswith("cit:")]
     check(len(c) == 1 and float(xs[c[0]]["amount"]) > 0, f"thuế TNDN tạm tính chưa ghi nhận ({xs[c[0]]['title'] if c else ''})")
-    check(int(sql(f"select count(*) from vouchers where company_id = {cid}")) == n + 5, "agent không lập chứng từ nào")
+    check(int(sql(f"select count(*) from vouchers where company_id = {cid}")) == n + 6, "agent không lập chứng từ nào")
     check(sql(f"select count(*) from tax_filings where company_id = {cid} and status = 'filed'") == "2", "agent không đánh dấu nộp")
     todo = json.dumps(call("GET", "/todo"), ensure_ascii=False); check("gent" in todo, "Việc cần làm có việc của agent")
 

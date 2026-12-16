@@ -192,6 +192,35 @@ if step == "run":
     check(sql(f"select sum(amount) from debt_settlements where company_id = {cid} and partner_id = {b}") == "12500000.00", "tự đối trừ hoá đơn số 7")
     check(sql(f"select count(*) from vouchers where company_id = {cid} and status <> 'posted'") == "0", "giấy báo đều đã ghi sổ")
 
+    # ---- (LD02) Lịch sử của khách A không lấn số tài khoản, số hoá đơn của khách B
+    ka = party("HA", "Cong ty Song Da"); kb = party("HB", "Cong ty Bien Xanh", bank="444555666"); opening_ = lambda p, no, a: (sql(f"insert into opening_balances(company_id, account, partner_id, debit, credit) values ({cid}, '131', {p}, {a}, 0)"), opening(p, "131", no, a))
+    opening_(kb, "8888", 1000000); put("suggest")
+    for d, ma in (("10/06/2026", "1201"), ("11/06/2026", "1202")):
+        s = stmt([(d, f"THANH TOAN HD {ma} 111222333", 500000, "")]); run(); l = list(lines(s).values())[0]
+        call("POST", f"/agents/items/{item(s)['id']}/approve", {"input": {"lines": [{"line_id": l["line_id"], "account": "131", "partner_id": ka}]}})
+    s = stmt([("12/06/2026", "THANH TOAN HD 8888 444555666", 1000000, ""), ("13/06/2026", "THANH TOAN HD 9999 777888999", 2000000, "")]); run(); L = lines(s)
+    x, y = L["THANH TOAN HD 8888 444555666"], L["THANH TOAN HD 9999 777888999"]
+    check(x["partner_id"] == kb and len(x["docs"]) == 1, f"đúng số tài khoản, số hoá đơn, số tiền của B: chọn B, không theo lịch sử của A ({x['partner_name']}: {x['reason']})")
+    check(not y["sure"], f"chỉ giống nội dung chung của A, không có căn cứ trực tiếp: không chọn sẵn ({y['partner_name']}: {y['reason']})")
+
+    # ---- (LD07) Lập được giấy báo nhưng không đối trừ được: có việc để làm tiếp, thử lại không lập giấy báo thứ hai
+    P2 = lambda l: {"input": {"lines": [{"line_id": l["line_id"], "account": l["account"], "partner_id": l["partner_id"]}]}}
+    settle = lambda status="open": [i for i in call("GET", f"/agents/items?agent={A}&status={status}") if i["kind"] == "settle"]
+    sql(f"create or replace function t309_fail() returns trigger language plpgsql as $$ begin if new.company_id = {cid} then raise exception 'dang bi chan'; end if; return new; end $$; "
+        "drop trigger if exists t309_fail on debt_settlements; create trigger t309_fail before insert on debt_settlements for each row execute function t309_fail()")
+    try:
+        r = call("POST", f"/agents/items/{item(s)['id']}/approve", P2(x))
+        check(len(settle()) == 1 and "8888" in settle()[0]["detail"] and "chưa đối trừ" in r["result"], f"duyệt tay: báo chưa đối trừ, có việc tiếp theo ({r['result']})")
+        opening_(party("HC", "Cong ty Nui Do", bank="666777888"), "8889", 1700000); put("auto"); s4 = stmt([("14/06/2026", "Nui Do TT HD 8889 666777888", 1700000, "")]); run()
+        check(item(s4) is None and len(settle()) == 2, f"tự ghi sổ: sao kê khớp hết vẫn còn việc đối trừ ({len(settle())})")
+        n = sql(f"select count(*) from vouchers where company_id = {cid}")
+        call("POST", f"/agents/items/{settle()[0]['id']}/approve", {"input": None}, expect=(400, 409)); check(len(settle()) == 2, "thử lại vẫn bị chặn: việc còn nguyên")
+    finally:
+        sql("drop trigger if exists t309_fail on debt_settlements; drop function if exists t309_fail()")
+    call("POST", f"/agents/items/{settle()[0]['id']}/approve", {"input": None}); run()
+    check(len(settle()) == 1 and sql(f"select count(*) from vouchers where company_id = {cid}") == n, "thử lại: đối trừ xong, không lập giấy báo thứ hai")
+    pay = settle()[0]; call("DELETE", f"/vouchers/{pay['voucher_id']}", expect=(200, 204)); run(); check(settle() == [], "giấy báo bị xoá: việc tự đóng")
+
     # ---- Quy trình duyệt chặn thì để người xử lý
     call("POST", "/approval-rules", {"id": None, "name": "RBN", "doc_kind": "voucher", "doc_types": ["BN"], "min_amount": 0, "is_active": True, "note": None, "auto_post": True, "auto_submit": False,
                                      "skip_submitter": False, "auto_recurring": False, "steps": [{"name": "Ke toan truong", "user_ids": [st["me"]]}]})

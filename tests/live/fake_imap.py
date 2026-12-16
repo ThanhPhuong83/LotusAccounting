@@ -113,6 +113,9 @@ class FakeImap:
                 elif up.startswith("UID SEARCH"):
                     uids = [m["uid"] for m in outer.boxes[self.box]]
                     m = re.search(r"UID (\d+):(\*|\d+)", up[10:])
+                    h = re.search(r'HEADER "?Message-ID"? (?:"([^"]*)"|(\S+))', rest, re.I)
+                    if h:
+                        uids = [x["uid"] for x in outer.boxes[self.box] if (h.group(1) or h.group(2)) in str(email.message_from_bytes(x["raw"])["Message-ID"])]
                     if m:
                         uids = [u for u in uids if u >= int(m.group(1))] or uids[-1:]
                     self.out(b"* SEARCH " + " ".join(map(str, uids)).encode())

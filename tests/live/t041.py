@@ -132,7 +132,7 @@ if step == "run":
     # Khai chuyển lỗ trong năm lỗ: không trừ được → cảnh báo
     tmp = adj(2025, 4, "loss", 10_000_000, "Chuyen lo nham")["id"]
     a = call("GET", "/tax/cit-annual?year=2025")
-    check(vals(a)["C3a"] == 0 and any("chỉ trừ được" in w for w in a["warnings"]), "khai chuyển lỗ 10tr năm lỗ: C3a = 0 + cảnh báo")
+    check(vals(a)["C3a"] == 0 and any("thu nhập chỉ đủ trừ" in w for w in a["warnings"]), "khai chuyển lỗ 10tr năm lỗ: C3a = 0 + cảnh báo")
     call("DELETE", f"/tax/cit-adjustments/{tmp}")
     call("POST", "/tax/cit-annual/record-loss", {"year": 2025})
     check(sql(f"select amount::bigint||'|'||note from cit_losses where company_id = {cid} and loss_year = 2025") == "25000000|Theo quyết toán trên phần mềm", "ghi lỗ 2025 = 25tr")

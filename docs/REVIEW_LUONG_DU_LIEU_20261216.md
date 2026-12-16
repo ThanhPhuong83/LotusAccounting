@@ -8,15 +8,17 @@ Mốc rà soát là `ed905e3` trên nhánh `erp-dot1-4`, gồm sáu commit từ 
 
 Ưu tiên P0 trước khi triển khai tự ghi sổ. Khi xử lý từng mục, bổ sung tên bài thử, kết quả và commit vào dòng tương ứng. Nếu mã hiện tại đã xử lý, ghi bằng chứng kiểm thử để tránh sửa trùng. Hai trường hợp LD06 cần được kiểm tra riêng.
 
-- [ ] P0 LD01 — Hạn mức tự ghi sổ và số tiền thực ghi.
-- [ ] P0 LD02 — Khớp sai khách khi lịch sử mâu thuẫn với sao kê.
-- [ ] P0 LD03 — Mất đơn vị quy đổi khi nhập kho từ XML.
-- [ ] P0 LD04 — Lỗ thực trừ khác phụ lục và số dư năm sau.
-- [ ] P0 LD05 — Thư báo thành công sau khi hoàn tác lưu hóa đơn.
-- [ ] P1 LD06 — Đóng nhầm việc qua tháng và bỏ sót hóa đơn sau lượt 200.
-- [ ] P1 LD07 — Đối trừ thất bại nhưng không có việc xử lý tiếp.
-- [ ] P1 LD08 — Tiền trả muộn hoặc ngày tương lai được tính là đúng hẹn.
-- [ ] P1 LD09 — Cập nhật nháp đồng thời với đánh dấu nộp.
+- [x] P0 LD01 — Hạn mức tự ghi sổ và số tiền thực ghi. Đã sửa: thuế tính theo dòng khác thuế trên hoá đơn thì cảnh báo, không tự ghi; mức tiền xét số lớn hơn giữa hoá đơn và chứng từ sẽ lập. Thử: InvoicePostRulesTests, t308 (HĐ 36–38).
+- [x] P0 LD02 — Khớp sai khách khi lịch sử mâu thuẫn với sao kê. Đã sửa: căn cứ trên chính dòng sao kê xét trước lịch sử; lịch sử gắn đối tượng mà dòng không nêu đối tượng đó thì không chọn sẵn. Thử: BankAgentRulesTests, t309.
+- [x] P0 LD03 — Mất đơn vị quy đổi khi nhập kho từ XML. Đã sửa cho agent, nhập tay hoá đơn mua, hoá đơn bán từ XML, phiếu nhập từ ảnh. Chưa có hệ số: hỏi người dùng, lưu vào đơn vị quy đổi. Thử: t308 (HĐ 61–64, 5001), ui/erp-320. Phiếu nhập từ ảnh dùng cùng hàm, chưa có bài thử riêng cho đơn vị.
+- [x] P0 LD04 — Lỗ thực trừ khác phụ lục và số dư năm sau. Đã sửa: số đã chuyển từng năm là số thực trừ, tính lại khi sửa năm cũ; phụ lục 03-2A luôn bằng C3a. Năm chưa dùng phần mềm trọn năm lấy số đã khai. Thử: t314, t041.
+- [x] P0 LD05 — Thư báo thành công sau khi hoàn tác lưu hóa đơn. Đã sửa: chỉ đếm khi đã lưu cả hoá đơn và PDF; lỗi thì giữ nguyên thư, có việc chờ, tự thử lại tối đa 5 lượt (256). Thử: t307.
+- [x] P1 LD06 — Đóng nhầm việc qua tháng và bỏ sót hóa đơn sau lượt 200. Đã sửa cả hai: việc đang mở ngoài khoảng ngày vẫn xét; hoá đơn chưa xét đi trước việc đang chờ. Thử: t308.
+- [x] P1 LD07 — Đối trừ thất bại nhưng không có việc xử lý tiếp. Đã sửa: mỗi giấy báo chưa đối trừ là một việc, có nút Đối trừ lại, không lập giấy báo thứ hai. Thử: t309 (tự động và duyệt tay).
+- [x] P1 LD08 — Tiền trả muộn hoặc ngày tương lai được tính là đúng hẹn. Đã sửa: chỉ tính tiền về đến ngày hẹn, bỏ phiếu thu đã huỷ. Thử: t310.
+- [x] P1 LD09 — Cập nhật nháp đồng thời với đánh dấu nộp. Đã sửa: khoá dòng tờ khai khi cập nhật, đánh dấu nộp, huỷ, xoá. Thử hai kết nối: t312 (màn thuế và agent).
+
+**Kết quả 16/12/2026** — Cả chín điểm đều tái hiện được trên bản trước khi sửa và đã sửa, cùng một commit `fix(erp): sua 9 loi luong du lieu LD01-LD09`.
 
 ## LD01 · Hạn mức tự ghi sổ
 

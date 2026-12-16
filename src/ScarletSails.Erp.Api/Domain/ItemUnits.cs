@@ -15,7 +15,6 @@ public static class ItemUnits
             if (name.Length is 0 or > 30) return "Tên đơn vị tính không được trống, tối đa 30 ký tự.";
             if (string.Equals(name, baseUnit.Trim(), StringComparison.OrdinalIgnoreCase)) return $"\"{name}\" là đơn vị cơ bản của mặt hàng — không khai lại.";
             if (u.Factor <= 0 || decimal.Round(u.Factor, 6) != u.Factor) return $"{name}: hệ số quy đổi phải lớn hơn 0, tối đa 6 số lẻ.";
-            if (u.Factor == 1) return $"{name}: hệ số 1 trùng đơn vị cơ bản — bỏ dòng này.";
             if (u.Barcode is { Length: > 60 }) return $"{name}: mã vạch tối đa 60 ký tự.";
         }
         if (units.GroupBy(u => u.Unit.Trim().ToLowerInvariant()).Any(g => g.Count() > 1)) return "Có đơn vị tính khai trùng.";

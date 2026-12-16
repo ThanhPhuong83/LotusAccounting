@@ -69,6 +69,8 @@ public static partial class InvoiceMailRules
     public const int MaxMessageBytes = 40 * 1024 * 1024;
     /// <summary>Số thư đọc tối đa mỗi lượt của một hộp thư.</summary>
     public const int BatchSize = 100;
+    /// <summary>Số lần tự thử lại thư có hoá đơn chưa lưu được.</summary>
+    public const int SaveRetries = 5;
 
     [GeneratedRegex(@"https?://[^\s""'<>\]\)]+", RegexOptions.IgnoreCase)]
     private static partial Regex Url();

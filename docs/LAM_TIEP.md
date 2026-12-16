@@ -1,6 +1,6 @@
 # LÀM TIẾP — bàn giao cho phiên làm việc mới
 
-**Việc chờ xử lý** — [Rà soát luồng dữ liệu LD01–LD09](REVIEW_LUONG_DU_LIEU_20261216.md). Ba tình huống đã tái hiện ở lớp nghiệp vụ, sáu tình huống cần xác nhận. Xem danh sách P0 trước khi bật tự ghi sổ.
+**Đã xử lý** — [Rà soát luồng dữ liệu LD01–LD09](REVIEW_LUONG_DU_LIEU_20261216.md): sửa xong cả chín điểm, kết quả kiểm thử từng mục trong tài liệu.
 
 Tài liệu này gom mọi thứ cần để mở riêng thư mục `D:\Aplication\LotusAccounting` và làm tiếp Scarlet Sails ERP,
 không cần tới repo HRM (`D:\Aplication\Lotus-System`). Đọc kèm: AGENTS.md, PROJECT_MEMORY.md (kiến trúc, nghiệp vụ),
@@ -16,7 +16,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 256**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 257**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -96,6 +96,7 @@ Lưu ý:
 - t303 (AI qua CLI 248 — đơn vị T303, dùng tài khoản admin; tự chạy chương trình trên máy với lệnh claude giả `fake_cli.cmd`, còn chạy tới khi clean; giao diện ui/erp-310 chạy giữa run và clean).
   Sửa `Resources/scarlet-ai-runner.ps1`: giữ UTF-8 có BOM, tăng `$Version` cùng `AiCli.RunnerVersion`.
 - t299 (phân bổ, điều chỉnh tờ khai 01/GTGT 244 — đơn vị T299) → ui/erp-306-shot.js <cid T299> trước clean (lập bút toán thật, chụp lại thì clean + run)
+- t314 (chuyển lỗ TNDN, LD04 — đơn vị T314; chạy `python`). ui/erp-320-shot.js <cid T308> sau `t308.py run ui` (khai hệ số đơn vị tính)
 - t313 (agent dòng tiền — đơn vị T313; chạy `python`; ngày tính theo hôm nay; `run ui` đợi Enter) → ui/erp-319-shot.js <cid T313>
 - t312 (agent thuế 255 — đơn vị T312; chạy `python`; ngày tính theo tháng trước của hôm nay; `run ui` đợi Enter) → ui/erp-318-shot.js <cid T312>
 - t311 (agent soát sổ, khoá kỳ — đơn vị T311; chạy `python`; ngày tính theo tháng trước của hôm nay; AI giả 9559; `run ui` đợi Enter) → ui/erp-317-shot.js <cid T311>

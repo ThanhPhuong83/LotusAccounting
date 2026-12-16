@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 16/12/2026 — Sửa LD01–LD09 (migration 256)
+- Tái hiện từng điểm trên bản chưa sửa rồi mới sửa; kết quả từng mục ở [bàn giao](docs/REVIEW_LUONG_DU_LIEU_20261216.md).
+- LD03 sửa ở hàm dùng chung `PurchaseXmlEndpoints.UnitAsync` nên áp cho cả hoá đơn bán từ XML, phiếu nhập từ ảnh; `item_units` nhận hệ số 1 (hai tên gọi của cùng một đơn vị).
+- 256: `agent_mails.retry` (số lần còn tự thử lại thư lưu lỗi).
+- Chứng từ đã lập trước bản này không tự sửa: cần soát các hoá đơn nhập từ XML có đơn vị khác đơn vị kho.
+- Kiểm thử: t307–t310, t312, t314 (mới), ui/erp-320. Chạy lại 36 bài liên quan; t303 chưa chạy vì có người đang dùng AI trên máy ở CSDL này.
+
 ## 16/12/2026 — Bàn giao rà soát luồng dữ liệu
 - [LD01–LD09](docs/REVIEW_LUONG_DU_LIEU_20261216.md) ghi cách tái hiện và tiêu chí kiểm thử từ mốc `ed905e3`. Chưa sửa nghiệp vụ hoặc dữ liệu. Khi bàn giao, 1.758 kiểm thử .NET và TypeScript đạt, chưa chạy live cho các tình huống này.
 

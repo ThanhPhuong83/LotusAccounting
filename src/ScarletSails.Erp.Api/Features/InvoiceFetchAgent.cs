@@ -170,6 +170,18 @@ public sealed class InvoiceFetchAgent(Db db, MailboxClient mail, ILogger<Invoice
         var query = SearchQuery.DeliveredAfter(m.Since.Date.AddDays(-1));
         var uids = (await folder.SearchAsync(last > 0 ? SearchQuery.And(query, SearchQuery.Uids(new UniqueIdRange(new UniqueId((uint)last + 1), UniqueId.MaxValue))) : query, c.Ct))
             .Where(u => u.Id > last).OrderBy(u => u.Id).Take(InvoiceMailRules.BatchSize).ToList();
+        // Thư lượt trước chưa lưu hết hoá đơn vì lỗi khi lưu: tìm lại theo Message-ID (máy chủ vừa đánh số lại thì đã đọc lại từ đầu).
+        if (m.UidValidity == folder.UidValidity)
+        {
+            List<string> keys;
+            await using (var conn = await db.OpenAsync(c.Ct))
+                keys = (await conn.QueryAsync<string>("select message_key from agent_mails where mailbox_id = @Id and status = 'error' and retry > 0 order by id limit 20", new { m.Id })).ToList();
+            var again = new List<UniqueId>();
+            foreach (var k in keys)
+                again.AddRange(k.StartsWith($"{folder.UidValidity}:", StringComparison.Ordinal) && uint.TryParse(k[(k.IndexOf(':') + 1)..], out var n) ? [new UniqueId(n)]
+                    : await folder.SearchAsync(SearchQuery.HeaderContains("Message-ID", k), c.Ct));
+            uids = again.Where(u => u.Id <= last).Distinct().Concat(uids).ToList();
+        }
         IMailFolder? target = m.AfterRead == "move" ? await MailboxClient.FolderAsync(client, m.MoveTo ?? "", c.Ct) : null;
         int read = 0, added = 0, dup = 0, errors = 0;
         foreach (var uid in uids)
@@ -199,6 +211,7 @@ public sealed class InvoiceFetchAgent(Db db, MailboxClient mail, ILogger<Invoice
                     await LogAsync(conn, null, c, m, $"{folder.UidValidity}:{uid.Id}", sum, "error", 0, "Không đọc được nội dung thư.", []);
                 }
             }
+            if (uid.Id <= last) continue;
             await using var up = await db.OpenAsync(c.Ct);
             await up.ExecuteAsync("update agent_mailboxes set uid_validity = @v, last_uid = @u where id = @Id", new { m.Id, v = (long)folder.UidValidity, u = (long)uid.Id });
         }
@@ -206,15 +219,15 @@ public sealed class InvoiceFetchAgent(Db db, MailboxClient mail, ILogger<Invoice
         return (read, added, dup, errors);
     }
 
-    private static Task LogAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, AgentContext c, MailboxRow m, string key, IMessageSummary s, string status, int added, string? detail, List<string> links)
+    private static Task LogAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, AgentContext c, MailboxRow m, string key, IMessageSummary s, string status, int added, string? detail, List<string> links, bool retry = false)
         => conn.ExecuteAsync("""
-            insert into agent_mails(company_id, mailbox_id, message_key, sender, subject, received_at, status, added, detail, links)
-            values (@CompanyId, @Id, @key, @sender, @subject, @at, @status, @added, @detail, @links)
-            on conflict (mailbox_id, message_key) do update set status = excluded.status, added = excluded.added, detail = excluded.detail, links = excluded.links, read_at = now()
+            insert into agent_mails(company_id, mailbox_id, message_key, sender, subject, received_at, status, added, detail, links, retry)
+            values (@CompanyId, @Id, @key, @sender, @subject, @at, @status, @added, @detail, @links, @left)
+            on conflict (mailbox_id, message_key) do update set status = excluded.status, added = agent_mails.added + excluded.added, retry = case when @left > 0 then greatest(agent_mails.retry - 1, 0) else 0 end, detail = excluded.detail, links = excluded.links, read_at = now()
             """, new
         {
             c.CompanyId, m.Id, key, sender = AgentRules.Cut(Clean(s.Envelope?.From?.ToString()), 300), subject = AgentRules.Cut(Clean(s.Envelope?.Subject), 500), at = s.InternalDate?.UtcDateTime, status, added,
-            detail = detail is null ? null : AgentRules.Cut(detail, 1000), links = links.ToArray(),
+            detail = detail is null ? null : AgentRules.Cut(detail, 1000), links = links.ToArray(), left = retry ? InvoiceMailRules.SaveRetries : 0,
         }, tx);
 
     private static string? Clean(string? s) => s?.Replace("\0", "");
@@ -277,7 +290,7 @@ public sealed class InvoiceFetchAgent(Db db, MailboxClient mail, ILogger<Invoice
         var pdfs = files.Where(f => InvoiceBundle.ExtOf(f.Path) == "pdf").ToList();
         var pair = InvoiceBundle.Pair(xmls.Select(x => x.Ref).ToList(), pdfs.Select(p => p.Path).ToList());
 
-        int added = 0, dup = 0, rejected = 0;
+        int added = 0, dup = 0, rejected = 0, unsaved = 0;
         await using var tx = await conn.BeginTransactionAsync(c.Ct);
         foreach (var (r, inv, xml) in xmls)
         {
@@ -288,32 +301,36 @@ public sealed class InvoiceFetchAgent(Db db, MailboxClient mail, ILogger<Invoice
             try
             {
                 var id = await InputInvoiceEndpoints.InsertAsync(conn, tx, c.CompanyId, c.RunAs, inv, xml, r.Path[(r.Path.LastIndexOf('/') + 1)..], "email");
-                if (id is null) dup++; else added++;
+                var isNew = id is not null;
                 id ??= await InputInvoiceFiles.FindAsync(conn, tx, c.CompanyId, inv);
                 if (id is long iid)
                     foreach (var p in pdfs.Where(p => pair.ByXml.GetValueOrDefault(r.Path)?.Contains(p.Path) == true))
                         if (await InputInvoiceFiles.AddAsync(conn, tx, c.CompanyId, iid, p.Path[(p.Path.LastIndexOf('/') + 1)..], p.Content) is { } over) problems.Add($"{label}: {over}");
                 await tx.ReleaseAsync("inv", c.Ct);
+                // Đếm sau khi cả hoá đơn và bản PDF đã lưu: lỗi giữa chừng thì hoàn tác cả hai.
+                if (isNew) added++; else dup++;
             }
-            catch (PostgresException e) { await tx.RollbackAsync("inv", c.Ct); problems.Add($"{label}: không lưu được ({e.MessageText})"); }
+            catch (PostgresException e) { await tx.RollbackAsync("inv", c.Ct); unsaved++; problems.Add($"{label}: không lưu được ({e.MessageText})"); }
         }
         var body = msg.TextBody;
         var mentions = InvoiceMailRules.MentionsInvoice(msg.Subject, body ?? msg.HtmlBody);
         var links = InvoiceMailRules.Links(body, msg.HtmlBody);
         var status = InvoiceMailRules.Status(added, dup, xmls.Count > 0, pdfs.Count > 0, mentions, links.Count > 0);
         var failed = xmls.Count == 0 && problems.Count > 0 && mentions;
-        if (failed) status = "error";
-        await LogAsync(conn, tx, c, m, key, sum, status, added, problems.Count == 0 ? null : string.Join("; ", problems.Take(8)), status is "link" or "pdf_only" or "error" ? links : []);
+        if (failed || unsaved > 0) status = "error";
+        await LogAsync(conn, tx, c, m, key, sum, status, added, problems.Count == 0 ? null : string.Join("; ", problems.Take(8)), status is "link" or "pdf_only" or "error" ? links : [], unsaved > 0);
         var (title, detail, level) = status switch
         {
             "link" => ($"Thư chỉ có đường dẫn tải hoá đơn: {subject}", "Mở đường dẫn, tải tệp XML rồi tải lên Hộp hoá đơn đầu vào. Phần mềm không tự mở đường dẫn trong thư.", "warn"),
             "pdf_only" => ($"Thư chỉ có bản PDF, chưa có tệp XML: {subject}", "Xin người bán gửi tệp XML — bản PDF không phải hoá đơn điện tử gốc.", "warn"),
+            "error" when unsaved > 0 => ($"Chưa lưu được hoá đơn trong thư: {subject}", $"{string.Join("; ", problems.Take(5))}. Phần mềm tự thử lại ở các lượt sau.", "high"),
             "error" => ($"Không đọc được tệp trong thư: {subject}", string.Join("; ", problems.Take(5)), "warn"),
             _ when rejected > 0 && added == 0 => ($"Hoá đơn không phải của đơn vị: {subject}", string.Join("; ", problems.Take(5)), "warn"),
             _ => ("", "", ""),
         };
         if (title != "")
             await AgentItems.PutAsync(conn, tx, c.CompanyId, Code, c.RunId, new("mail", itemKey, level, title, $"Từ {from}, hộp thư {m.Name}. {detail}", null, "purchase/input-invoices", new { links }));
+        else await AgentItems.CloseAsync(conn, tx, c.CompanyId, Code, [itemKey], "Đã lấy được hoá đơn.");
         await tx.CommitAsync(c.Ct);
         return new(added, dup, rejected, status);
     }

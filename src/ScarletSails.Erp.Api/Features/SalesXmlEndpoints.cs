@@ -181,6 +181,7 @@ public static class SalesXmlEndpoints
                 var lines = new List<TradeLineInput>();
                 var itemsCreated = 0;
                 var split = false;
+                var unitNotes = new List<string>();
                 var date = inv.Date ?? DateTime.Today;
                 // Lô chọn sẵn ở bất kỳ dòng nào được giữ chỗ trước khi tự chia lô cho các dòng còn lại.
                 static string LotKey(long? line, int? opening) => $"{line}|{opening}";
@@ -219,6 +220,13 @@ public static class SalesXmlEndpoints
                     var line = new TradeLineInput(itemId, service ? null : i.WarehouseId, null, l.Name, l.Quantity == 0 ? 1 : l.Quantity, l.Quantity == 0 ? l.Amount : price, null,
                         l.Discount == 0 ? null : l.Discount, l.VatRate, null, null, null, m?.SourceLineId, m?.SourceOpeningId, Serials: m?.Serials,
                         BinId: service ? null : m?.BinId);
+                    if (!service && m?.ItemId is not null && await PurchaseXmlEndpoints.UnitAsync(conn, tx, companyId, userId, l.Stt, l.Unit, line.Quantity, itemId, null, post, unitNotes) is { } uom)
+                    {
+                        // Chia theo lô tính bằng đơn vị kho nên đổi số lượng, đơn giá trước; còn lại giữ đơn vị trên hoá đơn.
+                        var factor = needsLot && (line.SourceLineId ?? line.SourceOpeningId) is null
+                            ? await conn.ExecuteScalarAsync<decimal>("select factor from item_units where item_id = @itemId and unit = @uom", new { itemId, uom }, tx) : 0;
+                        line = factor == 0 ? line with { Uom = uom } : line with { Quantity = line.Quantity * factor, UnitPrice = decimal.Round(line.UnitPrice!.Value / factor, 2) };
+                    }
                     if (!needsLot || (line.SourceLineId ?? line.SourceOpeningId) is not null) lines.Add(line);
                     else
                     {
@@ -260,7 +268,7 @@ public static class SalesXmlEndpoints
                     select v.voucher_no, coalesce(sum(t.amount - t.discount_amount), 0), coalesce(sum(t.vat_amount), 0)
                     from vouchers v left join trade_lines t on t.voucher_id = v.id where v.id = @vid group by v.voucher_no
                     """, new { vid }, tx);
-                var warnings = new List<string>(inv.Warnings);
+                var warnings = new List<string>(inv.Warnings.Concat(unitNotes));
                 // Một dòng hoá đơn chia nhiều lô: làm tròn theo từng lô có thể lệch vài đồng — báo cả khi lệch nhỏ.
                 var tolerance = split ? 0 : lines.Count;
                 if (Math.Abs(v.Net - inv.TotalNet) > tolerance) warnings.Add($"Tiền hàng trên chứng từ {DebtSettlementEndpoints.Vnd(v.Net)} lệch hoá đơn {DebtSettlementEndpoints.Vnd(inv.TotalNet)}.");

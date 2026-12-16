@@ -36,7 +36,7 @@ public class DebtCollectRulesTests
     {
         Assert.Equal("", Note(F with { MaxDays = 40 }));
         Assert.Contains("bị sót khi xử lý", Note(F with { UsualLate = 0 }));
-        Assert.Contains("đã hẹn thanh toán 4.000.000 đồng vào ngày 05/03/2026, đến nay chúng tôi mới nhận được 1.000.000 đồng", Note(F with { Broken = Missed }));
+        Assert.Contains("đã hẹn thanh toán 4.000.000 đồng vào ngày 05/03/2026, đến ngày hẹn chúng tôi mới nhận được 1.000.000 đồng", Note(F with { Broken = Missed }));
         Assert.Contains("chưa nhận được tiền", Note(F with { Broken = Missed with { Received = 0 } }));
     }
 

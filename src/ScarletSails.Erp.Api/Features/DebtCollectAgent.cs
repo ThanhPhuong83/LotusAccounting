@@ -110,17 +110,24 @@ public sealed class DebtCollectAgent(Db db, AgentAi ai) : IAgent
         return new(due.Count, 0, waiting, 0, msg + (aiNote is null ? "" : $" Không dùng được AI: {aiNote}"));
     }
 
-    /// <summary>Lời hẹn đã quá ngày: so tiền thu của khách từ lúc hẹn, đủ thì "kept", thiếu thì "broken". Trả đủ sớm cũng đóng. Khách vừa thất hẹn được báo ngay, không đợi hết số ngày giữa hai lần nhắc.</summary>
+    /// <summary>Tiền khách trả theo lời hẹn p: từ ngày ghi lời hẹn đến ngày hẹn (không quá @today), bỏ phiếu thu đã bị huỷ. Trả sau ngày hẹn không tính là giữ lời; số còn nợ lấy từ công nợ, không lấy từ đây.</summary>
+    internal const string PromiseReceived = """
+        coalesce((select sum(e.credit) from ledger_entries e join vouchers v on v.id = e.voucher_id
+                  where e.company_id = p.company_id and e.partner_id = p.partner_id and e.account like '131%' and e.contra_account like '11%'
+                    and e.posting_date between (p.created_at at time zone 'Asia/Ho_Chi_Minh')::date and least(p.promised_date, @today::date) and v.reversal_of is null
+                    and not exists(select 1 from vouchers r where r.reversal_of = v.id and r.status = 'posted' and r.posting_date <= @today::date)), 0)
+        """;
+
+    /// <summary>Lời hẹn đã quá ngày: so tiền thu của khách từ lúc hẹn đến ngày hẹn, đủ thì "kept", thiếu thì "broken". Trả đủ sớm cũng đóng. Khách vừa thất hẹn được báo ngay, không đợi hết số ngày giữa hai lần nhắc.</summary>
     private static async Task<(int Kept, HashSet<int> Broken)> SettlePromisesAsync(NpgsqlConnection conn, int companyId, DateTime today)
     {
         var kept = 0;
         var broken = new HashSet<int>();
-        foreach (var p in (await conn.QueryAsync<(long Id, int Partner, DateTime Date, decimal Amount, decimal Received)>("""
+        foreach (var p in (await conn.QueryAsync<(long Id, int Partner, DateTime Date, decimal Amount, decimal Received)>($"""
                      select p.id, p.partner_id, p.promised_date::timestamp, p.amount,
-                            coalesce((select sum(e.credit) from ledger_entries e where e.company_id = p.company_id and e.partner_id = p.partner_id and e.account like '131%' and e.contra_account like '11%'
-                                      and e.posting_date >= (p.created_at at time zone 'Asia/Ho_Chi_Minh')::date), 0)
+                            {PromiseReceived}
                      from debt_promises p where p.company_id = @companyId and p.status = 'open'
-                     """, new { companyId })).ToList())
+                     """, new { companyId, today })).ToList())
         {
             var status = p.Received >= p.Amount ? "kept" : p.Date < today ? "broken" : null;
             if (status is null) continue;

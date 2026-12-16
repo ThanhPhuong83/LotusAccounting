@@ -165,9 +165,9 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 2. Thư chỉ có đường dẫn: kiểm tra người gửi, mở đường dẫn, tải tệp XML, rồi tải lên [[purchase/input-invoices]].
 3. Thư chỉ có bản PDF: xin người bán gửi tệp XML.
 4. Hoá đơn đã lập nháp: bấm số chứng từ để xem, rồi bấm Ghi sổ. Nháp bị xoá thì agent không lập lại.
-5. Hoá đơn cần bổ sung: chọn mã hàng có sẵn hoặc tạo mới cho từng dòng, chọn kho, bấm Lập nháp hoặc Lập và ghi sổ.
+5. Hoá đơn cần bổ sung: chọn mã hàng có sẵn hoặc tạo mới cho từng dòng, nhập hệ số khi đơn vị trên hoá đơn khác đơn vị kho, chọn kho, bấm Lập nháp hoặc Lập và ghi sổ.
 6. Hoá đơn chưa được hạch toán: đọc lý do, bấm Mở màn để xử lý ở [[purchase/input-invoices]].
-7. Sao kê còn dòng chưa có chứng từ: dòng đủ căn cứ được chọn sẵn. Soát tài khoản, đối tượng các dòng khác rồi chọn, bấm Lập và ghi sổ. Dòng đúng hoá đơn được đối trừ công nợ luôn.
+7. Sao kê còn dòng chưa có chứng từ: dòng đủ căn cứ được chọn sẵn. Soát tài khoản, đối tượng các dòng khác rồi chọn, bấm Lập và ghi sổ. Dòng đúng hoá đơn được đối trừ công nợ luôn. Giấy báo đã ghi sổ mà chưa đối trừ được thành một việc riêng: xử lý nguyên nhân rồi bấm Đối trừ lại.
 8. Khách nợ quá hạn: bấm Gửi thư nhắc (sửa lời nhắn, xem mẫu thư rồi bấm Gửi thư), Tạo việc gọi điện, hoặc Ghi lời hẹn trả. Có lời hẹn thì agent chờ đến ngày hẹn.
 9. Không cần làm: bấm Bỏ qua. Việc đã bỏ qua không hiện lại ở lượt sau; việc soát sổ, thuế, dòng tiền hiện lại nếu nặng hơn.
 
@@ -182,8 +182,11 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Hoá đơn mua đã ghi sổ trong 90 ngày mà chưa có tệp hoá đơn: gom thành một việc, tự đóng khi đủ tệp.
 - Hạch toán hoá đơn mua: không lập khi hoá đơn không phải của đơn vị, bị sửa sau khi ký, người bán thuộc [[tax/risky-suppliers]], hoá đơn thay thế hoặc điều chỉnh, kỳ đã khoá sổ, đã có chứng từ.
 - Ghép mã hàng theo lần ghép trước, mã hàng, tên hàng; dịch vụ hằng tháng nhận theo tên đã bỏ tháng, năm. Ghép đơn mua khi đúng một dòng đơn còn đủ số lượng.
+- Thuế tính theo từng dòng khác tiền thuế trên hoá đơn: cảnh báo, không tự ghi sổ. Mức tiền xét theo số lớn hơn giữa hoá đơn và chứng từ sẽ lập.
+- Thư có hoá đơn mà lưu bị lỗi: giữ nguyên thư, báo ở Việc chờ, tự thử lại tối đa 5 lượt.
+- Lời hẹn trả nợ: chỉ tính tiền về đến ngày hẹn, bỏ phiếu thu đã huỷ.
 - Tự ghi sổ chỉ khi: chữ ký số đúng người bán, không có cảnh báo, người bán đã có đủ số hoá đơn, không vượt mức tiền, hàng hoá khớp đơn mua. Quy trình duyệt chứng từ vẫn áp dụng.
-- Đối chiếu ngân hàng: nhận ra đối tượng theo số tài khoản, mã số thuế, tên; hoá đơn theo số và số tiền; nội dung giống các lần trước thì theo cách đã hạch toán.
+- Đối chiếu ngân hàng: nhận ra đối tượng theo số tài khoản, mã số thuế, tên; hoá đơn theo số và số tiền; nội dung giống các lần trước thì theo cách đã hạch toán. Căn cứ trên chính dòng sao kê luôn xét trước lịch sử; lịch sử gắn với một đối tượng mà dòng không nêu đối tượng đó thì không chọn sẵn.
 - Dòng gần trùng chứng từ đã ghi (lệch ít tiền), chuyển tiền giữa hai tài khoản của đơn vị, nộp ngân sách: không lập từ đây, hiện cách xử lý.
 - Thu hồi công nợ: chỉ xét tài khoản 131. Khách vừa được nhắc, kể cả thư nhắc tự động, thì không đề xuất lại trong số ngày đã đặt, trừ khi vừa thất hẹn.
 - Lời nhắn do AI viết mà có con số không nằm trong số liệu thì bị bỏ, dùng lời nhắn soạn sẵn.

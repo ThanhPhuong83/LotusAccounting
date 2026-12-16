@@ -389,7 +389,7 @@ public static class TaxExtraEndpoints
         await using var conn = await db.OpenAsync();
         var companyId = ctx.CompanyId();
         var adj = await TaxCitEndpoints.TotalsAsync(conn, companyId, year, quarter);
-        var lossAvailable = await TaxCitEndpoints.LossAvailableAsync(conn, companyId, year);
+        var lossAvailable = await TaxCitEndpoints.LossAvailableAsync(db, conn, companyId, year);
         var c = CitRules.Compute(ytd, adj.Add, adj.Less, adj.Exempt, adj.Loss, lossAvailable, r);
         var (taxable, exempt, lossUsed, taxableIncome, ytdTax) = (c.Taxable, c.Exempt, c.LossUsed, c.TaxableIncome, c.Tax);
         // Đã ghi nhận chi phí thuế TNDN hiện hành từ đầu năm đến hết quý (Nợ 8211 − Có 8211, không tính kết chuyển 911).

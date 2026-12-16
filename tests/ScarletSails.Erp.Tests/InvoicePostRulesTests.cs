@@ -82,7 +82,7 @@ public class InvoicePostRulesTests
         Assert.Single(Check(Inv(qty: -1)).Blocks);
         Assert.Single(Check(Inv(rate: 7)).Blocks);
         Assert.Single(Check(Inv(new DateTime(2026, 4, 1))).Blocks);
-        Assert.Single(Check(Inv(vat: 8)).Warnings);       // 100 + 8 ≠ 110
+        Assert.Equal(2, Check(Inv(vat: 8)).Warnings.Count);       // 100 + 8 ≠ 110; dòng 10% ra 10 ≠ 8
         Assert.Single(Check(Inv(code: null)).Warnings);
     }
 
@@ -100,4 +100,27 @@ public class InvoicePostRulesTests
         Assert.Null(InvoicePostRules.WhyNotAuto(c, 1000, 0, false, 3, false, false, true));                                  // chỉ dịch vụ: không cần đơn mua
         Assert.Null(InvoicePostRules.WhyNotAuto(new() { MaxAmount = 1000, RequireOrder = false }, 1000, 0, false, 3, true, false, true));
     }
+
+    private static EInvoiceReader.Invoice One(decimal qty, decimal price, decimal amount, decimal rate, decimal vat, string unit = "Cái")
+        => Inv() with { Lines = [new(1, "A", "A", unit, qty, price, 0, amount, rate, $"{rate}%")], TotalNet = amount, TotalVat = vat, TotalPayment = amount + vat };
+
+    [Fact]
+    public void Line_tax_is_compared_with_the_invoice_tax()
+    {
+        var odd = One(2, 2_300_000, 4_600_000, 10, 368_000);
+        Assert.Contains("460.000", Assert.Single(Check(odd).Warnings));
+        Assert.Equal(5_060_000, InvoicePostRules.BookedTotal(odd));
+        Assert.Empty(Check(One(2, 2_300_000, 4_600_000, 10, 460_000)).Warnings);
+        Assert.Empty(Check(One(3, 3_333, 9_999, 8, 799)).Warnings);                       // người bán làm tròn lệch 1 đồng
+        Assert.Equal(1_100_000, InvoicePostRules.BookedTotal(One(3, 333_333.3m, 1_000_000, 10, 100_000)));   // đơn giá tính lại theo thành tiền
+    }
+
+    [Theory]
+    [InlineData("cái", null, 1)]
+    [InlineData("Cai", null, 1)]
+    [InlineData(null, null, 1)]
+    [InlineData("thùng", "Thùng", 24)]
+    [InlineData("Kiện", "Kiện", null)]
+    public void Units(string? onInvoice, string? unit, int? factor)
+        => Assert.Equal((unit, (decimal?)factor), InvoicePostRules.UnitOf(onInvoice, "Cái", new Dictionary<string, decimal> { ["Thùng"] = 24 }));
 }

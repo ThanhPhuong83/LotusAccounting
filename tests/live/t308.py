@@ -83,10 +83,10 @@ def key(tax):
     return KEYS[tax]
 
 
-def inv(no, rows, date="2026-03-05", tax="0109999999", name="Nha cung cap A", buyer=OUR, series="1C26TAA", cqt=True, signer="own", extra="", tamper=False, currency="VND"):
+def inv(no, rows, date="2026-03-05", tax="0109999999", name="Nha cung cap A", buyer=OUR, series="1C26TAA", cqt=True, signer="own", extra="", tamper=False, currency="VND", unit="Cái", vat=None):
     """Hoá đơn dạng chuẩn tắc (C14N) để ký được bằng chuỗi; rows: (mã, tên, SL, giá, thuế suất)."""
-    net = sum(q * p for _, _, q, p, _ in rows); vat = sum(round(q * p * (r or 0) / 100) for _, _, q, p, r in rows)
-    ls = "".join(f"<HHDVu><TChat>1</TChat><STT>{i}</STT><MHHDVu>{escape(c)}</MHHDVu><THHDVu>{escape(n)}</THHDVu><DVTinh>Cái</DVTinh><SLuong>{q}</SLuong><DGia>{p}</DGia><STCKhau>0</STCKhau>"
+    net = sum(q * p for _, _, q, p, _ in rows); vat = sum(round(q * p * (r or 0) / 100) for _, _, q, p, r in rows) if vat is None else vat
+    ls = "".join(f"<HHDVu><TChat>1</TChat><STT>{i}</STT><MHHDVu>{escape(c)}</MHHDVu><THHDVu>{escape(n)}</THHDVu><DVTinh>{unit}</DVTinh><SLuong>{q}</SLuong><DGia>{p}</DGia><STCKhau>0</STCKhau>"
                  f"<ThTien>{q * p}</ThTien><TSuat>{'KCT' if r is None else f'{r}%'}</TSuat></HHDVu>" for i, (c, n, q, p, r) in enumerate(rows, 1))
     dl = (f'<DLHDon Id="data"><TTChung><KHMSHDon>1</KHMSHDon><KHHDon>{series[1:] if series[0] == "1" else series}</KHHDon><SHDon>{no}</SHDon><NLap>{date}</NLap><DVTTe>{currency}</DVTTe><TGia>1</TGia>{extra}</TTChung>'
           f"<NDHDon><NBan><Ten>{name}</Ten><MST>{tax}</MST><DChi>Ha Noi</DChi></NBan><NMua><Ten>Don vi</Ten><MST>{buyer}</MST></NMua><DSHHDVu>{ls}</DSHHDVu><TToan><TgTCThue>{net}</TgTCThue>"
@@ -243,6 +243,41 @@ if step == "run":
     check(v("33").startswith("draft") and "vượt mức" in xs["33"]["detail"] and v("34").startswith("draft") and "có điểm cần xem" in xs["34"]["detail"], "vượt mức tiền, không chữ ký: chỉ lập nháp")
     check(sql(f"select count(*) from vouchers where company_id = {cid} and created_by is distinct from {st['me']}") == "0", "chứng từ ghi tên người chịu quyền")
 
+    # ---- (LD01) Thuế tính lại theo dòng khác hoá đơn, vượt mức tiền: không tự ghi sổ
+    put("auto", max_amount=5000000, min_history=3, require_order=False)
+    up(inv("36", [(G[0], G[1], 2, 2300000, 10)], vat=368000)); run()
+    check(v("36").startswith("draft") and "thuế" in (it("36") or {"detail": ""})["detail"].lower(), f"hoá đơn ghi thuế 368.000, dòng 10% ra 460.000 (tổng 5.060.000 > mức 5.000.000): chỉ lập nháp, nêu lý do ({v('36')})")
+    put("auto", max_amount=220000, min_history=3, require_order=False); up(inv("37", [G])); run(); check(v("37").startswith("posted"), "đúng mức tiền: tự ghi sổ")
+    put("auto", max_amount=219999, min_history=3, require_order=False); up(inv("38", [G])); run(); check(v("38").startswith("draft"), "vượt mức 1 đồng: lập nháp")
+
+    # ---- (LD03) Đơn vị tính trên hoá đơn khác đơn vị kho
+    chai = item("CHAI", "Nước chai", unit="Chai"); call("PUT", f"/items/{chai}/units", {"units": [{"unit": "Thùng", "factor": 24, "is_sale_default": False, "is_purchase_default": False, "barcode": None}]})
+    call("POST", "/orders", {"kind": "PO", "order_no": None, "order_date": "2026-03-01", "delivery_date": None, "partner_id": ncc, "description": "mua chai", "valid_until": None,
+                             "lines": [{"item_id": chai, "description": None, "quantity": 20, "unit_price": 10000, "discount_rate": None, "vat_rate": 10}]})
+    put("draft"); C = ("CHAI", "Nước chai", 10, 240000, 10)
+    up(inv("61", [C], unit="Thùng"), inv("62", [C], unit="Kiện")); run()
+    ln = lambda no: sql(f"select t.quantity::int || '|' || t.amount::int || '|' || coalesce(t.uom, '-') || '|' || (t.order_line_id is not null) from trade_lines t join vouchers x on x.id = t.voucher_id where x.company_id = {cid} and x.invoice_no = '{no}'")
+    check(ln("61") == "240|2400000|Thùng|false", f"10 thùng × 24: nhập 240 chai, giữ 2.400.000, không khớp đơn chỉ còn 20 chai ({ln('61')})")
+    x = it("62"); check(x and "Kiện" in x["detail"] and x["level"] == "warn", f"chưa có hệ số Kiện → Chai: cảnh báo ({x and x['detail']})")
+    sup = next(w["id"] for w in call("GET", "/warehouses") if w["is_active"])
+    man = lambda no, unit, expect=200, **m: call("POST", "/purchase-xml/create", {"xml": inv(no, [C], unit=unit), "warehouse_id": sup, "header_account": "331", "post": True, "description": None, "lines": [{"stt": 1, "item_id": chai, "new_type": None, "expense_account": None, **m}]}, expect=expect)
+    man("63", "Thùng"); check(ln("63").startswith("240|2400000|Thùng"), "nhập tay từ tệp: cũng quy đổi")
+    e = man("64", "Kiện", expect=400); check("Kiện" in e["message"], f"nhập tay, ghi sổ khi chưa có hệ số: hỏi lại ({e['message']})")
+    man("64", "Kiện", unit_factor=12); check(ln("64").startswith("120|2400000|Kiện") and sql(f"select count(*) from item_units where item_id = {chai} and factor = 12") == "1", "khai 1 Kiện = 12 Chai: quy đổi và nhớ cho lần sau")
+
+    call("POST", "/sales-xml/create", {"xml": inv("5001", [("CHAI", "Nước chai", 2, 300000, 10)], tax=OUR, buyer="0301112224", unit="Thùng", date="2026-03-25"), "customer_id": None, "warehouse_id": sup, "header_account": "131", "post": True, "lines": [{"stt": 1, "item_id": chai}]})
+    check(ln("5001").startswith("48|600000|Thùng") and sql(f"select sum(s.qty_out)::int from stock_entries s join vouchers x on x.id = s.voucher_id where x.company_id = {cid} and x.invoice_no = '5001'") == "48", f"hoá đơn bán từ tệp: 2 thùng xuất 48 chai ({ln('5001')})")
+
+    # ---- (LD06) Đổi khoảng ngày không đóng nhầm việc; 200 hoá đơn chờ không chặn hoá đơn mới
+    up(inv("70", [("Z9", "Hàng lạ", 1, 1000, 10)])); run(); check(it("70"), "thiếu mã: có việc")
+    put("draft", since=None); run(); check(it("70") is not None and it("70", "done") is None, "chuyển sang tháng sau (ngoài khoảng quét): việc chưa xử lý vẫn mở")
+    put("draft"); run(); check(it("70"), "mở rộng lại khoảng ngày: việc vẫn còn")
+    up(*[inv(str(2000 + k), [("Z9", "Hàng lạ", 1, 1000, 10)], date="2026-03-06", signer=None) for k in range(200)]); run()
+    up(inv("901", [G], date="2026-03-20"), inv("902", [G], date="2026-03-06")); run()
+    check(v("901").startswith("draft") and v("902").startswith("draft"), f"200 việc cũ còn mở: hoá đơn mới vẫn được xét ({v('901')}, {v('902')})")
+    n = sql(f"select count(*) from vouchers where company_id = {cid}"); run(); check(sql(f"select count(*) from vouchers where company_id = {cid}") == n, "chạy lại không lập trùng")
+    sql(f"delete from input_invoices where company_id = {cid} and (invoice_no = '70' or (length(invoice_no) = 4 and invoice_no like '2%'))"); run()
+
     # ---- Kỳ khoá sổ
     sql(f"insert into fiscal_periods(company_id, year, month, is_locked) values ({cid}, 2026, 4, true) on conflict do nothing"); sql(f"update fiscal_periods set is_locked = true where company_id = {cid} and month = 4")
     up(inv("41", [G], date="2026-04-02")); run()
@@ -268,6 +303,8 @@ if step == "run":
         check(it("52") is None and it("52", "done"), "hoá đơn bị bỏ qua ở hộp: việc tự đóng")
     print("XONG", cid)
     if len(sys.argv) > 2:
+        put("suggest"); up(inv("65", [C], unit="Bao")); run()
+        open("C:/temp/uicheck/hd-bao.xml", "w", encoding="utf-8").write(inv("66", [C], unit="Bao"))
         print("CID", cid, "— AI giả đang chạy, Enter để tắt", flush=True); sys.stdin.readline()
 
 elif step == "clean":

@@ -443,7 +443,7 @@ public static class DebtSettlementEndpoints
         return ok ? acc : throw new ErpException($"TK {acc} không phải TK chi tiết theo dõi theo đối tượng (131, 331, 141…).");
     }
 
-    private static Task Lock(IDbConnection conn, IDbTransaction tx, int companyId, int partnerId)
+    internal static Task Lock(IDbConnection conn, IDbTransaction tx, int companyId, int partnerId)
         => conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('settle:' || @companyId || ':' || @partnerId))", new { companyId, partnerId }, tx);
 }
 
