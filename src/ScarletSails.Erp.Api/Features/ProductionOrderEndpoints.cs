@@ -98,6 +98,40 @@ public static class ProductionOrderEndpoints
             return Results.Ok(await DetailAsync(conn, companyId, id));
         }).RequirePerm(Perm.VoucherView);
 
+        // Vật tư còn phải xuất của lệnh so với tồn kho xuất, kèm vật tư được thay còn tồn và gợi ý khi thiếu (265). Người lập quyết định, phần mềm không tự thay.
+        g.MapGet("/{id:int}/issue-plan", async (HttpContext ctx, Db db, int id, DateTime? date) =>
+        {
+            var companyId = ctx.CompanyId();
+            var d = (date ?? DateTime.Today).Date;
+            await using var conn = await db.OpenAsync();
+            var h = await conn.QuerySingleOrDefaultAsync<Header>(HeaderSql + " where o.id = @id and o.company_id = @companyId", new { id, companyId }) ?? throw new ErpException("Không tìm thấy lệnh sản xuất.", 404);
+            var qty = (await conn.QueryAsync<LineRow>(LinesSql, new { ids = new[] { id } })).Select(l => new OrderLineQty(l.Id, l.ItemId, l.Quantity, l.Completed)).ToList();
+            var om = (await LoadMaterialsAsync(conn, null, new Dictionary<int, List<OrderLineQty>> { [id] = qty }))[id];
+            var need = om.Materials.Where(m => m.ToIssue > 0).ToList();
+            List<(int SubstituteId, decimal Factor, DateTime? From, DateTime? To)> Allowed(int m) => [.. om.Options[m].Where(s => (s.From is null || s.From <= d) && (s.To is null || s.To >= d))];
+            var ids = need.SelectMany(m => Allowed(m.MaterialId).Select(s => s.SubstituteId).Append(m.MaterialId)).Distinct().ToArray();
+            var items = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit)>("select id, code, name, unit from items where id = any(@ids)", new { ids })).ToDictionary(x => x.Id);
+            var stock = await BomStore.OnHandAsync(conn, null, companyId, ids, h.WarehouseId is int w ? [w] : null, d);
+            // Giữ phần vật tư chính của mọi dòng trước, phần còn lại mới đem đi thay.
+            var left = ids.ToDictionary(x => x, x => stock.GetValueOrDefault(x) - Math.Min(Math.Max(0, stock.GetValueOrDefault(x)), need.Where(m => m.MaterialId == x).Sum(m => m.ToIssue)));
+            return Results.Ok(need.OrderBy(m => items[m.MaterialId].Code, StringComparer.Ordinal).Select(m =>
+            {
+                var subs = Allowed(m.MaterialId);
+                var s = ProductionOrders.Suggest(m.ToIssue, stock.GetValueOrDefault(m.MaterialId), subs.Select(x => (x.SubstituteId, x.Factor, left[x.SubstituteId])));
+                foreach (var (sid, q) in s.Substitutes) left[sid] -= q;
+                var it = items[m.MaterialId];
+                return new
+                {
+                    item_id = m.MaterialId, item_code = it.Code, item_name = it.Name, unit = it.Unit, to_issue = m.ToIssue, on_hand = stock.GetValueOrDefault(m.MaterialId), suggest = s.Main,
+                    substitutes = subs.Select(x => new
+                    {
+                        item_id = x.SubstituteId, item_code = items[x.SubstituteId].Code, item_name = items[x.SubstituteId].Name, unit = items[x.SubstituteId].Unit, factor = x.Factor,
+                        on_hand = stock.GetValueOrDefault(x.SubstituteId), suggest = s.Substitutes.FirstOrDefault(y => y.SubstituteId == x.SubstituteId).Quantity,
+                    }),
+                };
+            }));
+        }).RequirePerm(Perm.VoucherView);
+
         g.MapPost("", async (HttpContext ctx, Db db, ProductionOrderInput i) =>
         {
             var companyId = ctx.CompanyId();
@@ -394,7 +428,11 @@ public static class ProductionOrderEndpoints
     {
         await conn.ExecuteAsync("delete from production_order_materials where line_id = @lineId", new { lineId }, tx);
         foreach (var b in norms)
-            await conn.ExecuteAsync("insert into production_order_materials(order_id, line_id, material_id, per_unit) values (@orderId, @lineId, @m, @p)", new { orderId, lineId, m = b.MaterialId, p = b.PerUnit }, tx);
+            await conn.ExecuteAsync("""
+                with m as (insert into production_order_materials(order_id, line_id, material_id, per_unit, fixed_qty) values (@orderId, @lineId, @MaterialId, @PerUnit, @FixedLoss) returning id)
+                insert into production_order_substitutes(material_row, substitute_id, factor, priority, valid_from, valid_to)
+                select m.id, s.material_id, s.factor, s.priority, s.valid_from, s.valid_to from m, bom_substitutes s where s.line_id = @bomLine
+                """, new { orderId, lineId, b.MaterialId, b.PerUnit, b.FixedLoss, bomLine = b.LineId }, tx);
         await conn.ExecuteAsync("update production_order_lines set bom_version_id = @v where id = @lineId", new { lineId, v = norms.FirstOrDefault()?.VersionId }, tx);
     }
 
@@ -424,22 +462,55 @@ public static class ProductionOrderEndpoints
             throw new ErpException($"Lệnh {o.Code} đã {(o.Status == "done" ? "hoàn thành" : "huỷ")} — không gắn thêm phiếu.");
     }
 
+    private sealed record NormRow(int OrderId, int RowId, int LineId, int MaterialId, decimal PerUnit, decimal Fixed);
+    private sealed record SubRow(int RowId, int SubstituteId, decimal Factor, int Priority, DateTime? From, DateTime? To);
+
+    /// <summary>Định mức và vật tư của lệnh: Materials đã quy đổi vật tư thay (265); Substitutes theo vật tư chính, thứ tự ưu tiên.</summary>
+    internal sealed record OrderMaterials(List<OrderNorm> Norms, List<OrderMaterial> Materials, List<OrderSubstitute> Substitutes, Dictionary<(int MaterialId, int SubstituteId), decimal> Replacements,
+        ILookup<int, (int SubstituteId, decimal Factor, DateTime? From, DateTime? To)> Options);
+
+    /// <summary>
+    /// Vật tư của các lệnh (màn lệnh, hoạch định, báo cáo so định mức). Đã xuất = phiếu xuất kho đã ghi sổ − phiếu nhập lại NVL (nhập kho ghi Có 621) gắn lệnh.
+    /// Vật tư thay chỉ được quy đổi khi xuất trong thời gian cho phép.
+    /// </summary>
+    internal static async Task<Dictionary<int, OrderMaterials>> LoadMaterialsAsync(IDbConnection conn, IDbTransaction? tx, IReadOnlyDictionary<int, List<OrderLineQty>> orders)
+    {
+        var ids = orders.Keys.ToArray();
+        var norms = (await conn.QueryAsync<NormRow>("""
+            select order_id as "OrderId", id as "RowId", line_id as "LineId", material_id as "MaterialId", per_unit as "PerUnit", fixed_qty as "Fixed" from production_order_materials where order_id = any(@ids)
+            """, new { ids }, tx)).ToLookup(n => n.OrderId);
+        var subs = (await conn.QueryAsync<SubRow>("""
+            select s.material_row as "RowId", s.substitute_id as "SubstituteId", s.factor as "Factor", s.priority as "Priority", s.valid_from::timestamp as "From", s.valid_to::timestamp as "To"
+            from production_order_substitutes s join production_order_materials m on m.id = s.material_row where m.order_id = any(@ids) order by s.priority, s.id
+            """, new { ids }, tx)).ToLookup(s => s.RowId);
+        var moves = (await conn.QueryAsync<(int OrderId, int ItemId, DateTime Date, decimal Qty)>("""
+            select v.production_order_id, t.item_id, v.posting_date::timestamp, sum(case when v.voucher_type = 'XK' then t.quantity else -t.quantity end)
+            from trade_lines t join vouchers v on v.id = t.voucher_id
+            where v.production_order_id = any(@ids) and v.status = 'posted' and (v.voucher_type = 'XK' or (v.voucher_type = 'NK' and v.header_account like '621%'))
+            group by 1, 2, 3
+            """, new { ids }, tx)).ToLookup(x => x.OrderId);
+        return orders.ToDictionary(o => o.Key, o =>
+        {
+            var mine = moves[o.Key].ToList();
+            var issued = mine.GroupBy(m => m.ItemId).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
+            var on = norms[o.Key].SelectMany(n => subs[n.RowId].Select(s => (n.MaterialId, Sub: s))).GroupBy(x => (x.MaterialId, x.Sub.SubstituteId)).Select(g => g.First()).ToList();
+            var list = on.Select(x => new OrderSubstitute(x.MaterialId, x.Sub.SubstituteId, x.Sub.Factor, x.Sub.Priority,
+                mine.Where(m => m.ItemId == x.Sub.SubstituteId && (m.Qty < 0 || (x.Sub.From is null || m.Date >= x.Sub.From) && (x.Sub.To is null || m.Date <= x.Sub.To))).Sum(m => m.Qty))).ToList();
+            var ns = norms[o.Key].Select(n => new OrderNorm(n.LineId, n.MaterialId, n.PerUnit, n.Fixed)).ToList();
+            var mats = ProductionOrders.Materials(o.Value, ns, issued, list);
+            return new OrderMaterials(ns, mats, list, ProductionOrders.Replacements(mats.ToDictionary(m => m.MaterialId, m => m.NormPlanned), issued, list),
+                on.ToLookup(x => x.MaterialId, x => (x.Sub.SubstituteId, x.Sub.Factor, x.Sub.From, x.Sub.To)));
+        });
+    }
+
     private static async Task<object> DetailAsync(IDbConnection conn, int companyId, int id)
     {
         var h = await conn.QuerySingleOrDefaultAsync<Header>(HeaderSql + " where o.id = @id and o.company_id = @companyId", new { id, companyId })
             ?? throw new ErpException("Không tìm thấy lệnh sản xuất.", 404);
         var lines = (await conn.QueryAsync<LineRow>(LinesSql, new { ids = new[] { id } })).ToList();
-        var norms = (await conn.QueryAsync<OrderNorm>(
-            "select line_id as \"LineId\", material_id as \"MaterialId\", per_unit as \"PerUnit\" from production_order_materials where order_id = @id", new { id })).ToList();
-        // Đã xuất = phiếu xuất kho đã ghi sổ − phiếu nhập lại NVL (nhập kho ghi Có 621) gắn lệnh.
-        var issued = (await conn.QueryAsync<(int ItemId, decimal Qty)>("""
-            select t.item_id, sum(case when v.voucher_type = 'XK' then t.quantity else -t.quantity end)
-            from trade_lines t join vouchers v on v.id = t.voucher_id
-            where v.production_order_id = @id and v.status = 'posted' and (v.voucher_type = 'XK' or (v.voucher_type = 'NK' and v.header_account like '621%'))
-            group by t.item_id
-            """, new { id })).ToDictionary(x => x.ItemId, x => x.Qty);
         var qty = lines.Select(l => new OrderLineQty(l.Id, l.ItemId, l.Quantity, l.Completed)).ToList();
-        var mats = ProductionOrders.Materials(qty, norms, issued);
+        var om = (await LoadMaterialsAsync(conn, null, new Dictionary<int, List<OrderLineQty>> { [id] = qty }))[id];
+        var (norms, mats) = (om.Norms, om.Materials);
         var itemIds = mats.Select(m => m.MaterialId).ToArray();
         var items = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit)>("select id, code, name, unit from items where id = any(@itemIds)", new { itemIds }))
             .ToDictionary(x => x.Id);
@@ -473,7 +544,8 @@ public static class ProductionOrderEndpoints
             {
                 item_id = m.MaterialId, item_code = items[m.MaterialId].Code, item_name = items[m.MaterialId].Name, unit = items[m.MaterialId].Unit,
                 norm_planned = m.NormPlanned, norm_completed = m.NormCompleted, issued = m.Issued, to_issue = m.ToIssue, over_norm = m.OverNorm,
-                in_norm = norms.Any(n => n.MaterialId == m.MaterialId),
+                in_norm = norms.Any(n => n.MaterialId == m.MaterialId), covered = m.Covered, replacing = m.Replacing, fixed_loss = norms.Where(n => n.MaterialId == m.MaterialId).Sum(n => n.Fixed),
+                replaces = om.Replacements.Where(x => x.Key.SubstituteId == m.MaterialId).Select(x => items[x.Key.MaterialId].Code), has_substitute = om.Options[m.MaterialId].Any(),
             }).OrderBy(m => m.item_code),
             completions, vouchers,
         };

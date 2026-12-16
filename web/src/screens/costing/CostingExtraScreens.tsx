@@ -106,7 +106,7 @@ export function MaterialPlanScreen() {
 
 type UseRow = {
   item_id: number; item_code: string; item_name: string; unit: string; standard_qty: number; actual_qty: number; diff_qty: number; diff_rate: number | null;
-  standard_value: number; actual_value: number; diff_value: number; has_standard: boolean;
+  standard_value: number; actual_value: number; diff_value: number; has_standard: boolean; substituted_qty: number;
 };
 type UseProduct = { item_id: number; item_code: string; item_name: string; unit: string; quantity: number; value: number; has_bom: boolean };
 
@@ -123,6 +123,7 @@ export function MaterialUsageScreen() {
     { key: 'unit', title: 'ĐVT', width: 56 },
     { key: 'standard_qty', title: 'SL định mức', type: 'number', decimals: 3, width: 110 },
     { key: 'actual_qty', title: 'SL thực tế', type: 'number', decimals: 3, width: 110 },
+    { key: 'substituted_qty', title: 'Trong đó vật tư thay', type: 'number', decimals: 3, width: 130, value: (r) => Number(r.substituted_qty) || null },
     { key: 'diff_qty', title: 'Chênh lệch SL', type: 'number', decimals: 3, width: 110, cellClass: (r) => (Number(r.diff_qty) > 0 ? 'text-err' : undefined) },
     { key: 'diff_rate', title: '% vượt', width: 80, align: 'right', render: (r) => (r.diff_rate === null ? (r.has_standard ? '' : <span className="muted">ngoài ĐM</span>) : `${r.diff_rate > 0 ? '+' : ''}${fmtMoney(r.diff_rate, 1)}%`) },
     { key: 'standard_value', title: 'Giá trị định mức', type: 'money', width: 130, total: true },

@@ -24,7 +24,7 @@ type OrderRow = {
 type Line = { id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; note: string | null;
   completed: number; remaining: number; has_norm: boolean; bom_id: number | null; bom: string | null };
 type Material = { item_id: number; item_code: string; item_name: string; unit: string; norm_planned: number; norm_completed: number; issued: number;
-  to_issue: number; over_norm: number; in_norm: boolean };
+  to_issue: number; over_norm: number; in_norm: boolean; covered: number; replacing: number; fixed_loss: number; replaces: string[]; has_substitute: boolean };
 type Completion = { id: number; line_id: number; completion_date: string; quantity: number; note: string | null; item_code: string; item_name: string; unit: string;
   created_by_name: string | null;
   /** Lô thành phẩm của lần hoàn thành (159); phiếu nhập kho thành phẩm (tính giá thành) đã nhận lô. */
@@ -125,10 +125,11 @@ export function ProductionOrderScreen() {
   ], []);
   const matCols = useMemo<Column<Material>[]>(() => [
     { key: 'item_code', title: 'Mã NVL', width: 90 },
-    { key: 'item_name', title: 'Nguyên vật liệu', width: 240, value: (r) => r.item_name + (r.in_norm ? '' : ' (ngoài định mức)') },
+    { key: 'item_name', title: 'Nguyên vật liệu', width: 260, value: (r) => r.item_name + (r.replaces.length ? ` (thay cho ${r.replaces.join(', ')})` : r.in_norm ? '' : ' (ngoài định mức)') },
     { key: 'unit', title: 'ĐVT', width: 60 },
     { key: 'norm_planned', title: 'Định mức theo kế hoạch', type: 'number', decimals: 3, width: 140 },
     { key: 'issued', title: 'Đã xuất', type: 'number', decimals: 3, width: 110 },
+    { key: 'covered', title: 'Đã thay (quy đổi)', type: 'number', decimals: 3, width: 120, value: (r) => Number(r.covered) || null },
     { key: 'to_issue', title: 'Còn phải xuất', type: 'number', decimals: 3, width: 120 },
     { key: 'norm_completed', title: 'Định mức theo SL hoàn thành', type: 'number', decimals: 3, width: 160 },
     { key: 'over_norm', title: 'Chênh lệch (+ vượt)', type: 'number', decimals: 3, width: 130,
@@ -200,14 +201,23 @@ export function ProductionOrderScreen() {
     try { await del(`/production-ops/reports/${r.id}`); toast('Đã xoá báo cáo công đoạn.'); setSelRep(null); await refresh(); } catch (e) { toast(errorText(e), 'error'); }
   }
   /** Phiếu xuất kho NVL còn phải xuất theo định mức: kho NVL của lệnh, Nợ 621, vụ việc của lệnh. */
-  function issueMaterials() {
+  const [issuing, setIssuing] = useState<IssuePlan[] | null>(null);
+  async function issueMaterials(picked?: { item_id: number; quantity: number }[]) {
     if (!detail) return;
     const need = detail.materials.filter((m) => m.to_issue > 0);
     if (need.length === 0) return toast('NVL đã xuất đủ theo định mức của lệnh.', 'error');
+    // Có vật tư khai được thay: xem tồn trước, thiếu thì hỏi thay bằng gì.
+    if (!picked && need.some((m) => m.has_substitute)) {
+      try {
+        const plan = await get<IssuePlan[]>(`/production-orders/${detail.id}/issue-plan`);
+        if (plan.some((p) => Number(p.on_hand) < Number(p.to_issue) && p.substitutes.length)) return setIssuing(plan);
+      } catch (e) { return toast(errorText(e), 'error'); }
+    }
+    setIssuing(null);
     const prefill: TradePrefill = {
       head: { voucher_date: isoToday(), posting_date: isoToday(), header_account: '621', description: `Xuất NVL sản xuất theo lệnh ${detail.code}`,
         production_order_id: detail.id },
-      lines: need.map((m) => ({ item_id: m.item_id, warehouse_id: detail.warehouse_id, quantity: m.to_issue, job_id: detail.job_id })),
+      lines: (picked ?? need.map((m) => ({ item_id: m.item_id, quantity: m.to_issue }))).map((m) => ({ item_id: m.item_id, warehouse_id: detail.warehouse_id, quantity: m.quantity, job_id: detail.job_id })),
     };
     drillTo('inventory/issues', { prefill });
   }
@@ -223,7 +233,7 @@ export function ProductionOrderScreen() {
         <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditing('new')}><Plus size={14} /> Thêm lệnh</button>
         <button className="btn" disabled={!canEdit || !detail || detail.status === 'cancelled'} onClick={() => detail && setEditing(detail)}><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={remove}><Trash2 size={14} /> Xoá</button>
-        <button className="btn" disabled={!canEdit || detail?.status !== 'open'} onClick={issueMaterials}><PackageMinus size={14} /> Xuất NVL</button>
+        <button className="btn" disabled={!canEdit || detail?.status !== 'open'} onClick={() => void issueMaterials()}><PackageMinus size={14} /> Xuất NVL</button>
         <button className="btn" disabled={!canEdit || detail?.status !== 'open' || !detail.lines.some((l) => !detail.operations.some((o) => o.line_id === l.id))}
           title={detail && detail.lines.every((l) => detail.operations.some((o) => o.line_id === l.id)) ? 'Thành phẩm có công đoạn: báo hoàn thành bằng báo cáo công đoạn cuối' : undefined}
           onClick={() => setCompleting(true)}><ClipboardCheck size={14} /> Báo hoàn thành</button>
@@ -288,11 +298,52 @@ export function ProductionOrderScreen() {
         onDone={async (id) => { setEditing(null); await load(); setSel((s) => (s?.id === id ? { ...s } : s)); if (sel?.id === id) await loadDetail(id); }} />}
       {opDlg === 'report' && selOp && <ReportDialog op={selOp} onClose={() => setOpDlg(null)} onDone={async () => { setOpDlg(null); await refresh(); }} />}
       {opDlg === 'dates' && selOp && <DatesDialog op={selOp} onClose={() => setOpDlg(null)} onDone={async () => { setOpDlg(null); await refresh(); }} />}
+      {issuing && detail && <IssueDialog code={detail.code} plan={issuing} onClose={() => setIssuing(null)} onDone={(rows) => void issueMaterials(rows)} />}
       {opDlg === 'edit' && detail && <OrderOpsDialog orderId={detail.id} code={detail.code} lines={detail.lines} ops={detail.operations} onClose={() => setOpDlg(null)}
         onDone={async () => { setOpDlg(null); await refresh(); }} />}
       {completing && detail && <CompletionDialog order={detail} onClose={() => setCompleting(false)}
         onDone={async () => { setCompleting(false); await refresh(); setTab('completions'); }} />}
     </div>
+  );
+}
+
+type IssuePlan = { item_id: number; item_code: string; item_name: string; unit: string; to_issue: number; on_hand: number; suggest: number;
+  substitutes: { item_id: number; item_code: string; item_name: string; unit: string; factor: number; on_hand: number; suggest: number }[] };
+
+/** Vật tư chính không đủ tồn (265): người lập nhập số xuất của vật tư chính và vật tư thay; nút Theo gợi ý điền sẵn số thay. */
+function IssueDialog({ code, plan, onClose, onDone }: { code: string; plan: IssuePlan[]; onClose: () => void; onDone: (rows: { item_id: number; quantity: number }[]) => void }) {
+  const n3 = (v: number) => fmtMoney(v, 3).replace(/,?0+$/, (m) => (m.startsWith(',') ? '' : m));
+  const [q, setQ] = useState<Record<string, number | null>>(() => Object.fromEntries(plan.map((p) => [`${p.item_id}`, Number(p.to_issue)])));
+  const val = (k: string) => q[k] ?? 0;
+  const suggest = () => setQ(Object.fromEntries(plan.flatMap((p) => [[`${p.item_id}`, Number(p.suggest)], ...p.substitutes.map((s) => [`${p.item_id}:${s.item_id}`, Number(s.suggest) || null] as [string, number | null])] as [string, number | null][])));
+  function go() {
+    // Một vật tư thay cho nhiều vật tư chính: gộp thành một dòng phiếu.
+    const sum = new Map<number, number>();
+    for (const [k, v] of Object.entries(q)) if (v) { const id = Number(k.split(':').pop()); sum.set(id, (sum.get(id) ?? 0) + v); }
+    onDone([...sum].map(([item_id, quantity]) => ({ item_id, quantity })));
+  }
+  return (
+    <Dialog title={`Xuất vật tư lệnh ${code}: có vật tư không đủ tồn`} onClose={onClose} width={860} footer={<>
+      <span className="grow muted small">Số xuất đưa vào phiếu xuất kho, còn sửa được trước khi ghi sổ.</span>
+      <button className="btn" onClick={suggest} data-testid="po-issue-suggest">Theo gợi ý</button><button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={go} data-testid="po-issue-ok">Lập phiếu xuất</button></>}>
+      <table className="plain-table" data-testid="po-issue">
+        <thead><tr><th>Vật tư</th><th className="r">Còn phải xuất</th><th className="r">Tồn kho</th><th className="r" style={{ width: 130 }}>Số xuất</th><th>Kết quả</th></tr></thead>
+        <tbody>{plan.map((p) => {
+          const got = val(`${p.item_id}`) + p.substitutes.reduce((s, x) => s + val(`${p.item_id}:${x.item_id}`) / Number(x.factor), 0);
+          const gap = Number(p.to_issue) - got;
+          const over = val(`${p.item_id}`) > Number(p.on_hand);
+          return [
+            <tr key={p.item_id}><td><b>{p.item_code}</b> — {p.item_name}</td><td className="r">{n3(Number(p.to_issue))} {p.unit}</td><td className={'r' + (Number(p.on_hand) < Number(p.to_issue) ? ' text-err' : '')}>{n3(Number(p.on_hand))}</td>
+              <td><MoneyInput value={q[`${p.item_id}`] ?? null} decimals={3} onChange={(v) => setQ({ ...q, [`${p.item_id}`]: v })} /></td>
+              <td className="small">{over ? <span className="text-err">vượt tồn {n3(val(`${p.item_id}`) - Number(p.on_hand))}</span> : gap > 0.0005 ? <span className="text-err">còn thiếu {n3(gap)} {p.unit}</span> : 'đủ định mức'}</td></tr>,
+            ...p.substitutes.map((s) => (
+              <tr key={`${p.item_id}:${s.item_id}`}><td style={{ paddingLeft: 28 }}>thay bằng {s.item_code} — {s.item_name} <span className="muted small">(1 {p.unit} = {Number(s.factor).toLocaleString('vi-VN', { maximumFractionDigits: 6 })} {s.unit})</span></td><td /><td className="r">{n3(Number(s.on_hand))}</td>
+                <td><MoneyInput value={q[`${p.item_id}:${s.item_id}`] ?? null} decimals={3} onChange={(v) => setQ({ ...q, [`${p.item_id}:${s.item_id}`]: v })} /></td>
+                <td className="small">{val(`${p.item_id}:${s.item_id}`) > Number(s.on_hand) ? <span className="text-err">vượt tồn</span> : val(`${p.item_id}:${s.item_id}`) ? `thay được ${n3(val(`${p.item_id}:${s.item_id}`) / Number(s.factor))} ${p.unit}` : Number(s.suggest) ? `gợi ý ${n3(Number(s.suggest))}` : ''}</td></tr>)),
+          ];
+        })}</tbody>
+      </table>
+    </Dialog>
   );
 }
 

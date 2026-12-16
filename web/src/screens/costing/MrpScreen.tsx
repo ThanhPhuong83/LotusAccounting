@@ -28,7 +28,7 @@ type Planned = {
 };
 type MrpLine = { date: string; kind: string; source: string; demand: number; supply: number; balance: number; seq: number | null; idx?: number };
 type ItemSum = { item_id: number; item_code: string; item_name: string; unit: string; make: boolean; level: number; on_hand: number; safety_stock: number;
-  demand: number; supply: number; planned: number; ending: number; planned_count: number; lead_time_days: number; lines: MrpLine[] };
+  demand: number; supply: number; planned: number; ending: number; planned_count: number; substitutes?: string | null; lead_time_days: number; lines: MrpLine[] };
 type RunDetail = { id: number; run_date: string; end_date: string; bucket: Bucket; note: string | null; created_at: string; created_by_name: string | null;
   items: ItemSum[]; warnings: string[]; orders: Planned[]; options: { warehouse_ids: number[] | null } };
 type Pick = { on: boolean; qty: number | null; price: number | null; supplier: number | null };
@@ -174,6 +174,7 @@ export function MrpScreen() {
     { key: 'supply', title: 'Nguồn đã có', type: 'number', decimals: 3, width: 110 },
     { key: 'planned', title: 'Cần đặt / sản xuất thêm', type: 'number', decimals: 3, width: 140, cellClass: (r) => (r.planned > 0 ? 'text-err' : undefined) },
     { key: 'planned_count', title: 'Số lệnh dự kiến', type: 'number', width: 100 },
+    { key: 'substitutes', title: 'Vật tư thay còn tồn', width: 220 },
     { key: 'ending', title: 'Tồn dự kiến cuối kỳ', type: 'number', decimals: 3, width: 130 },
   ], []);
   const lineCols = useMemo<Column<MrpLine>[]>(() => [
@@ -275,7 +276,7 @@ export function MrpScreen() {
                       <input type="checkbox" aria-label={`Chọn ${o.item_code}`} disabled={done} checked={k.on && !done} onChange={(e) => set(o.id, { on: e.target.checked })} />
                     </td>
                     <td>{o.make ? <span className="badge">Sản xuất</span> : <span className="badge badge-ok">Mua</span>}</td>
-                    <td>{o.item_code}</td><td>{o.item_name}</td><td>{o.unit}</td>
+                    <td>{o.item_code}</td><td>{o.item_name}{run?.items.find((i) => i.item_id === o.item_id)?.substitutes && <div className="muted small">có vật tư thay: {run.items.find((i) => i.item_id === o.item_id)!.substitutes}</div>}</td><td>{o.unit}</td>
                     <td onClick={(e) => e.stopPropagation()}>
                       {done ? <div className="num">{fmtMoney(o.quantity, 3)}</div> : <MoneyInput value={k.qty} decimals={3} onChange={(v) => set(o.id, { qty: v, on: (v ?? 0) > 0 })} />}
                     </td>

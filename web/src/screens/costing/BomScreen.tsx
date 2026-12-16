@@ -18,18 +18,22 @@ type Version = {
   id: number; bom_id: number; version_no: number; valid_from: string | null; valid_to: string | null; status: 'draft' | 'active' | 'replaced'; base_quantity: number; reason: string | null;
   reject_note: string | null; created_by: number | null; created_by_name: string | null; created_at: string; approved_by_name: string | null; approved_at: string | null;
 };
-type Line = { material_id: number; material_code: string; material_name: string; material_unit: string; quantity: number; loss_rate: number; note: string | null };
-type Detail = { sets: BomSet[]; versions: Version[]; lines: (Line & { version_id: number })[]; defaults: { kind: Kind; bom_id: number | null; code: string | null; valid_from: string | null; valid_to: string | null }[] };
-type EditLine = { material_id: number | null; quantity: number | null; loss_rate: number | null; note: string };
-type Norms = { base: number; lines: { material_id: number; quantity: number; loss_rate: number }[] };
+type Line = { material_id: number; material_code: string; material_name: string; material_unit: string; quantity: number; loss_rate: number; note: string | null; fixed_loss: number };
+/** Vật tư được thay cho dòng định mức (265): 1 vật tư chính = factor vật tư thay. */
+type Sub = { material_id: number | null; factor: number | null; priority: number | null; valid_from: string | null; valid_to: string | null; note: string };
+type SubRow = { version_id: number; main_id: number; material_id: number; material_code: string; factor: number; priority: number; valid_from: string | null; valid_to: string | null; note: string | null };
+type Detail = { sets: BomSet[]; versions: Version[]; lines: (Line & { version_id: number })[]; substitutes: SubRow[]; defaults: { kind: Kind; bom_id: number | null; code: string | null; valid_from: string | null; valid_to: string | null }[] };
+type EditLine = { material_id: number | null; quantity: number | null; loss_rate: number | null; note: string; fixed_loss: number | null; subs: Sub[] };
+type Norms = { base: number; lines: { material_id: number; quantity: number; loss_rate: number; fixed_loss: number; subs: { material_id: number; factor: number }[] }[] };
 
 const KINDS: Record<Kind, string> = { production: 'Sản xuất', subcontract: 'Gia công ngoài', trial: 'Làm thử' };
 const iso = (v: string | null) => v?.slice(0, 10) ?? null;
 const within = (from: string | null, to: string | null, d: string) => (!from || iso(from)! <= d) && (!to || iso(to)! >= d);
-const emptyLine = (): EditLine => ({ material_id: null, quantity: null, loss_rate: null, note: '' });
+const emptyLine = (): EditLine => ({ material_id: null, quantity: null, loss_rate: null, note: '', fixed_loss: null, subs: [] });
 const period = (v: { valid_from: string | null; valid_to: string | null }) => `${v.valid_from ? 'Từ ' + fmtDate(v.valid_from) : 'Từ đầu'}${v.valid_to ? ' đến ' + fmtDate(v.valid_to) : ''}`;
 /** Cần cho 1 sản phẩm, gồm hao hụt. */
 const gross = (q: number, loss: number, base: number) => (q * (1 + loss / 100)) / (base || 1);
+const fmtNum = (v: number) => Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 6 });
 const qty = (v: number) => fmtMoney(v, v !== 0 && Math.abs(v) < 0.01 ? 6 : 4);
 
 /** Trạng thái một bản so với hôm nay. */
@@ -51,8 +55,20 @@ function BomDiff({ before, after }: { before: Norms | null; after: Norms }) {
   const at = (n: Norms | null, id: number) => { const l = n?.lines.find((x) => x.material_id === id); return l ? gross(l.quantity, l.loss_rate, n!.base) : 0; };
   const rows = ids.split(',').filter(Boolean).map(Number).map((id) => ({ id, old: at(before, id), now: at(after, id), it: items.find((i) => i.id === id), price: prices?.[id] ?? 0 }));
   const changed = rows.filter((r) => Math.abs(r.old - r.now) > 1e-9);
+  // Hao cố định, vật tư thay đổi: nêu bằng chữ, không tính vào tiền vật tư của 1 sản phẩm.
+  const lineAt = (n: Norms | null, id: number) => n?.lines.find((x) => x.material_id === id);
+  const code = (id: number) => items.find((i) => i.id === id)?.code ?? String(id);
+  const subText = (l: Norms['lines'][number] | undefined) => (l?.subs.length ? l.subs.map((s) => `${code(s.material_id)} × ${fmtNum(s.factor)}`).join(', ') : 'không có');
+  const notes = rows.flatMap((r) => {
+    const [o, n] = [lineAt(before, r.id), lineAt(after, r.id)];
+    const out: string[] = [];
+    if (before && (o?.fixed_loss ?? 0) !== (n?.fixed_loss ?? 0)) out.push(`${code(r.id)}: hao cố định mỗi lệnh ${fmtNum(o?.fixed_loss ?? 0)} → ${fmtNum(n?.fixed_loss ?? 0)}`);
+    if (before && subText(o) !== subText(n)) out.push(`${code(r.id)}: vật tư thay ${subText(o)} → ${subText(n)}`);
+    return out;
+  });
   const sum = (k: 'old' | 'now') => rows.reduce((s, r) => s + r[k] * r.price, 0);
-  if (before && changed.length === 0) return <div className="muted pad" data-testid="bom-diff">Số lượng vật tư không đổi.</div>;
+  const noteList = notes.length > 0 && <ul className="pad small" style={{ margin: 0, paddingLeft: 28 }}>{notes.map((t) => <li key={t}>{t}</li>)}</ul>;
+  if (before && changed.length === 0) return <div data-testid="bom-diff"><div className="muted pad">Số lượng vật tư không đổi.</div>{noteList}</div>;
   return (
     <div data-testid="bom-diff">
       <table className="plain-table">
@@ -68,6 +84,7 @@ function BomDiff({ before, after }: { before: Norms | null; after: Norms }) {
           ))}
         </tbody>
       </table>
+      {noteList}
       <div className="pad">Tiền vật tư cho 1 sản phẩm: {before && <>{prices ? fmtMoney(sum('old')) : '…'} → </>}<b>{prices ? fmtMoney(sum('now')) : '…'}</b>
         {before && prices && sum('old') > 0 && Math.abs(sum('now') - sum('old')) >= 1 && <b className={sum('now') > sum('old') ? 'text-err' : undefined}> ({sum('now') >= sum('old') ? '+' : ''}{(((sum('now') - sum('old')) / sum('old')) * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%)</b>}
         <span className="muted small"> · giá bình quân tồn kho, hết tồn thì giá mua ở danh mục</span>
@@ -90,6 +107,8 @@ export function BomScreen() {
   const [dlg, setDlg] = useState<'save' | 'new' | 'tree' | 'where' | 'files' | 'default' | null>(null);
   const [viewing, setViewing] = useState<Version | null>(null);
   const [applying, setApplying] = useState<Version | null>(null);
+  /** Dòng đang khai vật tư thay. */
+  const [subAt, setSubAt] = useState<number | null>(null);
   const canEdit = can('cat.edit');
   const me = getSession()?.user.id;
 
@@ -98,8 +117,9 @@ export function BomScreen() {
 
   const today = isoToday();
   const linesOf = (x: Detail, vid: number) => x.lines.filter((l) => l.version_id === vid);
+  const subsOf = (x: Detail, vid: number, mid: number) => x.substitutes.filter((s) => s.version_id === vid && s.main_id === mid);
   const currentOf = (x: Detail | null, sid: number | null) => x?.versions.find((v) => v.bom_id === sid && v.status === 'active' && within(v.valid_from, v.valid_to, today));
-  const normsOf = (x: Detail, v: Version | undefined): Norms | null => (v ? { base: Number(v.base_quantity), lines: linesOf(x, v.id).map((l) => ({ ...l, quantity: Number(l.quantity), loss_rate: Number(l.loss_rate) })) } : null);
+  const normsOf = (x: Detail, v: Version | undefined): Norms | null => (v ? { base: Number(v.base_quantity), lines: linesOf(x, v.id).map((l) => ({ ...l, quantity: Number(l.quantity), loss_rate: Number(l.loss_rate), fixed_loss: Number(l.fixed_loss), subs: subsOf(x, v.id, l.material_id).map((s) => ({ material_id: s.material_id, factor: Number(s.factor) })) })) } : null);
   const defaultOf = (x: Detail | null, kind: Kind) => x?.defaults.find((r) => r.kind === kind && within(r.valid_from, r.valid_to, today))?.bom_id ?? null;
 
   /** Điền bảng sửa theo bản đang dùng của bộ; bộ chưa có bản nào đang dùng thì theo bản mới nhất (chờ duyệt, sắp áp dụng). */
@@ -107,7 +127,8 @@ export function BomScreen() {
     const v = currentOf(x, sid) ?? x.versions.find((y) => y.bom_id === sid);
     setSetId(sid);
     setBase(v ? Number(v.base_quantity) : 1);
-    setLines(v ? linesOf(x, v.id).map((l) => ({ material_id: l.material_id, quantity: Number(l.quantity), loss_rate: Number(l.loss_rate) || null, note: l.note ?? '' })) : [emptyLine()]);
+    setLines(v ? linesOf(x, v.id).map((l) => ({ material_id: l.material_id, quantity: Number(l.quantity), loss_rate: Number(l.loss_rate) || null, note: l.note ?? '', fixed_loss: Number(l.fixed_loss) || null,
+      subs: subsOf(x, v.id, l.material_id).map((s) => ({ material_id: s.material_id, factor: Number(s.factor), priority: s.priority, valid_from: iso(s.valid_from), valid_to: iso(s.valid_to), note: s.note ?? '' })) })) : [emptyLine()]);
   }
   async function pick(id: number, keepSet?: number | null) {
     setProductId(id);
@@ -138,9 +159,10 @@ export function BomScreen() {
     if (clean.length === 0) { toast('Chưa có vật tư nào.', 'error'); return null; }
     if (clean.some((l) => !l.material_id || !l.quantity)) { toast('Dòng định mức chưa đủ nguyên vật liệu và số lượng.', 'error'); return null; }
     if (!base) { toast('Nhập số lượng sản phẩm của định mức.', 'error'); return null; }
-    return { base, lines: clean.map((l) => ({ material_id: l.material_id!, quantity: l.quantity!, loss_rate: l.loss_rate ?? 0 })) };
+    return { base, lines: clean.map((l) => ({ material_id: l.material_id!, quantity: l.quantity!, loss_rate: l.loss_rate ?? 0, fixed_loss: l.fixed_loss ?? 0, subs: l.subs.map((s) => ({ material_id: s.material_id!, factor: s.factor ?? 1 })) })) };
   }
-  const bodyLines = () => lines.filter((l) => l.material_id).map((l) => ({ material_id: l.material_id, quantity: l.quantity, loss_rate: l.loss_rate ?? 0, note: l.note.trim() || null }));
+  const bodyLines = () => lines.filter((l) => l.material_id).map((l) => ({ material_id: l.material_id, quantity: l.quantity, loss_rate: l.loss_rate ?? 0, note: l.note.trim() || null, fixed_loss: l.fixed_loss ?? 0,
+    substitutes: l.subs.map((s) => ({ ...s, factor: s.factor ?? 1, priority: s.priority ?? 1, note: s.note.trim() || null })) }));
 
   async function save(validFrom: string | null, reason: string | null) {
     const r = await put<{ bom_id: number; version_id: number; draft: boolean }>(`/boms/${productId}`, { bom_id: setId, base_quantity: base, lines: bodyLines(), valid_from: validFrom, reason });
@@ -234,7 +256,7 @@ export function BomScreen() {
             <table className="plain-table">
               <thead><tr>
                 <th style={{ width: 32 }}>#</th><th>Nguyên vật liệu</th><th className="r" style={{ width: 130 }}>Số lượng</th>
-                <th className="r" style={{ width: 100 }}>Hao hụt %</th><th className="r" style={{ width: 120 }}>Cần xuất / 1 SP</th><th>Ghi chú</th><th style={{ width: 36 }} />
+                <th className="r" style={{ width: 90 }}>Hao hụt %</th><th className="r" style={{ width: 110 }} title="Lượng hao cố định của mỗi lệnh sản xuất: chỉnh máy, cắt thử. Cộng thêm vào hao hụt %">Hao cố định / lệnh</th><th className="r" style={{ width: 110 }}>Cần xuất / 1 SP</th><th>Ghi chú</th><th style={{ width: 36 }} />
               </tr></thead>
               <tbody>
                 {lines.map((l, i) => {
@@ -243,9 +265,11 @@ export function BomScreen() {
                     <tr key={i}>
                       <td className="muted center">{i + 1}</td>
                       <td><Combo value={l.material_id ? String(l.material_id) : null} options={itemOpts.filter((o) => o.value !== String(productId))} dropdownWidth={420} disabled={!editable}
-                        onChange={(v) => setLine(i, { material_id: v ? Number(v) : null })} />{it && <div className="acc-hint">{it.name} · {it.unit}</div>}</td>
+                        onChange={(v) => setLine(i, { material_id: v ? Number(v) : null, subs: [] })} />{it && <div className="acc-hint">{it.name} · {it.unit}{' · '}
+                          <button type="button" className="link" style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer' }} data-testid={`bom-sub-${i}`} onClick={() => setSubAt(i)}>{l.subs.length ? `thay bằng ${l.subs.map((s) => items.find((x) => x.id === s.material_id)?.code ?? '?').join(', ')}` : editable ? 'thêm vật tư thay' : 'không có vật tư thay'}</button></div>}</td>
                       <td><MoneyInput value={l.quantity} decimals={6} disabled={!editable} onChange={(v) => setLine(i, { quantity: v })} /></td>
                       <td><MoneyInput value={l.loss_rate} decimals={2} disabled={!editable} onChange={(v) => setLine(i, { loss_rate: v })} /></td>
+                      <td><MoneyInput value={l.fixed_loss} decimals={3} disabled={!editable} onChange={(v) => setLine(i, { fixed_loss: v })} /></td>
                       <td className="r">{l.quantity ? qty(gross(l.quantity, l.loss_rate ?? 0, base ?? 1)) : ''}</td>
                       <td><input className="inp" value={l.note} disabled={!editable} onChange={(e) => setLine(i, { note: e.target.value })} /></td>
                       <td><button className="icon-btn" title="Xoá dòng" disabled={!editable} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}><Trash2 size={15} /></button></td>
@@ -253,7 +277,7 @@ export function BomScreen() {
                   );
                 })}
               </tbody>
-              <tfoot><tr><td colSpan={7}><button className="btn btn-sm" disabled={!editable} onClick={() => setLines((ls) => [...ls, emptyLine()])}><Plus size={14} /> Thêm nguyên vật liệu</button></td></tr></tfoot>
+              <tfoot><tr><td colSpan={8}><button className="btn btn-sm" disabled={!editable} onClick={() => setLines((ls) => [...ls, emptyLine()])}><Plus size={14} /> Thêm nguyên vật liệu</button></td></tr></tfoot>
             </table>
             {versions.length > 0 && <>
               <div className="panel-title pad">Các bản của bộ {set?.code}</div>
@@ -308,15 +332,51 @@ export function BomScreen() {
           </>}>
           <div className="pad">{period(viewing)} · tính cho {fmtMoney(viewing.base_quantity, 3).replace(/,000$/, '')} {prod?.unit}{viewing.reason && <> · lý do: {viewing.reason}</>}</div>
           <table className="plain-table">
-            <thead><tr><th>Nguyên vật liệu</th><th className="r">Số lượng</th><th className="r">Hao hụt %</th><th className="r">Cần xuất / 1 SP</th><th>Ghi chú</th></tr></thead>
-            <tbody>{linesOf(d, viewing.id).map((l) => <tr key={l.material_id}><td>{l.material_code} — {l.material_name}</td><td className="r">{qty(Number(l.quantity))} {l.material_unit}</td><td className="r">{Number(l.loss_rate) || ''}</td>
+            <thead><tr><th>Nguyên vật liệu</th><th className="r">Số lượng</th><th className="r">Hao hụt %</th><th className="r">Hao cố định / lệnh</th><th className="r">Cần xuất / 1 SP</th><th>Ghi chú</th></tr></thead>
+            <tbody>{linesOf(d, viewing.id).map((l) => <tr key={l.material_id}><td>{l.material_code} — {l.material_name}{subsOf(d, viewing.id, l.material_id).length > 0 && <div className="muted small">thay bằng {subsOf(d, viewing.id, l.material_id).map((s) => `${s.material_code} (1 = ${fmtNum(s.factor)})`).join(', ')}</div>}</td><td className="r">{qty(Number(l.quantity))} {l.material_unit}</td><td className="r">{Number(l.loss_rate) || ''}</td><td className="r">{Number(l.fixed_loss) ? fmtNum(l.fixed_loss) : ''}</td>
               <td className="r">{qty(gross(Number(l.quantity), Number(l.loss_rate), Number(viewing.base_quantity)))}</td><td>{l.note}</td></tr>)}</tbody>
           </table>
           {current && current.id !== viewing.id && <><div className="panel-title pad">So với bản đang dùng</div><BomDiff before={normsOf(d, current)} after={normsOf(d, viewing)!} /></>}
         </Dialog>
       )}
+      {subAt !== null && lines[subAt] && <SubstituteDialog main={items.find((x) => x.id === lines[subAt].material_id)} productId={productId} subs={lines[subAt].subs} editable={editable} onClose={() => setSubAt(null)} onDone={(subs) => { setLine(subAt, { subs }); setSubAt(null); }} />}
       {applying && <ApplyDialog version={applying} onClose={() => setApplying(null)} />}
     </div>
+  );
+}
+
+/** Vật tư được phép thay cho một dòng định mức: tỷ lệ quy đổi, thứ tự ưu tiên, thời gian cho phép. */
+function SubstituteDialog({ main, productId, subs, editable, onClose, onDone }: { main?: { id: number; code: string; name: string; unit: string }; productId: number | null; subs: Sub[]; editable: boolean; onClose: () => void; onDone: (s: Sub[]) => void }) {
+  const items = useCatalog('items');
+  const opts = useStockItemOpts();
+  const [rows, setRows] = useState<Sub[]>(subs.length ? subs : [{ material_id: null, factor: 1, priority: 1, valid_from: null, valid_to: null, note: '' }]);
+  const [err, setErr] = useState('');
+  const set = (i: number, p: Partial<Sub>) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...p } : x)));
+  function done() {
+    const clean = rows.filter((r) => r.material_id);
+    if (clean.some((r) => !r.factor)) return setErr('Nhập tỷ lệ thay.');
+    if (new Set(clean.map((r) => r.material_id)).size !== clean.length) return setErr('Mỗi vật tư thay chỉ một dòng.');
+    onDone(clean);
+  }
+  return (
+    <Dialog title={`Vật tư thay cho ${main?.code ?? ''} — ${main?.name ?? ''}`} onClose={onClose} width={900} footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{editable ? 'Bấm Xong rồi bấm Lưu định mức để áp dụng.' : ''}</span>}
+      <button className="btn" onClick={onClose}>{editable ? 'Huỷ' : 'Đóng'}</button>{editable && <button className="btn btn-primary" onClick={done} data-testid="bom-sub-ok">Xong</button>}</>}>
+      <table className="plain-table" data-testid="bom-subs">
+        <thead><tr><th>Vật tư thay</th><th className="r" style={{ width: 150 }}>1 {main?.unit} {main?.code} bằng</th><th className="r" style={{ width: 80 }}>Ưu tiên</th><th style={{ width: 130 }}>Từ ngày</th><th style={{ width: 130 }}>Đến ngày</th><th>Ghi chú</th><th style={{ width: 36 }} /></tr></thead>
+        <tbody>{rows.map((r, i) => (
+          <tr key={i}>
+            <td><Combo value={r.material_id ? String(r.material_id) : null} options={opts.filter((o) => o.value !== String(main?.id) && o.value !== String(productId))} dropdownWidth={420} disabled={!editable} onChange={(v) => set(i, { material_id: v ? Number(v) : null })} />
+              {r.material_id && <div className="acc-hint">{items.find((x) => x.id === r.material_id)?.name} · {items.find((x) => x.id === r.material_id)?.unit}</div>}</td>
+            <td><MoneyInput value={r.factor} decimals={6} disabled={!editable} onChange={(v) => set(i, { factor: v })} /></td>
+            <td><MoneyInput value={r.priority} decimals={0} disabled={!editable} onChange={(v) => set(i, { priority: v })} /></td>
+            <td><DateInput value={r.valid_from} disabled={!editable} onChange={(v) => set(i, { valid_from: v })} /></td><td><DateInput value={r.valid_to} disabled={!editable} onChange={(v) => set(i, { valid_to: v })} /></td>
+            <td><input className="inp" value={r.note} maxLength={300} disabled={!editable} onChange={(e) => set(i, { note: e.target.value })} /></td>
+            <td>{editable && <button className="icon-btn" title="Xoá dòng" onClick={() => setRows((x) => x.filter((_, k) => k !== i))}><Trash2 size={15} /></button>}</td>
+          </tr>))}</tbody>
+        {editable && <tfoot><tr><td colSpan={7}><button className="btn btn-sm" onClick={() => setRows((x) => [...x, { material_id: null, factor: 1, priority: x.length + 1, valid_from: null, valid_to: null, note: '' }])}><Plus size={14} /> Thêm vật tư thay</button></td></tr></tfoot>}
+      </table>
+      <p className="muted small">Ưu tiên số nhỏ dùng trước. Để trống ngày: thay được mọi lúc. Phần mềm chỉ gợi ý khi vật tư chính không đủ tồn, người lập phiếu xuất quyết định.</p>
+    </Dialog>
   );
 }
 

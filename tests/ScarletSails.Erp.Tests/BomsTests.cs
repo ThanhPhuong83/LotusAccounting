@@ -58,4 +58,61 @@ public class BomsTests
         // Cần 12/06, bắt đầu 10/06: bản cũ 2; cần 13/06, bắt đầu 11/06: bản mới 3.
         Assert.Equal([(D(6, 10), 20m), (D(6, 11), 30m)], r.Orders.Where(o => o.ItemId == 2).Select(o => (o.NeedDate, o.Quantity)));
     }
+
+    // Áo 100 cái: vải A 2,5 m / cái.
+    private static readonly OrderLineQty[] Line = [new(1, 9, 100, 0)];
+    private static readonly OrderNorm[] Norm = [new(1, 2, 2.5m)];
+
+    [Fact]
+    public void Vat_tu_thay_quy_ve_vat_tu_chinh()
+    {
+        // 200 m A + 55 m B, 1 m A = 1,1 m B: đủ định mức 250.
+        var m = ProductionOrders.Materials(Line, Norm, new Dictionary<int, decimal> { [2] = 200, [3] = 55 }, [new(2, 3, 1.1m, 1, 55)]).ToDictionary(x => x.MaterialId);
+        Assert.Equal((50m, 0m, 250m), (m[2].Covered, m[2].ToIssue, m[2].OverNorm));
+        Assert.Equal((55m, 0m, 0m), (m[3].Replacing, m[3].ToIssue, m[3].OverNorm));
+        // Không khai vật tư thay: như trước, A thiếu 50, B ngoài định mức.
+        m = ProductionOrders.Materials(Line, Norm, new Dictionary<int, decimal> { [2] = 200, [3] = 55 }).ToDictionary(x => x.MaterialId);
+        Assert.Equal((50m, 55m), (m[2].ToIssue, m[3].OverNorm));
+        // Xuất thay ngoài thời gian cho phép: không quy đổi.
+        Assert.Equal(50, ProductionOrders.Materials(Line, Norm, new Dictionary<int, decimal> { [2] = 200, [3] = 55 }, [new(2, 3, 1.1m, 1, 0)]).First(x => x.MaterialId == 2).ToIssue);
+        // Xuất thay quá tay: phần dư hiện là vượt của vật tư chính.
+        m = ProductionOrders.Materials([Line[0] with { Completed = 100 }], Norm, new Dictionary<int, decimal> { [2] = 200, [3] = 66 }, [new(2, 3, 1.1m, 1, 66)]).ToDictionary(x => x.MaterialId);
+        Assert.Equal((10m, 0m), (m[2].OverNorm, m[3].OverNorm));
+    }
+
+    [Fact]
+    public void Vat_tu_thay_cung_co_dinh_muc_rieng()
+    {
+        // B tự cần 30, đã xuất 85: chỉ 55 vượt mới là thay cho A.
+        OrderNorm[] n = [.. Norm, new(1, 3, 0.3m)];
+        var m = ProductionOrders.Materials(Line, n, new Dictionary<int, decimal> { [2] = 200, [3] = 85 }, [new(2, 3, 1.1m, 1, 85)]).ToDictionary(x => x.MaterialId);
+        Assert.Equal((0m, 0m, 55m), (m[2].ToIssue, m[3].ToIssue, m[3].Replacing));
+        // Một vật tư thay cho hai vật tư: bù đủ vật tư ưu tiên trước.
+        var r = ProductionOrders.Replacements(new Dictionary<int, decimal> { [2] = 10, [4] = 10 }, new Dictionary<int, decimal> { [3] = 15 }, [new(2, 3, 1, 2, 15), new(4, 3, 1, 1, 15)]);
+        Assert.Equal((10m, 5m), (r[(4, 3)], r[(2, 3)]));
+    }
+
+    [Fact]
+    public void Hao_co_dinh_moi_lenh()
+    {
+        OrderNorm[] n = [new(1, 2, 2.5m, 8)];
+        var none = new Dictionary<int, decimal>();
+        Assert.Equal((258m, 0m), ProductionOrders.Materials(Line, n, none).Select(m => (m.NormPlanned, m.NormCompleted)).Single());
+        Assert.Equal(108, ProductionOrders.Materials([Line[0] with { Completed = 40 }], n, none).Single().NormCompleted);
+        var items = new Dictionary<int, MrpItem> { [1] = new(1, "SP", 0, 0, 0, 0, 0, true), [2] = new(2, "VT", 0, 0, 0, 0, 0, false) };
+        var r = Mrp.Run(D(6, 1), D(6, 30), "day", items, [new(1, 2, 2, null, null, 5)], [new(1, D(6, 12), 10, "SO", "a"), new(1, D(6, 13), 10, "SO", "b")], []);
+        Assert.Equal([25m, 25m], r.Orders.Where(o => o.ItemId == 2).Select(o => o.Quantity));
+    }
+
+    [Fact]
+    public void Goi_y_xuat_khi_thieu()
+    {
+        Assert.Equal((250m, 0), (ProductionOrders.Suggest(250, 300, [(3, 1.1m, 500)]).Main, ProductionOrders.Suggest(250, 300, [(3, 1.1m, 500)]).Substitutes.Count));
+        var s = ProductionOrders.Suggest(250, 200, [(3, 1.1m, 500)]);
+        Assert.Equal(200, s.Main); Assert.Equal([(3, 55m)], s.Substitutes);
+        // B chỉ còn 22 (thay được 20), phần còn lại lấy C; hết mà vẫn thiếu thì để thiếu.
+        Assert.Equal([(3, 22m), (4, 30m)], ProductionOrders.Suggest(250, 200, [(3, 1.1m, 22), (4, 1, 90)]).Substitutes);
+        Assert.Equal([(3, 22m)], ProductionOrders.Suggest(250, 200, [(3, 1.1m, 22), (4, 1, 0)]).Substitutes);
+        Assert.Equal(0, ProductionOrders.Suggest(10, -5, []).Main);
+    }
 }

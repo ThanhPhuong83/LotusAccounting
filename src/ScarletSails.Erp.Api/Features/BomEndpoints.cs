@@ -6,7 +6,10 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 /// <param name="Quantity">SL vật tư cho BaseQuantity sản phẩm.</param>
-public sealed record BomLineInput(int MaterialId, decimal Quantity, decimal? LossRate, string? Note);
+/// <param name="FixedLoss">Hao cố định mỗi lệnh sản xuất (265), không chia theo BaseQuantity.</param>
+public sealed record BomLineInput(int MaterialId, decimal Quantity, decimal? LossRate, string? Note, decimal? FixedLoss = null, List<BomSubstituteInput>? Substitutes = null);
+/// <param name="Factor">1 đơn vị vật tư chính bằng bao nhiêu đơn vị vật tư thay.</param>
+public sealed record BomSubstituteInput(int MaterialId, decimal Factor, int Priority = 1, DateTime? ValidFrom = null, DateTime? ValidTo = null, string? Note = null);
 /// <param name="BomId">Bộ cần sửa; null = bộ mặc định của sản phẩm (chưa có bộ nào thì tạo bộ 01).</param>
 /// <param name="ValidFrom">Áp dụng từ ngày; null = sửa bản đang dùng.</param>
 /// <param name="Reason">Lý do đổi; bắt buộc khi bộ đã có bản đang dùng.</param>
@@ -86,7 +89,17 @@ public static class BomEndpoints
         if (lines.Any(l => l.LossRate is < 0 or >= 100)) throw new ErpException("Tỷ lệ hao hụt từ 0 đến dưới 100%.");
         if (lines.Any(l => l.MaterialId == productId)) throw new ErpException("Nguyên vật liệu không được trùng thành phẩm.");
         if (lines.Select(l => l.MaterialId).Distinct().Count() != lines.Count) throw new ErpException("Mỗi nguyên vật liệu chỉ một dòng.");
-        var ids = lines.Select(l => l.MaterialId).ToArray();
+        if (lines.Any(l => l.FixedLoss < 0)) throw new ErpException("Hao cố định mỗi lệnh không được âm.");
+        foreach (var l in lines.Where(l => l.Substitutes is { Count: > 0 }))
+        {
+            if (l.Substitutes!.Any(s => s.MaterialId == l.MaterialId)) throw new ErpException("Vật tư thay không được trùng vật tư chính.");
+            if (l.Substitutes!.Any(s => s.MaterialId == productId)) throw new ErpException("Vật tư thay không được trùng thành phẩm.");
+            if (l.Substitutes!.Select(s => s.MaterialId).Distinct().Count() != l.Substitutes!.Count) throw new ErpException("Mỗi vật tư thay chỉ khai một lần cho một vật tư chính.");
+            if (l.Substitutes!.Any(s => s.Factor <= 0)) throw new ErpException("Tỷ lệ thay phải lớn hơn 0.");
+            if (l.Substitutes!.Any(s => s.Priority is < 1 or > 99)) throw new ErpException("Thứ tự ưu tiên từ 1 đến 99.");
+            if (l.Substitutes!.Any(s => s.ValidTo < s.ValidFrom)) throw new ErpException("Vật tư thay: đến ngày phải sau từ ngày.");
+        }
+        var ids = lines.Select(l => l.MaterialId).Concat(lines.SelectMany(l => l.Substitutes ?? []).Select(s => s.MaterialId)).Distinct().ToArray();
         if (await conn.ExecuteScalarAsync<int>("select count(*) from items where company_id = @companyId and id = any(@ids) and item_type <> 'service'", new { companyId, ids }, tx) != ids.Length)
             throw new ErpException("Nguyên vật liệu phải là hàng tồn kho của đơn vị (không phải dịch vụ).");
         await EnsureNoCycleAsync(conn, tx, companyId, productId, ids);
@@ -111,8 +124,15 @@ public static class BomEndpoints
             """, new { companyId, bomId = set.Id, start, baseQuantity, status = draft ? "draft" : "active", reason, userId, draft }, tx);
         var n = 0;
         foreach (var l in lines)
-            await conn.ExecuteAsync("insert into bom_lines(company_id, version_id, line_no, material_id, quantity, loss_rate, note) values (@companyId, @id, @n, @MaterialId, @Quantity, @loss, @note)",
-                new { companyId, id, n = ++n, l.MaterialId, l.Quantity, loss = l.LossRate ?? 0, note = Clean(l.Note, 500, "Ghi chú") }, tx);
+        {
+            var lineId = await conn.ExecuteScalarAsync<int>("""
+                insert into bom_lines(company_id, version_id, line_no, material_id, quantity, loss_rate, note, fixed_loss) values (@companyId, @id, @n, @MaterialId, @Quantity, @loss, @note, @fixedLoss) returning id
+                """, new { companyId, id, n = ++n, l.MaterialId, l.Quantity, loss = l.LossRate ?? 0, note = Clean(l.Note, 500, "Ghi chú"), fixedLoss = l.FixedLoss ?? 0 }, tx);
+            foreach (var s in l.Substitutes ?? [])
+                await conn.ExecuteAsync("""
+                    insert into bom_substitutes(company_id, line_id, material_id, factor, priority, valid_from, valid_to, note) values (@companyId, @lineId, @MaterialId, @Factor, @Priority, @f::date, @t::date, @note)
+                    """, new { companyId, lineId, s.MaterialId, s.Factor, s.Priority, f = s.ValidFrom?.Date, t = s.ValidTo?.Date, note = Clean(s.Note, 300, "Ghi chú vật tư thay") }, tx);
+        }
         return (id, no, draft);
     }
 
@@ -219,7 +239,7 @@ public static class BomEndpoints
                 where v.company_id = @companyId and b.product_id = @productId order by v.bom_id, v.version_no desc
                 """, p);
             var lines = (await conn.QueryAsync("""
-                select l.version_id, l.material_id, m.code as material_code, m.name as material_name, m.unit as material_unit, l.quantity, l.loss_rate, l.note
+                select l.version_id, l.material_id, m.code as material_code, m.name as material_name, m.unit as material_unit, l.quantity, l.loss_rate, l.note, l.fixed_loss
                 from bom_lines l join bom_versions v on v.id = l.version_id join boms b on b.id = v.bom_id join items m on m.id = l.material_id
                 where l.company_id = @companyId and b.product_id = @productId order by l.version_id, l.line_no
                 """, p)).ToList();
@@ -227,7 +247,12 @@ public static class BomEndpoints
                 select d.kind, d.bom_id, b.code, d.valid_from, lead(d.valid_from) over (partition by d.kind order by d.valid_from nulls first) - 1 as valid_to
                 from bom_defaults d left join boms b on b.id = d.bom_id where d.company_id = @companyId and d.product_id = @productId order by d.kind, d.valid_from nulls first
                 """, p);
-            return Results.Ok(new { sets, versions, lines, defaults });
+            var substitutes = await conn.QueryAsync("""
+                select l.version_id, l.material_id as main_id, s.material_id, m.code as material_code, m.name as material_name, m.unit as material_unit, s.factor, s.priority, s.valid_from, s.valid_to, s.note
+                from bom_substitutes s join bom_lines l on l.id = s.line_id join bom_versions v on v.id = l.version_id join boms b on b.id = v.bom_id join items m on m.id = s.material_id
+                where s.company_id = @companyId and b.product_id = @productId order by s.priority, m.code
+                """, p);
+            return Results.Ok(new { sets, versions, lines, defaults, substitutes });
         }).RequirePerm(Perm.CatView);
 
         // Giá ước tính của các vật tư (so sánh tiền vật tư giữa hai bản).
@@ -367,7 +392,9 @@ public static class BomEndpoints
             var set = await SetAsync(conn, tx, companyId, v.BomId);
             var (has, from) = await CurrentAsync(conn, tx, set.Id);
             Boms.Start(v.From, has, from);
-            var materials = (await conn.QueryAsync<int>("select material_id from bom_lines where version_id = @id", new { id }, tx)).ToArray();
+            var materials = (await conn.QueryAsync<int>("""
+                select material_id from bom_lines where version_id = @id union select s.material_id from bom_substitutes s join bom_lines l on l.id = s.line_id where l.version_id = @id
+                """, new { id }, tx)).ToArray();
             await EnsureNoCycleAsync(conn, tx, companyId, set.ProductId, materials);
             await conn.ExecuteAsync("update bom_versions set status = 'replaced' where bom_id = @BomId and status = 'active' and valid_from is not distinct from @From::date", new { v.BomId, v.From }, tx);
             await conn.ExecuteAsync("update bom_versions set status = 'active', reject_note = null, approved_by = @userId, approved_at = now() where id = @id", new { id, userId }, tx);
@@ -504,11 +531,20 @@ public static class BomEndpoints
                 join bom_lines l on l.version_id = v.id where b.company_id = @companyId and b.is_active
                 """, new { companyId, d = (date ?? DateTime.Today).Date })).ToList();
             var direct = norms.Where(n => n.MaterialId == itemId).ToList();
+            // Khai làm vật tư thay cho vật tư khác (265).
+            var asSubstitute = (await conn.QueryAsync<(int ProductId, string Main, decimal Per, string Code, string Kind)>("""
+                select b.product_id, i.code, round(l.quantity / v.base_quantity * (1 + l.loss_rate / 100) * s.factor, 10), b.code, b.kind
+                from boms b join lateral (select id, base_quantity from bom_versions x where x.bom_id = b.id and x.status = 'active' and (x.valid_from is null or x.valid_from <= @d::date)
+                                          order by x.valid_from desc nulls last limit 1) v on true
+                join bom_lines l on l.version_id = v.id join bom_substitutes s on s.line_id = l.id join items i on i.id = l.material_id
+                where b.company_id = @companyId and b.is_active and s.material_id = @itemId and (s.valid_to is null or s.valid_to >= @d::date)
+                """, new { companyId, itemId, d = (date ?? DateTime.Today).Date })).ToList();
             var edges = norms.Where(n => n.IsDefault && n.Kind == "production").Select(n => new BomEdge(n.ProductId, n.MaterialId, ProductionOrders.PerUnit(n.Quantity, n.LossRate))).ToList();
             var above = Boms.WhereUsed(itemId, edges).Where(u => u.Level > 1).ToList();
-            var ids = direct.Select(n => n.ProductId).Concat(above.SelectMany(u => new[] { u.ProductId, u.ViaId })).Distinct().ToArray();
+            var ids = direct.Select(n => n.ProductId).Concat(asSubstitute.Select(x => x.ProductId)).Concat(above.SelectMany(u => new[] { u.ProductId, u.ViaId })).Distinct().ToArray();
             var items = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit)>("select id, code, name, unit from items where id = any(@ids)", new { ids })).ToDictionary(x => x.Id);
             return Results.Ok(direct.Select(n => (Level: 1, n.ProductId, Via: (string?)null, Per: ProductionOrders.PerUnit(n.Quantity, n.LossRate), Set: $"{n.Code} · {Boms.Kinds[n.Kind]}", n.IsDefault))
+                .Concat(asSubstitute.Select(x => (Level: 1, x.ProductId, Via: (string?)null, x.Per, Set: $"{x.Code} · {Boms.Kinds[x.Kind]} · thay cho {x.Main}", IsDefault: false)))
                 .Concat(above.Select(u => (u.Level, u.ProductId, Via: (string?)items[u.ViaId].Code, Per: u.PerUnit, Set: "", IsDefault: true)))
                 .OrderBy(x => x.Level).ThenBy(x => items[x.ProductId].Code, StringComparer.Ordinal)
                 .Select((x, k) => new

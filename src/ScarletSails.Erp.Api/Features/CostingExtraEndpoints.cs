@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Dapper;
+using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
@@ -35,7 +36,8 @@ public static class CostingExtraEndpoints
                 throw new ErpException($"Chưa khai định mức NVL cho: {string.Join(", ", codes)}.");
             }
             var need = bom.GroupBy(b => b.MaterialId).ToDictionary(x => x.Key,
-                x => decimal.Round(x.Sum(b => products.Where(p => p.ItemId == b.ProductId).Sum(p => p.Quantity) * b.Quantity * (1 + b.LossRate / 100)), 3, MidpointRounding.AwayFromZero));
+                // Mỗi sản phẩm tính là một lệnh: cộng hao cố định một lần (265).
+                x => decimal.Round(x.Sum(b => products.Where(p => p.ItemId == b.ProductId).Sum(p => p.Quantity) * b.Quantity * (1 + b.LossRate / 100) + b.FixedLoss), 3, MidpointRounding.AwayFromZero));
             var rows = await conn.QueryAsync("""
                 select i.id as item_id, i.code as item_code, i.name as item_name, i.unit, i.cost_method,
                        coalesce((select sum(q) from (
@@ -80,6 +82,36 @@ public static class CostingExtraEndpoints
             var returned = (await conn.QueryAsync<UsageRow>(string.Format(Lines, "t.quantity * t.unit_price"), new { companyId, type = "NK", acc = "621%", fromDate, toDate })).ToList();
             var actual = issued.Concat(returned.Select(x => new UsageRow(x.ItemId, -x.Qty, -x.Value))).GroupBy(x => x.ItemId)
                 .Select(x => new UsageRow(x.Key, x.Sum(y => y.Qty), x.Sum(y => y.Value))).ToList();
+            // Vật tư thay (265) xuất theo lệnh: quy về vật tư chính, theo tỷ lệ đã dùng để thay của cả lệnh.
+            var covered = new Dictionary<int, decimal>();
+            var swapped = (await conn.QueryAsync<(int OrderId, int ItemId, decimal Qty, decimal Value)>("""
+                select v.production_order_id, t.item_id, sum(case when v.voucher_type = 'XK' then t.quantity else -t.quantity end), sum(case when v.voucher_type = 'XK' then t.cost_amount else -t.quantity * t.unit_price end)
+                from trade_lines t join vouchers v on v.id = t.voucher_id
+                where v.company_id = @companyId and v.status = 'posted' and v.voucher_type in ('XK', 'NK') and v.header_account like '621%' and v.posting_date between @fromDate::date and @toDate::date
+                  and exists(select 1 from production_order_substitutes s join production_order_materials m on m.id = s.material_row where m.order_id = v.production_order_id and s.substitute_id = t.item_id)
+                group by 1, 2
+                """, new { companyId, fromDate, toDate })).ToList();
+            if (swapped.Count > 0)
+            {
+                var lineQty = (await conn.QueryAsync<(int OrderId, int LineId, int ItemId, decimal Planned, decimal Completed)>("""
+                    select l.order_id, l.id, l.item_id, l.quantity, coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0) from production_order_lines l where l.order_id = any(@ids)
+                    """, new { ids = swapped.Select(x => x.OrderId).Distinct().ToArray() })).GroupBy(x => x.OrderId).ToDictionary(g => g.Key, g => g.Select(x => new OrderLineQty(x.LineId, x.ItemId, x.Planned, x.Completed)).ToList());
+                var orders = await ProductionOrderEndpoints.LoadMaterialsAsync(conn, null, lineQty);
+                foreach (var x in swapped)
+                {
+                    var o = orders[x.OrderId];
+                    var total = o.Materials.First(m => m.MaterialId == x.ItemId).Issued;
+                    foreach (var ((main, _), used) in o.Replacements.Where(y => y.Key.SubstituteId == x.ItemId && total > 0))
+                    {
+                        var (q, v) = (x.Qty * used / total, x.Value * used / total);
+                        var eq = q / o.Substitutes.First(s => s.MaterialId == main && s.SubstituteId == x.ItemId).Factor;
+                        covered[main] = covered.GetValueOrDefault(main) + eq;
+                        actual.Add(new UsageRow(x.ItemId, -q, -v));
+                        actual.Add(new UsageRow(main, eq, v));
+                    }
+                }
+                actual = actual.GroupBy(x => x.ItemId).Select(x => new UsageRow(x.Key, decimal.Round(x.Sum(y => y.Qty), 3), decimal.Round(x.Sum(y => y.Value), 2))).Where(x => x.Qty != 0 || x.Value != 0).ToList();
+            }
             var output = (await conn.QueryAsync<UsageRow>(string.Format(Lines, "t.quantity * t.unit_price"), new { companyId, type = "NK", acc = "154%", fromDate, toDate })).ToList();
             var bomAtDate = $"join bom_norms n on n.company_id = @companyId and n.kind = 'production' and n.product_id = t.item_id and {BomStore.At("v.posting_date")}";
             var need = (await conn.QueryAsync<(int ProductId, int MaterialId, decimal Qty)>($"""
@@ -90,7 +122,12 @@ public static class CostingExtraEndpoints
                   and v.posting_date between @fromDate::date and @toDate::date
                 group by t.item_id, n.material_id
                 """, new { companyId, fromDate, toDate })).ToList();
-            var std = need.GroupBy(x => x.MaterialId).ToDictionary(x => x.Key, x => x.Sum(y => y.Qty));
+            // Hao cố định (265): tính một lần cho lệnh có lần báo hoàn thành đầu tiên trong kỳ.
+            var fixedLoss = await conn.QueryAsync<(int MaterialId, decimal Qty)>("""
+                select m.material_id, sum(m.fixed_qty) from production_order_materials m join production_orders o on o.id = m.order_id
+                where o.company_id = @companyId and m.fixed_qty > 0 and (select min(c.completion_date) from production_completions c where c.line_id = m.line_id) between @fromDate::date and @toDate::date group by 1
+                """, new { companyId, fromDate, toDate });
+            var std = need.Select(x => (x.MaterialId, x.Qty)).Concat(fixedLoss).GroupBy(x => x.MaterialId).ToDictionary(x => x.Key, x => x.Sum(y => y.Qty));
             var ids = actual.Select(a => a.ItemId).Concat(std.Keys).Concat(output.Select(o => o.ItemId)).Distinct().ToArray();
             var items = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit, decimal Price)>(
                 "select id, code, name, unit, purchase_price from items where id = any(@ids)", new { ids })).ToDictionary(x => x.Id);
@@ -106,7 +143,7 @@ public static class CostingExtraEndpoints
                 {
                     item_id = id, item_code = items[id].Code, item_name = items[id].Name, unit = items[id].Unit,
                     standard_qty = sq, actual_qty = aq, diff_qty = aq - sq, diff_rate = sq > 0 ? decimal.Round((aq - sq) / sq * 100, 1) : (decimal?)null,
-                    standard_value = sv, actual_value = av, diff_value = av - sv, has_standard = std.ContainsKey(id),
+                    standard_value = sv, actual_value = av, diff_value = av - sv, has_standard = std.ContainsKey(id), substituted_qty = decimal.Round(covered.GetValueOrDefault(id), 3),
                 };
             }).OrderBy(x => x.item_code).ToList();
             return Results.Ok(new

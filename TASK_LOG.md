@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 16/12/2026 — Vật tư thay thế, hao cố định mỗi lệnh (265)
+- CSDL: `265_bom_substitutes.sql` — `bom_lines.fixed_loss`, `bom_substitutes`, `production_order_materials.fixed_qty`, `production_order_substitutes`; view `bom_norms` thêm fixed_loss.
+- `ProductionOrders.Replacements / Suggest / Materials`; `ProductionOrderEndpoints.LoadMaterialsAsync` dùng chung cho màn lệnh, hoạch định, báo cáo; API `GET /production-orders/{id}/issue-plan`.
+- Hao cố định không áp dụng cho gia công ngoài, lắp ráp, khấu trừ TTĐB. Định mức hải quan (264) vẫn ghi đúng vật tư thực xuất, không quy đổi.
+- Kiểm thử: BomsTests, t322, ui/erp-332; hồi quy 25 bài có lệnh sản xuất, định mức, hoạch định, kho, agent tồn kho: đạt hết.
+
 ## 16/12/2026 — Định mức thực tế nộp hải quan, bật khi cấu hình (264)
 - CSDL: `264_customs_norms.sql` — `customs_items`, `customs_norm_reports` (bản chốt giữ ảnh chụp jsonb).
 - Căn cứ: Điều 55, Điều 60 Thông tư 38/2015/TT-BTC sửa bởi Thông tư 121/2025/TT-BTC; chỉ tiêu 27.1–27.10 Phụ lục II và mẫu 16/ĐMTT/GSQL Phụ lục V, đọc ở Công báo số 60 ngày 27/01/2026.

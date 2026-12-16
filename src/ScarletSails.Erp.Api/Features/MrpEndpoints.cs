@@ -106,13 +106,14 @@ public static class MrpEndpoints
 
             var (result, items, warnings) = await ComputeAsync(conn, tx, companyId, start, end, bucket, i, wh);
             var supply = await SupplierDefaultsAsync(conn, tx, companyId, result.Orders.Where(o => !o.Make).Select(o => o.ItemId).Distinct().ToArray());
+            var notes = await SubstituteNotesAsync(conn, tx, companyId, start, wh, result.Items.Where(r => r.PlannedCount > 0).Select(r => r.ItemId).ToArray());
             var payload = new
             {
                 items = result.Items.Select(r => new
                 {
                     item_id = r.ItemId, item_code = items[r.ItemId].Code, item_name = items[r.ItemId].Name, unit = items[r.ItemId].Unit,
                     make = items[r.ItemId].Make, level = r.Level, on_hand = r.OnHand, safety_stock = r.SafetyStock, demand = r.Demand, supply = r.Supply,
-                    planned = r.Planned, ending = r.Ending, planned_count = r.PlannedCount, lead_time_days = items[r.ItemId].LeadTimeDays,
+                    planned = r.Planned, ending = r.Ending, planned_count = r.PlannedCount, substitutes = notes.GetValueOrDefault(r.ItemId), lead_time_days = items[r.ItemId].LeadTimeDays,
                     lines = r.Lines.Select(l => new { date = l.Date, kind = l.Kind, source = l.Source, demand = l.Demand, supply = l.Supply, balance = l.Balance, seq = l.PlannedSeq }),
                 }),
                 warnings,
@@ -258,23 +259,13 @@ public static class MrpEndpoints
             from production_orders o join production_order_lines l on l.order_id = o.id
             where o.company_id = @companyId and o.status = 'open'
             """, p, tx)).ToList();
-        var poIds = poLines.Select(l => l.OrderId).Distinct().ToArray();
-        var norms = (await conn.QueryAsync<(int OrderId, int LineId, int MaterialId, decimal PerUnit)>(
-            "select order_id, line_id, material_id, per_unit from production_order_materials where order_id = any(@poIds)", new { poIds }, tx)).ToLookup(n => n.OrderId);
-        var issued = (await conn.QueryAsync<(int OrderId, int ItemId, decimal Qty)>("""
-            select v.production_order_id, t.item_id, sum(case when v.voucher_type = 'XK' then t.quantity else -t.quantity end)
-            from trade_lines t join vouchers v on v.id = t.voucher_id
-            where v.production_order_id = any(@poIds) and v.status = 'posted' and (v.voucher_type = 'XK' or (v.voucher_type = 'NK' and v.header_account like '621%'))
-            group by v.production_order_id, t.item_id
-            """, new { poIds }, tx)).ToLookup(x => x.OrderId);
+        var materials = await ProductionOrderEndpoints.LoadMaterialsAsync(conn, tx, poLines.GroupBy(l => l.OrderId).ToDictionary(g => g.Key, g => g.Select(l => new OrderLineQty(l.LineId, l.ItemId, l.Quantity, l.Completed)).ToList()));
         foreach (var o in poLines.GroupBy(l => l.OrderId))
         {
             var h = o.First();
             foreach (var l in o.Where(l => l.Quantity > l.Completed))
                 supplies.Add(new MrpFlow(l.ItemId, h.Due, l.Quantity - l.Completed, "MO", $"Lệnh sản xuất {h.Code}") { Warehouse = h.FinishedWh });
-            var mats = ProductionOrders.Materials(o.Select(l => new OrderLineQty(l.LineId, l.ItemId, l.Quantity, l.Completed)).ToList(),
-                norms[o.Key].Select(n => new OrderNorm(n.LineId, n.MaterialId, n.PerUnit)).ToList(), issued[o.Key].ToDictionary(x => x.ItemId, x => x.Qty));
-            foreach (var m in mats.Where(m => m.ToIssue > 0))
+            foreach (var m in materials[o.Key].Materials.Where(m => m.ToIssue > 0))
                 demands.Add(new MrpFlow(m.MaterialId, h.OrderDate, m.ToIssue, "MO", $"NVL lệnh sản xuất {h.Code}") { Warehouse = h.Wh });
         }
 
@@ -369,10 +360,10 @@ public static class MrpEndpoints
         }
 
         // Mặt hàng cần xét: có nhu cầu / nguồn, có tồn an toàn, và NVL (nhiều cấp) của chúng.
-        var bom = (await conn.QueryAsync<(int ProductId, int MaterialId, decimal Quantity, decimal LossRate, DateTime? From, DateTime? To)>("""
-            select product_id, material_id, quantity, loss_rate, valid_from::timestamp, valid_to::timestamp from bom_norms
+        var bom = (await conn.QueryAsync<(int ProductId, int MaterialId, decimal Quantity, decimal LossRate, DateTime? From, DateTime? To, decimal Fixed)>("""
+            select product_id, material_id, quantity, loss_rate, valid_from::timestamp, valid_to::timestamp, fixed_loss from bom_norms
             where company_id = @companyId and kind = 'production' and (valid_to is null or valid_to >= @start::date)
-            """, p, tx)).Select(b => new MrpBom(b.ProductId, b.MaterialId, ProductionOrders.PerUnit(b.Quantity, b.LossRate), b.From, b.To)).ToList();
+            """, p, tx)).Select(b => new MrpBom(b.ProductId, b.MaterialId, ProductionOrders.PerUnit(b.Quantity, b.LossRate), b.From, b.To, b.Fixed)).ToList();
         var ids = demands.Select(d => d.ItemId).Concat(supplies.Select(s => s.ItemId)).ToHashSet();
         if (i.UseSafetyStock)
             ids.UnionWith(await conn.QueryAsync<int>(
@@ -419,6 +410,23 @@ public static class MrpEndpoints
         var late = result.Orders.Count(o => o.Late);
         if (late > 0) warnings.Add($"{late} lệnh dự kiến đã trễ (ngày cần − thời gian mua / sản xuất trước ngày tính) — cần đặt / sản xuất ngay hoặc dời ngày giao.");
         return (result, rows.ToDictionary(r => r.Id, r => new ItemInfo(r.Code, r.Name, r.Unit, items[r.Id].Make, r.LeadTimeDays)), warnings);
+    }
+
+    /// <summary>Vật tư cần đặt thêm mà có vật tư thay còn tồn (265): chỉ ghi chú để người mua cân nhắc, không trừ vào số cần đặt.</summary>
+    private static async Task<Dictionary<int, string>> SubstituteNotesAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, DateTime date, int[]? wh, int[] ids)
+    {
+        if (ids.Length == 0) return [];
+        var rows = (await conn.QueryAsync<(int MaterialId, int SubstituteId, string Code, string Unit, decimal Factor)>($"""
+            select n.material_id, s.material_id, i.code, i.unit, min(s.factor) from bom_norms n join bom_substitutes s on s.line_id = n.line_id join items i on i.id = s.material_id
+            where n.company_id = @companyId and n.kind = 'production' and n.material_id = any(@ids) and {BomStore.At("@date::date")}
+              and (s.valid_from is null or s.valid_from <= @date::date) and (s.valid_to is null or s.valid_to >= @date::date)
+            group by 1, 2, 3, 4 order by min(s.priority), i.code
+            """, new { companyId, ids, date }, tx)).ToList();
+        if (rows.Count == 0) return [];
+        var stock = await BomStore.OnHandAsync(conn, tx, companyId, rows.Select(r => r.SubstituteId).Distinct().ToArray(), wh, date);
+        var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+        return rows.Where(r => stock.GetValueOrDefault(r.SubstituteId) > 0).GroupBy(r => r.MaterialId)
+            .ToDictionary(g => g.Key, g => string.Join("; ", g.Select(r => $"{r.Code} còn {stock[r.SubstituteId].ToString("#,##0.###", vi)} {r.Unit}{(r.Factor == 1 ? "" : $" (1 = {r.Factor.ToString("0.######", vi)})")}")));
     }
 
     /// <summary>Nhà cung cấp, giá mặc định cho mua dự kiến: NCC thường mua của mặt hàng (không có thì NCC lần mua gần nhất); giá mua gần nhất, không có thì giá mua danh mục.</summary>

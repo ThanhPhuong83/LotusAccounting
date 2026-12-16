@@ -5,8 +5,8 @@ namespace ScarletSails.Erp.Api.Domain;
 /// <summary>Thông số hoạch định của mặt hàng: tồn tại ngày tính, tồn an toàn, thời gian mua / sản xuất, SL đặt tối thiểu, bội số đặt, sản xuất hay mua.</summary>
 public sealed record MrpItem(int ItemId, string Code, decimal OnHand, decimal SafetyStock, int LeadTimeDays, decimal MinOrderQty, decimal OrderMultiple, bool Make);
 
-/// <summary>Định mức: SL NVL cho 1 thành phẩm (đã gồm hao hụt), hiệu lực From – To (null = không giới hạn, 263).</summary>
-public sealed record MrpBom(int ProductId, int MaterialId, decimal PerUnit, DateTime? From = null, DateTime? To = null);
+/// <summary>Định mức: SL NVL cho 1 thành phẩm (đã gồm hao hụt) + hao cố định mỗi lệnh (265), hiệu lực From – To (null = không giới hạn, 263).</summary>
+public sealed record MrpBom(int ProductId, int MaterialId, decimal PerUnit, DateTime? From = null, DateTime? To = null, decimal Fixed = 0);
 
 /// <summary>
 /// Một luồng hàng theo ngày: nhu cầu (cần xuất) hoặc nguồn đã có (sẽ nhập); Quantity luôn dương.
@@ -158,7 +158,7 @@ public static class Mrp
                 // Định mức có hiệu lực vào ngày bắt đầu sản xuất.
                 foreach (var m in materials[it.ItemId].Where(m => (m.From is null || m.From <= release) && (m.To is null || m.To >= release)))
                 {
-                    var q = R3(qty * m.PerUnit);
+                    var q = R3(qty * m.PerUnit + m.Fixed);
                     if (q <= 0) continue;
                     if (!demandBy.TryGetValue(m.MaterialId, out var list)) demandBy[m.MaterialId] = list = [];
                     list.Add(new MrpFlow(m.MaterialId, release, q, "DEP", $"NVL cho lệnh sản xuất dự kiến {it.Code} ({qty:0.###})"));

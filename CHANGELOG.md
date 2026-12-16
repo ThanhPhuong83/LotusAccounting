@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 16/12/2026 — Vật tư thay thế, hao cố định mỗi lệnh
+- Khai vật tư thay ngay trên dòng định mức: tỷ lệ quy đổi, thứ tự ưu tiên, thời gian cho phép. Kho thiếu vật tư chính khi xuất theo lệnh thì phần mềm gợi ý số thay, người lập quyết định.
+- Vật tư thay được quy về vật tư chính ở lệnh sản xuất và báo cáo So sánh NVL thực tế với định mức: không còn báo một bên thiếu, một bên vượt.
+- Hao cố định mỗi lệnh (chỉnh máy, cắt thử) cộng thêm vào hao hụt %.
+- Hoạch định vật tư ghi chú vật tư thay còn tồn cạnh dòng cần mua.
+
 ## 16/12/2026 — Định mức thực tế nộp hải quan, bật khi cấu hình
 - Phân hệ mới Hàng xuất khẩu, hải quan ở màn Phân hệ sử dụng. Đơn vị nhập vật tư để gia công, sản xuất hàng xuất khẩu thì bật; không gói nào bật sẵn. Đơn vị đang dùng tất cả phân hệ thì có luôn, tắt được nếu không cần.
 - Màn Giá thành › Định mức thực tế nộp hải quan: tính từ lệnh sản xuất, phiếu xuất và nhập lại vật tư, lệnh gia công ngoài; bán thành phẩm quy ra vật tư; sửa được số dở dang theo kiểm kê.
