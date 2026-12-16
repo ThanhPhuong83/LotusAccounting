@@ -14,8 +14,6 @@ public sealed class CloseReviewAgent(Db db, PeriodEndService periodEnd, AgentAi 
 {
     public string Code => AgentRules.CloseReview;
 
-    private sealed record Doc(long? VoucherId, string? Type, string? No, DateTime? Date, string? Text, decimal? Amount);
-
     public void CheckConfig(AgentSetting s)
     {
         CloseReviewRules.Config c;
@@ -71,7 +69,7 @@ public sealed class CloseReviewAgent(Db db, PeriodEndService periodEnd, AgentAi 
                 new { c.CompanyId, Code, tag });
             return (0, $"{label}: đã khoá sổ.", null);
         }
-        var items = new List<(AgentItem Item, int Count)>();
+        var items = new List<(AgentItem Item, decimal Count)>();
         foreach (var i in r.Items.Where(i => i.Severity is "high" or "warn" || (i.Key == "anomalies" && i.Severity == "info")))
         {
             var docs = await DocsAsync(conn, c.CompanyId, i.Key, from, to);
@@ -94,34 +92,25 @@ public sealed class CloseReviewAgent(Db db, PeriodEndService periodEnd, AgentAi 
         if (bills.Count > 0)
             items.Add((new("bills", $"{tag}:bills", "warn", $"{label}: {bills.Count} nhà cung cấp dịch vụ tháng nào cũng có hoá đơn, tháng này chưa thấy",
                 "Xin hoá đơn, hoặc trích trước chi phí nếu dịch vụ đã dùng trong tháng.", bills.Sum(b => b.Average), "purchase/input-invoices",
-                new { count = bills.Count, docs = bills.Select(b => new Doc(null, null, null, null, $"{b.Partner} (TK {b.Account}), bình quân mỗi tháng", b.Average)) }), bills.Count));
+                new { count = bills.Count, docs = bills.Select(b => new AgentDoc(null, null, null, null, $"{b.Partner} (TK {b.Account}), bình quân mỗi tháng", b.Average)) }), bills.Count));
 
-        // Mục người dùng đã bỏ qua mà số lượng tăng lên, hoặc đã đạt rồi lại hỏng: mở lại.
-        foreach (var (i, n) in items)
-            await conn.ExecuteAsync("""
-                update agent_items set status = 'open', decided_at = null, decided_by = null, result = null where company_id = @CompanyId and agent = @Code and item_key = @Key
-                  and (status = 'done' or (status = 'dismissed' and coalesce((payload->>'count')::int, 0) < @n))
-                """, new { c.CompanyId, Code, i.Key, n });
-        foreach (var (i, _) in items) await AgentItems.PutAsync(conn, null, c.CompanyId, Code, c.RunId, i);
-        var live = items.Select(x => x.Item.Key).ToHashSet();
-        var gone = (await conn.QueryAsync<string>("select item_key from agent_items where company_id = @CompanyId and agent = @Code and status = 'open' and item_key like @tag || ':%'", new { c.CompanyId, Code, tag })).Where(k => !live.Contains(k)).ToArray();
-        if (gone.Length > 0) await AgentItems.CloseAsync(conn, null, c.CompanyId, Code, gone, "Đã đạt.");
+        await AgentItems.SyncAsync(conn, c.CompanyId, Code, c.RunId, tag + ":", items, "Đã đạt.");
         var high = items.Count(x => x.Item.Level == "high");
         return (items.Count, $"{label}: " + (items.Count == 0 ? "đạt mọi mục, khoá sổ được." : high > 0 ? $"{high} việc phải xong trước khi khoá, {items.Count - high} việc nên xem." : $"không còn việc bắt buộc, {items.Count} việc nên xem."), note);
     }
 
     /// <summary>Chứng từ gây ra mục kiểm tra, nhiều nhất 10.</summary>
-    private static async Task<List<Doc>> DocsAsync(NpgsqlConnection conn, int companyId, string key, DateTime from, DateTime to)
+    private static async Task<List<AgentDoc>> DocsAsync(NpgsqlConnection conn, int companyId, string key, DateTime from, DateTime to)
     {
         switch (key)
         {
             case "drafts":
-                return (await conn.QueryAsync<Doc>("""
+                return (await conn.QueryAsync<AgentDoc>("""
                     select id as "VoucherId", voucher_type as "Type", voucher_no as "No", coalesce(posting_date, voucher_date)::timestamp as "Date", description as "Text", total_amount_vnd as "Amount"
                     from vouchers where company_id = @companyId and status = 'draft' and coalesce(posting_date, voucher_date) between @from::date and @to::date order by total_amount_vnd desc nulls last, id limit 10
                     """, new { companyId, from, to })).ToList();
             case "partner-gl":
-                return (await conn.QueryAsync<Doc>("""
+                return (await conn.QueryAsync<AgentDoc>("""
                     select l.voucher_id as "VoucherId", l.voucher_type as "Type", l.voucher_no as "No", l.posting_date::timestamp as "Date", 'TK ' || l.account || ': ' || coalesce(l.description, '') as "Text", l.debit + l.credit as "Amount"
                     from ledger_entries l where l.company_id = @companyId and l.partner_id is null and l.posting_date <= @to::date
                       and exists (select 1 from accounts a where a.company_id = @companyId and a.track_partner and l.account like a.code || '%')
@@ -129,7 +118,7 @@ public sealed class CloseReviewAgent(Db db, PeriodEndService periodEnd, AgentAi 
                     """, new { companyId, from, to })).ToList();
             case "stock-gl":
                 var accounts = (await PeriodCloseCheckEndpoints.StockGapsAsync(conn, companyId, to)).Where(g => Math.Abs(g.Diff) >= 1).Select(g => g.Account).ToArray();
-                return (await conn.QueryAsync<Doc>("""
+                return (await conn.QueryAsync<AgentDoc>("""
                     select l.voucher_id as "VoucherId", l.voucher_type as "Type", l.voucher_no as "No", l.posting_date::timestamp as "Date", 'TK ' || l.account || ': ' || coalesce(l.description, '') as "Text", l.debit - l.credit as "Amount"
                     from ledger_entries l where l.company_id = @companyId and l.account = any(@accounts) and l.posting_date <= @to::date
                       and not exists (select 1 from stock_entries s where s.voucher_id = l.voucher_id)
@@ -137,12 +126,12 @@ public sealed class CloseReviewAgent(Db db, PeriodEndService periodEnd, AgentAi 
                     """, new { companyId, from, to, accounts })).ToList();
             case "anomalies":
                 return (await AnomalyEndpoints.FindAsync(conn, companyId, from, to)).OrderBy(a => a.Severity switch { "high" => 0, "medium" => 1, _ => 2 }).ThenByDescending(a => a.Amount).Take(10)
-                    .Select(a => new Doc(a.VoucherId, a.VoucherType, a.VoucherNo, a.VoucherDate, $"{a.RuleName}: {a.Detail}", a.Amount)).ToList();
+                    .Select(a => new AgentDoc(a.VoucherId, a.VoucherType, a.VoucherNo, a.VoucherDate, $"{a.RuleName}: {a.Detail}", a.Amount)).ToList();
             default: return [];
         }
     }
 
-    private sealed record Row(CloseReviewRules.Change Change, List<Doc> Docs, string? Reason, string Facts);
+    private sealed record Row(CloseReviewRules.Change Change, List<AgentDoc> Docs, string? Reason, string Facts);
 
     private const string Prompt = """
         Bạn giúp kế toán trưởng Việt Nam giải thích biến động doanh thu, chi phí trong tháng so với bình quân ba tháng trước, dựa vào các chứng từ lớn nhất của tài khoản.
@@ -168,7 +157,7 @@ public sealed class CloseReviewAgent(Db db, PeriodEndService periodEnd, AgentAi 
         {
             // Tăng, giảm: chứng từ lớn nhất tháng này. Thiếu: chứng từ tháng trước để biết đang thiếu khoản gì.
             var (a, b) = x.Kind == "missing" ? (from.AddMonths(-1), from.AddDays(-1)) : (from, to);
-            rows.Add(new(x, (await conn.QueryAsync<Doc>("""
+            rows.Add(new(x, (await conn.QueryAsync<AgentDoc>("""
                 select l.voucher_id as "VoucherId", l.voucher_type as "Type", l.voucher_no as "No", l.posting_date::timestamp as "Date", max(coalesce(l.description, v.description)) as "Text", sum(abs(l.debit - l.credit)) as "Amount"
                 from ledger_entries l join vouchers v on v.id = l.voucher_id where l.company_id = @CompanyId and l.account = @Account and l.voucher_type not in ('KC', 'GT') and l.posting_date between @a::date and @b::date
                 group by 1, 2, 3, 4 order by 6 desc limit 3

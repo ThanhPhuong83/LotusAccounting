@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 16/12/2026 — Agent Thuế (migration 255)
+- `TaxReviewRules` (khai bổ sung hay khai kỳ phát hiện, mức nhắc, các kỳ đã kết thúc), `TaxReviewAgent`. Chỉ dùng quy tắc, không gửi số liệu cho AI.
+- Căn cứ: khoản 5 Điều 12 Luật 108/2025/QH15, Điều 12 Nghị định 252/2026/NĐ-CP, sai sót thuế đầu vào theo Nghị định 181/2025/NĐ-CP. Tăng số phải nộp: khai bổ sung kỳ phát sinh. Thuế đầu vào làm giảm số phải nộp hoặc chỉ đổi số chuyển kỳ sau: khai kỳ phát hiện.
+- Kỳ trước khai bổ sung làm [22] kỳ sau đổi: không khai bổ sung kỳ sau, khai chênh lệch vào [37], [38] của kỳ đang khai.
+- Tách hàm dùng chung: `TaxFilingEndpoints.CreateAsync / RefreshAsync`, `TaxExtraEndpoints.VatReconcileAsync`; `AgentItems.SyncAsync` và `AgentDoc` dùng chung với agent Soát sổ.
+- 255: `tax_filings.values_at` (lúc lấy số liệu lên tờ khai), `agent_items.weight` (việc đã bỏ qua chỉ hiện lại khi nặng hơn).
+- Kiểm thử: TaxReviewRulesTests; t312, ui/erp-318. Chạy lại t298, t299, t308–t311, t034, t044, t075, t146, t155, t158; chạy agent trên dữ liệu t158, t173 (TNCN, khai tháng và quý).
+
 ## 16/12/2026 — Agent Soát sổ, khoá kỳ (không đổi CSDL)
 - `CloseReviewRules`, `CloseReviewAgent`: dùng lại `PeriodCloseCheckEndpoints.RunAsync` và `AnomalyEndpoints.FindAsync`, thêm chứng từ gây ra và cách sửa từng mục.
 - Thêm so sánh phát sinh từng tài khoản 5xx–8xx với ba tháng trước (bỏ KC, GT), khoản tháng nào cũng có mà tháng này chưa có, nhà cung cấp dịch vụ chưa có hoá đơn tháng này.

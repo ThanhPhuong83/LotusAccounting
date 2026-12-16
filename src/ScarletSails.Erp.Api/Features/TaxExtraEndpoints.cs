@@ -74,6 +74,53 @@ public static class TaxExtraEndpoints
             order by "VoucherDate", "VoucherNo", ord
             """, new { companyId, from, to })).ToList();
 
+    internal sealed record VatMonth(string Side, int Year, int Month, decimal ListVat, decimal GlVat);
+    internal sealed record VatIssue(string Side, long VoucherId, string VoucherType, string VoucherNo, DateTime VoucherDate, string? Description, decimal ListVat, decimal GlVat, string Reason);
+
+    /// <summary>So tiền thuế GTGT trên sổ cái với bảng kê mua vào, bán ra: theo tháng và từng chứng từ lệch.</summary>
+    internal static async Task<(List<VatMonth> Months, List<VatIssue> Issues, decimal Paid)> VatReconcileAsync(System.Data.IDbConnection conn, int companyId, DateTime from, DateTime to)
+    {
+        var months = new List<VatMonth>();
+        var issues = new List<VatIssue>();
+        // Chứng từ nộp thuế GTGT không phải thuế đầu ra: cộng lại vào số sổ cái, báo riêng tổng đã nộp.
+        var paid = await FinancialEndpoints.VatPaidAsync(conn, companyId, from, to);
+        foreach (var side in new[] { "out", "in" })
+        {
+            var list = await FinancialEndpoints.VatRows(conn, companyId, side, from, to);
+            var (acc, sign) = side == "out" ? ("33311%", "l.credit_account like @acc then l.amount_vnd when l.debit_account like @acc then -l.amount_vnd")
+                : ("133%", "l.debit_account like @acc then l.amount_vnd when l.credit_account like @acc then -l.amount_vnd");
+            var gl = (await conn.QueryAsync<GlVat>($"""
+                select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.posting_date::timestamp as "VoucherDate",
+                       v.description as "Description", sum(case when {sign} else 0 end) as "Vat"
+                from vouchers v join voucher_lines l on l.voucher_id = v.id
+                where v.company_id = @companyId and v.status = 'posted' and v.voucher_type not in ('KT', 'KC'{(side == "out" ? ", 'NT'" : "")})
+                  and v.posting_date between @from::date and @to::date and (l.debit_account like @acc or l.credit_account like @acc)
+                  -- Phiếu chuyển thuế không được khấu trừ khỏi TK 133 (244): không phải hoá đơn mua vào.
+                  and not exists(select 1 from vat_nondeductible_vouchers n where n.voucher_id = v.id)
+                group by v.id having sum(case when {sign} else 0 end) <> 0
+                """, new { companyId, acc, from = from.Date, to = to.Date }))
+                .Select(x => side == "out" && paid.TryGetValue(x.VoucherId, out var p) ? x with { Vat = x.Vat + p } : x).Where(x => x.Vat != 0).ToList();
+            // Cả hai bên xếp tháng theo ngày hạch toán (bảng kê mang ngày chứng từ, có thể khác tháng).
+            var postedOn = (await conn.QueryAsync<(long Id, DateTime Date)>("select id, posting_date::timestamp from vouchers where id = any(@ids)",
+                new { ids = list.Select(x => x.VoucherId).Distinct().ToArray() })).ToDictionary(x => x.Id, x => x.Date);
+            var listMonths = list.Select(x => (postedOn[x.VoucherId].Year, postedOn[x.VoucherId].Month, x.Vat)).ToList();
+            var listBy = list.GroupBy(x => x.VoucherId).ToDictionary(g => g.Key, g => (Row: g.First(), Vat: g.Sum(x => x.Vat)));
+            var glBy = gl.ToDictionary(x => x.VoucherId);
+            foreach (var id in listBy.Keys.Union(glBy.Keys))
+            {
+                var lv = listBy.TryGetValue(id, out var l) ? l.Vat : 0;
+                var gv = glBy.TryGetValue(id, out var g) ? g.Vat : 0;
+                if (lv == gv) continue;
+                issues.Add(new(side, id, g?.VoucherType ?? l.Row.VoucherType, g?.VoucherNo ?? l.Row.VoucherNo, g?.VoucherDate ?? l.Row.VoucherDate, g?.Description ?? l.Row.Description, lv, gv,
+                    lv == 0 ? "Có hạch toán thuế nhưng không lên bảng kê" : gv == 0 ? "Có trên bảng kê nhưng sổ cái không có thuế" : "Tiền thuế sổ cái khác bảng kê"));
+            }
+            foreach (var m in listMonths.Select(x => (x.Year, x.Month)).Union(gl.Select(x => (x.VoucherDate.Year, x.VoucherDate.Month))))
+                months.Add(new(side, m.Year, m.Month, listMonths.Where(x => x.Year == m.Year && x.Month == m.Month).Sum(x => x.Vat),
+                    gl.Where(x => x.VoucherDate.Year == m.Year && x.VoucherDate.Month == m.Month).Sum(x => x.Vat)));
+        }
+        return (months, issues, paid.Values.Sum());
+    }
+
     public static void Map(RouteGroupBuilder api)
     {
         var t = api.MapGroup("/tax").RequireAuthorization().CompanyScope();
@@ -84,54 +131,17 @@ public static class TaxExtraEndpoints
             if (from.Date > to.Date) throw new ErpException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày.");
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            var months = new List<object>();
-            var issues = new List<object>();
-            // Chứng từ nộp thuế GTGT không phải thuế đầu ra: cộng lại vào số sổ cái, báo riêng tổng đã nộp.
-            var paid = await FinancialEndpoints.VatPaidAsync(conn, companyId, from, to);
-            foreach (var side in new[] { "out", "in" })
+            var r = await VatReconcileAsync(conn, companyId, from, to);
+            return Results.Ok(new
             {
-                var list = await FinancialEndpoints.VatRows(conn, companyId, side, from, to);
-                var (acc, sign) = side == "out" ? ("33311%", "l.credit_account like @acc then l.amount_vnd when l.debit_account like @acc then -l.amount_vnd")
-                    : ("133%", "l.debit_account like @acc then l.amount_vnd when l.credit_account like @acc then -l.amount_vnd");
-                var gl = (await conn.QueryAsync<GlVat>($"""
-                    select v.id as "VoucherId", v.voucher_type as "VoucherType", v.voucher_no as "VoucherNo", v.posting_date::timestamp as "VoucherDate",
-                           v.description as "Description", sum(case when {sign} else 0 end) as "Vat"
-                    from vouchers v join voucher_lines l on l.voucher_id = v.id
-                    where v.company_id = @companyId and v.status = 'posted' and v.voucher_type not in ('KT', 'KC'{(side == "out" ? ", 'NT'" : "")})
-                      and v.posting_date between @from::date and @to::date and (l.debit_account like @acc or l.credit_account like @acc)
-                      -- Phiếu chuyển thuế không được khấu trừ khỏi TK 133 (244): không phải hoá đơn mua vào.
-                      and not exists(select 1 from vat_nondeductible_vouchers n where n.voucher_id = v.id)
-                    group by v.id having sum(case when {sign} else 0 end) <> 0
-                    """, new { companyId, acc, from = from.Date, to = to.Date }))
-                    .Select(x => side == "out" && paid.TryGetValue(x.VoucherId, out var p) ? x with { Vat = x.Vat + p } : x).Where(x => x.Vat != 0).ToList();
-                // Cả hai bên xếp tháng theo ngày hạch toán (bảng kê mang ngày chứng từ, có thể khác tháng).
-                var postedOn = (await conn.QueryAsync<(long Id, DateTime Date)>("select id, posting_date::timestamp from vouchers where id = any(@ids)",
-                    new { ids = list.Select(x => x.VoucherId).Distinct().ToArray() })).ToDictionary(x => x.Id, x => x.Date);
-                var listMonths = list.Select(x => (postedOn[x.VoucherId].Year, postedOn[x.VoucherId].Month, x.Vat)).ToList();
-                var listBy = list.GroupBy(x => x.VoucherId).ToDictionary(g => g.Key, g => (Row: g.First(), Vat: g.Sum(x => x.Vat)));
-                var glBy = gl.ToDictionary(x => x.VoucherId);
-                foreach (var id in listBy.Keys.Union(glBy.Keys))
+                months = r.Months.Select(m => new { side = m.Side, year = m.Year, month = m.Month, list_vat = m.ListVat, gl_vat = m.GlVat }),
+                issues = r.Issues.Select(x => new
                 {
-                    var lv = listBy.TryGetValue(id, out var l) ? l.Vat : 0;
-                    var gv = glBy.TryGetValue(id, out var g) ? g.Vat : 0;
-                    if (lv == gv) continue;
-                    issues.Add(new
-                    {
-                        side, voucher_id = id, voucher_type = g?.VoucherType ?? l.Row.VoucherType, voucher_no = g?.VoucherNo ?? l.Row.VoucherNo,
-                        voucher_date = g?.VoucherDate ?? l.Row.VoucherDate, description = g?.Description ?? l.Row.Description,
-                        list_vat = lv, gl_vat = gv, diff = gv - lv,
-                        reason = lv == 0 ? "Có hạch toán thuế nhưng không lên bảng kê" : gv == 0 ? "Có trên bảng kê nhưng sổ cái không có thuế" : "Tiền thuế sổ cái khác bảng kê",
-                    });
-                }
-                foreach (var m in listMonths.Select(x => (x.Year, x.Month)).Union(gl.Select(x => (x.VoucherDate.Year, x.VoucherDate.Month))))
-                    months.Add(new
-                    {
-                        side, year = m.Year, month = m.Month,
-                        list_vat = listMonths.Where(x => x.Year == m.Year && x.Month == m.Month).Sum(x => x.Vat),
-                        gl_vat = gl.Where(x => x.VoucherDate.Year == m.Year && x.VoucherDate.Month == m.Month).Sum(x => x.Vat),
-                    });
-            }
-            return Results.Ok(new { months, issues, vat_paid = paid.Values.Sum() });
+                    side = x.Side, voucher_id = x.VoucherId, voucher_type = x.VoucherType, voucher_no = x.VoucherNo, voucher_date = x.VoucherDate, description = x.Description, list_vat = x.ListVat, gl_vat = x.GlVat,
+                    diff = x.GlVat - x.ListVat, reason = x.Reason,
+                }),
+                vat_paid = r.Paid,
+            });
         }).RequirePerm(Perm.ReportView);
 
         // ---- Thuế TNDN tạm tính theo quý: luỹ kế từ đầu năm (lợi nhuận kế toán trước thuế B02 chỉ tiêu 50) × thuế suất − số đã ghi nhận.

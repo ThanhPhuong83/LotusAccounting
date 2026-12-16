@@ -46,7 +46,7 @@ Lưu các tờ khai thuế đã lập theo kỳ: 01/GTGT (khấu trừ) và 05/K
 4. Nộp xong, bấm Đánh dấu đã nộp, nhập Ngày nộp, Mã giao dịch điện tử, Ghi chú, rồi Xác nhận đã nộp.
 
 # Lập tờ khai bổ sung
-1. Mở tờ khai lần sau cùng đã nộp. Dòng "Số liệu sổ sách hiện khác tờ khai này" báo có thay đổi sau khi nộp.
+1. Mở tờ khai lần sau cùng đã nộp. Dòng "Số liệu sổ sách hiện khác tờ khai này" báo có thay đổi sau khi nộp. Bật agent Thuế ở [[ai/agents]] để được báo tự động, kèm chứng từ đã đổi.
 2. Bấm Lập tờ khai bổ sung. Bảng Chênh lệch so với lần khai trước cho biết Số đã kê khai, Số điều chỉnh, Chênh lệch từng chỉ tiêu.
 3. Kiểm tra, tải XML, nộp rồi đánh dấu đã nộp như lần đầu.
 

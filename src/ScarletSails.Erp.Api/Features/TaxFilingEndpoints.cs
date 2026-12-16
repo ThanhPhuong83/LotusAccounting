@@ -33,7 +33,7 @@ public static class TaxFilingEndpoints
     private static Dictionary<string, decimal> Values(string json) => JsonSerializer.Deserialize<Dictionary<string, decimal>>(json) ?? [];
 
     /// <summary>Tính số liệu tờ khai của kỳ từ sổ sách (01/GTGT) hoặc bảng lương chi tiết nhân viên (05/KK-TNCN).</summary>
-    private static async Task<(Dictionary<string, decimal> Values, List<string> Warnings)> Compute(NpgsqlConnection conn, Db db, int companyId, string form,
+    internal static async Task<(Dictionary<string, decimal> Values, List<string> Warnings)> Compute(NpgsqlConnection conn, Db db, int companyId, string form,
         string kind, int year, int period)
     {
         var (from, to) = TaxFilingRules.Range(kind, year, period);
@@ -60,6 +60,50 @@ public static class TaxFilingEndpoints
         var warnings = new List<string>();
         if (missing.Count > 0) warnings.Add($"Tháng {string.Join(", ", missing)} chỉ có bảng lương theo bộ phận — không có trong tờ khai.");
         return (values, warnings);
+    }
+
+    /// <summary>Lập tờ khai nháp: lần đầu nếu kỳ chưa có; bổ sung lần n nếu lần khai sau cùng đã nộp (màn Khai thuế và agent Thuế dùng chung).</summary>
+    internal static async Task<(int Id, int Version)> CreateAsync(NpgsqlConnection conn, Db db, int companyId, int userId, string form, string? periodKind, int year, int period)
+    {
+        if (!TaxFilingRules.Forms.Contains(form)) throw new ErpException("Mẫu tờ khai không hợp lệ (01/GTGT, 05/KK-TNCN).");
+        var kind = periodKind?.Trim().ToUpperInvariant() ?? "";
+        TaxFilingRules.Range(kind, year, period);
+        await using var tx = await conn.BeginTransactionAsync();
+        await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('tax-filing:' || @companyId))", new { companyId }, tx);
+        // Một loại kỳ cho mỗi năm của mỗi mẫu (khai tháng hoặc quý).
+        var otherKind = await conn.ExecuteScalarAsync<bool>("""
+            select exists(select 1 from tax_filings where company_id = @companyId and form = @form and year = @year and period_kind <> @kind)
+            """, new { companyId, form, year, kind }, tx);
+        if (otherKind) throw new ErpException($"Năm {year} đã khai {form} theo {(kind == "M" ? "quý" : "tháng")} — không lập theo {(kind == "M" ? "tháng" : "quý")}.");
+        var last = await conn.QuerySingleOrDefaultAsync<(int Version, string Status)?>("""
+            select version, status from tax_filings where company_id = @companyId and form = @form and period_kind = @kind and year = @year and period = @period
+            order by version desc limit 1
+            """, new { companyId, form, kind, year, period }, tx);
+        if (last is { Status: "draft" })
+            throw new ErpException($"{form} {TaxFilingRules.Label(kind, year, period)} đang có tờ khai {TaxFilingRules.VersionLabel(last.Value.Version).ToLowerInvariant()} chưa nộp — cập nhật số liệu tờ khai đó.", 409);
+        var version = last is null ? 0 : last.Value.Version + 1;
+        var (values, warnings) = await Compute(conn, db, companyId, form, kind, year, period);
+        var id = await conn.ExecuteScalarAsync<int>("""
+            insert into tax_filings(company_id, form, period_kind, year, period, version, values, warnings, created_by)
+            values (@companyId, @form, @kind, @year, @period, @version, @values::jsonb, @warnings::jsonb, @u) returning id
+            """, new { companyId, form, kind, year, period, version, values = JsonSerializer.Serialize(values), warnings = JsonSerializer.Serialize(warnings),
+                u = userId }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "create", "tax_filings", id,
+            $"{form} {TaxFilingRules.Label(kind, year, period)} {TaxFilingRules.VersionLabel(version)}");
+        await tx.CommitAsync();
+        return (id, version);
+    }
+
+    /// <summary>Lấy lại số liệu sổ sách cho tờ khai nháp.</summary>
+    internal static async Task RefreshAsync(NpgsqlConnection conn, Db db, int companyId, int id)
+    {
+        await using var tx = await conn.BeginTransactionAsync();
+        var r = await LoadRow(conn, tx, companyId, id);
+        if (r.Status != "draft") throw new ErpException("Tờ khai đã nộp không cập nhật số liệu — lập tờ khai bổ sung.", 409);
+        var (values, warnings) = await Compute(conn, db, companyId, r.Form, r.PeriodKind, r.Year, r.Period);
+        await conn.ExecuteAsync("update tax_filings set values = @values::jsonb, warnings = @warnings::jsonb, values_at = now(), updated_at = now() where id = @id",
+            new { id, values = JsonSerializer.Serialize(values), warnings = JsonSerializer.Serialize(warnings) }, tx);
+        await tx.CommitAsync();
     }
 
     private static object Out(Row r) => new
@@ -134,33 +178,8 @@ public static class TaxFilingEndpoints
         g.MapPost("", async (HttpContext ctx, Db db, TaxFilingCreateInput i) =>
         {
             var companyId = ctx.CompanyId();
-            if (!TaxFilingRules.Forms.Contains(i.Form)) throw new ErpException("Mẫu tờ khai không hợp lệ (01/GTGT, 05/KK-TNCN).");
-            var kind = i.PeriodKind?.Trim().ToUpperInvariant() ?? "";
-            TaxFilingRules.Range(kind, i.Year, i.Period);
             await using var conn = await db.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('tax-filing:' || @companyId))", new { companyId }, tx);
-            // Một loại kỳ cho mỗi năm của mỗi mẫu (khai tháng hoặc quý).
-            var otherKind = await conn.ExecuteScalarAsync<bool>("""
-                select exists(select 1 from tax_filings where company_id = @companyId and form = @Form and year = @Year and period_kind <> @kind)
-                """, new { companyId, i.Form, i.Year, kind }, tx);
-            if (otherKind) throw new ErpException($"Năm {i.Year} đã khai {i.Form} theo {(kind == "M" ? "quý" : "tháng")} — không lập theo {(kind == "M" ? "tháng" : "quý")}.");
-            var last = await conn.QuerySingleOrDefaultAsync<(int Version, string Status)?>("""
-                select version, status from tax_filings where company_id = @companyId and form = @Form and period_kind = @kind and year = @Year and period = @Period
-                order by version desc limit 1
-                """, new { companyId, i.Form, kind, i.Year, i.Period }, tx);
-            if (last is { Status: "draft" })
-                throw new ErpException($"{i.Form} {TaxFilingRules.Label(kind, i.Year, i.Period)} đang có tờ khai {TaxFilingRules.VersionLabel(last.Value.Version).ToLowerInvariant()} chưa nộp — cập nhật số liệu tờ khai đó.", 409);
-            var version = last is null ? 0 : last.Value.Version + 1;
-            var (values, warnings) = await Compute(conn, db, companyId, i.Form, kind, i.Year, i.Period);
-            var id = await conn.ExecuteScalarAsync<int>("""
-                insert into tax_filings(company_id, form, period_kind, year, period, version, values, warnings, created_by)
-                values (@companyId, @Form, @kind, @Year, @Period, @version, @values::jsonb, @warnings::jsonb, @u) returning id
-                """, new { companyId, i.Form, kind, i.Year, i.Period, version, values = JsonSerializer.Serialize(values), warnings = JsonSerializer.Serialize(warnings),
-                    u = ctx.UserId() }, tx);
-            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "tax_filings", id,
-                $"{i.Form} {TaxFilingRules.Label(kind, i.Year, i.Period)} {TaxFilingRules.VersionLabel(version)}");
-            await tx.CommitAsync();
+            var (id, version) = await CreateAsync(conn, db, companyId, ctx.UserId(), i.Form, i.PeriodKind, i.Year, i.Period);
             return Results.Ok(new { id, version });
         }).RequirePerm(Perm.VoucherPost);
 
@@ -168,13 +187,7 @@ public static class TaxFilingEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            var r = await LoadRow(conn, tx, companyId, id);
-            if (r.Status != "draft") throw new ErpException("Tờ khai đã nộp không cập nhật số liệu — lập tờ khai bổ sung.", 409);
-            var (values, warnings) = await Compute(conn, db, companyId, r.Form, r.PeriodKind, r.Year, r.Period);
-            await conn.ExecuteAsync("update tax_filings set values = @values::jsonb, warnings = @warnings::jsonb, updated_at = now() where id = @id",
-                new { id, values = JsonSerializer.Serialize(values), warnings = JsonSerializer.Serialize(warnings) }, tx);
-            await tx.CommitAsync();
+            await RefreshAsync(conn, db, companyId, id);
             return Results.Ok();
         }).RequirePerm(Perm.VoucherPost);
 

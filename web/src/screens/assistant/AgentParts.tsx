@@ -9,8 +9,8 @@ import type { AgentItem } from './AgentScreen';
 
 // Phần riêng của từng agent: ô cấu hình, nội dung và nút duyệt của từng loại việc.
 
-/** Loại việc duyệt được bằng một nút, không cần nhập gì thêm: nhãn nút. */
-export const APPROVE: Record<string, string> = { review: 'Ghi sổ' };
+/** Loại việc duyệt được bằng một nút, không cần nhập gì thêm: nhãn nút. Đều cần quyền ghi sổ chứng từ. */
+export const APPROVE: Record<string, string> = { review: 'Ghi sổ', taxfile: 'Lập tờ khai nháp', taxrefresh: 'Cập nhật số liệu tờ khai', taxamend: 'Lập tờ khai bổ sung' };
 
 type Config = Record<string, unknown>;
 type Wh = { id: number; code: string; name: string; is_active: boolean };
@@ -26,6 +26,7 @@ function useWarehouses() {
 export function AgentConfigFields({ code, mode, config, onChange }: { code: string; mode: string; config: Config; onChange: (c: Config) => void }) {
   if (code === 'invoice-post') return <InvoicePostConfig mode={mode} config={config} onChange={onChange} />;
   if (code === 'close-review') return <CloseConfig config={config} onChange={onChange} />;
+  if (code === 'tax-review') return <TaxConfig config={config} onChange={onChange} />;
   if (code === 'debt-collect') return <DebtConfig config={config} onChange={onChange} />;
   if (code === 'bank-match') return <BankConfig mode={mode} config={config} onChange={onChange} />;
   return null;
@@ -78,6 +79,16 @@ function CloseConfig({ config, onChange }: { config: Config; onChange: (c: Confi
   );
 }
 
+function TaxConfig({ config, onChange }: { config: Config; onChange: (c: Config) => void }) {
+  const set = (p: Config) => onChange({ ...config, ...p });
+  return (
+    <>
+      <label className="fld"><span>Nhắc trước hạn (ngày)</span><input className="inp" type="number" min={3} max={30} value={(config.warn_days as number) ?? 7} onChange={(e) => set({ warn_days: Number(e.target.value) })} /></label>
+      <label className="fld"><span>So lại tờ khai đã nộp (tháng gần đây)</span><input className="inp" type="number" min={3} max={60} value={(config.look_back_months as number) ?? 12} onChange={(e) => set({ look_back_months: Number(e.target.value) })} /></label>
+    </>
+  );
+}
+
 function DebtConfig({ config, onChange }: { config: Config; onChange: (c: Config) => void }) {
   const set = (p: Config) => onChange({ ...config, ...p });
   return (
@@ -100,7 +111,7 @@ export function AgentItemBody({ item, busy, onApprove }: { item: AgentItem; busy
       <div className="small">Đường dẫn trong thư (kiểm tra người gửi trước khi mở): {links.map((u) => <div key={u} className="agent-link"><a href={u} target="_blank" rel="noopener noreferrer nofollow">{u}</a></div>)}</div>
     );
   }
-  if (item.kind === 'check' || item.kind === 'bills') return <DocList docs={item.payload.docs as DocRef[] | undefined} />;
+  if (['check', 'bills', 'taxcheck', 'taxamend'].includes(item.kind)) return <DocList docs={item.payload.docs as DocRef[] | undefined} />;
   if (item.kind === 'change') return <Changes rows={item.payload.rows as ChangeRow[]} />;
   if (item.kind === 'debt' && item.status === 'open') return <DebtItem key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   if (item.kind === 'bank' && item.status === 'open') return <BankLines key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;

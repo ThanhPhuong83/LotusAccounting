@@ -146,6 +146,13 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 3. Xem thêm tài khoản doanh thu, chi phí biến động nhiều so với ba tháng trước, và nhà cung cấp dịch vụ tháng nào cũng có hoá đơn mà tháng này chưa thấy.
 4. Sửa xong, lượt chạy sau việc tự đóng. Agent không sửa số liệu và không khoá sổ.
 
+# Agent Thuế
+1. Trong Cấu hình, đặt Nhắc trước hạn và So lại tờ khai đã nộp. Kỳ khai tháng hoặc quý lấy theo [[sys/settings]].
+2. Kỳ vừa kết thúc chưa có tờ khai: agent nhắc theo hạn nộp và soát trước thuế GTGT. Nội dung soát: sổ cái lệch bảng kê, hoá đơn chưa hạch toán, hoá đơn còn nháp, hoá đơn trả tiền mặt, nhà cung cấp rủi ro, hoá đơn trùng.
+3. Sửa xong các chứng từ rồi bấm Lập tờ khai nháp. Số liệu đổi sau khi lập thì bấm Cập nhật số liệu tờ khai. Nộp xong, đánh dấu đã nộp ở [[tax/filings]].
+4. Tờ khai đã nộp mà sổ sách nay khác: đọc cách xử lý ghi ở việc. Tăng số phải nộp: bấm Lập tờ khai bổ sung. Thuế đầu vào làm giảm số phải nộp hoặc chỉ đổi số chuyển kỳ sau: khai vào kỳ đang khai, không khai bổ sung kỳ cũ.
+5. Tiền thuế: nhắc khoản sắp đến hạn, quá hạn, tiền đã nộp chưa ghi kỳ ở [[tax/payments]], thuế TNDN tạm tính chưa ghi nhận ở [[tax/cit]].
+
 # Xử lý việc chờ
 1. Mở thẻ Việc chờ. Việc quan trọng nằm trên.
 2. Thư chỉ có đường dẫn: kiểm tra người gửi, mở đường dẫn, tải tệp XML, rồi tải lên [[purchase/input-invoices]].
@@ -155,7 +162,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 6. Hoá đơn chưa được hạch toán: đọc lý do, bấm Mở màn để xử lý ở [[purchase/input-invoices]].
 7. Sao kê còn dòng chưa có chứng từ: dòng đủ căn cứ được chọn sẵn. Soát tài khoản, đối tượng các dòng khác rồi chọn, bấm Lập và ghi sổ. Dòng đúng hoá đơn được đối trừ công nợ luôn.
 8. Khách nợ quá hạn: bấm Gửi thư nhắc (sửa lời nhắn, xem mẫu thư rồi bấm Gửi thư), Tạo việc gọi điện, hoặc Ghi lời hẹn trả. Có lời hẹn thì agent chờ đến ngày hẹn.
-9. Không cần làm: bấm Bỏ qua. Việc đã bỏ qua không hiện lại ở lượt sau.
+9. Không cần làm: bấm Bỏ qua. Việc đã bỏ qua không hiện lại ở lượt sau; việc soát sổ và thuế hiện lại nếu nặng hơn.
 
 # Các ô / cột chính
 - Đã xem, Tự làm, Chờ người, Lỗi: số việc của một lượt chạy.
@@ -174,9 +181,12 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Thu hồi công nợ: chỉ xét tài khoản 131. Khách vừa được nhắc, kể cả thư nhắc tự động, thì không đề xuất lại trong số ngày đã đặt, trừ khi vừa thất hẹn.
 - Lời nhắn do AI viết mà có con số không nằm trong số liệu thì bị bỏ, dùng lời nhắn soạn sẵn.
 - Soát sổ: dùng cùng các mục kiểm tra với màn khoá sổ. Biến động chỉ so khi đã có đủ ba tháng trước. Việc đã bỏ qua hiện lại nếu số lượng tăng lên.
+- Thuế: so tờ khai đã nộp lần sau cùng với số liệu sổ sách hiện tại, kèm chứng từ thêm hoặc sửa sau khi lập tờ khai. Kỳ cũ chưa có tờ khai chỉ báo khi đơn vị đã lưu tờ khai của kỳ trước đó trên phần mềm.
+- Thuế: quá 5 năm từ hạn nộp tờ khai thì không đề xuất khai bổ sung. Tiền chậm nộp là số tạm tính.
 - Người chịu quyền bị khoá, mất quyền hoặc không còn vào đơn vị: agent tự tắt và ghi lý do.
 
 # Lưu ý
+! Agent Thuế chỉ lập tờ khai nháp khi bạn bấm. Nộp tờ khai, nộp tiền vẫn làm trên trang của cơ quan thuế.
 ! Phần mềm không tự mở đường dẫn trong thư. Thư giả mạo hoá đơn khá phổ biến, hãy kiểm tra người gửi trước khi mở.
 ! Bấm Dừng tất cả để huỷ lượt đang chạy và tắt lịch của mọi agent trong đơn vị.
 ! Chữ ký số được kiểm là nội dung chưa bị sửa và chứng thư ghi đúng mã số thuế người bán. Phần mềm chưa kiểm chứng thư còn hiệu lực hay đã thu hồi.
@@ -184,7 +194,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Chọn Giữ nguyên thư thì hộp thư không bị thay đổi gì.
 
 # Liên quan
-- [[purchase/input-invoices]], [[purchase/xml-import]], [[cash/bank-reconcile]], [[ar/aging]], [[ar/reminders]], [[gl/periods]], [[gl/close-checklist]], [[ai/anomalies]], [[ai/admin]].`;
+- [[purchase/input-invoices]], [[purchase/xml-import]], [[cash/bank-reconcile]], [[ar/aging]], [[ar/reminders]], [[gl/periods]], [[gl/close-checklist]], [[tax/filings]], [[tax/vat-return]], [[tax/payments]], [[ai/anomalies]], [[ai/admin]].`;
 
 g['ai/my-machine'] = `# Màn này dùng để làm gì
 Chạy trợ lý AI bằng tài khoản Claude hoặc ChatGPT của chính bạn, qua chương trình đặt trên máy của bạn, thay cho nhà cung cấp AI của đơn vị. Dùng cho hỏi đáp số liệu, nhận xét tài chính, hộp hướng dẫn và đọc ảnh phiếu nhập kho (cả viết tay).

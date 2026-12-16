@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 16/12/2026 — Agent thuế
+- Agent mới nhắc lập, nộp tờ khai thuế GTGT, TNCN theo hạn nộp; soát trước thuế GTGT của kỳ: sổ cái lệch bảng kê, hoá đơn chưa hạch toán, còn nháp, chưa có số, trả tiền mặt, nhà cung cấp rủi ro, hoá đơn trùng.
+- Tờ khai đã nộp mà sổ sách nay khác: báo kèm chứng từ đã đổi, cho biết phải khai bổ sung kỳ cũ hay khai vào kỳ đang khai, tiền chậm nộp tạm tính.
+- Nhắc tiền thuế sắp đến hạn, quá hạn, đã nộp chưa ghi kỳ, thuế TNDN tạm tính chưa ghi nhận.
+- Lập tờ khai nháp, cập nhật số liệu, lập tờ khai bổ sung ngay từ việc chờ. Agent không nộp tờ khai, không ghi sổ.
+
 ## 16/12/2026 — Agent soát sổ, khoá kỳ
 - Agent mới soát tháng trước và tháng này trước khi khoá sổ: mỗi mục chưa đạt kèm chứng từ gây ra và cách sửa; sửa xong việc tự đóng.
 - Nêu tài khoản doanh thu, chi phí biến động nhiều so với ba tháng trước, khoản thường xuyên mà tháng này chưa có, nhà cung cấp dịch vụ chưa gửi hoá đơn.

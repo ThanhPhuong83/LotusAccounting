@@ -49,6 +49,9 @@ public sealed record AgentDecision(string Result, long? VoucherId = null)
 
 public sealed record AgentItem(string Kind, string Key, string Level, string Title, string? Detail = null, decimal? Amount = null, string? Route = null, object? Payload = null, long? VoucherId = null);
 
+/// <summary>Chứng từ, hoá đơn kèm theo một việc của agent.</summary>
+public sealed record AgentDoc(long? VoucherId, string? Type, string? No, DateTime? Date, string? Text, decimal? Amount);
+
 /// <summary>Việc agent để lại cho người: ghi / cập nhật theo khoá, không làm sống lại việc đã bỏ qua hoặc đã xong.</summary>
 public static class AgentItems
 {
@@ -68,6 +71,27 @@ public static class AgentItems
             companyId, agent, runId, i.Kind, key = i.Key, i.Level, i.VoucherId, title = AgentRules.Cut(i.Title, 500), detail = i.Detail is null ? null : AgentRules.Cut(i.Detail, 4000), i.Amount, i.Route,
             payload = JsonSerializer.Serialize(i.Payload ?? new { }, Json),
         }, tx) is not null;
+
+    /// <summary>
+    /// Agent soát toàn bộ mỗi lượt: ghi các việc đang có, đóng việc không còn (trong nhóm khoá bắt đầu bằng <paramref name="prefix"/>). Việc đã xong mà lại có thì mở lại;
+    /// việc người dùng bỏ qua chỉ mở lại khi mức độ (Count) tăng.
+    /// </summary>
+    public static async Task SyncAsync(IDbConnection conn, int companyId, string agent, long runId, string prefix, IReadOnlyList<(AgentItem Item, decimal Count)> items, string doneText)
+    {
+        foreach (var (i, n) in items)
+        {
+            await conn.ExecuteAsync("""
+                update agent_items set status = 'open', decided_at = null, decided_by = null, result = null where company_id = @companyId and agent = @agent and item_key = @Key
+                  and (status = 'done' or (status = 'dismissed' and weight < @n))
+                """, new { companyId, agent, i.Key, n });
+            await PutAsync(conn, null, companyId, agent, runId, i);
+            await conn.ExecuteAsync("update agent_items set weight = @n where company_id = @companyId and agent = @agent and item_key = @Key and status = 'open'", new { companyId, agent, i.Key, n });
+        }
+        var live = items.Select(x => x.Item.Key).ToHashSet();
+        var gone = (await conn.QueryAsync<string>("select item_key from agent_items where company_id = @companyId and agent = @agent and status = 'open' and starts_with(item_key, @prefix)", new { companyId, agent, prefix }))
+            .Where(k => !live.Contains(k)).ToArray();
+        if (gone.Length > 0) await CloseAsync(conn, null, companyId, agent, gone, doneText);
+    }
 
     /// <summary>Việc đã tự hết (người dùng xử lý ở màn khác): đóng lại.</summary>
     public static Task<int> CloseAsync(IDbConnection conn, IDbTransaction? tx, int companyId, string agent, string[] keys, string result)

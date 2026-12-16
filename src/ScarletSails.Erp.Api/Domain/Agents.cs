@@ -11,7 +11,7 @@ public sealed record AgentInfo(string Code, string Name, string Description, str
 public static class AgentRules
 {
     public const string Suggest = "suggest", Draft = "draft", Auto = "auto";
-    public const string InvoiceFetch = "invoice-fetch", InvoicePost = "invoice-post", BankMatch = "bank-match", DebtCollect = "debt-collect", CloseReview = "close-review";
+    public const string InvoiceFetch = "invoice-fetch", InvoicePost = "invoice-post", BankMatch = "bank-match", DebtCollect = "debt-collect", CloseReview = "close-review", TaxReview = "tax-review";
 
     public static readonly AgentInfo[] All =
     [
@@ -24,6 +24,8 @@ public static class AgentRules
         new(DebtCollect, "Thu hồi công nợ", "Xếp khách có khoản quá hạn theo mức cần nhắc, viết sẵn lời nhắn trong thư, theo dõi lời hẹn trả. Không tự gửi thư: bạn xem rồi mới gửi.",
             [Perm.ReportView], [Suggest], 1440),
         new(CloseReview, "Soát sổ, khoá kỳ", "Soát tháng trước và tháng này trước khi khoá sổ: nêu chứng từ gây lỗi, cách sửa, tài khoản biến động bất thường, hoá đơn dịch vụ còn thiếu. Không sửa số liệu, không khoá sổ.",
+            [Perm.ReportView, Perm.VoucherView], [Suggest], 1440),
+        new(TaxReview, "Thuế", "Nhắc lập và nộp tờ khai, soát thuế GTGT trước khi nộp, so tờ khai đã nộp với sổ sách để biết phải khai bổ sung, nhắc tiền thuế đến hạn. Không nộp tờ khai, không ghi sổ.",
             [Perm.ReportView, Perm.VoucherView], [Suggest], 1440),
     ];
 

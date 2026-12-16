@@ -4,6 +4,7 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { confirmDialog, Dialog, Spinner, toast } from '../../components/ui';
 import { errorText, get, post, put } from '../../lib/api';
 import { fmtDateTime, fmtMoney } from '../../lib/format';
+import { can } from '../../lib/session';
 import { openDoc } from './agentLinks';
 import { AgentMailboxes } from './AgentMailboxes';
 import { AgentConfigFields, AgentItemBody, APPROVE } from './AgentParts';
@@ -222,7 +223,7 @@ function Items({ agents, onChanged }: { agents: AgentView[]; onChanged: () => vo
           </div>
           {status === 'open' && (
             <div className="agent-item-acts">
-              {APPROVE[i.kind] && <button className="btn btn-sm btn-primary" disabled={busy === i.id} onClick={() => void approve(i, null)}>{APPROVE[i.kind]}</button>}
+              {APPROVE[i.kind] && <button className="btn btn-sm btn-primary" disabled={busy === i.id || !can('voucher.post')} title={can('voucher.post') ? '' : 'Cần quyền ghi sổ chứng từ'} onClick={() => void approve(i, null)}>{APPROVE[i.kind]}</button>}
               {i.route && <button className="btn btn-sm" onClick={() => { window.location.hash = `#/${i.route}`; }}><ExternalLink size={13} /> Mở màn</button>}
               <button className="btn btn-sm" onClick={() => void dismiss([i.id])}>Bỏ qua</button>
             </div>)}
