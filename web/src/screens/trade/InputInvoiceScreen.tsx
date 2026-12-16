@@ -3,7 +3,7 @@ import { EyeOff, FileCheck2, FilePlus2, RefreshCw, RotateCcw, Trash2, Upload } f
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { DateInput } from '../../components/inputs';
 import { confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, post, uploadMany } from '../../lib/api';
+import { del, errorText, get, openPdf, post, uploadMany } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
 import { fmtMoney, isoToday, isoYearStart } from '../../lib/format';
 import { can } from '../../lib/session';
@@ -16,7 +16,7 @@ type Status = 'missing' | 'pending' | 'diff' | 'dup' | 'booked' | 'ignored';
 type Booked = { voucher_id: number; voucher_type: string; voucher_no: string; net: number; vat: number };
 type Row = {
   id: number; seller_tax_code: string; seller_name: string; partner_id: number | null; invoice_series: string; invoice_no: string; invoice_date: string | null;
-  currency: string; net_amount: number; vat_amount: number; total_amount: number; source: string; note: string | null; file_name: string | null;
+  currency: string; net_amount: number; vat_amount: number; total_amount: number; source: string; files: number; note: string | null; file_name: string | null;
   status: Status; booked: Booked[]; booked_net: number; booked_vat: number;
   /** Người bán nằm trong danh sách NCC có rủi ro về thuế (hoá đơn từ ngày thông báo). */
   risk: string | null;
@@ -103,6 +103,14 @@ export function InputInvoiceScreen() {
       toast(errorText(e), 'error');
     }
   }
+  /** Bản PDF đi cùng hoá đơn (agent lấy từ hộp thư). */
+  async function openFiles(r: Row) {
+    try {
+      for (const f of await get<{ id: number; name: string }[]>(`/input-invoices/${r.id}/files`)) await openPdf(`/input-invoices/files/${f.id}`, f.name);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
   async function receive(r: Row) {
     try {
       const s = await get<ReceiptPrefill & { message: string | null }>(`/input-invoices/${r.id}/receipt`);
@@ -149,6 +157,8 @@ export function InputInvoiceScreen() {
     { key: 'booked', title: 'Chứng từ', width: 170, value: (r) => r.booked.map((b) => b.voucher_no).join(', ') },
     { key: 'diff', title: 'Chênh (tiền / thuế)', width: 150,
       value: (r) => (r.booked.length === 1 && r.status === 'diff' ? `${fmtMoney(Number(r.booked_net) - Number(r.net_amount))} / ${fmtMoney(Number(r.booked_vat) - Number(r.vat_amount))}` : '') },
+    { key: 'source', title: 'Nguồn', width: 110, value: (r) => (r.source === 'email' ? 'Hộp thư' : r.source === 'xml-import' ? 'Nhập hoá đơn' : 'Tải lên') },
+    { key: 'files', title: 'Bản PDF', width: 80, align: 'right', value: (r) => r.files || null },
     { key: 'note', title: 'Ghi chú', width: 220 },
   ], []);
   const mCols = useMemo<Column<Missing>[]>(() => [
@@ -201,7 +211,7 @@ export function InputInvoiceScreen() {
         {tab === 'inbox'
           ? <DataGrid rows={shown} columns={cols} rowKey={(r) => r.id} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)}
             onOpen={(r) => (r.booked[0] ? openBooked(r.booked[0]) : r.status === 'pending' ? receive(r) : canEdit && r.status === 'missing' ? createPurchase(r) : undefined)}
-            rowMenu={(r) => r.booked.map((b) => ({ label: `Mở ${b.voucher_no}`, onClick: () => openBooked(b) }))}
+            rowMenu={(r) => [...r.booked.map((b) => ({ label: `Mở ${b.voucher_no}`, onClick: () => openBooked(b) })), ...(r.files ? [{ label: `Mở bản PDF${r.files > 1 ? ` (${r.files} tệp)` : ''}`, onClick: () => void openFiles(r) }] : [])]}
             storageKey="purchase/input-invoices" exportName="Hoa don dau vao"
             emptyText="Chưa có hoá đơn — bấm Tải tệp XML hoặc kéo thả tệp XML hoá đơn điện tử người bán gửi vào đây" />
           : <DataGrid rows={missing} columns={mCols} rowKey={(r) => r.voucher_id} onOpen={(r) => openTradeVoucher(r.voucher_type, r.voucher_id)}

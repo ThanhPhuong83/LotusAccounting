@@ -349,6 +349,8 @@ Hộp hoá đơn đầu vào: lưu tệp XML hoá đơn điện tử người b�
 2. Xem thông báo: số hoá đơn đã thêm, số đã có trong hộp, tệp lỗi kèm lý do.
 3. Chọn khoảng ngày Từ … đến … (theo ngày hoá đơn) để xem.
 
+Muốn tự động: bật agent Lấy hoá đơn ở [[ai/agents]] để phần mềm đọc hộp thư nhận hoá đơn theo lịch. Hoá đơn lấy từ hộp thư có Nguồn là Hộp thư; chuột phải để mở bản PDF đi kèm.
+
 # Xử lý từng hoá đơn
 1. Bấm các nút lọc phía trên lưới để xem theo tình trạng đối chiếu.
 2. Chưa hạch toán: chọn dòng, bấm Lập hoá đơn mua — mở [[purchase/xml-import]] với đúng tệp của hoá đơn đó.

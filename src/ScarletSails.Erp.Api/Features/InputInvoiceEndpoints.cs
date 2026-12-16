@@ -100,6 +100,16 @@ public static class InputInvoiceEndpoints
         }, tx);
     }
 
+    /// <summary>Hoá đơn mua / chi phí mua đã ghi sổ có số hoá đơn mà hộp chưa có tệp, trong khoảng @from – @to.</summary>
+    internal static string MissingSql(string columns) => $"select {columns} " + """
+        from vouchers v left join partners p on p.id = v.partner_id
+        where v.company_id = @companyId and v.voucher_type in ('MH', 'CP') and v.status = 'posted' and not coalesce(v.is_import, false) and not v.price_only
+          and coalesce(trim(v.invoice_no), '') <> '' and v.posting_date between @from::date and @to::date
+          and not exists (select 1 from input_invoices i where i.company_id = v.company_id and i.seller_tax_code = trim(p.tax_code)
+                          and i.invoice_series = upper(trim(coalesce(v.invoice_series, ''))) and ltrim(i.invoice_no, '0') = ltrim(trim(v.invoice_no), '0'))
+        order by v.posting_date, v.voucher_no
+        """;
+
     public static void Map(RouteGroupBuilder api)
     {
         var g = api.MapGroup("/input-invoices").RequireAuthorization().CompanyScope();
@@ -161,6 +171,8 @@ public static class InputInvoiceEndpoints
             var parked = (await conn.QueryAsync<(string Tax, string Series, string No)>(
                 "select seller_tax_code, invoice_series, invoice_no from purchase_xml_parked where company_id = @companyId", new { companyId }))
                 .Select(x => Key(x.Tax, x.Series, x.No)).ToHashSet();
+            var files = (await conn.QueryAsync<(long Id, int N)>("select input_invoice_id, count(*)::int from input_invoice_files where company_id = @companyId group by 1", new { companyId }))
+                .ToDictionary(x => x.Id, x => x.N);
             return Results.Ok(rows.Select(r =>
             {
                 var b = booked[Key(r.SellerTaxCode, r.InvoiceSeries, r.InvoiceNo)].ToList();
@@ -170,7 +182,7 @@ public static class InputInvoiceEndpoints
                     id = r.Id, seller_tax_code = r.SellerTaxCode, seller_name = r.SellerName, partner_id = partners.TryGetValue(r.SellerTaxCode, out var pid) ? pid : (int?)null,
                     invoice_series = r.InvoiceSeries, invoice_no = r.InvoiceNo, invoice_date = r.InvoiceDate, currency = r.Currency,
                     net_amount = r.NetAmount, vat_amount = r.VatAmount, total_amount = r.TotalAmount, source = r.Source, note = r.Note, file_name = r.FileName,
-                    status = st, parked = st is "missing" or "pending" && parked.Contains(Key(r.SellerTaxCode, r.InvoiceSeries, r.InvoiceNo)), booked = b.Select(x => new { voucher_id = x.VoucherId, voucher_type = x.VoucherType, voucher_no = x.VoucherNo, net = x.Net, vat = x.Vat }),
+                    files = files.GetValueOrDefault(r.Id), status = st, parked = st is "missing" or "pending" && parked.Contains(Key(r.SellerTaxCode, r.InvoiceSeries, r.InvoiceNo)), booked = b.Select(x => new { voucher_id = x.VoucherId, voucher_type = x.VoucherType, voucher_no = x.VoucherNo, net = x.Net, vat = x.Vat }),
                     booked_net = b.Sum(x => x.Net), booked_vat = b.Sum(x => x.Vat),
                     risk = RiskyTaxpayers.Find(risky, r.SellerTaxCode) is { } h && RiskyTaxpayers.AfterNotice(h, r.InvoiceDate ?? r.CreatedAt.Date) ? h.Label : null,
                 };
@@ -181,16 +193,29 @@ public static class InputInvoiceEndpoints
         g.MapGet("/missing", async (HttpContext ctx, Db db, DateTime from, DateTime to) =>
         {
             await using var conn = await db.OpenAsync();
-            return Results.Ok(await conn.QueryAsync("""
-                select v.id as voucher_id, v.voucher_type, v.voucher_no, v.posting_date, v.invoice_series, v.invoice_no, v.invoice_date, p.code as partner_code,
-                       coalesce(v.partner_name, p.name) as partner_name, p.tax_code, v.total_amount_vnd
-                from vouchers v left join partners p on p.id = v.partner_id
-                where v.company_id = @companyId and v.voucher_type in ('MH', 'CP') and v.status = 'posted' and not coalesce(v.is_import, false) and not v.price_only
-                  and coalesce(trim(v.invoice_no), '') <> '' and v.posting_date between @from::date and @to::date
-                  and not exists (select 1 from input_invoices i where i.company_id = v.company_id and i.seller_tax_code = trim(p.tax_code)
-                                  and i.invoice_series = upper(trim(coalesce(v.invoice_series, ''))) and ltrim(i.invoice_no, '0') = ltrim(trim(v.invoice_no), '0'))
-                order by v.posting_date, v.voucher_no
-                """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date }));
+            return Results.Ok(await conn.QueryAsync(MissingSql("""
+                v.id as voucher_id, v.voucher_type, v.voucher_no, v.posting_date, v.invoice_series, v.invoice_no, v.invoice_date, p.code as partner_code,
+                coalesce(v.partner_name, p.name) as partner_name, p.tax_code, v.total_amount_vnd
+                """), new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date }));
+        }).RequirePerm(Perm.VoucherView);
+
+        // Bản PDF đi cùng hoá đơn (agent lấy từ hộp thư).
+        g.MapGet("/{id:long}/files", async (HttpContext ctx, Db db, long id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("select id, file_name as name, size_bytes as size from input_invoice_files where input_invoice_id = @id and company_id = @companyId order by id",
+                new { id, companyId = ctx.CompanyId() }));
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapGet("/files/{fileId:long}", async (HttpContext ctx, Db db, long fileId) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var f = await conn.QuerySingleOrDefaultAsync<(string Name, string Type, byte[] Content)?>(
+                "select file_name, content_type, content from input_invoice_files where id = @fileId and company_id = @companyId", new { fileId, companyId = ctx.CompanyId() })
+                ?? throw new ErpException("Không tìm thấy tệp.", 404);
+            ctx.Response.Headers.XContentTypeOptions = "nosniff";
+            ctx.Response.Headers.CacheControl = "private, no-store";
+            return Results.File(f.Content, f.Type, f.Name);
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPost("/{id:long}/ignore", async (HttpContext ctx, Db db, long id, InputInvoiceIgnoreInput i) =>

@@ -73,6 +73,17 @@ public static class TodoEndpoints
                     + "Thêm mã còn thiếu rồi lập chứng từ.", d.Count, null, "purchase/excel-import"));
         });
 
+        // Việc agent tự động để lại cho người (252): chỉ việc của agent mà người xem có quyền nghiệp vụ.
+        await Try("agents", async () =>
+        {
+            var d = (await conn.QueryAsync<(string Agent, int Count, int High)>("""
+                select agent, count(*)::int, (count(*) filter (where level = 'high'))::int from agent_items where company_id = @companyId and status = 'open' group by 1
+                """, new { companyId })).ToList();
+            if (d.Count > 0)
+                items.Add(new("agents", d.Any(x => x.High > 0) ? "high" : "warn", $"{d.Sum(x => x.Count)} việc agent tự động chờ xử lý",
+                    string.Join("; ", d.Select(x => $"{AgentRules.Get(x.Agent).Name}: {x.Count}")) + ".", d.Sum(x => x.Count), null, "ai/agents"));
+        });
+
         // Phê duyệt nhiều cấp (101): lần gửi duyệt đang chờ (cũ nhất trước 3 ngày → cần xử lý ngay).
         await Try("approvals", async () =>
         {

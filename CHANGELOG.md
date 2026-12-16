@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 16/12/2026 — Agent tự động: lấy hoá đơn từ hộp thư
+- Màn mới Trợ lý AI › Agent tự động: bật từng agent theo đơn vị, chọn người chịu quyền, chu kỳ chạy; xem việc chờ, nhật ký; nút Dừng tất cả.
+- Agent Lấy hoá đơn đọc hộp thư nhận hoá đơn (máy chủ IMAP, Gmail, Microsoft 365), đưa tệp XML và PDF vào hộp hoá đơn đầu vào, bỏ hoá đơn trùng. Không ghi sổ.
+- Thư chỉ có đường dẫn, chỉ có PDF, hoá đơn không phải của đơn vị, hoá đơn đã ghi sổ mà thiếu tệp: báo ở Việc chờ và Việc cần làm.
+- Hoá đơn đầu vào có thêm cột Nguồn, Bản PDF.
+
 ## 16/12/2026 — Nhập Excel: hoá đơn mua, phiếu nhập kho chờ mã hàng
 - Hoá đơn mua, phiếu nhập kho có mã hàng chưa khai không còn làm hỏng cả tệp: chứng từ đủ mã lập ngay, chứng từ thiếu mã lưu ở thẻ Chờ mã hàng, chưa vào sổ và kho.
 - Thẻ Chờ mã hàng gom theo từng mã còn thiếu: thêm mặt hàng (điền sẵn theo tệp), chọn mặt hàng có sẵn, gợi ý mã gần giống khi gõ nhầm. Đủ mã thì lập và ghi sổ.

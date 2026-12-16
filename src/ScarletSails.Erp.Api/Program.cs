@@ -62,6 +62,9 @@ builder.Services.AddSingleton<AttachmentStore>();
 builder.Services.AddSingleton<OcrService>();
 builder.Services.AddSingleton<ReceiptScanReader>();
 builder.Services.AddSingleton<AiCliRelay>();
+builder.Services.AddSingleton<MailboxClient>();
+builder.Services.AddSingleton<IAgent, InvoiceFetchAgent>();
+builder.Services.AddSingleton<AgentService>();
 // Tác vụ nền (193): một bộ lập lịch cho mọi tác vụ — ghi trạng thái / lịch sử, chạy tay, cảnh báo ở màn Vận hành hệ thống.
 builder.Services.AddSingleton<JobRegistry>();
 builder.Services.AddSingleton<JobRunner>();
@@ -161,6 +164,7 @@ var app = builder.Build();
 var db = app.Services.GetRequiredService<Db>();
 await Migrator.RunAsync(db, app.Logger);
 await JobRunner.RecoverAsync(db);
+await AgentService.RecoverAsync(db);
 await Seeder.RunAsync(db, app.Configuration, app.Logger, app.Services.GetRequiredService<VoucherService>(),
     app.Services.GetRequiredService<TradeService>());
 
@@ -319,6 +323,7 @@ FxLedgerEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);
 ReceiptScanEndpoints.Map(api);
 AiCliEndpoints.Map(api);
+AgentEndpoints.Map(api);
 VoucherImportEndpoints.Map(api);
 AssemblyEndpoints.Map(api);
 CashCountEndpoints.Map(api);

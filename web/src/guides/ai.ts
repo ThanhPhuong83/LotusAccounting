@@ -104,6 +104,52 @@ Soát xét sổ sách tìm chứng từ có dấu hiệu bất thường theo qu
 # Liên quan
 - [[tax/risky-purchases]], [[cash/cash-book]], [[ai/insights]].`;
 
+g['ai/agents'] = `# Màn này dùng để làm gì
+Bật, cấu hình và theo dõi các agent: chương trình tự làm một việc theo lịch, bằng quyền của một người cụ thể. Việc agent không tự làm được hoặc phải có người duyệt nằm ở thẻ Việc chờ. Agent không tự duyệt, không tự chuyển tiền, không tự nộp tờ khai, không tự khoá sổ.
+
+# Trước khi bắt đầu
+- Quyền: quản trị trợ lý AI để cấu hình, chạy, dừng; dùng trợ lý lập chứng từ và quyền nghiệp vụ tương ứng (ví dụ lập / sửa chứng từ) để xem và xử lý việc chờ.
+- Agent Lấy hoá đơn cần một hộp thư nhận hoá đơn. Nên lập hộp thư riêng, không dùng thư cá nhân.
+- Mã số thuế đơn vị khai ở [[sys/companies]]: agent chỉ nhận hoá đơn ghi đúng mã số thuế này.
+
+# Bật một agent
+1. Ở thẻ Agent, bấm Cấu hình.
+2. Chọn Người chịu quyền: agent chỉ làm được việc người này được làm. Chỉ quản trị hệ thống chọn được người khác mình.
+3. Chọn Chu kỳ chạy, rồi bấm Lưu. Bấm Chạy ngay để thử.
+4. Xem kết quả ở ô của agent và thẻ Nhật ký chạy.
+
+# Agent Lấy hoá đơn: khai hộp thư
+1. Trong Cấu hình, bấm Thêm hộp thư, chọn Loại hộp thư.
+2. Máy chủ thư riêng: nhập máy chủ IMAP, cổng (thường là 993), địa chỉ, mật khẩu. Gmail: tạo mật khẩu ứng dụng rồi nhập vào. Microsoft 365: nhập mã thư mục, mã ứng dụng, khoá bí mật do quản trị Microsoft 365 cấp.
+3. Chọn Đọc thư từ ngày và cách xử lý thư sau khi lấy được hoá đơn.
+4. Bấm Lưu và thử kết nối.
+
+# Xử lý việc chờ
+1. Mở thẻ Việc chờ. Việc quan trọng nằm trên.
+2. Thư chỉ có đường dẫn: kiểm tra người gửi, mở đường dẫn, tải tệp XML, rồi tải lên [[purchase/input-invoices]].
+3. Thư chỉ có bản PDF: xin người bán gửi tệp XML.
+4. Không cần làm: bấm Bỏ qua. Việc đã bỏ qua không hiện lại ở lượt sau.
+
+# Các ô / cột chính
+- Đã xem, Tự làm, Chờ người, Lỗi: số việc của một lượt chạy.
+- Thẻ Thư đã đọc: người gửi, tiêu đề, kết quả từng thư. Phần mềm không lưu nội dung thư.
+
+# Phần mềm tự kiểm tra
+- Lấy tệp XML, PDF và tệp nén (ZIP, RAR, 7z) đính kèm, kể cả trong thư chuyển tiếp. Hoá đơn đã có trong hộp thì không thêm lần nữa.
+- Hoá đơn của mã số thuế khác, hoá đơn do chính đơn vị xuất: không nhận, báo ở Việc chờ.
+- Thư trên 40 MB: không đọc, báo ở Việc chờ. Mỗi lượt đọc tối đa 100 thư một hộp.
+- Hoá đơn mua đã ghi sổ trong 90 ngày mà chưa có tệp hoá đơn: gom thành một việc, tự đóng khi đủ tệp.
+- Người chịu quyền bị khoá, mất quyền hoặc không còn vào đơn vị: agent tự tắt và ghi lý do.
+
+# Lưu ý
+! Phần mềm không tự mở đường dẫn trong thư. Thư giả mạo hoá đơn khá phổ biến, hãy kiểm tra người gửi trước khi mở.
+! Bấm Dừng tất cả để huỷ lượt đang chạy và tắt lịch của mọi agent trong đơn vị.
+- Agent Lấy hoá đơn chỉ dùng quy tắc, không gửi nội dung thư cho AI. Hoá đơn lấy về chưa vào sổ.
+- Chọn Giữ nguyên thư thì hộp thư không bị thay đổi gì.
+
+# Liên quan
+- [[purchase/input-invoices]], [[purchase/xml-import]], [[ai/admin]].`;
+
 g['ai/my-machine'] = `# Màn này dùng để làm gì
 Chạy trợ lý AI bằng tài khoản Claude hoặc ChatGPT của chính bạn, qua chương trình đặt trên máy của bạn, thay cho nhà cung cấp AI của đơn vị. Dùng cho hỏi đáp số liệu, nhận xét tài chính, hộp hướng dẫn và đọc ảnh phiếu nhập kho (cả viết tay).
 

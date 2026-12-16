@@ -279,6 +279,7 @@ public static class AttachmentEndpoints
             select (select coalesce(sum(size_bytes), 0)::bigint from attachments where company_id = @companyId),
                    (select coalesce(sum(size_bytes), 0)::bigint from attachment_staging where company_id = @companyId and (parked_id is not null or created_at >= now() - interval '1 day'))
                    + (select coalesce(sum(size_bytes), 0)::bigint from receipt_scans where company_id = @companyId)
+                   + (select coalesce(sum(size_bytes), 0)::bigint from input_invoice_files where company_id = @companyId)
             """, new { companyId }, tx);
         return (quota, files + staged, staged);
     }

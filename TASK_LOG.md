@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 16/12/2026 — Khung agent tự động + agent Lấy hoá đơn (migration 252)
+- Người dùng chọn 5 agent: lấy hoá đơn, kiểm tra / hạch toán hoá đơn mua, đối chiếu ngân hàng, thu hồi công nợ, soát sổ / khoá kỳ. Mặc định mức lập nháp.
+- Khung: `AgentRules.All` (khai agent), `IAgent`, `AgentService` (tác vụ nền `agents`, mỗi phút), `AgentItems` (việc chờ người), bảng `agent_settings / agent_runs / agent_items`. Agent chạy bằng quyền hiện tại
+  của người chịu quyền; chỉ quản trị hệ thống chọn được người khác mình. Mất quyền thì agent tự tắt.
+- Lấy hoá đơn: IMAP (MailKit, MIT) với mật khẩu ứng dụng hoặc ứng dụng Microsoft 365 (client credentials, quyền IMAP.AccessAsApp). Chỉ dùng quy tắc, không gửi thư cho AI, không tự mở đường dẫn.
+- Cổng hoá đơn của cơ quan thuế: chưa làm — đòi mật khẩu + captcha, không thấy API công khai. Đã đọc Điều 36, 37, 39 NĐ 254/2026 (bản quét): người mua được khai thác; không chuyển thông tin lấy từ cơ quan thuế cho
+  bên thứ ba khi chưa được đồng ý.
+- Nâng `System.Security.Cryptography.Pkcs` (bản kéo theo có lỗ hổng mức cao).
+- Kiểm thử: AgentRulesTests; t307 (máy chủ thư giả `fake_imap.py`), ui/erp-313. Chưa thử với Gmail / Microsoft 365 thật.
+
 ## 16/12/2026 — Nhập hoá đơn mua, phiếu nhập kho từ Excel có mã hàng chưa khai (migration 251)
 - Cùng cách với hoá đơn mua từ tệp XML (246): thiếu mã không phải lỗi, chứng từ lưu chờ, chưa vào sổ và kho; đủ mã mới lập. Chỉ MH, NK (hàng mới về); HD, XK, TL, TM, CK phải có hàng sẵn nên thiếu mã vẫn là lỗi.
 - Các lỗi khác của chứng từ thiếu mã (đối tượng, kho, vụ việc, đơn giá, trùng số, trùng hoá đơn) báo ngay ở bước Kiểm tra, không đưa vào danh sách chờ.

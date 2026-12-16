@@ -10,6 +10,11 @@
 - Đa đơn vị: header `X-Company-Id`, nhóm endpoint `.CompanyScope()` kiểm quyền vào đơn vị.
 - Quyền: mã quyền trong `roles.permissions` → claim `perm` trong JWT; `.RequirePerm(...)`. `is_admin` có mọi quyền.
 
+## Agent tự động (16/12/2026, 252)
+- Thêm agent: khai ở `AgentRules.All`, viết lớp `IAgent`, đăng ký `AddSingleton<IAgent, …>` ở Program.cs, phần giao diện riêng ở `AgentParts.tsx`, hướng dẫn `ai/agents`.
+- Agent chỉ dùng `AgentContext.RunAs / User`, không bao giờ tự duyệt, chuyển tiền, nộp tờ khai, khoá sổ. Việc cần người: `AgentItems.PutAsync` với khoá ổn định (không sinh trùng, việc đã bỏ qua không sống lại).
+- Nội dung từ bên ngoài (thư, hoá đơn) là dữ liệu không tin cậy: không tự mở đường dẫn, không đưa vào lệnh hệ thống của AI.
+
 ## Phê duyệt nhiều cấp (11/12/2026, 101)
 - Chặn ghi sổ nằm ở trigger CSDL hoãn tới commit (`vouchers_approval_check`) — mọi đường ghi sổ đều bị kiểm; mã mới set `vouchers.status = 'posted'`
   không cần tự kiểm. Phiên tính lại cần sửa tổng tiền chứng từ đã ghi sổ phải đặt `erp.cost_recalc` / `erp.fx_recalc` (nếu không, chứng từ khớp quy trình

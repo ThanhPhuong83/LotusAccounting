@@ -1,5 +1,12 @@
 # TODO
 
+## Agent tự động (người dùng 16/12: làm 5 agent)
+- [x] Khung agent + agent 1 Lấy hoá đơn từ hộp thư (252). Còn: thử với Gmail, Microsoft 365 thật (cần tài khoản của người dùng); công cụ lấy hoá đơn từ cổng cơ quan thuế do người dùng bấm chạy.
+- [ ] Agent 2 Kiểm tra, hạch toán hoá đơn mua.
+- [ ] Agent 3 Đối chiếu ngân hàng.
+- [ ] Agent 4 Thu hồi công nợ.
+- [ ] Agent 5 Soát sổ, khoá kỳ.
+
 
 ## Còn lại sau ngày 16/12/2026 (migration 242–251)
 Bốn việc chờ quyết định (xong 16/12) và phần còn lại của chúng:

@@ -110,6 +110,7 @@ import { CampaignsScreen } from './crm/CrmMarketingScreens';
 import { AnomalyScreen, InsightScreen } from './assistant/AiExtraScreens';
 import { AiAdminScreen } from './assistant/AiAdminScreen';
 import { AiMyMachineScreen } from './assistant/AiMyMachineScreen';
+import { AgentScreen } from './assistant/AgentScreen';
 import { AuditLogScreen, BackupScreen, CompanySettingsScreen } from './system/SystemExtraScreens';
 import { ChangeLogScreen } from './system/ChangeLogScreen';
 import { ErrorLogScreen } from './system/ErrorLogScreen';
@@ -536,6 +537,7 @@ export const SCREENS: ScreenDef[] = [
 
   { key: 'ai/insights', title: 'Nhận xét tình hình tài chính', module: 'ai', group: 'Trợ lý', perm: 'ai.insights', keywords: 'ai claude phan tich bao cao tai chinh nhan xet giam doc', render: () => <InsightScreen /> },
   { key: 'ai/my-machine', title: 'AI trên máy của tôi', module: 'ai', group: 'Trợ lý', perm: 'ai.use', keywords: 'ai cli claude chatgpt codex tai khoan ca nhan ghep may ket noi', render: () => <AiMyMachineScreen /> },
+  { key: 'ai/agents', title: 'Agent tự động', module: 'ai', group: 'Trợ lý', perm: 'ai.agent', keywords: 'agent tu dong lay hoa don hop thu email imap viec cho duyet lich chay', render: () => <AgentScreen /> },
   { key: 'ai/admin', title: 'Quản trị AI', module: 'ai', group: 'Quản trị', perm: 'ai.admin', keywords: 'quan tri ai nha cung cap khoa api han muc token nhat ky claude openai ollama', render: () => <AiAdminScreen /> },
   { key: 'ai/anomalies', title: 'Soát xét chứng từ bất thường', module: 'ai', group: 'Kiểm soát', perm: 'report.view', keywords: 'trung hoa don quy am ban duoi gia von thieu mst nhap lau chi tien mat lon', render: () => <AnomalyScreen /> },
 

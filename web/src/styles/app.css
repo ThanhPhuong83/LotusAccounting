@@ -522,6 +522,21 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .scan-lines td .inp { width: 100%; }
 .scan-foot { display: flex; align-items: center; gap: 10px; position: sticky; bottom: 0; background: var(--bg); padding: 8px 0; margin-top: auto; }
 .scan-unsure, .scan-unsure .inp, .scan-unsure .combo { background: var(--warn-bg); }
+.agent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; align-content: start; overflow: auto; }
+.agent-card { display: flex; flex-direction: column; gap: 6px; }
+.agent-card p { margin: 0; }
+.agent-name { display: inline-flex; align-items: center; gap: 6px; }
+.agent-last { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; }
+.agent-last svg { flex-shrink: 0; margin-top: 3px; }
+.agent-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
+.agent-items { overflow: auto; max-width: 1240px; }
+.agent-filter { display: flex; gap: 8px; margin-bottom: 10px; }
+.agent-filter .inp { width: auto; }
+.agent-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.agent-item-head { display: flex; justify-content: space-between; gap: 16px; }
+.agent-item.high .agent-item-head b { color: var(--err); }
+.agent-item-acts { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; width: 130px; }
+.agent-link { overflow-wrap: anywhere; }
 .ai-mine { display: flex; flex-direction: column; gap: 10px; max-width: 1000px; }
 .ai-mine-steps { margin: 4px 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .ai-mine-cmd { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; }
