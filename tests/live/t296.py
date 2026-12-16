@@ -146,6 +146,9 @@ if step == "run":
     r = nc(ir["voucher_id"])
     check(len(r) == 1 and (float(r[0]["total"]), float(r[0]["paid_cash"]), float(r[0]["unpaid"]), float(r[0]["vat_at_risk"])) == (11000000, 11000000, 0, 1000000), f"NH: trả tiền mặt đủ theo hoá đơn mua gốc ({r})")
 
+    pa = [x["cells"] for x in call("GET", "/report-engine/purchase/purchase-analysis/run?from=2026-03-01&to=2026-03-31&group1=item")["rows"]]
+    check(sorted(float(x["vat"]) for x in pa)[0] == 1000000 and float(pa[0]["goods"]) == 10000000, f"Mua hàng phân tích: thuế của hàng về trước lấy ở chứng từ nhận hoá đơn ({pa})")
+
     # Chi phí mua khai trên hoá đơn mua: tiền trả bên vận chuyển không tính là trả người bán hàng
     c1 = lambda amt, p, acc="331": {"description": "Van chuyen", "account": acc, "partner_id": p, "amount": amt, "vat_rate": None}
     nv = call("POST", "/partners", {"code": "NV", "name": "Nhan vien", "is_customer": False, "is_supplier": False, "is_employee": True, "is_active": True})["id"]

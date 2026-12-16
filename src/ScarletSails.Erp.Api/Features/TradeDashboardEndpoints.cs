@@ -5,7 +5,7 @@ namespace ScarletSails.Erp.Api.Features;
 
 /// <summary>
 /// Biểu đồ mua hàng / bán hàng. Mua: giá trị mua = tiền hàng chưa thuế hoá đơn mua đã ghi sổ trừ trả lại hàng mua; phải trả 331; hàng về chưa có hoá đơn.
-/// Bán: doanh thu thuần = tiền hàng chưa thuế hoá đơn bán trừ hàng bán bị trả lại / giảm giá hàng bán; giá vốn, lãi gộp; phải thu 131.
+/// Bán: doanh thu thuần = tiền hàng chưa thuế hoá đơn bán trừ hàng bán bị trả lại / giảm giá hàng bán, trừ thuế TTĐB, thuế xuất khẩu; giá vốn, lãi gộp; phải thu 131.
 /// 12 tháng đến hết kỳ, đối tượng / mặt hàng nhiều nhất trong kỳ, công nợ theo tuổi nợ tại cuối kỳ.
 /// </summary>
 public static class TradeDashboardEndpoints
@@ -102,7 +102,7 @@ public static class TradeDashboardEndpoints
         var lines = $"""
             select v.posting_date, v.partner_id, t.item_id,
                    case when v.price_only then 0 else t.quantity end * case when v.voucher_type = '{minus}' then -1 else 1 end as qty,
-                   t.net_vnd * case when v.voucher_type = '{minus}' then -1 else 1 end as net,
+                   {(sale ? "(t.net_vnd - t.excise_tax - t.export_tax)" : "t.net_vnd")} * case when v.voucher_type = '{minus}' then -1 else 1 end as net,
                    case when v.price_only then 0 else coalesce(t.cost_amount, 0) end * case when v.voucher_type = '{minus}' then -1 else 1 end as cost,
                    v.id as voucher_id, v.voucher_type
             from vouchers v join trade_lines t on t.voucher_id = v.id

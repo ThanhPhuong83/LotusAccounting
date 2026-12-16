@@ -226,7 +226,7 @@ public static partial class AssistantTools
             }),
 
         new("sales_breakdown",
-            "Doanh số bán hàng (hoá đơn bán đã ghi sổ trừ hàng bán bị trả lại): doanh thu sau chiết khấu, thuế GTGT, giá vốn, lãi gộp — " +
+            "Doanh số bán hàng (hoá đơn bán đã ghi sổ trừ hàng bán bị trả lại): doanh thu thuần sau chiết khấu (đã trừ thuế TTĐB, thuế xuất khẩu), thuế GTGT, giá vốn, lãi gộp — " +
             "gom theo khách hàng, mặt hàng hoặc tháng.",
             new() { ["from"] = From, ["to"] = To, ["group_by"] = E("Cách gom.", "customer", "item", "month"), ["top"] = I("Số dòng tối đa 1–50 (mặc định 15).") },
             ["from", "to", "group_by"],
@@ -244,7 +244,7 @@ public static partial class AssistantTools
                 var order = by == "month" ? "key" : "revenue desc";
                 var rows = (await c.QueryAsync<SalesRow>($"""
                     select {key},
-                           sum(tl.net_vnd * s.sign) as revenue, sum(tl.vat_vnd * s.sign) as vat,
+                           sum((tl.net_vnd - tl.excise_tax - tl.export_tax) * s.sign) as revenue, sum(tl.vat_vnd * s.sign) as vat,
                            sum(case when v.price_only then 0 else tl.cost_amount end * s.sign) as cost, sum(case when v.price_only then 0 else tl.quantity end * s.sign) as quantity,
                            count(distinct v.id) filter (where v.voucher_type = 'HD') as invoices
                     from vouchers v

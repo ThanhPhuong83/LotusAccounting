@@ -137,6 +137,9 @@ if step == "run":
     check(sql(f"select excise_rate::int||'/'||excise_tax::bigint from trade_lines where voucher_id = {h4}") == "65/393939", "sửa HĐ 4: TTĐB tính lại theo mặt hàng (393.939)")
     call("PUT", f"/trade-vouchers/{h4}", {"voucher_type": "HD", "voucher_date": "2026-03-11", "partner_id": P["KH01"], "post": True, "lines": [ln(I["BIA"], 1, 1_000_000, excise_rate=0)]})
 
+    # Doanh thu thuần ở biểu đồ = TK 511 trừ 521 trên sổ (đã trừ thuế TTĐB, thuế xuất khẩu)
+    k = call("GET", "/reports/sales-dashboard?from=2026-03-01&to=2026-03-31")["kpi"]; gl = float(sql(f"select sum(credit - debit) from ledger_entries where company_id = {cid} and (account like '511%' or account like '521%') and posting_date between '2026-03-01' and '2026-03-31' and voucher_type <> 'KC'"))
+    check(float(k["net"]) == gl, f"biểu đồ bán hàng: doanh thu thuần khớp sổ cái ({k['net']}, {gl})")
     e = call("GET", "/tax/excise?from=2026-03-01&to=2026-03-31")
     it = e["items"]
     check(len(it) == 1 and it[0]["item_code"] == "BIA" and float(it[0]["rate"]) == 65 and it[0]["quantity"] == 9 and it[0]["sales"] == 14_850_000

@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 16/12/2026 — Thuế GTGT của hàng về trước hoá đơn, doanh thu thuần ở biểu đồ (không đổi CSDL)
+- `ReportEngineSources` (Purchase): thuế dòng Nợ 133 của NH chia vào dòng hàng của hoá đơn mua gốc theo tiền hàng, tính vào kỳ của hoá đơn gốc.
+- `TradeDashboardEndpoints`, công cụ `sales_breakdown`: net_vnd − excise_tax − export_tax; đơn vị không bán hàng chịu hai thuế này thì số không đổi.
+- Kiểm thử: t296, t076 (đối chiếu TK 511 trừ 521); chạy lại t162, t292.
+
 ## 16/12/2026 — Bấm Dừng thì dừng hẳn AI trên máy (không đổi CSDL)
 - Chương trình trên máy cứ 2 giây hỏi `GET /ai-runner/jobs/{id}`; việc không còn thì dừng cả cây tiến trình. Lượt hỏi này cũng giữ trạng thái Đang chạy khi câu trả lời dài hơn 45 giây.
 - t303 dùng tài khoản riêng t303a, không đụng máy người dùng thật đã ghép. Kiểm thử: t303, ui/erp-310.

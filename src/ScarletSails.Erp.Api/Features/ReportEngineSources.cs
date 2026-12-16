@@ -113,7 +113,7 @@ public static class ReportEngineSources
                s.sign * case when v.price_only or v.voucher_type = 'CP' then 0 else t.quantity end as qty,
                s.sign * case when v.voucher_type = 'CP' then 0 else t.net_vnd end as goods, s.sign * coalesce(t.extra_cost, 0) as extra,
                s.sign * (coalesce(t.import_tax, 0) + coalesce(t.excise_tax, 0) + coalesce(t.env_tax, 0)) as taxes,
-               s.sign * (case when v.voucher_type = 'CP' then 0 when v.is_import then coalesce(t.import_vat, 0) else t.vat_vnd end + coalesce(cv.vat, 0)) as vat
+               s.sign * (case when v.voucher_type = 'CP' then 0 when v.is_import then coalesce(t.import_vat, 0) else t.vat_vnd end + coalesce(cv.vat, 0) + coalesce(nv.vat, 0)) as vat
         from trade_lines t
         {TradeJoins}
         -- Thuế GTGT trên hoá đơn chi phí mua (trade_costs của CP, MH): chia vào dòng hàng theo chi phí đã phân bổ, luỹ kế làm tròn nên tổng đúng bằng thuế
@@ -129,6 +129,17 @@ public static class ReportEngineSources
                   where cvh.company_id = @companyId and cvh.voucher_type in ('MH', 'CP') and cvh.voucher_date between @from and @to) x
             where x.total <> 0
         ) cv on cv.id = t.id
+        -- Hàng về trước hoá đơn (118): thuế nằm ở chứng từ nhận hoá đơn (NH), dòng Nợ 133 trỏ về hoá đơn mua gốc — chia vào dòng hàng của hoá đơn gốc theo tiền hàng.
+        left join (
+            select x.id, round(x.vat * x.running / x.total) - round(x.vat * (x.running - x.net) / x.total) as vat
+            from (select tl.id, n.vat, tl.net_vnd as net, sum(tl.net_vnd) over (partition by tl.voucher_id order by tl.line_no, tl.id) as running, sum(tl.net_vnd) over (partition by tl.voucher_id) as total
+                  from (select nl.debt_voucher_id as mh, sum(nl.amount_vnd) as vat from vouchers nh join voucher_lines nl on nl.voucher_id = nh.id
+                        where nh.company_id = @companyId and nh.voucher_type = 'NH' and nh.status = 'posted' and nh.reversal_of is null and nl.debit_account like '133%' and nl.debt_voucher_id is not null
+                          and not exists (select 1 from vouchers r where r.reversal_of = nh.id and r.status = 'posted') group by 1) n
+                  join vouchers mv on mv.id = n.mh and mv.voucher_type = 'MH' and mv.voucher_date between @from and @to
+                  join trade_lines tl on tl.voucher_id = mv.id) x
+            where x.total <> 0
+        ) nv on nv.id = t.id
         cross join lateral (select case when v.voucher_type = 'TM' then -1 else 1 end as sign) s
         -- Chi phí mua hàng về sau / giảm giá hàng mua (CP): phần đã chia vào dòng nhập (giảm giá là số âm) cộng vào Chi phí mua, không số lượng, giá trị hàng.
         where v.company_id = @companyId and v.voucher_type in ('MH', 'TM', 'CP') and v.voucher_date between @from and @to and {Draft}
@@ -145,7 +156,7 @@ public static class ReportEngineSources
         [F("partner", "Nhà cung cấp", "partner", "partner_id"), F("item", "Mặt hàng", "item", "item_id"), F("warehouse", "Kho", "warehouse", "warehouse_id"),
          F("job", "Vụ việc", "job", "job_id")],
         "Trả lại hàng mua trừ đi. Chi phí mua = chi phí mua hàng đã phân bổ vào dòng hàng (kể cả chứng từ chi phí mua về sau; giảm giá hàng mua trừ đi). Tổng giá nhập = giá trị hàng + chi phí mua + thuế nhập khẩu / TTĐB / BVMT. " +
-        "Thuế GTGT hàng nhập khẩu lấy theo GTGT khâu nhập khẩu; thuế GTGT trên hoá đơn chi phí mua chia theo chi phí đã phân bổ.", Checks: EngineCheck.Drafts | EngineCheck.Periods, DraftTypes: ["MH", "TM", "CP"]);
+        "Thuế GTGT hàng nhập khẩu lấy theo GTGT khâu nhập khẩu; thuế GTGT trên hoá đơn chi phí mua chia theo chi phí đã phân bổ; hàng về trước hoá đơn lấy thuế ở chứng từ nhận hoá đơn, tính vào kỳ của hoá đơn mua gốc.", Checks: EngineCheck.Drafts | EngineCheck.Periods, DraftTypes: ["MH", "TM", "CP"]);
 
     private static readonly EngineReport Stock = new(
         "inventory/stock-analysis", "Nhập – xuất kho phân tích",

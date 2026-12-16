@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 16/12/2026 — Thuế GTGT của hàng về trước hoá đơn, doanh thu thuần ở biểu đồ
+- Mua hàng phân tích: cột Thuế GTGT gồm cả thuế của hàng về trước hoá đơn, lấy ở chứng từ nhận hoá đơn.
+- Biểu đồ bán hàng, câu trả lời về doanh số của trợ lý: doanh thu thuần, lãi gộp đã trừ thuế tiêu thụ đặc biệt, thuế xuất khẩu, khớp sổ cái.
+
 ## 16/12/2026 — Bấm Dừng thì dừng hẳn AI trên máy
 - AI trên máy của tôi: bấm Dừng thì lệnh Claude / Codex trên máy dừng trong vài giây, không chạy ngầm tốn hạn mức và nhận được câu hỏi tiếp theo ngay. Cần tải lại chương trình (bản 1.1).
 

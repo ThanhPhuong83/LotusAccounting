@@ -881,7 +881,7 @@ Tổng quan bán hàng trên một trang: doanh thu thuần, lãi gộp trong k�
 3. Mỗi biểu đồ có nút chuyển sang dạng bảng (và ngược lại) để xem số chính xác và tỷ trọng.
 
 # Các ô / biểu đồ
-- Doanh thu thuần trong kỳ: tiền hàng chưa thuế của hoá đơn bán, trừ hàng bán bị trả lại và giảm giá hàng bán; kèm số hoá đơn và số khách hàng.
+- Doanh thu thuần trong kỳ: tiền hàng chưa thuế của hoá đơn bán, trừ hàng bán bị trả lại, giảm giá hàng bán, thuế tiêu thụ đặc biệt và thuế xuất khẩu (bằng TK 511 trừ TK 521 trên sổ); kèm số hoá đơn và số khách hàng.
 - Lãi gộp = doanh thu thuần − giá vốn; kèm tỷ suất lãi và giá vốn. Giảm giá hàng bán chỉ giảm doanh thu, không có giá vốn.
 - Phải thu khách hàng (131), Phải thu quá hạn: tính tại ngày cuối kỳ theo tuổi nợ.
 - Doanh thu 12 tháng: 12 tháng tính đến tháng của ngày cuối kỳ (không phụ thuộc ngày đầu kỳ); di chuột lên cột để xem lãi gộp của tháng.
