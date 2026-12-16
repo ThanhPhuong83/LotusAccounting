@@ -28,6 +28,8 @@ public static class TradeImport
 
     public sealed record Group(string Type, string? No, List<Row> Rows)
     {
+        /// <summary>Chứng từ lấy từ danh sách Chờ mã hàng (251).</summary>
+        public long? ParkedId { get; init; }
         public Row First => Rows[0];
         /// <summary>Dòng lấy thông tin đầu chứng từ (ngày, TK công nợ, diễn giải…): dòng hàng đầu tiên (dòng chi phí mua có thể đứng trước).</summary>
         public Row Head => Rows.FirstOrDefault(r => !r.IsCost) ?? Rows[0];
@@ -100,6 +102,20 @@ public static class TradeImport
 
     /// <summary>Chứng từ nhập tạo lô mới: cột Lô = số lô, cột Hạn dùng = hạn dùng của lô (mặt hàng theo dõi hạn dùng).</summary>
     public static bool ReceivesLot(string type) => type is "MH" or "NK";
+
+    /// <summary>Chứng từ có mã hàng chưa khai được lưu chờ thêm mã (251): hoá đơn mua, phiếu nhập kho — hàng mới về. Loại khác phải có hàng sẵn nên vẫn là lỗi.</summary>
+    public static bool CanWait(string type) => type is "MH" or "NK";
+
+    /// <summary>Mã hàng của chứng từ chưa có trong danh mục, mỗi mã một lần theo thứ tự dòng.</summary>
+    public static List<string> MissingCodes(Group g, Func<string, bool> known)
+        => g.GoodsRows.Select(r => r.ItemCode.Trim()).Where(c => !known(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>Thay mã hàng trong tệp bằng mã mặt hàng kế toán đã chọn.</summary>
+    /// <param name="chosen">Khoá = mã trong tệp viết hoa.</param>
+    public static List<Row> Remap(IEnumerable<Row> rows, IReadOnlyDictionary<string, string> chosen)
+        => rows.Select(r => !r.IsCost && chosen.TryGetValue(CodeKey(r.ItemCode), out var code) ? r with { ItemCode = code } : r).ToList();
+
+    public static string CodeKey(string? code) => (code ?? "").Trim().ToUpperInvariant();
 
     /// <summary>Loại chứng từ gốc của hàng trả lại.</summary>
     public static string SourceType(string type) => type == "TL" ? "HD" : "MH";

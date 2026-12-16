@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Nhập Excel: hoá đơn mua, phiếu nhập kho chờ mã hàng
+- Hoá đơn mua, phiếu nhập kho có mã hàng chưa khai không còn làm hỏng cả tệp: chứng từ đủ mã lập ngay, chứng từ thiếu mã lưu ở thẻ Chờ mã hàng, chưa vào sổ và kho.
+- Thẻ Chờ mã hàng gom theo từng mã còn thiếu: thêm mặt hàng (điền sẵn theo tệp), chọn mặt hàng có sẵn, gợi ý mã gần giống khi gõ nhầm. Đủ mã thì lập và ghi sổ.
+- Việc cần làm và kiểm tra trước khoá sổ nhắc chứng từ còn chờ.
+
 ## 16/12/2026 — Tiền nộp thuế chưa ghi kỳ
 - Tiền nộp từ 01/07/2026 chưa ghi kỳ không còn tự trừ vào kỳ đến hạn sớm nhất (Điều 14 Luật 108/2025/QH15): hiện riêng ở cột Chưa ghi kỳ và có cảnh báo. Nộp trước ngày đó, thuế khâu nhập khẩu, phí, tiền chậm nộp giữ như cũ.
 - Nộp thuế: chọn sẵn kỳ còn nợ có hạn sớm nhất. Chứng từ nộp thuế: nút Gợi ý ghi kỳ, soát rồi ghi nhiều chứng từ một lần.

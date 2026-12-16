@@ -222,6 +222,12 @@ Nhập hàng loạt từ Excel phiếu nhập kho, phiếu xuất kho, phiếu c
 4. Bấm Kiểm tra: phần mềm chạy thử rồi huỷ, hiện từng phiếu hợp lệ hoặc lỗi kèm số dòng Excel.
 5. Sửa tệp, chọn lại và Kiểm tra đến khi hết lỗi, rồi bấm Nhập vào phần mềm. Bấm số chứng từ ở bảng kết quả để mở phiếu.
 
+# Hoá đơn mua, phiếu nhập kho có mã hàng chưa khai
+1. Ở bước Kiểm tra, chứng từ hiện Chờ mã kèm các mã còn thiếu. Bấm Nhập vào phần mềm: chứng từ đủ mã được lập, chứng từ thiếu mã lưu ở thẻ Chờ mã hàng, chưa vào sổ và kho.
+2. Mở thẻ Chờ mã hàng. Mỗi mã còn thiếu là một dòng: bấm Thêm mặt hàng (điền sẵn mã, tên, giá theo tệp), hoặc chọn mặt hàng có sẵn khi tệp ghi sai mã. Mặt hàng đã chọn áp cho mọi chứng từ chờ có mã đó; bấm Bỏ ghép để chọn lại.
+3. Thêm hoặc sửa mặt hàng ở danh mục cũng được; bấm Tải lại, phần mềm dò lại mã.
+4. Tick hoặc bỏ Ghi sổ luôn, bấm Lập ở từng dòng hoặc Lập các chứng từ đủ mã. Chứng từ lỗi ở lại danh sách kèm lý do, chứng từ khác vẫn lập.
+
 # Các ô / cột chính
 - Loại chứng từ: NK phiếu nhập kho, XK phiếu xuất kho, CK phiếu chuyển kho; ghi chữ "Nhập kho", "Xuất kho", "Chuyển kho" cũng được.
 - Số chứng từ: các dòng cùng loại, cùng số gộp thành một phiếu; để trống thì mỗi dòng một phiếu, số tự cấp.
@@ -240,7 +246,7 @@ Nhập hàng loạt từ Excel phiếu nhập kho, phiếu xuất kho, phiếu c
 - Tệp .xlsx tối đa 10 MB, tối đa 5.000 dòng, đủ cột bắt buộc, có dòng dữ liệu.
 - Các dòng cùng một phiếu phải cùng ngày, đối tượng, TK đối ứng.
 - Số chứng từ đã có trong phần mềm hoặc dài quá 30 ký tự: lỗi.
-- Mã hàng, kho, vị trí, đối tượng, vụ việc, mã thống kê không có trong danh mục: lỗi. Đơn vị có nhiều kho mà bỏ trống Mã kho: lỗi.
+- Mã hàng, kho, vị trí, đối tượng, vụ việc, mã thống kê không có trong danh mục: lỗi. Riêng mã hàng của hoá đơn mua, phiếu nhập kho: chờ thêm mã, không phải lỗi. Đơn vị có nhiều kho mà bỏ trống Mã kho: lỗi.
 - Phiếu kho chỉ lập bằng VND. Phiếu chuyển kho không ghi đối tượng, đơn giá.
 - Các lô còn ở kho không đủ số lượng: lỗi kèm số còn thiếu.
 - Cùng các kiểm tra như lập tay: khoá sổ, tồn kho khi ghi sổ, vị trí bắt buộc, sức chứa, serial.
@@ -248,6 +254,7 @@ Nhập hàng loạt từ Excel phiếu nhập kho, phiếu xuất kho, phiếu c
 
 # Lưu ý
 ! Chỉ cần một chứng từ lỗi là không ghi chứng từ nào; sửa hết lỗi rồi nhập lại cả tệp.
+- Chứng từ chờ mã hàng được nhắc ở Việc cần làm và khi kiểm tra trước khoá sổ. Xoá khỏi danh sách chờ thì muốn lập phải nhập lại từ tệp.
 ! Bỏ tick Ghi sổ luôn thì phiếu lưu nháp, chưa vào sổ và kho.
 - Để trống Số chứng từ mà nhập lại cùng tệp thì sinh phiếu trùng, vì không có số để đối chiếu.
 - Xem các lần nhập bằng nút lịch sử trên thanh công cụ; toàn đơn vị ở [[sys/import-history]].

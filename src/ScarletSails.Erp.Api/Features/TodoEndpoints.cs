@@ -63,6 +63,16 @@ public static class TodoEndpoints
                     + (d.Oldest is { } o ? $" — cũ nhất ngày {Day(o)}" : "") + ". Thêm mã còn thiếu rồi lập hoá đơn mua.", d.Count, null, "purchase/xml-import"));
         });
 
+        // Hoá đơn mua, phiếu nhập kho nhập từ Excel đang chờ mã hàng (251).
+        await Try("trade-parked", async () =>
+        {
+            var d = await conn.QuerySingleAsync<(int Count, DateTime? Oldest)>(
+                "select count(*)::int, min(doc_date)::timestamp from trade_import_parked where company_id = @companyId", new { companyId });
+            if (d.Count > 0)
+                items.Add(new("trade-parked", "warn", $"{d.Count} chứng từ nhập từ Excel chờ mã hàng", $"Chưa lập chứng từ, chưa vào sổ — cũ nhất ngày {Day(d.Oldest!.Value)}. "
+                    + "Thêm mã còn thiếu rồi lập chứng từ.", d.Count, null, "purchase/excel-import"));
+        });
+
         // Phê duyệt nhiều cấp (101): lần gửi duyệt đang chờ (cũ nhất trước 3 ngày → cần xử lý ngay).
         await Try("approvals", async () =>
         {

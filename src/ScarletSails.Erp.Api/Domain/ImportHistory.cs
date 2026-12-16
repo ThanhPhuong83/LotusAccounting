@@ -82,6 +82,9 @@ public static class ImportHistoryRules
 
     public static bool Undoable(string source) => Source(source).DocKind is not null;
 
+    /// <summary>Hoá đơn mua, phiếu nhập kho để ở danh sách Chờ mã hàng (251).</summary>
+    private static string Wait(JsonElement r) => Int(r, "waiting") is > 0 and var n ? $", {n} chờ mã hàng" : "";
+
     /// <summary>Rút tóm tắt từ kết quả trả về (đã chuyển JSON snake_case). <paramref name="applyRequested"/>: người dùng bấm Ghi (không phải Kiểm tra thử).</summary>
     public static ImportSummary Summarize(ImportShape shape, JsonElement r, bool applyRequested, string? docKind)
     {
@@ -115,7 +118,7 @@ public static class ImportHistoryRules
                 var made = Int(r, "vouchers");
                 return new(applyRequested ? "apply" : "preview", errors > 0 ? "error" : "ok",
                     errors > 0 ? (applyRequested ? $"Có {errors} chứng từ lỗi — chưa ghi chứng từ nào." : $"Kiểm tra: {errors} chứng từ lỗi.")
-                        : applied ? $"Đã tạo {made} chứng từ{(Int(r, "pending") is > 0 and var wait ? $", {made - wait} đã ghi sổ, {wait} chờ duyệt" : Bool(r, "posted") ? ", đã ghi sổ" : "")}." : $"Kiểm tra: {made} chứng từ hợp lệ.",
+                        : applied ? $"Đã tạo {made} chứng từ{(Int(r, "pending") is > 0 and var wait ? $", {made - wait} đã ghi sổ, {wait} chờ duyệt" : Bool(r, "posted") ? ", đã ghi sổ" : "")}{Wait(r)}." : $"Kiểm tra: {made} chứng từ hợp lệ{Wait(r)}.",
                     Int(r, "rows"), applied ? made : 0, 0, errors, Int(r, "warnings"), Cap(issues), docs);
             }
             case ImportShape.BankStatement:

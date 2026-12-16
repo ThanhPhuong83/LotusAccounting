@@ -1,12 +1,13 @@
 # TODO
 
 
-## Còn lại sau ngày 16/12/2026 (migration 242–248)
-Chờ người dùng quyết định (không tự chọn):
+## Còn lại sau ngày 16/12/2026 (migration 242–251)
+Bốn việc chờ quyết định (xong 16/12) và phần còn lại của chúng:
 - [x] Thuế GTGT đầu vào dùng chung khi kỳ không có doanh thu (249): kế toán ghi tỷ lệ + căn cứ, chưa ghi thì không lập được tờ khai. Còn: nhắc điều chỉnh trong 3 năm với TSCĐ giai đoạn đầu tư; hỏi cơ quan thuế cho kỳ không doanh thu ngoài giai đoạn đầu tư (không tìm thấy công văn).
 - [x] Phiếu nhập thành phẩm lập khi báo hoàn thành (250): theo quy trình duyệt phiếu nhập kho của đơn vị; không có quy trình thì ghi sổ ngay.
 - [x] Thứ tự thanh toán tiền thuế: nộp từ 01/07/2026 chưa ghi kỳ thì để riêng, không tự trừ (Luật 108/2025, TT 89/2026). Còn có thể: ghi mã khoản phải nộp (ID) trên chứng từ nộp thuế.
-- [ ] Nhập hoá đơn mua từ Excel có mã hàng chưa khai: có làm danh sách chờ như tệp XML (246) không?
+- [x] Nhập hoá đơn mua, phiếu nhập kho từ Excel có mã hàng chưa khai (251): danh sách Chờ mã hàng.
+- [ ] Đơn vị có quy trình duyệt phiếu nhập kho mà tắt "nhập kho khi báo hoàn thành": phiếu nhập thành phẩm do bước tính giá thành lập vẫn bị chặn duyệt khi ghi sổ.
 
 Chờ tài liệu / mẫu thật:
 - [ ] Đọc ảnh phiếu (247): thử với phiếu giấy chụp thật, chữ viết tay thật (mới thử phiếu vẽ bằng máy); chỉnh bộ đọc theo mẫu người dùng gửi.

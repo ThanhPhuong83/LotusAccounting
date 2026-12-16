@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 16/12/2026 — Nhập hoá đơn mua, phiếu nhập kho từ Excel có mã hàng chưa khai (migration 251)
+- Cùng cách với hoá đơn mua từ tệp XML (246): thiếu mã không phải lỗi, chứng từ lưu chờ, chưa vào sổ và kho; đủ mã mới lập. Chỉ MH, NK (hàng mới về); HD, XK, TL, TM, CK phải có hàng sẵn nên thiếu mã vẫn là lỗi.
+- Các lỗi khác của chứng từ thiếu mã (đối tượng, kho, vụ việc, đơn giá, trùng số, trùng hoá đơn) báo ngay ở bước Kiểm tra, không đưa vào danh sách chờ.
+- `TradeImportEndpoints.ProcessAsync` tách ra từ hàm nhập tệp, dùng chung cho tệp Excel và danh sách chờ nên mọi kiểm tra, quy trình duyệt, hạn mức giống nhau.
+- Bảng `trade_import_parked`: giữ nguyên mã trong tệp + mã kế toán đã chọn; dò lại danh mục mỗi lần mở. Lập nhiều chứng từ: chứng từ lỗi ở lại kèm lý do, chứng từ khác vẫn lập.
+- Việc cần làm, kiểm tra trước khoá sổ, lịch sử nhập có số chứng từ chờ.
+- Kiểm thử: TradeImportTests; t306, ui/erp-312; chạy lại 21 kịch bản có nhập Excel (t047, t062, t074–t082, t108, t114, t124, t125, t137, t193, t198, t200, t284, t301).
+
 ## 16/12/2026 — Thứ tự thanh toán tiền thuế: tiền nộp từ 01/07/2026 chưa ghi kỳ không tự trừ
 - Đã đọc nguyên văn khoản 4 Điều 14 Luật 108/2025/QH15 (Công báo) và Điều 42 Thông tư 89/2026/TT-BTC: nộp theo mã khoản phải nộp người nộp thuế chọn; không có mã thì không tự trừ, người nộp thuế chọn sau.
   Luật mới không còn điều về thứ tự thanh toán; trước đó theo Điều 57 Luật 38/2019/QH14 (khoản đến hạn sớm trước).

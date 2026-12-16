@@ -132,4 +132,24 @@ public class TradeImportTests
 
     [Fact]
     public void Cost_method_rejects_unknown_text() => Assert.Throws<ScarletSails.Erp.Api.Infrastructure.ErpException>(() => TradeImport.CostMethodOf("trọng lượng"));
+
+    [Theory]
+    [InlineData("MH", true)]
+    [InlineData("NK", true)]
+    [InlineData("HD", false)]
+    [InlineData("XK", false)]
+    [InlineData("TM", false)]
+    [InlineData("CK", false)]
+    public void Only_receipts_can_wait_for_item_codes(string type, bool expected) => Assert.Equal(expected, TradeImport.CanWait(type));
+
+    [Fact]
+    public void Missing_codes_once_each_and_remap_keeps_other_rows()
+    {
+        TradeImport.Row[] rows = [R(2, "MH", "A") with { ItemCode = "X1" }, R(3, "MH", "A") with { ItemCode = " x1 " }, R(4, "MH", "A") with { ItemCode = "Y1" }, R(5, "MH", "A"),
+            R(6, "MH", "A") with { ItemCode = "", CostAmount = 5 }];
+        var g = new TradeImport.Group("MH", "A", [.. rows]);
+        Assert.Equal(["X1", "Y1"], TradeImport.MissingCodes(g, c => c == "H01"));
+        var m = TradeImport.Remap(rows, new Dictionary<string, string> { ["X1"] = "H02" });
+        Assert.Equal(["H02", "H02", "Y1", "H01", ""], m.Select(r => r.ItemCode));
+    }
 }

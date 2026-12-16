@@ -383,6 +383,12 @@ Nhập hàng loạt từ Excel: hoá đơn bán, hoá đơn mua, hàng bán bị
 4. Bấm Kiểm tra — phần mềm chạy thử rồi huỷ, hiện từng chứng từ hợp lệ hoặc lỗi kèm dòng Excel.
 5. Sửa tệp, chọn lại, Kiểm tra đến khi hết lỗi; bấm Nhập vào phần mềm. Bấm số chứng từ ở kết quả để mở.
 
+# Hoá đơn mua, phiếu nhập kho có mã hàng chưa khai
+1. Ở bước Kiểm tra, chứng từ hiện Chờ mã kèm các mã còn thiếu. Bấm Nhập vào phần mềm: chứng từ đủ mã được lập, chứng từ thiếu mã lưu ở thẻ Chờ mã hàng, chưa vào sổ và kho.
+2. Mở thẻ Chờ mã hàng. Mỗi mã còn thiếu là một dòng: bấm Thêm mặt hàng (điền sẵn mã, tên, giá theo tệp), hoặc chọn mặt hàng có sẵn khi tệp ghi sai mã. Mặt hàng đã chọn áp cho mọi chứng từ chờ có mã đó; bấm Bỏ ghép để chọn lại.
+3. Thêm hoặc sửa mặt hàng ở danh mục cũng được; bấm Tải lại, phần mềm dò lại mã.
+4. Tick hoặc bỏ Ghi sổ luôn, bấm Lập ở từng dòng hoặc Lập các chứng từ đủ mã. Chứng từ lỗi ở lại danh sách kèm lý do, chứng từ khác vẫn lập.
+
 # Các ô / cột chính
 - Số chứng từ: các dòng cùng loại, cùng số gộp thành một chứng từ; để trống thì mỗi dòng một chứng từ, số tự cấp.
 - Mã đối tượng: bắt buộc với hoá đơn, trừ khi TK công nợ / thanh toán ghi 111x / 112x hoặc hàng trả lại có chứng từ gốc.
@@ -399,7 +405,7 @@ Nhập hàng loạt từ Excel: hoá đơn bán, hoá đơn mua, hàng bán bị
 - Các dòng cùng chứng từ phải cùng ngày, đối tượng, TK công nợ, ký hiệu / số / ngày hoá đơn, loại tiền, tỷ giá.
 - Số chứng từ đã có hoặc dài quá 30 ký tự: lỗi. Hoá đơn bán trùng ký hiệu + số với hoá đơn đã nhập: lỗi.
 - Ngoại tệ chỉ cho HD, MH, TL, TM; phiếu chuyển kho cần mã kho nhận, không ghi đối tượng, đơn giá.
-- Mã hàng, kho, đối tượng, vụ việc, mã thống kê, vị trí không có trong danh mục: lỗi. Đơn vị nhiều kho thì phải ghi Mã kho.
+- Mã hàng, kho, đối tượng, vụ việc, mã thống kê, vị trí không có trong danh mục: lỗi. Riêng mã hàng của hoá đơn mua, phiếu nhập kho: chờ thêm mã, không phải lỗi. Đơn vị nhiều kho thì phải ghi Mã kho.
 - Cùng các kiểm tra như lập tay: khoá sổ, tồn kho khi ghi sổ, lô, serial, số lượng trả lại không vượt chứng từ gốc.
 - Ghi sổ luôn hoá đơn bán thì kiểm hạn mức nợ ([[ar/credit]]), cộng dồn các hoá đơn trước trong cùng tệp. Ở chế độ chặn mà vượt: không có quyền duyệt vượt thì dòng báo lỗi; có quyền thì nhập được, dòng hiện "Duyệt vượt: …" ở bước Kiểm tra và khi nhập được ghi nhật ký.
 - Tự chọn lô: bán hàng bỏ qua lô hết hạn, lô đang thu hồi; xuất kho vào sản xuất (TK 621, 154) bỏ qua lô đang thu hồi; mọi loại đều không lấy phần chờ kiểm tra chất lượng. Ghi rõ lô hết hạn hoặc đang thu hồi thì dòng báo lỗi.
@@ -407,6 +413,7 @@ Nhập hàng loạt từ Excel: hoá đơn bán, hoá đơn mua, hàng bán bị
 
 # Lưu ý
 ! Chỉ cần một chứng từ lỗi là không ghi chứng từ nào; sửa hết lỗi rồi nhập lại cả tệp.
+- Chứng từ chờ mã hàng được nhắc ở Việc cần làm và khi kiểm tra trước khoá sổ. Xoá khỏi danh sách chờ thì muốn lập phải nhập lại từ tệp.
 - Lịch sử các lần nhập: nút lịch sử trên thanh công cụ hoặc [[sys/import-history]].
 
 # Liên quan

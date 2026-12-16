@@ -11,7 +11,7 @@ namespace ScarletSails.Erp.Api.Features;
 /// cùng số = một chứng từ). Hoá đơn và hàng trả lại lập được bằng ngoại tệ; hàng trả lại chỉ ra chứng từ gốc; hàng đích danh tự chia lô nhập trước xuất trước.
 /// Hoá đơn mua: dòng ghi "Chi phí mua (VND)" thay cho mã hàng là chi phí mua của hoá đơn cùng số (TK Có riêng) — phân bổ vào giá kho.
 /// Kiểm tra (apply=false) chạy đủ như lưu thật — giá vốn, tồn kho, lô, hạn mức nợ, thuế, quy trình duyệt — rồi huỷ; nhập (apply=true) chỉ ghi khi không có
-/// chứng từ lỗi. Ghi sổ luôn mà chứng từ cần duyệt: quy trình bật tự gửi duyệt → lưu nháp và gửi duyệt; không bật → dòng báo lỗi ngay ở bước Kiểm tra.
+/// chứng từ lỗi. Hoá đơn mua, phiếu nhập kho có mã hàng chưa khai không phải lỗi: lưu vào danh sách Chờ mã hàng (251), chưa lập chứng từ. Ghi sổ luôn mà chứng từ cần duyệt: quy trình bật tự gửi duyệt → lưu nháp và gửi duyệt; không bật → dòng báo lỗi ngay ở bước Kiểm tra.
 /// </summary>
 public static class TradeImportEndpoints
 {
@@ -77,11 +77,12 @@ public static class TradeImportEndpoints
         decimal UnitPrice, decimal DiscountRate, decimal? VatRate, decimal Remaining, bool ByVoucherNo);
 
     /// <summary>Kết quả ngoại tệ của chứng từ (bảng xem trước hiện cột nguyên tệ).</summary>
-    private sealed record Fc(string Currency, decimal Rate, decimal Amount);
+    internal sealed record Fc(string Currency, decimal Rate, decimal Amount);
 
     public static void Map(RouteGroupBuilder api)
     {
         var g = api.MapGroup("/trade-import").RequireAuthorization().CompanyScope();
+        TradeImportParkedEndpoints.Map(g);
 
         g.MapGet("/template", () => Results.File(Template(), Excel.ContentType, "Mau_nhap_hoa_don_phieu_kho.xlsx")).RequirePerm(Perm.VoucherView);
         g.MapGet("/columns", () => Results.Ok(Columns.Select(c => new { title = c.Title, required = c.Required, hint = c.Hint }))).RequirePerm(Perm.VoucherView);
@@ -103,41 +104,7 @@ public static class TradeImportEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('trade-import:' || @companyId))", new { companyId }, tx);
 
-            var partners = (await conn.QueryAsync<(string Code, int Id, string Name)>("select code, id, name from partners where company_id = @companyId", new { companyId }, tx))
-                .ToDictionary(x => x.Code.Trim(), x => (x.Id, x.Name), StringComparer.OrdinalIgnoreCase);
-            var partnerById = partners.ToDictionary(p => p.Value.Id, p => $"{p.Key} — {p.Value.Name}");
-            var items = (await conn.QueryAsync<Item>(
-                    "select id as \"Id\", code as \"Code\", item_type as \"Type\", case when track_lot then 'specific' else cost_method end as \"Method\" from items where company_id = @companyId", new { companyId }, tx))
-                .ToDictionary(x => x.Code.Trim(), StringComparer.OrdinalIgnoreCase);
-            var whs = (await conn.QueryAsync<(string Code, int Id, bool Active)>("select code, id, is_active from warehouses where company_id = @companyId", new { companyId }, tx)).ToList();
-            var whByCode = whs.ToDictionary(w => w.Code.Trim(), w => w.Id, StringComparer.OrdinalIgnoreCase);
-            var whCode = whs.ToDictionary(w => w.Id, w => w.Code.Trim());
-            var onlyWh = whs.Count(w => w.Active) == 1 ? whs.Single(w => w.Active).Id : (int?)null;
-            // Vị trí trong kho (148): mã vị trí theo kho.
-            var binIds = (await conn.QueryAsync<(int Wh, string Code, int Id)>("select warehouse_id, code, id from warehouse_bins where company_id = @companyId",
-                    new { companyId }, tx)).ToDictionary(b => (b.Wh, b.Code.Trim().ToUpperInvariant()), b => b.Id);
-            int? BinOf(int rowNo, int? whId, string? code, string label)
-            {
-                if (string.IsNullOrWhiteSpace(code)) return null;
-                if (whId is not int w) throw new ErpException($"Dòng {rowNo}: ghi {label} thì phải xác định được kho.");
-                return binIds.TryGetValue((w, code.Trim().ToUpperInvariant()), out var id) ? id
-                    : throw new ErpException($"Dòng {rowNo}: kho {whCode[w]} không có vị trí \"{code.Trim()}\".");
-            }
-            var jobs = (await conn.QueryAsync<(string Code, int Id)>("select code, id from jobs where company_id = @companyId", new { companyId }, tx))
-                .ToDictionary(x => x.Code.Trim(), x => x.Id, StringComparer.OrdinalIgnoreCase);
-            var statCodes = (await conn.QueryAsync<(string Code, int Id)>("select code, id from stat_codes where company_id = @companyId", new { companyId }, tx))
-                .ToDictionary(x => x.Code.Trim(), x => x.Id, StringComparer.OrdinalIgnoreCase);
-            var accounts = (await conn.QueryAsync<(string Code, bool Active, bool Detail)>("""
-                    select code, is_active, not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code)
-                    from accounts a where company_id = @companyId
-                    """, new { companyId }, tx))
-                .ToDictionary(a => a.Code.Trim(), a => (a.Active, a.Detail));
-            var currencies = (await conn.QueryAsync<(string Code, string Kind)>("select trim(code), kind from currencies"))
-                .ToDictionary(x => x.Code, x => x.Kind, StringComparer.OrdinalIgnoreCase);
-
             var result = new List<VoucherImportEndpoints.ResultItem>();
-            var fcOf = new Dictionary<VoucherImportEndpoints.ResultItem, Fc>(ReferenceEqualityComparer.Instance);
-            var pendingApprovals = new List<long>();
             var rows = new List<TradeImport.Row>();
             foreach (var (rowNo, c) in cells)
             {
@@ -149,249 +116,29 @@ public static class TradeImportEndpoints
                 }
             }
 
-            foreach (var grp in TradeImport.GroupRows(rows))
-            {
-                var f = grp.Head;
-                // Số tiền ước tính (VND) của chứng từ lỗi; chứng từ ngoại tệ lỗi chưa quy đổi được → 0.
-                var amount = grp.Currency is { } gc && gc != "VND" ? 0
-                    : grp.Rows.Sum(r => decimal.Round(r.Quantity * (r.UnitPrice ?? 0) * (1 - (r.DiscountRate ?? 0) / 100) * (1 + (r.VatRate ?? 0) / 100), 0));
-                string? partnerLabel = f.PartnerCode;
-                VoucherImportEndpoints.ResultItem Fail(string msg) => new(grp.RowsLabel, f.RowNo, grp.Type, grp.No, f.Date, partnerLabel, f.Description, grp.Rows.Count,
-                    amount, "error", msg, null);
-                try
-                {
-                    if (TradeImport.HeaderProblem(grp) is { } problem) { result.Add(Fail(problem)); continue; }
-                    if (grp.No is { } no)
-                    {
-                        if (no.Length > 30) { result.Add(Fail($"Số chứng từ {no} dài quá 30 ký tự.")); continue; }
-                        if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where company_id = @companyId and voucher_type = @t and voucher_no = @no)",
-                                new { companyId, t = grp.Type, no }, tx))
-                        { result.Add(Fail($"{TradeImport.TypeName(grp.Type)} số {no} đã có trong phần mềm.")); continue; }
-                    }
-                    var partnerCode = grp.Rows.Select(r => r.PartnerCode).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p))?.Trim();
-                    int? partnerId = null;
-                    if (partnerCode is not null)
-                    {
-                        if (!partners.TryGetValue(partnerCode, out var p)) { result.Add(Fail($"Dòng {f.RowNo}: không có đối tượng mã \"{partnerCode}\".")); continue; }
-                        partnerId = p.Id;
-                        partnerLabel = $"{partnerCode} — {p.Name}";
-                    }
-
-                    // Dòng hàng: hàng trả lại chia vào dòng hoá đơn gốc; hàng đích danh xuất / chuyển chia vào lô (nhập trước xuất trước nếu không ghi lô).
-                    var lines = new List<TradeLineInput>();
-                    var lineRows = new List<int>();
-                    var sources = new List<SourceLine>();
-                    var usedSource = new Dictionary<long, decimal>();
-                    var usedLot = new Dictionary<string, decimal>();
-                    // Serial của dòng Excel chia cho các dòng hàng tách ra từ nó (lô / dòng hoá đơn gốc) theo thứ tự.
-                    void AddSerials(int start, TradeImport.Row r, List<string> serials)
-                    {
-                        if (serials.Count == 0) return;
-                        var parts = SerialRules.Distribute(serials, lines.Skip(start).Select(l => l.Quantity));
-                        for (var k = 0; k < parts.Count; k++) lines[start + k] = lines[start + k] with { Serials = parts[k] };
-                    }
-                    foreach (var r in grp.GoodsRows)
-                    {
-                        var lineStart = lines.Count;
-                        var rowSerials = SerialRules.Normalize($"Dòng {r.RowNo}", SerialRules.Split(r.Serials));
-                        if (rowSerials.Count > r.Quantity)
-                            throw new ErpException($"Dòng {r.RowNo}: {rowSerials.Count} serial nhiều hơn số lượng {Fmt(r.Quantity)}.");
-                        if (!items.TryGetValue(r.ItemCode.Trim(), out var it)) throw new ErpException($"Dòng {r.RowNo}: không có mặt hàng mã \"{r.ItemCode}\".");
-                        int? wh = null;
-                        if (!string.IsNullOrWhiteSpace(r.WarehouseCode))
-                            wh = whByCode.TryGetValue(r.WarehouseCode.Trim(), out var w) ? w : throw new ErpException($"Dòng {r.RowNo}: không có kho mã \"{r.WarehouseCode}\".");
-                        int? toWh = null;
-                        if (!string.IsNullOrWhiteSpace(r.ToWarehouseCode))
-                            toWh = whByCode.TryGetValue(r.ToWarehouseCode.Trim(), out var w2) ? w2 : throw new ErpException($"Dòng {r.RowNo}: không có kho nhận mã \"{r.ToWarehouseCode}\".");
-                        int? job = null;
-                        if (!string.IsNullOrWhiteSpace(r.JobCode))
-                            job = jobs.TryGetValue(r.JobCode.Trim(), out var j) ? j : throw new ErpException($"Dòng {r.RowNo}: không có vụ việc mã \"{r.JobCode}\".");
-                        int? stat = null;
-                        if (!string.IsNullOrWhiteSpace(r.StatCode))
-                            stat = statCodes.TryGetValue(r.StatCode.Trim(), out var sc) ? sc : throw new ErpException($"Dòng {r.RowNo}: không có mã thống kê \"{r.StatCode}\".");
-                        var price = TradeImport.NeedsPrice(grp.Type) ? r.UnitPrice : null;
-                        var vat = TradeImport.IsInvoice(grp.Type) ? r.VatRate : null;
-
-                        if (TradeImport.IsReturn(grp.Type) && !string.IsNullOrWhiteSpace(r.SourceNo))
-                        {
-                            var found = await SourceLinesAsync(conn, tx, companyId, grp.Type, it.Id, r.SourceNo.Trim(), partnerId);
-                            if (found.Count == 0)
-                                throw new ErpException($"Dòng {r.RowNo}: không thấy {it.Code} trên {TradeImport.TypeName(TradeImport.SourceType(grp.Type)).ToLowerInvariant()} "
-                                                       + $"\"{r.SourceNo}\" đã ghi sổ{(partnerId is null ? "" : " của đối tượng này")}.");
-                            if (found.Select(x => x.VoucherNo).Distinct().Count() > 1)
-                                throw new ErpException($"Dòng {r.RowNo}: số \"{r.SourceNo}\" khớp nhiều chứng từ ({string.Join(", ", found.Select(x => x.VoucherNo).Distinct())}) "
-                                                       + "— ghi số chứng từ thay cho số hoá đơn, hoặc ghi mã đối tượng.");
-                            if (wh is int whPick) found = found.Where(x => x.WarehouseId == whPick || x.WarehouseId is null).ToList();
-                            var (parts, shortage) = Assembly.AllocateLots(r.Quantity, found.Select(x => (x, x.Remaining - usedSource.GetValueOrDefault(x.Id))));
-                            if (shortage > 0)
-                                throw new ErpException($"Dòng {r.RowNo}: {it.Code} trên {found[0].VoucherNo} chỉ còn trả lại được "
-                                                       + $"{Fmt(r.Quantity - shortage)} (dòng này {Fmt(r.Quantity)}).");
-                            foreach (var (src, q) in parts)
-                            {
-                                usedSource[src.Id] = usedSource.GetValueOrDefault(src.Id) + q;
-                                sources.Add(src);
-                                lines.Add(new TradeLineInput(it.Id, wh ?? src.WarehouseId, null, r.Description, q, price ?? src.UnitPrice,
-                                    r.DiscountRate ?? (price is null ? src.DiscountRate : null), null, vat ?? src.VatRate, Clean(r.Account), job, null, src.Id, StatCodeId: stat,
-                                    BinId: BinOf(r.RowNo, wh ?? src.WarehouseId, r.BinCode, "vị trí")));
-                                lineRows.Add(r.RowNo);
-                            }
-                            AddSerials(lineStart, r, rowSerials);
-                            continue;
-                        }
-
-                        if (it.Type != "service" && wh is null)
-                            wh = onlyWh ?? throw new ErpException($"Dòng {r.RowNo}: đơn vị có nhiều kho — ghi cột Mã kho.");
-                        if (it.Method == "specific" && it.Type != "service" && TradeImport.TakesLot(grp.Type))
-                        {
-                            // Tự chọn lô: bỏ lô không dùng được cho loại chứng từ này. Ghi rõ lô: giữ nguyên để bước lưu báo đúng lý do (hết hạn, đang thu hồi).
-                            var auto = string.IsNullOrWhiteSpace(r.LotNo);
-                            var (skipExpired, skipRecalled) = auto ? TradeImport.LotSkips(grp.Type, f.HeaderAccount) : (false, false);
-                            var lots = await LotStore.UsableAsync(conn, tx, companyId, it.Id, f.Date, wh!.Value, skipExpired, skipRecalled);
-                            if (!auto)
-                            {
-                                lots = lots.Where(x => LotMatches(x.Lot, r.LotNo!.Trim())).ToList();
-                                if (lots.Count == 0)
-                                    throw new ErpException($"Dòng {r.RowNo}: {it.Code} không có lô \"{r.LotNo}\" còn hàng ở kho {whCode[wh!.Value]} đến ngày {f.Date:dd'/'MM'/'yyyy}.");
-                            }
-                            static string Key(TradeEndpoints.LotRow x) => $"{x.SourceLineId}|{x.SourceOpeningId}|{x.WarehouseId}";
-                            var (parts, shortage) = Assembly.AllocateLots(r.Quantity,
-                                lots.Select(x => (x.Lot, x.Available - usedLot.GetValueOrDefault(Key(x.Lot)))));
-                            if (shortage > 0)
-                                throw new ErpException($"Dòng {r.RowNo}: {it.Code} xuất theo lô — {(auto ? "các lô" : $"lô \"{r.LotNo}\"")} "
-                                                       + $"còn ở kho {whCode[wh!.Value]} đến ngày {f.Date:dd'/'MM'/'yyyy} không đủ {Fmt(r.Quantity)} (thiếu {Fmt(shortage)}; không tính "
-                                                       + $"{(skipExpired ? "lô hết hạn, " : "")}{(skipRecalled ? "lô đang thu hồi, " : "")}phần chờ kiểm tra chất lượng).");
-                            foreach (var (lot, q) in parts)
-                            {
-                                usedLot[Key(lot)] = usedLot.GetValueOrDefault(Key(lot)) + q;
-                                lines.Add(new TradeLineInput(it.Id, wh, toWh, r.Description, q, price, r.DiscountRate, null, vat, Clean(r.Account), job, null,
-                                    lot.SourceLineId, lot.SourceOpeningId, StatCodeId: stat,
-                                    BinId: BinOf(r.RowNo, wh, r.BinCode, "vị trí"), ToBinId: BinOf(r.RowNo, toWh, r.ToBinCode, "vị trí kho nhận")));
-                                lineRows.Add(r.RowNo);
-                            }
-                            AddSerials(lineStart, r, rowSerials);
-                            continue;
-                        }
-                        lines.Add(new TradeLineInput(it.Id, it.Type == "service" ? null : wh, toWh, r.Description, r.Quantity, price, r.DiscountRate, null, vat,
-                            Clean(r.Account), job, null, LotNo: TradeImport.ReceivesLot(grp.Type) ? Clean(r.LotNo) : null, ExpiryDate: r.ExpiryDate, StatCodeId: stat,
-                            BinId: BinOf(r.RowNo, it.Type == "service" ? null : wh, r.BinCode, "vị trí"), ToBinId: BinOf(r.RowNo, toWh, r.ToBinCode, "vị trí kho nhận")));
-                        lineRows.Add(r.RowNo);
-                        AddSerials(lineStart, r, rowSerials);
-                    }
-
-                    // Chi phí mua của hoá đơn mua (VND, TK Có riêng): đối tượng theo mã trong danh mục.
-                    var costs = new List<TradeCostInput>();
-                    var costRows = new List<int>();
-                    foreach (var r in grp.CostRows)
-                    {
-                        // TK Có kiểm tra theo dòng Excel (lỗi ở bút toán chỉ ra số dòng bút toán).
-                        var acc = r.CostAccount!.Trim();
-                        if (!accounts.TryGetValue(acc, out var ai)) throw new ErpException($"Dòng {r.RowNo}: TK Có chi phí {acc} không có trong hệ thống tài khoản.");
-                        if (!ai.Active) throw new ErpException($"Dòng {r.RowNo}: TK Có chi phí {acc} đã ngừng sử dụng.");
-                        if (!ai.Detail) throw new ErpException($"Dòng {r.RowNo}: TK Có chi phí {acc} là tài khoản tổng hợp — ghi tài khoản chi tiết (vd 1111, 3311).");
-                        int? cp = null;
-                        if (!string.IsNullOrWhiteSpace(r.CostPartnerCode))
-                            cp = partners.TryGetValue(r.CostPartnerCode.Trim(), out var p) ? p.Id
-                                : throw new ErpException($"Dòng {r.RowNo}: không có đối tượng chi phí mã \"{r.CostPartnerCode}\".");
-                        if (r.CostInCurrency && grp.Currency is null or "VND")
-                            throw new ErpException($"Dòng {r.RowNo}: chi phí theo loại tiền hoá đơn chỉ dùng cho hoá đơn mua ngoại tệ.");
-                        costs.Add(new TradeCostInput(r.Description, Clean(r.CostAccount), cp, r.CostAmount!.Value, InCurrency: r.CostInCurrency));
-                        costRows.Add(r.RowNo);
-                    }
-
-                    // Hàng trả lại: đối tượng, TK công nợ, loại tiền, tỷ giá theo chứng từ gốc khi để trống.
-                    var src0 = sources.FirstOrDefault();
-                    if (partnerId is null && sources.Select(x => x.PartnerId).Distinct().ToList() is { Count: > 0 } srcPartners)
-                    {
-                        if (srcPartners.Count > 1) { result.Add(Fail($"Dòng {f.RowNo}: các chứng từ gốc thuộc nhiều đối tượng — tách thành nhiều chứng từ hoặc ghi mã đối tượng.")); continue; }
-                        partnerId = srcPartners[0];
-                        if (partnerId is int sp) partnerLabel = partnerById.GetValueOrDefault(sp);
-                    }
-                    var currency = grp.Currency ?? src0?.Currency ?? "VND";
-                    if (!currencies.TryGetValue(currency, out var kind)) { result.Add(Fail($"Dòng {f.RowNo}: loại tiền {currency} không có trong danh mục.")); continue; }
-                    if (kind == "gold") { result.Add(Fail($"Dòng {f.RowNo}: {currency} là vàng tiền tệ — hoá đơn mua bán không lập bằng vàng.")); continue; }
-                    if (sources.FirstOrDefault(x => x.Currency != currency) is { } otherCur)
-                    { result.Add(Fail($"Dòng {f.RowNo}: chứng từ gốc {otherCur.VoucherNo} lập bằng {otherCur.Currency} — hàng trả lại phải cùng loại tiền.")); continue; }
-                    decimal rate = 1;
-                    if (currency != "VND")
-                    {
-                        var dayRate = grp.Rate ?? src0?.Rate ?? await CashCountEndpoints.DayRate(conn, tx, currency, f.Date);
-                        if (dayRate is not decimal dr)
-                        { result.Add(Fail($"Dòng {f.RowNo}: chưa có tỷ giá {currency} đến ngày {f.Date:dd'/'MM'/'yyyy} — ghi cột Tỷ giá hoặc khai ở danh mục Tỷ giá.")); continue; }
-                        rate = dr;
-                    }
-
-                    var invNo = grp.Rows.Select(r => r.InvoiceNo).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
-                    var invSeries = grp.Rows.Select(r => r.InvoiceSeries).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
-                    if (invNo is not null && grp.Type is "HD" or "MH" && await conn.ExecuteScalarAsync<string?>("""
-                            select voucher_no from vouchers where company_id = @companyId and voucher_type = @t and ltrim(coalesce(invoice_no, ''), '0') = ltrim(@invNo, '0')
-                              and upper(trim(coalesce(invoice_series, ''))) = upper(trim(coalesce(@invSeries, ''))) and (@t = 'HD' or partner_id is not distinct from @partnerId) limit 1
-                            """, new { companyId, t = grp.Type, invNo, invSeries, partnerId }, tx) is { } dupNo)
-                    { result.Add(Fail($"Hoá đơn {invSeries}{(invSeries is null ? "" : "-")}{invNo} đã nhập ở chứng từ {dupNo}.")); continue; }
-
-                    var header = Clean(f.HeaderAccount) ?? (sources.Select(x => x.HeaderAccount).Distinct().Count() == 1 ? Clean(src0?.HeaderAccount) : null);
-                    var isInvoice = TradeImport.IsInvoice(grp.Type);
-                    var input = new TradeInput(grp.Type, grp.No, f.Date, f.Date, partnerId, null, null, null, f.Description, header, invSeries, invNo,
-                        isInvoice ? (f.InvoiceDate ?? (invNo is null ? null : f.Date)) : null, null, null, 0, post == true, lines, currency, rate,
-                        CostMethod: costs.Count > 0 ? grp.CostMethod ?? "value" : null, Costs: costs.Count > 0 ? costs : null, CreditOverride: canOverride);
-
-                    await tx.SaveAsync("t");
-                    long vid;
-                    string? creditNote = null, approvalNote = null;
-                    async Task<long> SaveAsync(TradeInput x)
-                    {
-                        var id = await trade.SaveInTxAsync(conn, tx, companyId, userId, x, enforceBins: true);
-                        await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, id);
-                        // Serial (144): đủ serial khi ghi sổ, chuỗi nhập / xuất của từng serial hợp lệ — như lưu trên màn hình.
-                        await SerialStore.EnsureAsync(conn, tx, companyId, id, []);
-                        return id;
-                    }
-                    try
-                    {
-                        vid = await SaveAsync(input);
-                        // Hạn mức nợ khi ghi sổ hoá đơn bán: người có quyền duyệt vượt thì được nhập (ghi nhật ký duyệt vượt), không có quyền thì dòng báo lỗi.
-                        // Các hoá đơn trước trong cùng tệp đã tính vào dư nợ (cùng giao dịch).
-                        if (post == true) creditNote = await CreditEndpoints.EnforceInvoiceAsync(conn, tx, companyId, userId, canOverride, canOverride, vid);
-                        // Quy trình duyệt: CSDL chỉ chặn lúc commit nên phải xét ở đây — bước Kiểm tra báo trước đúng dòng.
-                        var gate = await ApprovalEndpoints.ImportGateAsync(conn, tx, companyId, userId, vid, post == true, apply == true, async () =>
-                        {
-                            await tx.RollbackAsync("t");
-                            return await SaveAsync(input with { Post = false });
-                        });
-                        (vid, approvalNote) = (gate.Id, gate.Note);
-                        if (gate.PendingRequestId is long rq)
-                        {
-                            pendingApprovals.Add(rq);
-                            if (creditNote is not null) approvalNote += $" Vượt hạn mức nợ, ghi sổ cần duyệt vượt: {creditNote}";
-                            creditNote = null;
-                        }
-                    }
-                    catch (ErpException e) { await tx.RollbackAsync("t"); result.Add(Fail(ExcelRow(e.Message, lineRows, costRows))); continue; }
-                    catch (PostgresException e) { await tx.RollbackAsync("t"); result.Add(Fail($"Không lưu được: {e.MessageText}")); continue; }
-                    await tx.ReleaseAsync("t");
-                    var v = await conn.QuerySingleAsync<(string No, decimal Total, decimal TotalFc)>(
-                        "select voucher_no, total_amount_vnd, total_amount from vouchers where id = @vid", new { vid }, tx);
-                    var ok = new VoucherImportEndpoints.ResultItem(grp.RowsLabel, f.RowNo, grp.Type, v.No, f.Date, partnerLabel, f.Description, lines.Count, v.Total,
-                        "create", string.Join(" ", new[] { approvalNote, creditNote is null ? null : $"Duyệt vượt: {creditNote}" }.OfType<string>()) is { Length: > 0 } m ? m : null, vid);
-                    result.Add(ok);
-                    if (currency != "VND") fcOf[ok] = new Fc(currency, rate, v.TotalFc);
-                }
-                catch (ErpException e) { result.Add(Fail(e.Message)); }
-            }
+            var batch = await ProcessAsync(conn, tx, trade, companyId, userId, canOverride, apply == true, post == true, TradeImport.GroupRows(rows));
+            result.AddRange(batch.Done.Select(x => x.Item));
+            var (fcOf, pendingApprovals) = (batch.FcOf, batch.Pending);
 
             result = result.OrderBy(i => i.Row).ToList();
             var errors = result.Count(i => i.Action == "error");
+            var waiting = result.Count(i => i.Action == WaitAction);
             var applied = apply == true && errors == 0;
             if (applied)
             {
-                await Audit.WriteAsync(conn, tx, companyId, userId, "import", "trade-vouchers", null, $"{file.FileName}: {result.Count} chứng từ{(post == true ? ", ghi sổ" : "")}"
-                    + (pendingApprovals.Count > 0 ? $", {pendingApprovals.Count} chờ duyệt" : ""));
+                foreach (var (grp, _) in batch.Done.Where(x => x.Item.Action == WaitAction))
+                    await TradeImportParkedEndpoints.SaveAsync(conn, tx, companyId, userId, grp, file.FileName);
+                await Audit.WriteAsync(conn, tx, companyId, userId, "import", "trade-vouchers", null, $"{file.FileName}: {result.Count - waiting} chứng từ{(post == true ? ", ghi sổ" : "")}"
+                    + (pendingApprovals.Count > 0 ? $", {pendingApprovals.Count} chờ duyệt" : "")
+                    + (waiting > 0 ? $", {waiting} chờ mã hàng" : ""));
                 await tx.CommitAsync();
                 await ApprovalEndpoints.NotifyBatchAsync(db, companyId, pendingApprovals, logs.CreateLogger("Approval"));
             }
             else await tx.RollbackAsync();
             return Results.Ok(new
             {
-                applied, posted = applied && post == true, rows = cells.Count, vouchers = result.Count(i => i.Action == "create"), errors, warnings = 0, pending = pendingApprovals.Count,
+                applied, posted = applied && post == true, rows = cells.Count, vouchers = result.Count(i => i.Action == "create"), errors, warnings = 0, waiting,
+                pending = pendingApprovals.Count,
                 amount = result.Where(i => i.Action == "create").Sum(i => i.Amount),
                 by_type = result.Where(i => i.Action == "create").GroupBy(i => i.Type).Select(x => new { type = x.Key, count = x.Count(), amount = x.Sum(i => i.Amount) }),
                 items = result.Select(i => new
@@ -402,6 +149,312 @@ public static class TradeImportEndpoints
                 }),
             });
         }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery().RecordImport("trade-import", ImportShape.VoucherSet);
+    }
+
+    internal const string WaitAction = "wait";
+
+    /// <param name="Done">Mỗi nhóm dòng một kết quả: create (VoucherId), error, wait (chờ mã hàng).</param>
+    internal sealed record Batch(List<(TradeImport.Group Group, VoucherImportEndpoints.ResultItem Item)> Done, Dictionary<VoucherImportEndpoints.ResultItem, Fc> FcOf,
+        List<long> Pending);
+
+    /// <summary>
+    /// Lập chứng từ cho từng nhóm dòng trong giao dịch đang mở (nhóm lỗi được huỷ riêng, nhóm khác giữ nguyên). Dùng chung cho tệp Excel và danh sách Chờ mã hàng.
+    /// </summary>
+    internal static async Task<Batch> ProcessAsync(NpgsqlConnection conn, NpgsqlTransaction tx, TradeService trade, int companyId, int userId, bool canOverride,
+        bool apply, bool post, IReadOnlyList<TradeImport.Group> groups)
+    {
+        var partners = (await conn.QueryAsync<(string Code, int Id, string Name)>("select code, id, name from partners where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(x => x.Code.Trim(), x => (x.Id, x.Name), StringComparer.OrdinalIgnoreCase);
+        var partnerById = partners.ToDictionary(p => p.Value.Id, p => $"{p.Key} — {p.Value.Name}");
+        var items = (await conn.QueryAsync<Item>(
+                "select id as \"Id\", code as \"Code\", item_type as \"Type\", case when track_lot then 'specific' else cost_method end as \"Method\" from items where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(x => x.Code.Trim(), StringComparer.OrdinalIgnoreCase);
+        var whs = (await conn.QueryAsync<(string Code, int Id, bool Active)>("select code, id, is_active from warehouses where company_id = @companyId", new { companyId }, tx)).ToList();
+        var whByCode = whs.ToDictionary(w => w.Code.Trim(), w => w.Id, StringComparer.OrdinalIgnoreCase);
+        var whCode = whs.ToDictionary(w => w.Id, w => w.Code.Trim());
+        var onlyWh = whs.Count(w => w.Active) == 1 ? whs.Single(w => w.Active).Id : (int?)null;
+        // Vị trí trong kho (148): mã vị trí theo kho.
+        var binIds = (await conn.QueryAsync<(int Wh, string Code, int Id)>("select warehouse_id, code, id from warehouse_bins where company_id = @companyId",
+                new { companyId }, tx)).ToDictionary(b => (b.Wh, b.Code.Trim().ToUpperInvariant()), b => b.Id);
+        int? BinOf(int rowNo, int? whId, string? code, string label)
+        {
+            if (string.IsNullOrWhiteSpace(code)) return null;
+            if (whId is not int w) throw new ErpException($"Dòng {rowNo}: ghi {label} thì phải xác định được kho.");
+            return binIds.TryGetValue((w, code.Trim().ToUpperInvariant()), out var id) ? id
+                : throw new ErpException($"Dòng {rowNo}: kho {whCode[w]} không có vị trí \"{code.Trim()}\".");
+        }
+        var jobs = (await conn.QueryAsync<(string Code, int Id)>("select code, id from jobs where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(x => x.Code.Trim(), x => x.Id, StringComparer.OrdinalIgnoreCase);
+        var statCodes = (await conn.QueryAsync<(string Code, int Id)>("select code, id from stat_codes where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(x => x.Code.Trim(), x => x.Id, StringComparer.OrdinalIgnoreCase);
+        var accounts = (await conn.QueryAsync<(string Code, bool Active, bool Detail)>("""
+                select code, is_active, not exists(select 1 from accounts c where c.company_id = a.company_id and c.parent_code = a.code)
+                from accounts a where company_id = @companyId
+                """, new { companyId }, tx))
+            .ToDictionary(a => a.Code.Trim(), a => (a.Active, a.Detail));
+        var currencies = (await conn.QueryAsync<(string Code, string Kind)>("select trim(code), kind from currencies"))
+            .ToDictionary(x => x.Code, x => x.Kind, StringComparer.OrdinalIgnoreCase);
+
+        // Kho, kho nhận, vụ việc, mã thống kê của dòng theo mã trong danh mục.
+        (int? Wh, int? ToWh, int? Job, int? Stat) CodesOf(TradeImport.Row r)
+        {
+            int? Find(string? code, Dictionary<string, int> list, string label) => string.IsNullOrWhiteSpace(code) ? null
+                : list.TryGetValue(code.Trim(), out var id) ? id : throw new ErpException($"Dòng {r.RowNo}: không có {label} \"{code}\".");
+            return (Find(r.WarehouseCode, whByCode, "kho mã"), Find(r.ToWarehouseCode, whByCode, "kho nhận mã"), Find(r.JobCode, jobs, "vụ việc mã"),
+                Find(r.StatCode, statCodes, "mã thống kê"));
+        }
+
+        var result = new List<VoucherImportEndpoints.ResultItem>();
+        var fcOf = new Dictionary<VoucherImportEndpoints.ResultItem, Fc>(ReferenceEqualityComparer.Instance);
+        var pendingApprovals = new List<long>();
+        var waitingInvoices = new HashSet<string>();
+
+        async Task OneAsync(TradeImport.Group grp)
+        {
+            var f = grp.Head;
+            // Số tiền ước tính (VND) của chứng từ lỗi; chứng từ ngoại tệ lỗi chưa quy đổi được → 0.
+            var amount = grp.Currency is { } gc && gc != "VND" ? 0
+                : grp.Rows.Sum(r => decimal.Round(r.Quantity * (r.UnitPrice ?? 0) * (1 - (r.DiscountRate ?? 0) / 100) * (1 + (r.VatRate ?? 0) / 100), 0));
+            string? partnerLabel = f.PartnerCode;
+            VoucherImportEndpoints.ResultItem Fail(string msg) => new(grp.RowsLabel, f.RowNo, grp.Type, grp.No, f.Date, partnerLabel, f.Description, grp.Rows.Count,
+                amount, "error", msg, null);
+            try
+            {
+                if (TradeImport.HeaderProblem(grp) is { } problem) { result.Add(Fail(problem)); return; }
+                if (grp.No is { } no)
+                {
+                    if (no.Length > 30) { result.Add(Fail($"Số chứng từ {no} dài quá 30 ký tự.")); return; }
+                    if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where company_id = @companyId and voucher_type = @t and voucher_no = @no)",
+                            new { companyId, t = grp.Type, no }, tx))
+                    { result.Add(Fail($"{TradeImport.TypeName(grp.Type)} số {no} đã có trong phần mềm.")); return; }
+                }
+                var partnerCode = grp.Rows.Select(r => r.PartnerCode).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p))?.Trim();
+                int? partnerId = null;
+                if (partnerCode is not null)
+                {
+                    if (!partners.TryGetValue(partnerCode, out var p)) { result.Add(Fail($"Dòng {f.RowNo}: không có đối tượng mã \"{partnerCode}\".")); return; }
+                    partnerId = p.Id;
+                    partnerLabel = $"{partnerCode} — {p.Name}";
+                }
+
+                var invNo = grp.Rows.Select(r => r.InvoiceNo).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
+                var invSeries = grp.Rows.Select(r => r.InvoiceSeries).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
+                async Task<string?> InvoiceTakenAsync() => invNo is not null && grp.Type is "HD" or "MH" ? await conn.ExecuteScalarAsync<string?>("""
+                    select voucher_no from vouchers where company_id = @companyId and voucher_type = @t and ltrim(coalesce(invoice_no, ''), '0') = ltrim(@invNo, '0')
+                      and upper(trim(coalesce(invoice_series, ''))) = upper(trim(coalesce(@invSeries, ''))) and (@t = 'HD' or partner_id is not distinct from @partnerId) limit 1
+                    """, new { companyId, t = grp.Type, invNo, invSeries, partnerId }, tx) : null;
+                string InvoiceTaken(string at) => $"Hoá đơn {invSeries}{(invSeries is null ? "" : "-")}{invNo} {at}.";
+
+                // Hoá đơn mua, phiếu nhập kho có mã hàng chưa khai (251): không phải lỗi — chờ thêm mã, chưa lập chứng từ. Các lỗi khác vẫn báo ngay.
+                if (TradeImport.CanWait(grp.Type))
+                {
+                    if (await TradeImportParkedEndpoints.ProblemAsync(conn, tx, companyId, grp, partnerCode, invSeries, invNo) is { } parked) { result.Add(Fail(parked)); return; }
+                    var lost = TradeImport.MissingCodes(grp, items.ContainsKey);
+                    if (lost.Count > 0)
+                    {
+                        foreach (var r in grp.GoodsRows)
+                            if (CodesOf(r).Wh is null && onlyWh is null && !(items.TryGetValue(r.ItemCode.Trim(), out var known) && known.Type == "service"))
+                                throw new ErpException($"Dòng {r.RowNo}: đơn vị có nhiều kho — ghi cột Mã kho.");
+                        if (await InvoiceTakenAsync() is { } taken) { result.Add(Fail(InvoiceTaken($"đã nhập ở chứng từ {taken}"))); return; }
+                        if (invNo is not null && grp.Type == "MH" && !waitingInvoices.Add($"{partnerCode}|{invSeries}|{invNo.TrimStart('0')}".ToUpperInvariant()))
+                        { result.Add(Fail(InvoiceTaken("có ở hai chứng từ trong tệp"))); return; }
+                        result.Add(new(grp.RowsLabel, f.RowNo, grp.Type, grp.No, f.Date, partnerLabel, f.Description, grp.Rows.Count, amount, WaitAction,
+                            $"Mã hàng chưa có trong danh mục: {string.Join(", ", lost)} — {(grp.ParkedId is not null ? "còn ở" : apply ? "đã lưu ở" : "sẽ lưu ở")} Chờ mã hàng, chưa lập chứng từ.", null));
+                        return;
+                    }
+                }
+
+                // Dòng hàng: hàng trả lại chia vào dòng hoá đơn gốc; hàng đích danh xuất / chuyển chia vào lô (nhập trước xuất trước nếu không ghi lô).
+                var lines = new List<TradeLineInput>();
+                var lineRows = new List<int>();
+                var sources = new List<SourceLine>();
+                var usedSource = new Dictionary<long, decimal>();
+                var usedLot = new Dictionary<string, decimal>();
+                // Serial của dòng Excel chia cho các dòng hàng tách ra từ nó (lô / dòng hoá đơn gốc) theo thứ tự.
+                void AddSerials(int start, TradeImport.Row r, List<string> serials)
+                {
+                    if (serials.Count == 0) return;
+                    var parts = SerialRules.Distribute(serials, lines.Skip(start).Select(l => l.Quantity));
+                    for (var k = 0; k < parts.Count; k++) lines[start + k] = lines[start + k] with { Serials = parts[k] };
+                }
+                foreach (var r in grp.GoodsRows)
+                {
+                    var lineStart = lines.Count;
+                    var rowSerials = SerialRules.Normalize($"Dòng {r.RowNo}", SerialRules.Split(r.Serials));
+                    if (rowSerials.Count > r.Quantity)
+                        throw new ErpException($"Dòng {r.RowNo}: {rowSerials.Count} serial nhiều hơn số lượng {Fmt(r.Quantity)}.");
+                    if (!items.TryGetValue(r.ItemCode.Trim(), out var it)) throw new ErpException($"Dòng {r.RowNo}: không có mặt hàng mã \"{r.ItemCode}\".");
+                    var (wh, toWh, job, stat) = CodesOf(r);
+                    var price = TradeImport.NeedsPrice(grp.Type) ? r.UnitPrice : null;
+                    var vat = TradeImport.IsInvoice(grp.Type) ? r.VatRate : null;
+
+                    if (TradeImport.IsReturn(grp.Type) && !string.IsNullOrWhiteSpace(r.SourceNo))
+                    {
+                        var found = await SourceLinesAsync(conn, tx, companyId, grp.Type, it.Id, r.SourceNo.Trim(), partnerId);
+                        if (found.Count == 0)
+                            throw new ErpException($"Dòng {r.RowNo}: không thấy {it.Code} trên {TradeImport.TypeName(TradeImport.SourceType(grp.Type)).ToLowerInvariant()} "
+                                                   + $"\"{r.SourceNo}\" đã ghi sổ{(partnerId is null ? "" : " của đối tượng này")}.");
+                        if (found.Select(x => x.VoucherNo).Distinct().Count() > 1)
+                            throw new ErpException($"Dòng {r.RowNo}: số \"{r.SourceNo}\" khớp nhiều chứng từ ({string.Join(", ", found.Select(x => x.VoucherNo).Distinct())}) "
+                                                   + "— ghi số chứng từ thay cho số hoá đơn, hoặc ghi mã đối tượng.");
+                        if (wh is int whPick) found = found.Where(x => x.WarehouseId == whPick || x.WarehouseId is null).ToList();
+                        var (parts, shortage) = Assembly.AllocateLots(r.Quantity, found.Select(x => (x, x.Remaining - usedSource.GetValueOrDefault(x.Id))));
+                        if (shortage > 0)
+                            throw new ErpException($"Dòng {r.RowNo}: {it.Code} trên {found[0].VoucherNo} chỉ còn trả lại được "
+                                                   + $"{Fmt(r.Quantity - shortage)} (dòng này {Fmt(r.Quantity)}).");
+                        foreach (var (src, q) in parts)
+                        {
+                            usedSource[src.Id] = usedSource.GetValueOrDefault(src.Id) + q;
+                            sources.Add(src);
+                            lines.Add(new TradeLineInput(it.Id, wh ?? src.WarehouseId, null, r.Description, q, price ?? src.UnitPrice,
+                                r.DiscountRate ?? (price is null ? src.DiscountRate : null), null, vat ?? src.VatRate, Clean(r.Account), job, null, src.Id, StatCodeId: stat,
+                                BinId: BinOf(r.RowNo, wh ?? src.WarehouseId, r.BinCode, "vị trí")));
+                            lineRows.Add(r.RowNo);
+                        }
+                        AddSerials(lineStart, r, rowSerials);
+                        continue;
+                    }
+
+                    if (it.Type != "service" && wh is null)
+                        wh = onlyWh ?? throw new ErpException($"Dòng {r.RowNo}: đơn vị có nhiều kho — ghi cột Mã kho.");
+                    if (it.Method == "specific" && it.Type != "service" && TradeImport.TakesLot(grp.Type))
+                    {
+                        // Tự chọn lô: bỏ lô không dùng được cho loại chứng từ này. Ghi rõ lô: giữ nguyên để bước lưu báo đúng lý do (hết hạn, đang thu hồi).
+                        var auto = string.IsNullOrWhiteSpace(r.LotNo);
+                        var (skipExpired, skipRecalled) = auto ? TradeImport.LotSkips(grp.Type, f.HeaderAccount) : (false, false);
+                        var lots = await LotStore.UsableAsync(conn, tx, companyId, it.Id, f.Date, wh!.Value, skipExpired, skipRecalled);
+                        if (!auto)
+                        {
+                            lots = lots.Where(x => LotMatches(x.Lot, r.LotNo!.Trim())).ToList();
+                            if (lots.Count == 0)
+                                throw new ErpException($"Dòng {r.RowNo}: {it.Code} không có lô \"{r.LotNo}\" còn hàng ở kho {whCode[wh!.Value]} đến ngày {f.Date:dd'/'MM'/'yyyy}.");
+                        }
+                        static string Key(TradeEndpoints.LotRow x) => $"{x.SourceLineId}|{x.SourceOpeningId}|{x.WarehouseId}";
+                        var (parts, shortage) = Assembly.AllocateLots(r.Quantity,
+                            lots.Select(x => (x.Lot, x.Available - usedLot.GetValueOrDefault(Key(x.Lot)))));
+                        if (shortage > 0)
+                            throw new ErpException($"Dòng {r.RowNo}: {it.Code} xuất theo lô — {(auto ? "các lô" : $"lô \"{r.LotNo}\"")} "
+                                                   + $"còn ở kho {whCode[wh!.Value]} đến ngày {f.Date:dd'/'MM'/'yyyy} không đủ {Fmt(r.Quantity)} (thiếu {Fmt(shortage)}; không tính "
+                                                   + $"{(skipExpired ? "lô hết hạn, " : "")}{(skipRecalled ? "lô đang thu hồi, " : "")}phần chờ kiểm tra chất lượng).");
+                        foreach (var (lot, q) in parts)
+                        {
+                            usedLot[Key(lot)] = usedLot.GetValueOrDefault(Key(lot)) + q;
+                            lines.Add(new TradeLineInput(it.Id, wh, toWh, r.Description, q, price, r.DiscountRate, null, vat, Clean(r.Account), job, null,
+                                lot.SourceLineId, lot.SourceOpeningId, StatCodeId: stat,
+                                BinId: BinOf(r.RowNo, wh, r.BinCode, "vị trí"), ToBinId: BinOf(r.RowNo, toWh, r.ToBinCode, "vị trí kho nhận")));
+                            lineRows.Add(r.RowNo);
+                        }
+                        AddSerials(lineStart, r, rowSerials);
+                        continue;
+                    }
+                    lines.Add(new TradeLineInput(it.Id, it.Type == "service" ? null : wh, toWh, r.Description, r.Quantity, price, r.DiscountRate, null, vat,
+                        Clean(r.Account), job, null, LotNo: TradeImport.ReceivesLot(grp.Type) ? Clean(r.LotNo) : null, ExpiryDate: r.ExpiryDate, StatCodeId: stat,
+                        BinId: BinOf(r.RowNo, it.Type == "service" ? null : wh, r.BinCode, "vị trí"), ToBinId: BinOf(r.RowNo, toWh, r.ToBinCode, "vị trí kho nhận")));
+                    lineRows.Add(r.RowNo);
+                    AddSerials(lineStart, r, rowSerials);
+                }
+
+                // Chi phí mua của hoá đơn mua (VND, TK Có riêng): đối tượng theo mã trong danh mục.
+                var costs = new List<TradeCostInput>();
+                var costRows = new List<int>();
+                foreach (var r in grp.CostRows)
+                {
+                    // TK Có kiểm tra theo dòng Excel (lỗi ở bút toán chỉ ra số dòng bút toán).
+                    var acc = r.CostAccount!.Trim();
+                    if (!accounts.TryGetValue(acc, out var ai)) throw new ErpException($"Dòng {r.RowNo}: TK Có chi phí {acc} không có trong hệ thống tài khoản.");
+                    if (!ai.Active) throw new ErpException($"Dòng {r.RowNo}: TK Có chi phí {acc} đã ngừng sử dụng.");
+                    if (!ai.Detail) throw new ErpException($"Dòng {r.RowNo}: TK Có chi phí {acc} là tài khoản tổng hợp — ghi tài khoản chi tiết (vd 1111, 3311).");
+                    int? cp = null;
+                    if (!string.IsNullOrWhiteSpace(r.CostPartnerCode))
+                        cp = partners.TryGetValue(r.CostPartnerCode.Trim(), out var p) ? p.Id
+                            : throw new ErpException($"Dòng {r.RowNo}: không có đối tượng chi phí mã \"{r.CostPartnerCode}\".");
+                    if (r.CostInCurrency && grp.Currency is null or "VND")
+                        throw new ErpException($"Dòng {r.RowNo}: chi phí theo loại tiền hoá đơn chỉ dùng cho hoá đơn mua ngoại tệ.");
+                    costs.Add(new TradeCostInput(r.Description, Clean(r.CostAccount), cp, r.CostAmount!.Value, InCurrency: r.CostInCurrency));
+                    costRows.Add(r.RowNo);
+                }
+
+                // Hàng trả lại: đối tượng, TK công nợ, loại tiền, tỷ giá theo chứng từ gốc khi để trống.
+                var src0 = sources.FirstOrDefault();
+                if (partnerId is null && sources.Select(x => x.PartnerId).Distinct().ToList() is { Count: > 0 } srcPartners)
+                {
+                    if (srcPartners.Count > 1) { result.Add(Fail($"Dòng {f.RowNo}: các chứng từ gốc thuộc nhiều đối tượng — tách thành nhiều chứng từ hoặc ghi mã đối tượng.")); return; }
+                    partnerId = srcPartners[0];
+                    if (partnerId is int sp) partnerLabel = partnerById.GetValueOrDefault(sp);
+                }
+                var currency = grp.Currency ?? src0?.Currency ?? "VND";
+                if (!currencies.TryGetValue(currency, out var kind)) { result.Add(Fail($"Dòng {f.RowNo}: loại tiền {currency} không có trong danh mục.")); return; }
+                if (kind == "gold") { result.Add(Fail($"Dòng {f.RowNo}: {currency} là vàng tiền tệ — hoá đơn mua bán không lập bằng vàng.")); return; }
+                if (sources.FirstOrDefault(x => x.Currency != currency) is { } otherCur)
+                { result.Add(Fail($"Dòng {f.RowNo}: chứng từ gốc {otherCur.VoucherNo} lập bằng {otherCur.Currency} — hàng trả lại phải cùng loại tiền.")); return; }
+                decimal rate = 1;
+                if (currency != "VND")
+                {
+                    var dayRate = grp.Rate ?? src0?.Rate ?? await CashCountEndpoints.DayRate(conn, tx, currency, f.Date);
+                    if (dayRate is not decimal dr)
+                    { result.Add(Fail($"Dòng {f.RowNo}: chưa có tỷ giá {currency} đến ngày {f.Date:dd'/'MM'/'yyyy} — ghi cột Tỷ giá hoặc khai ở danh mục Tỷ giá.")); return; }
+                    rate = dr;
+                }
+
+                if (await InvoiceTakenAsync() is { } dupNo) { result.Add(Fail(InvoiceTaken($"đã nhập ở chứng từ {dupNo}"))); return; }
+
+                var header = Clean(f.HeaderAccount) ?? (sources.Select(x => x.HeaderAccount).Distinct().Count() == 1 ? Clean(src0?.HeaderAccount) : null);
+                var isInvoice = TradeImport.IsInvoice(grp.Type);
+                var input = new TradeInput(grp.Type, grp.No, f.Date, f.Date, partnerId, null, null, null, f.Description, header, invSeries, invNo,
+                    isInvoice ? (f.InvoiceDate ?? (invNo is null ? null : f.Date)) : null, null, null, 0, post, lines, currency, rate,
+                    CostMethod: costs.Count > 0 ? grp.CostMethod ?? "value" : null, Costs: costs.Count > 0 ? costs : null, CreditOverride: canOverride);
+
+                await tx.SaveAsync("t");
+                long vid;
+                string? creditNote = null, approvalNote = null;
+                async Task<long> SaveAsync(TradeInput x)
+                {
+                    var id = await trade.SaveInTxAsync(conn, tx, companyId, userId, x, enforceBins: true);
+                    await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, id);
+                    // Serial (144): đủ serial khi ghi sổ, chuỗi nhập / xuất của từng serial hợp lệ — như lưu trên màn hình.
+                    await SerialStore.EnsureAsync(conn, tx, companyId, id, []);
+                    return id;
+                }
+                try
+                {
+                    vid = await SaveAsync(input);
+                    // Hạn mức nợ khi ghi sổ hoá đơn bán: người có quyền duyệt vượt thì được nhập (ghi nhật ký duyệt vượt), không có quyền thì dòng báo lỗi.
+                    // Các hoá đơn trước trong cùng tệp đã tính vào dư nợ (cùng giao dịch).
+                    if (post) creditNote = await CreditEndpoints.EnforceInvoiceAsync(conn, tx, companyId, userId, canOverride, canOverride, vid);
+                    // Quy trình duyệt: CSDL chỉ chặn lúc commit nên phải xét ở đây — bước Kiểm tra báo trước đúng dòng.
+                    var gate = await ApprovalEndpoints.ImportGateAsync(conn, tx, companyId, userId, vid, post, apply, async () =>
+                    {
+                        await tx.RollbackAsync("t");
+                        return await SaveAsync(input with { Post = false });
+                    });
+                    (vid, approvalNote) = (gate.Id, gate.Note);
+                    if (gate.PendingRequestId is long rq)
+                    {
+                        pendingApprovals.Add(rq);
+                        if (creditNote is not null) approvalNote += $" Vượt hạn mức nợ, ghi sổ cần duyệt vượt: {creditNote}";
+                        creditNote = null;
+                    }
+                }
+                catch (ErpException e) { await tx.RollbackAsync("t"); result.Add(Fail(ExcelRow(e.Message, lineRows, costRows))); return; }
+                catch (PostgresException e) { await tx.RollbackAsync("t"); result.Add(Fail($"Không lưu được: {e.MessageText}")); return; }
+                await tx.ReleaseAsync("t");
+                var v = await conn.QuerySingleAsync<(string No, decimal Total, decimal TotalFc)>(
+                    "select voucher_no, total_amount_vnd, total_amount from vouchers where id = @vid", new { vid }, tx);
+                var ok = new VoucherImportEndpoints.ResultItem(grp.RowsLabel, f.RowNo, grp.Type, v.No, f.Date, partnerLabel, f.Description, lines.Count, v.Total,
+                    "create", string.Join(" ", new[] { approvalNote, creditNote is null ? null : $"Duyệt vượt: {creditNote}" }.OfType<string>()) is { Length: > 0 } m ? m : null, vid);
+                result.Add(ok);
+                if (currency != "VND") fcOf[ok] = new Fc(currency, rate, v.TotalFc);
+            }
+            catch (ErpException e) { result.Add(Fail(e.Message)); }
+        }
+
+        var done = new List<(TradeImport.Group Group, VoucherImportEndpoints.ResultItem Item)>();
+        foreach (var grp in groups)
+        {
+            await OneAsync(grp);
+            done.Add((grp, result[^1]));
+        }
+        return new(done, fcOf, pendingApprovals);
     }
 
     /// <summary>
@@ -526,7 +579,8 @@ public static class TradeImportEndpoints
         var guide = wb.Worksheets.Add("Huong dan");
         guide.Cell(1, 1).SetValue("NHẬP HOÁ ĐƠN BÁN, MUA, HÀNG TRẢ LẠI, PHIẾU NHẬP / XUẤT / CHUYỂN KHO").Style.Font.SetBold().Font.SetFontSize(13);
         guide.Cell(2, 1).SetValue("Mỗi dòng là một dòng hàng. Các dòng cùng loại và cùng số chứng từ gộp thành một chứng từ nhiều dòng hàng; để trống số thì mỗi dòng là "
-                                  + "một chứng từ, phần mềm tự cấp số. Mặt hàng, kho, đối tượng phải có sẵn trong danh mục. Xoá các dòng ví dụ trước khi nhập.");
+                                  + "một chứng từ, phần mềm tự cấp số. Kho, đối tượng phải có sẵn trong danh mục; mặt hàng cũng vậy, riêng hoá đơn mua và "
+                                  + "phiếu nhập kho có mã hàng chưa khai thì lưu vào danh sách Chờ mã hàng. Xoá các dòng ví dụ trước khi nhập.");
         guide.Cell(3, 1).SetValue("Ngoại tệ: ghi Loại tiền (USD, EUR…) và đơn giá theo nguyên tệ; trống Tỷ giá thì lấy tỷ giá trong danh mục tại ngày chứng từ. "
                                   + "Hàng trả lại: ghi Chứng từ gốc để lấy đúng giá vốn / giá nhập, đơn giá, thuế suất, đối tượng, loại tiền của chứng từ gốc. "
                                   + "Hàng tính giá đích danh: trống Lô xuất thì phần mềm lấy lô hạn dùng sớm trước, rồi nhập trước còn ở kho (một dòng có thể tách thành nhiều lô). "

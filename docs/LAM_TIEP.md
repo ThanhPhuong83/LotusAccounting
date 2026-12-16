@@ -14,7 +14,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 251**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 252**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -94,6 +94,7 @@ Lưu ý:
 - t303 (AI qua CLI 248 — đơn vị T303, dùng tài khoản admin; tự chạy chương trình trên máy với lệnh claude giả `fake_cli.cmd`, còn chạy tới khi clean; giao diện ui/erp-310 chạy giữa run và clean).
   Sửa `Resources/scarlet-ai-runner.ps1`: giữ UTF-8 có BOM, tăng `$Version` cùng `AiCli.RunnerVersion`.
 - t299 (phân bổ, điều chỉnh tờ khai 01/GTGT 244 — đơn vị T299) → ui/erp-306-shot.js <cid T299> trước clean (lập bút toán thật, chụp lại thì clean + run)
+- t306 (nhập Excel chờ mã hàng 251 — đơn vị T306; `run ui` để lại 2 chứng từ chờ) → ui/erp-312-shot.js <cid T306> <thư mục ảnh> [tệp xlsx] trước clean
 - t305 (tiền nộp thuế chưa ghi kỳ — đơn vị T305; `run ui` để lại chứng từ chưa ghi kỳ) → ui/erp-311-shot.js <cid T305> trước clean
 - t298 (loại thuế, kỳ tính thuế của tiền nộp 243 — đơn vị T298) → ui/erp-305-shot.js <cid T298> trước clean (ghi kỳ thật, chụp lại thì clean + run)
 - t297 (nhập kho khi báo hoàn thành 242 — đơn vị T297) → ui/erp-304-shot.js <cid T297> trước clean (báo hoàn thành, tính giá thành thật, chụp lại thì clean + run)

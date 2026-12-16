@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { CheckCircle2, Download, ShieldCheck, Upload, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Download, ShieldCheck, Upload, XCircle } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { toast } from '../../components/ui';
 import { download, errorText, get, upload } from '../../lib/api';
@@ -7,12 +7,13 @@ import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openVoucher } from './CashScreens';
 import { ImportHistoryButton } from '../../components/ImportHistory';
+import { TradeImportParked } from './TradeImportParked';
 
 // ================================================================ Nhập chứng từ thu, chi, báo có, báo nợ, phiếu kế toán từ Excel
 
 type Item = {
   rows: string; type: string; voucher_no: string | null; date: string | null; partner: string | null; description: string | null; lines: number;
-  amount: number; action: 'create' | 'error'; message: string | null; voucher_id: number | null;
+  amount: number; action: 'create' | 'error' | 'wait'; message: string | null; voucher_id: number | null;
   /** Nhập hoá đơn: chứng từ ngoại tệ (trống = VND). */
   currency?: string | null; rate?: number | null; amount_fc?: number | null;
 };
@@ -20,6 +21,8 @@ type Result = {
   applied: boolean; posted: boolean; rows: number; vouchers: number; errors: number; warnings: number; amount: number;
   /** Chứng từ cần duyệt: lưu nháp và tự gửi duyệt, chưa ghi sổ. */
   pending?: number;
+  /** Nhập hoá đơn: chứng từ có mã hàng chưa khai — lưu ở Chờ mã hàng, chưa lập. */
+  waiting?: number;
   by_type: { type: string; count: number; amount: number }[]; items: Item[];
 };
 type Col = { title: string; required: boolean; hint: string | null };
@@ -32,10 +35,12 @@ const TRADE_TYPES: Record<string, string> = {
 type Props = {
   endpoint: string; templateFile: string; typeNames: Record<string, string>; storageKey: string; exportName: string;
   intro: (required: string) => ReactNode;
+  /** Nút chuyển thẻ đặt đầu thanh công cụ; báo khi vừa nhập xong. */
+  lead?: ReactNode; onApplied?: (waiting: number) => void;
 };
 
 /** Nhập chứng từ hàng loạt từ Excel: tải mẫu → chọn tệp → Kiểm tra (chạy thật rồi huỷ) → Nhập (chỉ khi không lỗi). */
-function ExcelDocImport({ endpoint, templateFile, typeNames: TYPE_NAME, storageKey, exportName, intro }: Props) {
+function ExcelDocImport({ endpoint, templateFile, typeNames: TYPE_NAME, storageKey, exportName, intro, lead, onApplied }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [post, setPost] = useState(true);
   const [result, setResult] = useState<Result | null>(null);
@@ -52,7 +57,10 @@ function ExcelDocImport({ endpoint, templateFile, typeNames: TYPE_NAME, storageK
     try {
       const r = await upload<Result>(`${endpoint}?apply=${apply}&post=${post && canPost}`, file);
       setResult(r);
-      if (r.applied) toast(`Đã nhập ${r.vouchers} chứng từ${r.pending ? ` (${r.pending} lưu nháp chờ duyệt)` : r.posted ? ' và ghi sổ' : ''}.`);
+      if (r.applied) {
+        toast(`${r.vouchers || !r.waiting ? `Đã nhập ${r.vouchers} chứng từ${r.pending ? ` (${r.pending} lưu nháp chờ duyệt)` : r.posted ? ' và ghi sổ' : ''}. ` : ''}${r.waiting ? `${r.waiting} chứng từ ở thẻ Chờ mã hàng.` : ''}`.trim());
+        onApplied?.(r.waiting ?? 0);
+      }
       else if (apply && r.errors > 0) toast(`Có ${r.errors} chứng từ lỗi — chưa ghi chứng từ nào.`, 'error');
     } catch (e) {
       toast(errorText(e), 'error');
@@ -83,8 +91,8 @@ function ExcelDocImport({ endpoint, templateFile, typeNames: TYPE_NAME, storageK
     }] : []),
     { key: 'amount', title: 'Số tiền (VND)', width: 130, align: 'right', value: (r) => r.amount, render: (r) => fmtMoney(r.amount), total: true },
     {
-      key: 'action', title: 'Kết quả', width: 100, value: (r) => (r.action === 'error' ? 'Lỗi' : r.message ? 'Lưu ý' : 'Hợp lệ'),
-      render: (r) => <span className={'badge ' + (r.action === 'error' ? 'badge-err' : r.message ? 'badge-warn' : 'badge-ok')}>{r.action === 'error' ? 'Lỗi' : r.message ? 'Lưu ý' : result?.applied ? 'Đã nhập' : 'Hợp lệ'}</span>,
+      key: 'action', title: 'Kết quả', width: 100, value: (r) => (r.action === 'error' ? 'Lỗi' : r.action === 'wait' ? 'Chờ mã' : r.message ? 'Lưu ý' : 'Hợp lệ'),
+      render: (r) => <span className={'badge ' + (r.action === 'error' ? 'badge-err' : r.message ? 'badge-warn' : 'badge-ok')}>{r.action === 'error' ? 'Lỗi' : r.action === 'wait' ? 'Chờ mã' : r.message ? 'Lưu ý' : result?.applied ? 'Đã nhập' : 'Hợp lệ'}</span>,
     },
     { key: 'message', title: 'Ghi chú', width: 460, cellClass: (r) => (r.action === 'error' ? 'text-err' : r.message ? 'text-warn' : undefined) },
   ], [result?.applied, TYPE_NAME, foreign]);
@@ -92,6 +100,7 @@ function ExcelDocImport({ endpoint, templateFile, typeNames: TYPE_NAME, storageK
   return (
     <div className="split">
       <div className="toolbar">
+        {lead}
         <button className="btn" onClick={() => download(`${endpoint}/template`, templateFile).catch((e) => toast(errorText(e), 'error'))}>
           <Download size={14} /> Tải tệp mẫu
         </button>
@@ -113,11 +122,12 @@ function ExcelDocImport({ endpoint, templateFile, typeNames: TYPE_NAME, storageK
       <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
         {!result && <div className="muted small" style={{ maxWidth: 1100 }}>{intro(cols.filter((c) => c.required).map((c) => c.title).join(', '))}</div>}
         {result && (
-          <div className={'check-strip ' + (result.errors ? 'err' : result.warnings ? 'warn' : 'ok')}>
+          <div className={'check-strip ' + (result.errors ? 'err' : result.warnings || result.waiting ? 'warn' : 'ok')}>
             {result.errors ? <XCircle size={14} /> : <CheckCircle2 size={14} />}
             {result.applied ? 'Đã nhập' : 'Kiểm tra'}: {result.rows} dòng Excel → {result.vouchers} chứng từ hợp lệ, tổng {fmtMoney(result.amount)}
             {result.by_type.length > 0 && ` (${result.by_type.map((t) => `${t.count} ${TYPE_NAME[t.type]?.toLowerCase() ?? t.type}`).join(', ')})`}
             {result.errors > 0 ? ` · ${result.errors} chứng từ lỗi — sửa tệp rồi kiểm tra lại (chưa ghi chứng từ nào)` : ''}
+            {result.waiting ? ` · ${result.waiting} chứng từ có mã hàng chưa khai — ${result.applied ? 'đã lưu ở' : 'sẽ lưu ở'} thẻ Chờ mã hàng, chưa lập chứng từ` : ''}
             {result.warnings > 0 ? ` · ${result.warnings} chứng từ có thể trùng — xem phần Lưu ý` : ''}
             {!result.applied && !result.errors ? ' · bấm Nhập vào phần mềm để ghi' : ''}
             {result.pending ? ` · ${result.pending} chứng từ cần duyệt — ${result.applied ? 'đã lưu nháp và gửi duyệt' : 'sẽ lưu nháp và gửi duyệt'}` : ''}
@@ -155,8 +165,19 @@ export function VoucherImportScreen() {
 }
 
 export function TradeImportScreen() {
+  const [tab, setTab] = useState<'file' | 'parked'>('file');
+  const [count, setCount] = useState(0);
+  const refresh = () => get<{ docs: unknown[] }>('/trade-import/parked').then((r) => setCount(r.docs.length), () => undefined);
+  useEffect(() => { if (can('voucher.edit')) void refresh(); }, []);
+  const lead = (
+    <div className="seg" data-testid="trade-import-tabs">
+      <button className={tab === 'file' ? 'on' : ''} onClick={() => setTab('file')}>Nhập từ tệp</button>
+      <button className={tab === 'parked' ? 'on' : ''} disabled={!can('voucher.edit')} onClick={() => setTab('parked')}><Clock size={13} /> Chờ mã hàng{count > 0 ? ` (${count})` : ''}</button>
+    </div>
+  );
+  if (tab === 'parked') return <TradeImportParked lead={lead} onCount={setCount} />;
   return (
-    <ExcelDocImport endpoint="/trade-import" templateFile="Mau_nhap_hoa_don_phieu_kho.xlsx" typeNames={TRADE_TYPES} storageKey="trade-import" exportName="Ket qua nhap hoa don"
+    <ExcelDocImport lead={lead} onApplied={(n) => { if (n) void refresh(); }} endpoint="/trade-import" templateFile="Mau_nhap_hoa_don_phieu_kho.xlsx" typeNames={TRADE_TYPES} storageKey="trade-import" exportName="Ket qua nhap hoa don"
       intro={(req) => (<>
         Nhập hoá đơn bán, hoá đơn mua, hàng bán bị trả lại, trả lại hàng mua, phiếu nhập / xuất / chuyển kho: mỗi dòng Excel là một dòng hàng; các dòng cùng loại
         và cùng <b>Số chứng từ</b> gộp thành một chứng từ nhiều dòng hàng, để trống số thì mỗi dòng một chứng từ. Mặt hàng, kho, đối tượng ghi theo mã trong danh mục.
@@ -164,7 +185,7 @@ export function TradeImportScreen() {
         trong danh mục). Hàng trả lại: ghi <b>Chứng từ gốc</b> để lấy giá vốn, đơn giá, thuế, đối tượng của hoá đơn gốc. Hàng theo lô tự lấy lô hạn dùng sớm trước, rồi nhập trước
         nếu để trống <b>Lô xuất</b>; bán hàng bỏ qua lô hết hạn, đang thu hồi. Hoá đơn mua có chi phí mua không có hoá đơn riêng (bốc xếp, vận chuyển trả ngay): thêm dòng cùng số chứng từ, bỏ trống mã hàng,
         ghi <b>Chi phí mua (VND)</b> + <b>TK Có chi phí</b> — phân bổ vào giá kho theo giá trị hoặc số lượng. Bấm <b>Kiểm tra</b> — phần mềm tính đủ thuế, giá vốn, tồn kho, lô, hạn mức nợ, quy trình duyệt như khi lập tay; chỉ nhập khi không còn lỗi.
-        Hoá đơn đã nhập (trùng ký hiệu + số) bị chặn.
+        Hoá đơn đã nhập (trùng ký hiệu + số) bị chặn. Hoá đơn mua, phiếu nhập kho có mã hàng chưa khai không phải lỗi: lưu ở thẻ <b>Chờ mã hàng</b>, thêm mã xong mới lập và ghi sổ.
       </>)} />
   );
 }

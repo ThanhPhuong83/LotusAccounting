@@ -28,6 +28,8 @@ public sealed record CloseCheckFacts
     public int Drafts { get; init; }
     /// <summary>Hoá đơn mua đọc từ tệp còn ở danh sách Chờ mã hàng (chưa lập chứng từ) có ngày trong tháng.</summary>
     public int ParkedInvoices { get; init; }
+    /// <summary>Hoá đơn mua, phiếu nhập kho nhập từ Excel còn chờ mã hàng (251).</summary>
+    public int ParkedExcel { get; init; }
     public decimal DraftAmount { get; init; }
     /// <summary>Số cặp hàng–kho tồn âm cuối tháng và ví dụ đầu tiên.</summary>
     public int NegativeStock { get; init; }
@@ -108,6 +110,9 @@ public static class CloseCheckRules
         if (f.ParkedInvoices > 0)
             items.Add(new("purchase-parked", "high", $"{f.ParkedInvoices} hoá đơn mua trong tháng đang chờ mã hàng",
                 "Chưa lập chứng từ nên chưa có trong kho, công nợ, thuế GTGT. Thêm mã còn thiếu rồi lập hoá đơn mua.", f.ParkedInvoices, null, "purchase/xml-import"));
+        if (f.ParkedExcel > 0)
+            items.Add(new("trade-parked", "high", $"{f.ParkedExcel} chứng từ nhập từ Excel trong tháng đang chờ mã hàng",
+                "Hoá đơn mua, phiếu nhập kho chưa lập nên chưa có trong kho, công nợ, thuế GTGT. Thêm mã còn thiếu rồi lập chứng từ.", f.ParkedExcel, null, "purchase/excel-import"));
 
         // 2. Giá xuất kho.
         var outs = f.AverageOut + f.OtherOut;
