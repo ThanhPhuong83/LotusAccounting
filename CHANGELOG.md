@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 16/12/2026 — Tồn tối thiểu theo từng kho
+- Khai tồn tối thiểu, tối đa riêng cho từng kho: nút Tồn tối thiểu theo kho trên danh mục mặt hàng, hoặc nhập Excel.
+- Đặt mua xét theo cả đơn vị (số lớn hơn giữa mức chung và tổng các kho): một kho thiếu mà kho khác thừa thì không đề xuất mua.
+- Agent Tồn kho đề xuất chuyển hàng từ kho còn thừa, giữ lại mức tối thiểu của kho nguồn; bấm để lập phiếu chuyển kho nháp.
+- Tồn kho theo kho, Tổng hợp nhập xuất tồn, Việc cần làm, hoạch định nhu cầu vật tư đều theo mức của kho.
+
 ## 16/12/2026 — Agent tồn kho, đặt hàng
 - Agent mới gom hàng dưới tồn tối thiểu theo nhà cung cấp, kèm số ngày đủ dùng; sửa số lượng, giá rồi bấm một nút để lập đơn mua nháp. Không đặt trùng với đơn nháp, đề nghị mua đang có.
 - Báo đơn mua trễ giao, lô hết hạn và sắp hết hạn, hàng tồn lâu, tồn âm, vượt tồn tối đa, hàng sắp hết mà chưa khai tồn tối thiểu.

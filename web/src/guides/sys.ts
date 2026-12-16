@@ -214,6 +214,7 @@ Nhập danh mục và số dư đầu kỳ từ Excel khi bắt đầu dùng ph�
 
 # Phần mềm tự kiểm tra
 - Còn một dòng lỗi thì không ghi dòng nào.
+- Tồn tối thiểu theo kho: mỗi dòng là một mặt hàng ở một kho; ghi cả hai số bằng 0 là bỏ khai kho đó.
 - Đối chiếu số dư đầu kỳ: tổng Nợ = tổng Có; tồn kho khớp số dư tài khoản hàng tồn kho; TSCĐ / CCDC khớp 211, 212, 213, 214, 242; dở dang đầu kỳ khớp 154.
 
 # Lưu ý

@@ -165,9 +165,9 @@ public static partial class AssistantTools
                     """;
                 var below = await c.QueryAsync($"""
                     {Stock}
-                    select i.code, i.name, i.unit, coalesce(s.q, 0) as on_hand, i.min_stock from items i left join s on s.item_id = i.id
-                    where i.company_id = @co and i.is_active and i.item_type <> 'service' and i.min_stock > 0 and coalesce(s.q, 0) < i.min_stock
-                    order by i.min_stock - coalesce(s.q, 0) desc limit @top
+                    select i.code, i.name, i.unit, coalesce(s.q, 0) as on_hand, item_min_stock(i.id, null) as min_stock from items i left join s on s.item_id = i.id
+                    where i.company_id = @co and i.is_active and i.item_type <> 'service' and item_min_stock(i.id, null) > 0 and coalesce(s.q, 0) < item_min_stock(i.id, null)
+                    order by item_min_stock(i.id, null) - coalesce(s.q, 0) desc limit @top
                     """, new { co, top });
                 var slow = await c.QueryAsync($"""
                     {Stock}, mv as (select item_id, max(posting_date) filter (where qty_out > 0) as last_out from stock_entries

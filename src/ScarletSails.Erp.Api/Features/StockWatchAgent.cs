@@ -8,9 +8,9 @@ namespace ScarletSails.Erp.Api.Features;
 
 /// <summary>
 /// Agent Tồn kho, đặt hàng: hàng dưới tồn tối thiểu gom theo nhà cung cấp (người dùng bấm thì lập đơn mua nháp), hàng xuất đều mà chưa khai tồn tối thiểu, đơn mua nháp chờ xử lý, đơn mua trễ giao,
-/// lô hết hạn, sắp hết hạn, hàng tồn lâu, vượt tồn tối đa, tồn âm. Chỉ dùng quy tắc; không gửi đơn cho nhà cung cấp, không lập phiếu kho.
+/// kho dưới mức tối thiểu của kho (bấm thì lập phiếu chuyển kho nháp từ kho còn thừa), lô hết hạn, sắp hết hạn, hàng tồn lâu, vượt tồn tối đa, tồn âm. Chỉ dùng quy tắc; không gửi đơn cho nhà cung cấp, không ghi sổ.
 /// </summary>
-public sealed class StockWatchAgent(Db db) : IAgent
+public sealed class StockWatchAgent(Db db, TradeService trade) : IAgent
 {
     public string Code => AgentRules.StockWatch;
     private const int MaxDocs = 30;
@@ -53,6 +53,20 @@ public sealed class StockWatchAgent(Db db) : IAgent
         var make = short_.Where(x => x.Row.Make).Select(x => Doc(x.Line)).ToList();
         if (make.Count > 0) Add("make", "warn", $"{make.Count} mặt hàng tự sản xuất dưới tồn tối thiểu", "Có định mức nguyên vật liệu hoặc khai cách cung ứng là sản xuất: lập lệnh sản xuất, không đặt mua.", "inventory/production-orders", make);
 
+        // ---- Kho dưới mức của kho: chuyển từ kho còn thừa
+        foreach (var g in (await TransfersAsync(conn, c.CompanyId, today)).GroupBy(t => (t.ToId, t.ToCode, t.ToName)))
+        {
+            var rows = g.ToList();
+            var (can, lack) = (rows.Count(r => r.FromId is not null && !r.ByLot), rows.Count(r => r.FromId is null));
+            var level = rows.Any(r => r.Have <= 0) ? "high" : "warn";
+            items.Add((new("transfer", $"transfer:{g.Key.ToId}", level, $"Kho {g.Key.ToCode} {g.Key.ToName}: {rows.Select(r => r.ItemId).Distinct().Count()} mặt hàng dưới mức tối thiểu của kho",
+                string.Join(" ", new[]
+                {
+                    can > 0 ? "Kho khác còn thừa: kiểm tra số lượng rồi bấm Lập phiếu chuyển kho nháp." : null, rows.Any(r => r.FromId is not null && r.ByLot) ? "Mặt hàng theo lô: lập ở màn Chuyển kho để chọn lô." : null,
+                    lack > 0 ? "Không kho nào còn thừa: đặt mua." : null,
+                }.OfType<string>()), null, "inventory/transfers", new { warehouse_id = g.Key.ToId, lines = rows }), TaxReviewRules.Urgency(level) * 1000 + rows.Count));
+        }
+
         // ---- Xuất đều mà chưa khai tồn tối thiểu
         var bare = (await conn.QueryAsync<(string Code, string Name, string? Unit, decimal Available, decimal Issued, int History, int Lead)>("""
             with s as (
@@ -66,7 +80,7 @@ public sealed class StockWatchAgent(Db db) : IAgent
                                  from order_lines ol join orders o on o.id = ol.order_id where ol.item_id = i.id and ((o.kind in ('SO', 'PO') and o.status = 'open') or (o.kind = 'PO' and o.status = 'draft'))), 0),
                    s.out, @today::date - least(s.first, case when exists(select 1 from item_openings o where o.item_id = i.id) then c.start_date else s.first end), i.lead_time_days
             from items i join s on s.item_id = i.id join companies c on c.id = i.company_id
-            where i.company_id = @CompanyId and i.is_active and i.item_type <> 'service' and i.min_stock = 0 and s.out > 0
+            where i.company_id = @CompanyId and i.is_active and i.item_type <> 'service' and item_min_stock(i.id, null) = 0 and s.out > 0
             """, new { c.CompanyId, today, days = StockWatchRules.UseDays })).Select(x => (x, PerDay: StockWatchRules.PerDay(x.Issued, x.History), Want: Math.Max(x.Lead, cfg.CoverDays)))
             .Where(x => x.PerDay is decimal d && x.x.Available < d * x.Want).OrderBy(x => x.x.Available / x.PerDay!.Value).ToList();
         if (bare.Count > 0)
@@ -109,13 +123,16 @@ public sealed class StockWatchAgent(Db db) : IAgent
             select i.code, i.name, i.unit, w.code, q.q, 0::numeric from q join items i on i.id = q.item_id join warehouses w on w.id = q.warehouse_id where q.q < 0
             union all
             select i.code, i.name, i.unit, null, sum(q.q), i.max_stock from q join items i on i.id = q.item_id where i.is_active and i.max_stock > i.min_stock group by i.id having sum(q.q) > i.max_stock
+            union all
+            select i.code, i.name, i.unit, w.code, q.q, l.max_stock from q join item_warehouse_levels l on l.item_id = q.item_id and l.warehouse_id = q.warehouse_id join items i on i.id = q.item_id join warehouses w on w.id = q.warehouse_id
+            where i.is_active and l.max_stock > 0 and q.q > l.max_stock
             order by 1
             """, new { c.CompanyId, today })).ToList();
-        var minus = levels.Where(x => x.Wh is not null).Select(x => new AgentDoc(null, null, null, null, $"{x.Code} {x.Name}, kho {x.Wh}: {Q(x.Quantity)} {x.Unit}", null)).ToList();
+        var minus = levels.Where(x => x.Quantity < 0).Select(x => new AgentDoc(null, null, null, null, $"{x.Code} {x.Name}, kho {x.Wh}: {Q(x.Quantity)} {x.Unit}", null)).ToList();
         if (minus.Count > 0) Add("negative", "high", $"{minus.Count} mặt hàng tồn âm", "Ghi sổ phiếu nhập còn thiếu, hoặc sửa kho, số lượng trên phiếu xuất. Tồn âm làm sai giá vốn.", "inventory/by-warehouse", minus);
         // Tồn nhiều nhưng khách đã đặt gần hết, phải mua thêm thì không phải là thừa.
         var lacking = short_.Select(x => x.Row.ItemCode).ToHashSet();
-        var over = levels.Where(x => x.Wh is null && !lacking.Contains(x.Code)).Select(x => new AgentDoc(null, null, null, null, $"{x.Code} {x.Name}: tồn {Q(x.Quantity)} {x.Unit}, tối đa {Q(x.Max)}", null)).ToList();
+        var over = levels.Where(x => x.Quantity >= 0 && !lacking.Contains(x.Code)).Select(x => new AgentDoc(null, null, null, null, $"{x.Code} {x.Name}{(x.Wh is null ? "" : $", kho {x.Wh}")}: tồn {Q(x.Quantity)} {x.Unit}, tối đa {Q(x.Max)}", null)).ToList();
         if (over.Count > 0) Add("over", "info", $"{over.Count} mặt hàng vượt tồn tối đa", "Xem lại đơn mua đang đặt, hoặc sửa mức tồn tối đa.", "inventory/stock-summary", over);
 
         await AgentItems.SyncAsync(conn, c.CompanyId, Code, c.RunId, "", items, "Không còn.");
@@ -133,6 +150,24 @@ public sealed class StockWatchAgent(Db db) : IAgent
                    r.supplier_id as "SupplierId", r.supplier_name as "SupplierName", r.unit_price as "UnitPrice", r.issued as "Issued", r.history as "History" from ({PurchaseEndpoints.ReorderSql}) r
             """, new { companyId, groupId = (int?)null, supplierId })).ToList();
 
+    /// <param name="FromId">Kho lấy hàng; null = không kho nào còn thừa, Quantity là lượng còn thiếu phải mua.</param>
+    private sealed record Transfer(int ItemId, string Code, string Name, string? Unit, bool ByLot, int ToId, string ToCode, string ToName, decimal Have, decimal Min, decimal Max, int? FromId, string? FromCode, decimal Quantity);
+
+    private static async Task<List<Transfer>> TransfersAsync(NpgsqlConnection conn, int companyId, DateTime today)
+    {
+        var list = new List<Transfer>();
+        foreach (var g in (await StockLevelEndpoints.LoadAsync(conn, companyId, today)).GroupBy(r => r.ItemId))
+        {
+            var wh = g.ToDictionary(r => r.WarehouseId);
+            var (moves, lack) = StockWatchRules.Transfers(g.Select(r => new StockWatchRules.Place(r.WarehouseId, r.OnHand + r.Incoming, r.Source ? r.OnHand + Math.Min(r.Incoming, 0) - r.Held : 0, r.Min, r.Max)).ToList());
+            Transfer Make(int to, int? from, decimal q) => new(g.Key, wh[to].ItemCode, wh[to].ItemName, wh[to].Unit, wh[to].ByLot, to, wh[to].WarehouseCode, wh[to].WarehouseName, wh[to].OnHand + wh[to].Incoming, wh[to].Min, wh[to].Max,
+                from, from is int f ? wh[f].WarehouseCode : null, q);
+            list.AddRange(moves.Select(m => Make(m.To, m.From, m.Quantity)));
+            list.AddRange(lack.Select(l => Make(l.Key, null, l.Value)));
+        }
+        return list.OrderBy(t => t.ToCode).ThenBy(t => t.Code).ThenByDescending(t => t.FromId is not null).ToList();
+    }
+
     private static Line ToLine(PurchaseEndpoints.ReorderRow r) => new(r.ItemId, r.ItemCode, r.ItemName, r.Unit, r.OnHand, r.OnOrder, r.Reserved, r.Pending, r.MinStock,
         StockWatchRules.Cover(r.OnHand, StockWatchRules.PerDay(r.Issued, r.History)), r.LeadDays, StockWatchRules.OrderQty(r.Available, r.Pending, r.MinStock, r.MaxStock, r.MinOrderQty, r.OrderMultiple), r.UnitPrice);
 
@@ -142,9 +177,12 @@ public sealed class StockWatchAgent(Db db) : IAgent
 
     private sealed record PickLine(int ItemId, decimal Quantity, decimal? UnitPrice);
     private sealed record PickInput(DateTime? DeliveryDate, List<PickLine>? Lines);
+    private sealed record MoveLine(int ItemId, int FromId, decimal Quantity);
+    private sealed record MoveInput(List<MoveLine>? Lines);
 
     public async Task<AgentDecision> ApproveAsync(AgentDecisionContext c)
     {
+        if (c.Kind == "transfer") return await TransferAsync(c);
         if (c.Kind != "reorder") throw new ErpException("Việc này không có thao tác duyệt — bấm Mở màn để xử lý.");
         if (!c.User.HasPerm(Perm.VoucherEdit)) throw new ErpException("Bạn không có quyền lập đơn mua.", 403);
         var input = (c.Input is { ValueKind: JsonValueKind.Object } j ? j.Deserialize<PickInput>(InJson) : null) ?? new(null, null);
@@ -161,6 +199,34 @@ public sealed class StockWatchAgent(Db db) : IAgent
         var made = await PurchaseEndpoints.CreateOrdersAsync(conn, tx, c.CompanyId, c.UserId, new(today, input.DeliveryDate?.Date, null, picks.Select(p => new ReorderItem(p.ItemId, supplier, p.Quantity, p.UnitPrice)).ToList()), "draft");
         await tx.CommitAsync(c.Ct);
         return new($"Đã lập đơn mua nháp {string.Join(", ", made.Select(m => m.No))}. Kiểm tra rồi chuyển sang Đang thực hiện khi đã đặt với nhà cung cấp.");
+    }
+
+    /// <summary>Lập phiếu chuyển kho nháp đến một kho; xét lại tại lúc bấm để không chuyển quá lượng kho nguồn còn thừa.</summary>
+    private async Task<AgentDecision> TransferAsync(AgentDecisionContext c)
+    {
+        if (!c.User.HasPerm(Perm.VoucherEdit)) throw new ErpException("Bạn không có quyền lập phiếu chuyển kho.", 403);
+        var picks = ((c.Input is { ValueKind: JsonValueKind.Object } j ? j.Deserialize<MoveInput>(InJson)?.Lines : null) ?? []).Where(l => l.Quantity > 0).ToList();
+        if (picks.Count == 0) throw new ErpException("Chưa chọn mặt hàng nào.");
+        if (picks.GroupBy(p => (p.ItemId, p.FromId)).Any(g => g.Count() > 1)) throw new ErpException("Mỗi mặt hàng, kho nguồn chỉ một dòng.");
+        var to = c.Payload.GetProperty("warehouse_id").GetInt32();
+        var today = TodoDigest.VnNow(DateTime.UtcNow).Date;
+        await using var conn = await db.OpenAsync(c.Ct);
+        await using var tx = await conn.BeginTransactionAsync(c.Ct);
+        await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('stock-transfer:' || @CompanyId))", new { c.CompanyId }, tx);
+        var rows = (await StockLevelEndpoints.LoadAsync(conn, c.CompanyId, today)).ToDictionary(r => (r.ItemId, r.WarehouseId));
+        foreach (var p in picks)
+        {
+            if (!rows.TryGetValue((p.ItemId, to), out var t) || t.OnHand + t.Incoming >= t.Min) throw new ErpException("Có mặt hàng kho này đã đủ hoặc đã có phiếu chuyển — tải lại danh sách.", 409);
+            if (t.ByLot) throw new ErpException($"{t.ItemCode} theo lô: lập ở màn Chuyển kho để chọn lô.");
+            var free = rows.TryGetValue((p.ItemId, p.FromId), out var f) && f.Source && p.FromId != to ? f.OnHand + Math.Min(f.Incoming, 0) - f.Held - f.Min : 0;
+            if (p.Quantity > free) throw new ErpException($"{t.ItemCode}: kho {f?.WarehouseCode} chỉ chuyển đi được {Q(Math.Max(free, 0))} để còn đủ mức tối thiểu của kho.", 409);
+        }
+        var name = rows.Values.First(r => r.WarehouseId == to);
+        var id = await trade.SaveInTxAsync(conn, tx, c.CompanyId, c.UserId, new TradeInput("CK", null, today, today, null, null, null, null, $"Chuyển hàng bổ sung kho {name.WarehouseCode}", null, null, null, null, null, null, null, false,
+            picks.Select(p => new TradeLineInput(p.ItemId, p.FromId, to, null, p.Quantity, null, null, null, null, null, null, null)).ToList(), "VND", 1));
+        var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @id", new { id }, tx);
+        await tx.CommitAsync(c.Ct);
+        return new($"Đã lập phiếu chuyển kho nháp {no}. Kiểm tra rồi ghi sổ khi đã chuyển hàng.", id);
     }
 
     private static readonly JsonSerializerOptions InJson = new(JsonSerializerDefaults.Web) { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };

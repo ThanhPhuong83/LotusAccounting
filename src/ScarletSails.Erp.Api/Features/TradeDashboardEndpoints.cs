@@ -43,7 +43,7 @@ public static class TradeDashboardEndpoints
         var below = await conn.ExecuteScalarAsync<int>($"""
             with s as ({Stock})
             select count(*)::int from items i left join (select item_id, sum(q) as q from s group by item_id) t on t.item_id = i.id
-            where i.company_id = @companyId and i.is_active and i.item_type <> 'service' and i.min_stock > 0 and coalesce(t.q, 0) < i.min_stock
+            where i.company_id = @companyId and i.is_active and i.item_type <> 'service' and item_min_stock(i.id, null) > 0 and coalesce(t.q, 0) < item_min_stock(i.id, null)
             """, args);
         var flow = await conn.QuerySingleAsync<(decimal In, decimal Out)>("""
             select coalesce(sum(value_in), 0), coalesce(sum(value_out), 0) from stock_entries

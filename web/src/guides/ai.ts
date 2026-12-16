@@ -163,9 +163,10 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 # Agent Tồn kho, đặt hàng
 1. Khai tồn tối thiểu, tối đa, nhà cung cấp thường mua, thời gian mua trên mặt hàng ở [[purchase/items]]. Trong Cấu hình, đặt số ngày không xuất và số ngày đủ dùng cần báo.
 2. Hàng dưới tồn tối thiểu: mỗi nhà cung cấp một việc. Sửa số lượng, đơn giá, ngày giao, bỏ tick mặt hàng không đặt, rồi bấm Lập đơn mua nháp. Đặt với nhà cung cấp xong, chuyển đơn sang Đang thực hiện ở [[purchase/orders]].
-3. Hàng tự sản xuất: lập lệnh ở [[inventory/production-orders]]. Hàng chưa khai tồn tối thiểu mà sắp hết: khai theo mức gợi ý.
-4. Đơn mua trễ giao: hỏi nhà cung cấp, sửa ngày giao hoặc kết thúc đơn, vì lượng này vẫn được tính là sắp về.
-5. Lô hết hạn, sắp hết hạn; hàng tồn lâu; tồn âm; vượt tồn tối đa: xem danh sách kèm theo, bấm Mở màn để xử lý.
+3. Kho dưới mức tối thiểu của kho (khai ở [[inventory/items]], nút Tồn tối thiểu theo kho): agent đề xuất lấy từ kho còn thừa. Kiểm tra số lượng rồi bấm Lập phiếu chuyển kho nháp, ghi sổ ở [[inventory/transfers]] khi đã chuyển hàng. Không kho nào thừa thì đặt mua.
+4. Hàng tự sản xuất: lập lệnh ở [[inventory/production-orders]]. Hàng chưa khai tồn tối thiểu mà sắp hết: khai theo mức gợi ý.
+5. Đơn mua trễ giao: hỏi nhà cung cấp, sửa ngày giao hoặc kết thúc đơn, vì lượng này vẫn được tính là sắp về.
+6. Lô hết hạn, sắp hết hạn; hàng tồn lâu; tồn âm; vượt tồn tối đa: xem danh sách kèm theo, bấm Mở màn để xử lý.
 
 # Xử lý việc chờ
 1. Mở thẻ Việc chờ. Việc quan trọng nằm trên.
@@ -202,6 +203,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Thuế: quá 5 năm từ hạn nộp tờ khai thì không đề xuất khai bổ sung. Tiền chậm nộp là số tạm tính.
 - Dòng tiền: nợ khách đã quá hạn không tính là thu được, trừ phần khách đã hẹn trả; khoản chưa đến hạn lùi theo số ngày khách thường trả chậm. Vì vậy kết quả thấp hơn màn Dự báo dòng tiền.
 - Tồn kho: khả dụng = tồn + đang đặt mua − đã nhận đặt bán. Lượng ở đơn mua nháp và đề nghị mua được trừ để không đặt trùng. Số lượng đặt theo số lượng đặt tối thiểu, bội số đặt của mặt hàng.
+- Tồn kho: đơn mua, đơn bán không ghi kho, nên mức từng kho so với tồn thực tế của kho cộng phiếu chuyển nháp. Kho nguồn luôn được giữ lại mức tối thiểu của nó và hàng đang khoá kiểm tra chất lượng.
 - Tồn kho: số ngày đủ dùng = tồn ÷ lượng xuất bình quân ngày của 90 ngày gần đây, không kể chuyển kho; mặt hàng có số liệu dưới 30 ngày thì chưa tính.
 - Người chịu quyền bị khoá, mất quyền hoặc không còn vào đơn vị: agent tự tắt và ghi lý do.
 

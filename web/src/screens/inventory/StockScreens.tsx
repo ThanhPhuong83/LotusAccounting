@@ -400,7 +400,7 @@ export function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClos
 // ================================================================ Tồn kho theo kho
 
 type SbwRow = {
-  item_id: number; item_code: string; item_name: string; unit: string; group_name: string | null; min_stock: number;
+  item_id: number; item_code: string; item_name: string; unit: string; group_name: string | null; min_stock: number; warehouse_min: number;
   warehouse_id: number; warehouse_code: string; warehouse_name: string; quantity: number; value: number;
 };
 type Pivot = { item_id: number; item_code: string; item_name: string; unit: string; group_name: string | null; min_stock: number; total: number; value: number; [wh: string]: unknown };
@@ -430,6 +430,7 @@ export function StockByWarehouseScreen() {
     for (const r of data) {
       const p = m.get(r.item_id) ?? { item_id: r.item_id, item_code: r.item_code, item_name: r.item_name, unit: r.unit, group_name: r.group_name, min_stock: Number(r.min_stock), total: 0, value: 0 };
       p[`w${r.warehouse_id}`] = Number(r.quantity);
+      p[`m${r.warehouse_id}`] = Number(r.warehouse_min);
       p.total += Number(r.quantity);
       p.value += Number(r.value);
       m.set(r.item_id, p);
@@ -441,7 +442,8 @@ export function StockByWarehouseScreen() {
     { key: 'item_name', title: 'Tên hàng', width: 220 },
     { key: 'unit', title: 'ĐVT', width: 56 },
     { key: 'group_name', title: 'Nhóm', width: 130 },
-    ...whs.map((w) => ({ key: `w${w.warehouse_id}`, title: w.warehouse_code, type: 'number', decimals: 3, width: 100, total: true }) as Column<Pivot>),
+    ...whs.map((w) => ({ key: `w${w.warehouse_id}`, title: w.warehouse_code, type: 'number', decimals: 3, width: 100, total: true,
+      cellClass: (r: Pivot) => (Number(r[`m${w.warehouse_id}`] ?? 0) > Number(r[`w${w.warehouse_id}`] ?? 0) ? 'text-err' : undefined) }) as Column<Pivot>),
     {
       key: 'total', title: 'Tổng tồn', type: 'number', decimals: 3, width: 100, total: true,
       cellClass: (r) => (r.min_stock > 0 && r.total < r.min_stock ? 'text-err' : undefined),
@@ -455,7 +457,7 @@ export function StockByWarehouseScreen() {
         <GroupSelect value={groupId} onChange={setGroupId} />
         <button className="btn btn-primary" onClick={load}><RefreshCw size={14} /> Xem</button>
         <span className="toolbar-sep" />
-        <span className="muted small">Mỗi kho một cột; tổng tồn tô đỏ khi dưới tồn tối thiểu.</span>
+        <span className="muted small">Mỗi kho một cột; tô đỏ khi dưới tồn tối thiểu của kho, của cả đơn vị.</span>
       </div>
       <div className="split-fill">
         <DataGrid rows={rows} columns={columns} rowKey={(r) => r.item_id} totalsOnTop loading={loading} storageKey="inventory/by-warehouse"

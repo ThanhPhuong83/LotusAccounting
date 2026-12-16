@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 16/12/2026 — Tồn tối thiểu theo từng kho (migration 257)
+- `item_warehouse_levels`; hàm SQL `item_min_stock(mặt hàng, kho[])`, `item_max_stock(mặt hàng)` thay mọi chỗ đọc `items.min_stock` để xét thiếu hàng.
+- Đơn mua, đơn bán không ghi kho: mức của kho so với tồn thực tế cộng phiếu chuyển nháp; đang đặt mua, đã nhận đặt chỉ xét ở mức cả đơn vị.
+- `StockWatchRules.Transfers`: lấy phần vượt tối đa của kho nguồn trước, phần giữa tối thiểu và tối đa chỉ để đưa kho khác lên tối thiểu; không lấy kho bên gia công, hàng đang khoá kiểm tra chất lượng.
+- Mặt hàng theo lô, giá đích danh: chỉ báo, phiếu chuyển lập tay để chọn lô.
+- Kiểm thử: StockWatchRulesTests; t316, ui/erp-322. Chạy lại t030, t031, t036, t054, t061, t154, t180, t190, t199, t238, t292, t315.
+
 ## 16/12/2026 — Agent Tồn kho, đặt hàng (không đổi CSDL)
 - `StockWatchRules`, `StockWatchAgent`. Dùng chung SQL với màn hình: `PurchaseEndpoints.ReorderSql`, `StockEndpoints.SlowSql`, `TradeEndpoints.ExpiryLotsAsync`; lập đơn qua `PurchaseEndpoints.CreateOrdersAsync` trạng thái nháp.
 - Đơn mua nháp, đề nghị mua chưa tính vào khả dụng nhưng trừ khi tính số lượng đặt. Lúc bấm lập đơn, xét lại mặt hàng còn thiếu không.

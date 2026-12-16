@@ -40,4 +40,47 @@ public class StockWatchRulesTests
         Assert.Equal("warn", Level(10, 10, 5, 5));
         Assert.Equal("warn", Level(10, 10, null, 5));
     }
+
+    private static Place P(int id, decimal have, decimal min = 0, decimal max = 0, decimal? free = null) => new(id, have, free ?? have, min, max);
+
+    [Fact]
+    public void Transfer_keeps_the_source_minimum_and_tops_up_to_the_maximum()
+    {
+        var (moves, lack) = Transfers([P(1, 100, 30), P(2, 5, 20, 50)]);
+        Assert.Equal([new Move(1, 2, 45)], moves);          // bù lên tối đa 50, kho 1 còn 55
+        Assert.Empty(lack);
+        (moves, lack) = Transfers([P(1, 40, 30), P(2, 5, 20, 50)]);
+        Assert.Equal([new Move(1, 2, 10)], moves);          // kho 1 chỉ thừa 10
+        Assert.Equal(5, lack[2]);
+    }
+
+    [Fact]
+    public void Every_short_warehouse_reaches_its_minimum_before_anyone_is_topped_up()
+    {
+        var (moves, lack) = Transfers([P(1, 30), P(2, 0, 10, 100), P(3, 10, 20)]);
+        Assert.Equal(20, moves.Where(m => m.To == 2).Sum(m => m.Quantity));      // 10 lên tối thiểu, 10 còn thừa bù tiếp
+        Assert.Equal(10, moves.Where(m => m.To == 3).Sum(m => m.Quantity));
+        Assert.Empty(lack);
+    }
+
+    [Fact]
+    public void Stock_within_the_source_range_is_only_used_to_reach_a_minimum()
+    {
+        // Kho 2 vừa được bù lên tối đa 50: không bị lấy lại khi kho 1 còn thừa.
+        Assert.Equal([new Move(1, 3, 10)], Transfers([P(1, 55, 30), P(2, 50, 20, 50), P(3, 0, 10)]).Moves);
+        // Kho 1 hết thừa: lấy của kho 2 nhưng chỉ đủ lên tối thiểu, không lên tối đa 40.
+        Assert.Equal([new Move(2, 3, 10)], Transfers([P(1, 30, 30), P(2, 50, 20, 50), P(3, 0, 10, 40)]).Moves);
+    }
+
+    [Fact]
+    public void Takes_the_largest_surplus_first_and_never_locked_goods()
+    {
+        var (moves, lack) = Transfers([P(1, 10), P(2, 60), P(3, 0, 65)]);
+        Assert.Equal([new Move(2, 3, 60), new Move(1, 3, 5)], moves);
+        Assert.Empty(lack);
+        (moves, lack) = Transfers([P(1, 50, free: 0), P(2, 0, 10)]);             // hàng đang khoá, kho bên gia công
+        Assert.Empty(moves);
+        Assert.Equal(10, lack[2]);
+        Assert.Empty(Transfers([P(1, 50), P(2, 10, 10)]).Moves);                  // đúng mức tối thiểu
+    }
 }

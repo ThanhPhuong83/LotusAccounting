@@ -344,16 +344,18 @@ public static class StockEndpoints
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
-                select x.item_id, i.code as item_code, i.name as item_name, i.unit, g.name as group_name, i.min_stock,
-                       x.warehouse_id, w.code as warehouse_code, w.name as warehouse_name, sum(x.q) as quantity, sum(x.v) as value
+                select x.item_id, i.code as item_code, i.name as item_name, i.unit, g.name as group_name, item_min_stock(i.id, null) as min_stock,
+                       max(x.wmin) as warehouse_min, x.warehouse_id, w.code as warehouse_code, w.name as warehouse_name, sum(x.q) as quantity, sum(x.v) as value
                 from (
-                    select item_id, warehouse_id, quantity as q, value as v from item_openings where company_id = @companyId
+                    select item_id, warehouse_id, quantity as q, value as v, 0::numeric as wmin from item_openings where company_id = @companyId
                     union all
-                    select item_id, warehouse_id, qty_in - qty_out, value_in - value_out from stock_entries where company_id = @companyId and posting_date <= @d::date
+                    select item_id, warehouse_id, qty_in - qty_out, value_in - value_out, 0 from stock_entries where company_id = @companyId and posting_date <= @d::date
+                    union all
+                    select item_id, warehouse_id, 0, 0, min_stock from item_warehouse_levels where company_id = @companyId
                 ) x join items i on i.id = x.item_id join warehouses w on w.id = x.warehouse_id left join item_groups g on g.id = i.group_id
                 where (@groupId::int is null or i.group_id = @groupId)
-                group by x.item_id, i.code, i.name, i.unit, g.name, i.min_stock, x.warehouse_id, w.code, w.name
-                having sum(x.q) <> 0 or sum(x.v) <> 0
+                group by x.item_id, i.id, g.name, x.warehouse_id, w.code, w.name
+                having sum(x.q) <> 0 or sum(x.v) <> 0 or max(x.wmin) > 0
                 order by i.code, w.code
                 """, new { companyId = ctx.CompanyId(), d = (date ?? DateTime.Today).Date, groupId }));
         }).RequirePerm(Perm.ReportView);

@@ -636,6 +636,7 @@ Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công n�
 - Số biên bản KK dùng chung `voucher_sequences` (voucher_type 'KK').
 
 ## Mua hàng bổ sung (08/12/2026)
+- Xét thiếu hàng dùng `item_min_stock(i.id, null)` (cả đơn vị) hoặc `item_min_stock(i.id, @wh)`, không đọc thẳng `items.min_stock` (257).
 - Khả dụng (gợi ý đặt hàng) = tồn kho mọi kho + đơn PO còn lại − đơn SO còn lại (chỉ đơn trạng thái open; còn lại = SL đặt − SL đã lập hoá đơn theo order_line_id).
 - Lập nhiều đơn trong một giao dịch: dùng `TradeEndpoints.SaveOrderInTx` (đã kèm kiểm hạn mức nợ cho SO, cấp số đơn).
 

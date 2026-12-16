@@ -621,6 +621,7 @@ Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng c�
 8. Chọn TK kho; với dịch vụ mua vào chọn TK chi phí.
 9. Bấm Lưu (Ctrl+Enter).
 - Sửa: chọn dòng, bấm Sửa hoặc nhấp đúp. Xoá: bấm Xoá. Lịch sử thay đổi: nút Lịch sử.
+- Nhiều kho: bấm Tồn tối thiểu theo kho để khai mức riêng từng kho; mức đặt mua là số lớn hơn giữa mức chung và tổng các kho.
 - Đơn vị mua khác đơn vị cơ bản (thùng, kiện…): chọn mặt hàng, bấm Đơn vị quy đổi, thêm đơn vị, hệ số, tick Mặc định mua.
 
 # Các ô ảnh hưởng khi mua
@@ -783,7 +784,8 @@ Liệt kê các mặt hàng có lượng khả dụng xuống dưới tồn tố
 
 # Trước khi bắt đầu
 - Khai báo Tồn tối thiểu (bắt buộc để mặt hàng được xét), Tồn tối đa, Nhà cung cấp thường mua, Giá mua trên danh mục mặt hàng: [[purchase/items]].
-- Chỉ xét mặt hàng đang dùng, không phải dịch vụ, có tồn tối thiểu lớn hơn 0.
+- Chỉ xét mặt hàng đang dùng, không phải dịch vụ, có tồn tối thiểu lớn hơn 0 (khai chung hoặc theo kho).
+- Có khai theo kho thì Tối thiểu, Tối đa là số lớn hơn giữa mức chung và tổng các kho.
 - Quyền: xem chứng từ để mở màn; lập / sửa chứng từ để lập đơn mua.
 
 # Các bước thực hiện
@@ -815,7 +817,7 @@ Liệt kê các mặt hàng có lượng khả dụng xuống dưới tồn tố
 - Agent Tồn kho, đặt hàng ở [[ai/agents]] dùng cùng cách tính, báo tự động và lập đơn mua nháp theo từng nhà cung cấp.
 - Đơn lập ra có trạng thái Đang thực hiện, thuế suất GTGT theo mặt hàng, ngày giao chung cho mọi đơn.
 - Đơn giá gợi ý là tiền Việt; đổi nhà cung cấp không tự đổi giá — sửa giá tay nếu nhà cung cấp mới báo giá khác.
-- Tồn kho tính trên mọi kho. Cần hoạch định theo ngày cần, theo đơn bán, dự báo và định mức nguyên vật liệu: dùng [[purchase/mrp]].
+- Tồn kho tính trên mọi kho: một kho thiếu mà cả đơn vị còn đủ thì không đề xuất mua, hãy chuyển kho ([[inventory/transfers]]). Cần hoạch định theo ngày cần, theo đơn bán, dự báo và định mức nguyên vật liệu: dùng [[purchase/mrp]].
 
 # Liên quan
 - [[purchase/orders]], [[purchase/items]], [[purchase/order-progress]], [[inventory/stock-summary]].`;

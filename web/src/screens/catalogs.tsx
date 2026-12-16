@@ -10,6 +10,7 @@ import type { CatalogSpec, Row } from './CatalogScreen';
 import type { MyPassword } from '../lib/password';
 import { REPAYMENT_METHODS } from './cash/loanTypes';
 import { ItemUnitsButton } from './inventory/ItemUnitsDialog';
+import { StockLevelsButton } from './inventory/StockLevelsDialog';
 
 const yes = (r: Row, k: string) => (r[k] ? 'Có' : '');
 
@@ -562,7 +563,7 @@ export const itemCatalog: CatalogSpec = {
   editPerm: 'cat.edit',
   invalidates: 'items',
   dialogWidth: 820,
-  toolbar: (sel) => <ItemUnitsButton sel={sel} />,
+  toolbar: (sel) => <><ItemUnitsButton sel={sel} /><StockLevelsButton sel={sel} /></>,
   defaults: {
     unit: 'Cái', item_type: 'goods', group_id: null, vat_rate: 10, sale_price: 0, purchase_price: 0, min_stock: 0, max_stock: 0, supplier_id: null, is_active: true, cost_method: 'average',
     track_serial: false, qc_required: false, warranty_months: 0, lead_time_days: 0, min_order_qty: 0, order_multiple: 0, supply_type: 'auto',
@@ -611,7 +612,7 @@ export const itemCatalog: CatalogSpec = {
       key: 'excise_rate', label: 'Thuế suất TTĐB (%)', type: 'money', decimals: 2,
       help: 'Hàng chịu thuế tiêu thụ đặc biệt (rượu, bia, thuốc lá, ô tô, nước ngọt…): khi bán tự tách thuế TTĐB khỏi doanh thu. Để trống = không chịu TTĐB.',
     },
-    { key: 'min_stock', label: 'Tồn tối thiểu', type: 'int', help: 'Tồn + đang đặt mua − đã nhận đặt bán dưới mức này thì vào Gợi ý đặt hàng.' },
+    { key: 'min_stock', label: 'Tồn tối thiểu', type: 'int', help: 'Mức chung cả đơn vị: tồn + đang đặt mua − đã nhận đặt bán dưới mức này thì vào Gợi ý đặt hàng. Mức riêng từng kho khai ở nút Tồn tối thiểu theo kho.' },
     { key: 'max_stock', label: 'Tồn tối đa', type: 'int', help: 'Gợi ý đặt bù lên mức này; 0 = đặt bù lên tồn tối thiểu.' },
     {
       key: 'supplier_id', label: 'Nhà cung cấp thường mua', type: 'select', help: 'Để trống = lấy NCC của lần mua gần nhất.',

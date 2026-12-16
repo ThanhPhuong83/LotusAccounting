@@ -564,6 +564,12 @@ Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng c�
 2. Ghi tên đơn vị (vd Thùng), số đơn vị cơ bản tương ứng (vd 24); tick Mặc định bán, Mặc định mua; ghi Mã vạch riêng nếu có.
 3. Bấm Lưu. Chứng từ đã lập giữ đơn vị và hệ số lúc lập.
 
+# Tồn tối thiểu theo kho
+1. Chọn mặt hàng, bấm Tồn tối thiểu theo kho. Ghi Tồn tối thiểu, Tồn tối đa cho kho cần theo dõi riêng; để trống là không theo dõi kho đó. Bấm Lưu.
+2. Khai nhiều mặt hàng: nhập Excel ở [[sys/import]], loại Tồn tối thiểu theo kho.
+- Mức cả đơn vị dùng để đặt mua là số lớn hơn giữa Tồn tối thiểu trên mặt hàng và tổng mức các kho.
+- Kho thiếu xem ở [[inventory/by-warehouse]] (ô tô đỏ). Agent Tồn kho ở [[ai/agents]] đề xuất chuyển hàng từ kho còn thừa.
+
 # Các ô ảnh hưởng đến kho
 - TK kho: trống thì theo loại — Nguyên vật liệu 152, Công cụ dụng cụ 153, Thành phẩm 155, còn lại 1561. Kho có TK kho riêng ở [[inventory/warehouses]] thì lấy TK của kho.
 - Tính giá xuất kho: Bình quân; Nhập trước xuất trước; Đích danh (khi xuất, chuyển kho phải chọn lô nhập). Chi tiết ở [[inventory/recalc-cost]].
@@ -572,7 +578,7 @@ Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng c�
 - Theo dõi lô: mỗi lần nhập là một lô có số lô (trống thì tự sinh theo mẫu ở [[sys/settings]]); mọi lần xuất, chuyển kho phải chọn lô. Giá xuất vẫn theo cách tính đã chọn. Cần cho [[inventory/lot-trace]], [[inventory/recalls]].
 - Theo dõi số serial: nhập, xuất, chuyển, trả lại phải ghi đủ serial mới ghi sổ được. Tra ở [[inventory/serials]].
 - Kiểm tra chất lượng khi nhập: ghi sổ phiếu nhập sinh phiếu kiểm ở [[inventory/quality]]; hàng bị khoá đến khi kết luận.
-- Tồn tối thiểu, Tồn tối đa: dùng cho [[purchase/reorder]].
+- Tồn tối thiểu, Tồn tối đa: mức chung cả đơn vị, dùng cho [[purchase/reorder]].
 
 # Phần mềm tự kiểm tra
 - Mã hàng tối đa 40 ký tự, không trùng; Tên hàng tối đa 300; Đơn vị tính tối đa 30.
@@ -1096,7 +1102,7 @@ Báo cáo tổng hợp nhập – xuất – tồn: mỗi mặt hàng (vật tư
 ! Chứng từ nháp không có trong báo cáo — ghi sổ trước khi chốt số liệu.
 - Xem Tất cả kho thì phiếu chuyển kho vừa ghi nhập (kho đến) vừa ghi xuất (kho đi) nên cột Nhập, Xuất gồm cả hàng luân chuyển nội bộ; tồn cuối không đổi.
 - Giá trị xuất theo giá vốn đã tính trên chứng từ. Sửa / thêm chứng từ nhập có ngày trước đó thì chạy [[inventory/recalc-cost]] rồi xem lại.
-- Lọc một kho thì cảnh báo tồn tối thiểu vẫn so với mức tối thiểu chung của mặt hàng.
+- Lọc một kho: so với tồn tối thiểu của kho đó; mặt hàng chưa khai mức theo kho thì so với mức chung.
 - Lưới lọc, sắp xếp theo cột; dòng tổng ở đầu lưới. Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc.
 - Đối chiếu tổng giá trị với sổ cái từng TK kho: [[inventory/stock-by-account]].
 
@@ -1201,11 +1207,11 @@ Tồn kho từng mặt hàng tại một ngày, mỗi kho một cột số lư�
 3. Bấm Xem. Màn tự chạy một lần khi mở.
 
 # Các ô / cột chính
-- Mỗi kho một cột (mã kho), chỉ hiện kho có tồn hoặc giá trị khác 0 tại ngày xem; ô trống là kho đó không có hàng.
+- Mỗi kho một cột (mã kho), chỉ hiện kho có tồn, giá trị khác 0 hoặc có khai tồn tối thiểu; ô trống là kho đó không có hàng. Ô tô đỏ là dưới tồn tối thiểu của kho (khai ở [[inventory/items]]).
 - Số lượng theo đơn vị tính chính của mặt hàng = tồn đầu kỳ + nhập − xuất (phiếu chuyển kho trừ kho đi, cộng kho đến).
-- Tổng tồn: cộng các kho; tô đỏ khi nhỏ hơn tồn tối thiểu khai trên mặt hàng.
+- Tổng tồn: cộng các kho; tô đỏ khi nhỏ hơn tồn tối thiểu cả đơn vị (số lớn hơn giữa mức trên mặt hàng và tổng mức các kho).
 - Giá trị: giá trị tồn cộng mọi kho, theo giá xuất kho đã tính.
-- Mặt hàng chỉ hiện khi còn số lượng hoặc giá trị ở ít nhất một kho.
+- Mặt hàng chỉ hiện khi còn số lượng hoặc giá trị ở ít nhất một kho, hoặc có khai tồn tối thiểu theo kho.
 
 # Lưu ý
 - Số âm ở một kho là tồn âm: thiếu chứng từ nhập hoặc xuất nhầm kho. Kiểm tra bằng [[inventory/item-ledger]] lọc theo kho đó.

@@ -637,12 +637,19 @@ public static class TodoEndpoints
         {
             var r = await conn.QuerySingleAsync<int>("""
                 select count(*)::int from items i
-                where i.company_id = @companyId and i.is_active and i.item_type <> 'service' and i.min_stock > 0
+                where i.company_id = @companyId and i.is_active and i.item_type <> 'service' and item_min_stock(i.id, null) > 0
                   and coalesce((select sum(o.quantity) from item_openings o where o.item_id = i.id and o.company_id = @companyId), 0)
-                    + coalesce((select sum(s.qty_in - s.qty_out) from stock_entries s where s.item_id = i.id and s.company_id = @companyId), 0) < i.min_stock
+                    + coalesce((select sum(s.qty_in - s.qty_out) from stock_entries s where s.item_id = i.id and s.company_id = @companyId), 0) < item_min_stock(i.id, null)
                 """, new { companyId });
             if (r > 0)
                 items.Add(new("reorder", "info", $"{r} mặt hàng dưới tồn tối thiểu", "Lập đơn mua theo gợi ý đặt hàng.", r, null, "purchase/reorder"));
+        });
+
+        await Try("warehouse-min", async () =>
+        {
+            var r = StockLevelEndpoints.Short(await StockLevelEndpoints.LoadAsync(conn, companyId, today)).ToList();
+            if (r.Count > 0)
+                items.Add(new("warehouse-min", "info", $"{r.Count} mặt hàng dưới tồn tối thiểu của kho", $"Ở {string.Join(", ", r.Select(x => x.WarehouseCode).Distinct().Take(5))}. Chuyển từ kho còn thừa, hoặc đặt mua.", r.Count, null, "inventory/by-warehouse"));
         });
 
         await Try("assembly", async () =>

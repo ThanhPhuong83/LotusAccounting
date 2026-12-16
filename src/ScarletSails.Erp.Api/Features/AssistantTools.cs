@@ -283,7 +283,7 @@ public static partial class AssistantTools
                         union all
                         select item_id, qty_in - qty_out, value_in - value_out from stock_entries where company_id = @co and posting_date <= @asOf
                     )
-                    select i.code as "Code", i.name as "Name", i.unit as "Unit", sum(m.q) as "Quantity", sum(m.v) as "Value", i.min_stock as "MinStock"
+                    select i.code as "Code", i.name as "Name", i.unit as "Unit", sum(m.q) as "Quantity", sum(m.v) as "Value", item_min_stock(i.id, null) as "MinStock"
                     from m join items i on i.id = m.item_id
                     where @q::text is null or i.code ilike '%' || @q || '%' or i.name ilike '%' || @q || '%'
                     group by i.id having sum(m.q) <> 0 or sum(m.v) <> 0 order by sum(m.v) desc

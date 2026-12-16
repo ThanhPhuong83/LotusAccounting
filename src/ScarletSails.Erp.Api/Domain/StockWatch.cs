@@ -28,6 +28,37 @@ public static class StockWatchRules
     public static decimal OrderQty(decimal available, decimal pending, decimal min, decimal max, decimal minOrderQty, decimal multiple)
         => available + pending >= min ? 0 : Mrp.LotSize((max > min ? max : min) - available - pending, minOrderQty, multiple);
 
+    /// <param name="Have">Tồn thực tế cộng phiếu chuyển nháp sắp đến, trừ sắp đi.</param>
+    /// <param name="Free">Lượng chuyển đi được: không kể hàng đang khoá; 0 với kho không lấy hàng được.</param>
+    public sealed record Place(int WarehouseId, decimal Have, decimal Free, decimal Min, decimal Max);
+    public sealed record Move(int From, int To, decimal Quantity);
+
+    /// <summary>
+    /// Chuyển hàng từ kho thừa sang kho dưới mức tối thiểu. Lấy phần vượt mức tối đa của kho nguồn trước (không khai tối đa thì phần vượt tối thiểu);
+    /// không đủ mới lấy phần giữa tối thiểu và tối đa, và chỉ để đưa kho khác lên tối thiểu. Kho nguồn luôn còn đủ mức tối thiểu. Bù mọi kho thiếu lên tối thiểu xong, còn thừa mới bù lên tối đa.
+    /// </summary>
+    /// <returns>Short: kho còn thiếu so với mức tối thiểu sau khi chuyển (phải mua).</returns>
+    public static (List<Move> Moves, Dictionary<int, decimal> Short) Transfers(IReadOnlyList<Place> places)
+    {
+        static decimal Full(Place p) => Math.Max(p.Max, p.Min);
+        var above = places.ToDictionary(p => p.WarehouseId, p => Math.Max(0, Math.Min(p.Free, p.Have - Full(p))));
+        var band = places.ToDictionary(p => p.WarehouseId, p => Math.Max(0, Math.Min(p.Free, p.Have - p.Min)) - above[p.WarehouseId]);
+        var lacking = places.Where(p => p.Min > 0 && p.Have < p.Min).OrderBy(p => p.Have / p.Min).ThenBy(p => p.WarehouseId).ToList();
+        var have = lacking.ToDictionary(p => p.WarehouseId, p => p.Have);
+        var moves = new Dictionary<(int From, int To), decimal>();
+        foreach (var (free, target) in new (Dictionary<int, decimal>, Func<Place, decimal>)[] { (above, p => p.Min), (band, p => p.Min), (above, Full) })
+            foreach (var p in lacking)
+                foreach (var src in free.Where(f => f.Value > 0).OrderByDescending(f => f.Value).ThenBy(f => f.Key).Select(f => f.Key).ToList())
+                {
+                    var q = Math.Min(free[src], target(p) - have[p.WarehouseId]);
+                    if (q <= 0) break;
+                    free[src] -= q;
+                    have[p.WarehouseId] += q;
+                    moves[(src, p.WarehouseId)] = moves.GetValueOrDefault((src, p.WarehouseId)) + q;
+                }
+        return (moves.Select(m => new Move(m.Key.From, m.Key.To, m.Value)).ToList(), lacking.Where(p => have[p.WarehouseId] < p.Min).ToDictionary(p => p.WarehouseId, p => p.Min - have[p.WarehouseId]));
+    }
+
     /// <summary>Gấp: đã hết hàng, đã nhận đặt nhiều hơn số có, hoặc số có không đủ dùng tới khi hàng mua về.</summary>
     public static string Level(decimal onHand, decimal available, int? cover, int leadDays) => onHand <= 0 || available < 0 || (cover is int c && c < leadDays) ? "high" : "warn";
 }

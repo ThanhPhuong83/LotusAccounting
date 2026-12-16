@@ -230,6 +230,7 @@ EInvoiceTaxNoticeEndpoints.Map(api);
 EInvoiceMonitorEndpoints.Map(api);
 StandardCostEndpoints.Map(api);
 ItemUnitEndpoints.Map(api);
+StockLevelEndpoints.Map(api);
 DeliveryEndpoints.Map(api);
 PurchaseRequestEndpoints.Map(api);
 DeferredRevenueEndpoints.Map(api);

@@ -29,7 +29,7 @@ public static class AgentRules
             [Perm.ReportView, Perm.VoucherView], [Suggest], 1440),
         new(CashWatch, "Dòng tiền", "Báo trước ngày thiếu tiền và nguồn bù, đề xuất khoản nhà cung cấp nên trả trước, nhắc nợ vay đến hạn. Không chuyển tiền, không lập chứng từ.",
             [Perm.ReportView, Perm.VoucherView], [Suggest], 1440),
-        new(StockWatch, "Tồn kho, đặt hàng", "Đề xuất đặt hàng theo nhà cung cấp, báo đơn mua trễ giao, lô sắp hết hạn, hàng tồn lâu, tồn âm. Bạn bấm mới lập đơn mua nháp; không gửi đơn, không lập phiếu kho.",
+        new(StockWatch, "Tồn kho, đặt hàng", "Đề xuất đặt hàng theo nhà cung cấp, chuyển hàng giữa các kho, báo đơn mua trễ giao, lô sắp hết hạn, hàng tồn lâu, tồn âm. Bạn bấm mới lập đơn mua, phiếu chuyển kho nháp; không gửi đơn, không ghi sổ.",
             [Perm.ReportView, Perm.VoucherView], [Suggest], 1440),
     ];
 

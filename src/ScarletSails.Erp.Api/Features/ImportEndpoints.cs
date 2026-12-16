@@ -98,6 +98,10 @@ public static class ImportEndpoints
             new("serials", "Danh sách serial", Hint: "mặt hàng theo dõi serial: các số serial đang tồn của dòng, cách nhau bởi dấu phẩy / chấm phẩy / xuống dòng "
                                                     + "(không nhiều hơn số lượng); trống = giữ serial đã khai"),
         ], "Mã hàng / kho / lô", true),
+        new("item-stock-levels", "Tồn tối thiểu theo kho", "Tồn tối thiểu, tối đa của mặt hàng ở từng kho. Ghép theo mã hàng + mã kho; ghi cả hai số bằng 0 là bỏ khai.",
+        [
+            new("item_code", "Mã hàng", true), new("warehouse_code", "Mã kho", true), new("min_stock", "Tồn tối thiểu", true), new("max_stock", "Tồn tối đa", Hint: "bù lên mức này; trống hoặc 0 = bù lên tồn tối thiểu"),
+        ], "Mã hàng / kho", true),
         new("opening-invoices", "Công nợ đầu kỳ theo hoá đơn",
             "Hoá đơn còn nợ tại ngày bắt đầu dùng phần mềm (chi tiết số dư đầu kỳ TK 131, 331…) để theo dõi tuổi nợ, quá hạn. " +
             "Ghép theo TK + mã đối tượng + số hoá đơn. Không ghi sổ — số dư đầu kỳ vẫn nhập ở loại \"Số dư đầu kỳ tài khoản\".",
@@ -182,6 +186,7 @@ public static class ImportEndpoints
             {
                 "opening-balances" => await OpeningBalances(conn, tx, companyId, rows, doReplace),
                 "item-openings" => await ItemOpenings(conn, tx, companyId, rows, doReplace),
+                "item-stock-levels" => await StockLevels(conn, tx, companyId, rows, doReplace),
                 "opening-invoices" => await OpeningInvoices(conn, tx, companyId, rows, doReplace),
                 "assets" => await Assets(conn, tx, companyId, rows, columns),
                 "risky-taxpayers" => await RiskyTaxpayers(conn, tx, companyId, rows, doReplace),
@@ -550,6 +555,38 @@ public static class ImportEndpoints
     }
 
     // ================================================================ NCC có rủi ro về thuế
+
+    /// <summary>Tồn tối thiểu, tối đa theo mặt hàng × kho.</summary>
+    private static async Task<List<ImportRowResult>> StockLevels(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, List<(int Row, Dictionary<string, Excel.Cell> Cells)> rows, bool replace)
+    {
+        if (replace) await conn.ExecuteAsync("delete from item_warehouse_levels where company_id = @companyId", new { companyId }, tx);
+        var items = (await conn.QueryAsync<(string Code, int Id, string Type)>("select code, id, item_type from items where company_id = @companyId", new { companyId }, tx)).ToDictionary(i => i.Code, i => (i.Id, i.Type), StringComparer.OrdinalIgnoreCase);
+        var whs = (await conn.QueryAsync<(string Code, int Id)>("select code, id from warehouses where company_id = @companyId and not is_subcontract", new { companyId }, tx)).ToDictionary(w => w.Code, w => w.Id, StringComparer.OrdinalIgnoreCase);
+        var result = new List<ImportRowResult>();
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (row, cells) in rows)
+        {
+            string Text(string k) => (cells.GetValueOrDefault(k)?.Number is decimal n && n == decimal.Truncate(n) ? ((long)n).ToString(System.Globalization.CultureInfo.InvariantCulture) : cells.GetValueOrDefault(k)?.Text ?? "").Trim();
+            var (icode, wcode) = (Text("item_code"), Text("warehouse_code"));
+            var key = $"{icode} / {wcode}";
+            try
+            {
+                if (!items.TryGetValue(icode, out var item)) throw new ErpException(icode == "" ? "Thiếu mã hàng." : $"Chưa có mặt hàng mã {icode}.");
+                if (item.Type == "service") throw new ErpException($"{icode} là dịch vụ — không có tồn kho.");
+                if (!whs.TryGetValue(wcode, out var wh)) throw new ErpException(wcode == "" ? "Thiếu mã kho." : $"Không có kho mã \"{wcode}\".");
+                if (seen.TryGetValue(key, out var first)) throw new ErpException($"Trùng với dòng {first} trong tệp.");
+                seen[key] = row;
+                var min = ImportRules.Number(cells.GetValueOrDefault("min_stock"), "Tồn tối thiểu") ?? 0;
+                var max = ImportRules.Number(cells.GetValueOrDefault("max_stock"), "Tồn tối đa") ?? 0;
+                StockLevelEndpoints.Validate(wcode, min, max);
+                var had = await conn.ExecuteAsync("delete from item_warehouse_levels where item_id = @Id and warehouse_id = @wh", new { item.Id, wh }, tx) > 0;
+                if (min > 0 || max > 0) await conn.ExecuteAsync("insert into item_warehouse_levels(company_id, item_id, warehouse_id, min_stock, max_stock) values (@companyId, @Id, @wh, @min, @max)", new { companyId, item.Id, wh, min, max }, tx);
+                result.Add(new ImportRowResult(row, key, had ? "update" : min > 0 || max > 0 ? "create" : "skip", null));
+            }
+            catch (ErpException e) { result.Add(new ImportRowResult(row, key, "error", e.Message)); }
+        }
+        return result;
+    }
 
     private static async Task<List<ImportRowResult>> RiskyTaxpayers(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId,
         List<(int Row, Dictionary<string, Excel.Cell> Cells)> rows, bool replace)

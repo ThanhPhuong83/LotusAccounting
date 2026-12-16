@@ -358,7 +358,7 @@ public static class MrpEndpoints
         var ids = demands.Select(d => d.ItemId).Concat(supplies.Select(s => s.ItemId)).ToHashSet();
         if (i.UseSafetyStock)
             ids.UnionWith(await conn.QueryAsync<int>(
-                "select id from items where company_id = @companyId and is_active and item_type <> 'service' and min_stock > 0", p, tx));
+                "select id from items where company_id = @companyId and is_active and item_type <> 'service' and item_min_stock(id, @wh::int[]) > 0", p, tx));
         var byProduct = bom.ToLookup(b => b.ProductId);
         var stack = new Stack<int>(ids);
         while (stack.Count > 0)
@@ -366,11 +366,11 @@ public static class MrpEndpoints
                 if (ids.Add(b.MaterialId)) stack.Push(b.MaterialId);
         var idArr = ids.ToArray();
         var rows = (await conn.QueryAsync<ItemRow>("""
-            select i.id as "Id", i.code as "Code", i.name as "Name", i.unit as "Unit", i.min_stock as "MinStock", i.lead_time_days as "LeadTimeDays",
+            select i.id as "Id", i.code as "Code", i.name as "Name", i.unit as "Unit", item_min_stock(i.id, @wh::int[]) as "MinStock", i.lead_time_days as "LeadTimeDays",
                    i.min_order_qty as "MinOrderQty", i.order_multiple as "OrderMultiple", i.supply_type as "SupplyType",
                    exists(select 1 from item_boms b where b.product_id = i.id) as "HasBom"
             from items i where i.company_id = @companyId and i.id = any(@idArr) and i.item_type <> 'service'
-            """, new { companyId, idArr }, tx)).ToList();
+            """, new { companyId, idArr, wh }, tx)).ToList();
         var onHand = (await conn.QueryAsync<(int ItemId, decimal Qty)>("""
             select item_id, sum(q) from (
                 select item_id, quantity as q from item_openings where company_id = @companyId and item_id = any(@idArr) and (@wh::int[] is null or warehouse_id = any(@wh))

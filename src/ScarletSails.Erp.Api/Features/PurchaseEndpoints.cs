@@ -65,7 +65,7 @@ public static class PurchaseEndpoints
                    i.min_order_qty, i.order_multiple, i.lead_time_days, coalesce(pe.q, 0) as pending, coalesce(u.issued, 0) as issued,
                    coalesce(current_date - case when exists(select 1 from item_openings o where o.item_id = i.id) then (select least(c.start_date, u.first) from companies c where c.id = i.company_id) else u.first end, 0) as history,
                    i.supply_type = 'make' or (i.supply_type = 'auto' and exists(select 1 from item_boms b where b.product_id = i.id)) as make,
-                   i.min_stock, i.max_stock, coalesce(s.q, 0) as on_hand, coalesce(po.q, 0) as on_order, coalesce(so.q, 0) as reserved,
+                   item_min_stock(i.id, null) as min_stock, item_max_stock(i.id) as max_stock, coalesce(s.q, 0) as on_hand, coalesce(po.q, 0) as on_order, coalesce(so.q, 0) as reserved,
                    coalesce(i.supplier_id, lb.partner_id) as supplier_id, i.purchase_price, pr.supplier_prices, lb.price as any_price
             from items i
             left join item_groups g on g.id = i.group_id
@@ -76,7 +76,7 @@ public static class PurchaseEndpoints
             left join used u on u.item_id = i.id
             left join last_buy lb on lb.item_id = i.id
             left join prices pr on pr.item_id = i.id
-            where i.company_id = @companyId and i.is_active and i.item_type <> 'service' and i.min_stock > 0
+            where i.company_id = @companyId and i.is_active and i.item_type <> 'service' and item_min_stock(i.id, null) > 0
         )
         select b.*, (b.supplier_prices -> b.supplier_id::text ->> 'price')::numeric as last_price,
                (b.supplier_prices -> b.supplier_id::text ->> 'date')::date as last_date, b.on_hand + b.on_order - b.reserved as available,

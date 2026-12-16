@@ -139,6 +139,7 @@ export function AgentItemBody({ item, busy, onApprove }: { item: AgentItem; busy
     <div key={g.title}><div className="small" style={{ marginTop: 6 }}><b>{g.title}</b></div><DocList docs={g.docs} /></div>))}</>;
   if (item.kind === 'change') return <Changes rows={item.payload.rows as ChangeRow[]} />;
   if (item.kind === 'reorder' && item.status === 'open') return <Reorder key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
+  if (item.kind === 'transfer' && item.status === 'open') return <TransferLines key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   if (item.kind === 'debt' && item.status === 'open') return <DebtItem key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   if (item.kind === 'bank' && item.status === 'open') return <BankLines key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   if (item.kind === 'post' && item.status === 'open') return <InvoicePost key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
@@ -275,6 +276,35 @@ function Reorder({ item, busy, onApprove }: { item: AgentItem; busy: boolean; on
           onClick={() => onApprove({ delivery_date: date, lines: chosen.map((r) => ({ item_id: r.item_id, quantity: r.qty, unit_price: r.price })) })}><FilePlus2 size={13} /> Lập đơn mua nháp {chosen.length} mặt hàng</button>
         <span className="muted small">{fmtMoney(chosen.reduce((s, r) => s + (r.qty ?? 0) * (r.price ?? 0), 0))} chưa thuế</span>
       </div>
+    </div>
+  );
+}
+
+type MoveLine = { item_id: number; code: string; name: string; unit: string | null; by_lot: boolean; have: number; min: number; max: number; from_id: number | null; from_code: string | null; quantity: number };
+
+/** Kho dưới mức tối thiểu của kho: chọn mặt hàng lấy từ kho còn thừa rồi lập một phiếu chuyển kho nháp. */
+function TransferLines({ item, busy, onApprove }: { item: AgentItem; busy: boolean; onApprove: (input: unknown) => void }) {
+  const [rows, setRows] = useState(() => (item.payload.lines as MoveLine[]).map((l, k) => ({ ...l, k, on: l.from_id !== null && !l.by_lot, qty: Number(l.quantity) as number | null })));
+  const set = (k: number, v: Partial<(typeof rows)[number]>) => setRows((x) => x.map((r) => (r.k === k ? { ...r, ...v } : r)));
+  const chosen = rows.filter((r) => r.on && (r.qty ?? 0) > 0);
+  return (
+    <div className="agent-post">
+      <table className="mini-table">
+        <thead><tr><th style={{ width: 28 }} /><th>Mặt hàng</th><th className="num">Đang có</th><th className="num">Tối thiểu</th><th className="num">Tối đa</th><th style={{ width: 200 }}>Lấy từ kho</th><th className="num" style={{ width: 120 }}>Số lượng</th></tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr key={r.k}>
+            <td>{r.from_id !== null && !r.by_lot && <input type="checkbox" checked={r.on} aria-label={`Chọn ${r.code} từ ${r.from_code}`} onChange={(e) => set(r.k, { on: e.target.checked })} />}</td>
+            <td>{r.code} — {r.name} <span className="muted">({r.unit})</span></td>
+            <td className={'num' + (r.have <= 0 ? ' text-err' : '')}>{fmtMoney(r.have, 3)}</td><td className="num">{fmtMoney(r.min, 3)}</td><td className="num">{r.max ? fmtMoney(r.max, 3) : ''}</td>
+            <td>{r.from_id === null ? <span className="text-warn">Không kho nào thừa, đặt mua</span> : <>{r.from_code}{r.by_lot && <span className="text-warn small"> · theo lô, lập ở màn Chuyển kho</span>}</>}</td>
+            <td>{r.from_id !== null && !r.by_lot ? <MoneyInput value={r.qty} decimals={3} onChange={(v) => set(r.k, { qty: v })} /> : <div className="num">{fmtMoney(r.quantity, 3)}</div>}</td>
+          </tr>))}</tbody>
+      </table>
+      {rows.some((r) => r.from_id !== null && !r.by_lot) && (
+        <div className="agent-acts">
+          <button className="btn btn-sm btn-primary" disabled={busy || chosen.length === 0 || !can('voucher.edit')} title={can('voucher.edit') ? '' : 'Cần quyền lập chứng từ'}
+            onClick={() => onApprove({ lines: chosen.map((r) => ({ item_id: r.item_id, from_id: r.from_id, quantity: r.qty })) })}><FilePlus2 size={13} /> Lập phiếu chuyển kho nháp {chosen.length} dòng</button>
+        </div>)}
     </div>
   );
 }

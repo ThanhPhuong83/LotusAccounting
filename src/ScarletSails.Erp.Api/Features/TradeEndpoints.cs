@@ -1352,7 +1352,7 @@ public static class TradeEndpoints
                     where company_id = @companyId and (@whs::int[] is null or warehouse_id = any(@whs)) group by item_id
                 ), r as (
                     select i.id as item_id, i.code as item_code, i.name as item_name, i.unit, g.code as group_code, g.name as group_name,
-                           i.min_stock,
+                           item_min_stock(i.id, @whs::int[]) as min_stock,
                            coalesce(o.q, 0) + coalesce(e.oq, 0) as open_qty, coalesce(o.v, 0) + coalesce(e.ov, 0) as open_value,
                            coalesce(e.iq, 0) as in_qty, coalesce(e.iv, 0) as in_value,
                            coalesce(e.xq, 0) as out_qty, coalesce(e.xv, 0) as out_value

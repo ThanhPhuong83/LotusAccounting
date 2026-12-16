@@ -1104,6 +1104,9 @@ Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng c�
 11. Bấm Lưu (Ctrl+Enter).
 - Sửa: chọn dòng, bấm Sửa hoặc nhấp đúp. Xoá: bấm Xoá. Nút Lịch sử, chuột phải Lịch sử thay đổi… để xem ai sửa gì, lúc nào.
 
+# Tồn tối thiểu theo kho
+- Chọn mặt hàng, bấm Tồn tối thiểu theo kho để khai mức riêng từng kho. Cách dùng xem ở [[inventory/items]].
+
 # Đơn vị quy đổi
 1. Chọn mặt hàng (không phải dịch vụ), bấm Đơn vị quy đổi.
 2. Bấm Thêm đơn vị; ghi tên đơn vị (vd Thùng), số đơn vị cơ bản tương ứng (vd 24), tick Mặc định bán / Mặc định mua, Mã vạch riêng nếu có.
