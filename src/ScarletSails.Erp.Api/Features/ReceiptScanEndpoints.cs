@@ -14,17 +14,17 @@ public sealed class ReceiptScanReader(AiGateway gw, AssistantOptions opt, OcrSer
     public bool OcrVietnamese => ocr.Languages.Split('+').Contains("vie");
 
     /// <summary>Đơn vị có dùng được AI để đọc phiếu không; Reason = lý do khi không.</summary>
-    public async Task<(bool Ready, bool Local, string? Model, string? Reason)> AiStateAsync(IDbConnection conn, int companyId, bool canUse)
+    public async Task<(bool Ready, bool Local, string? Model, string? Reason)> AiStateAsync(IDbConnection conn, int companyId, int userId, bool canUse)
     {
         var mode = (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).ScanAi;
         if (mode == "off") return (false, false, null, "Đơn vị chưa bật đọc phiếu bằng AI (Hệ thống › Tuỳ chọn đơn vị).");
         if (!canUse) return (false, false, null, "Bạn không có quyền dùng trợ lý AI.");
         if (!opt.Enabled) return (false, false, null, "Trợ lý AI đang tắt ở máy chủ.");
-        var c = await gw.ResolveAsync(conn, companyId);
+        var c = await gw.ResolveAsync(conn, companyId, userId: userId);
         var local = AiRules.IsLocalEndpoint(c.Endpoint);
         if (mode == "local" && !local)
-            return (false, false, null, "Đơn vị chỉ cho dùng AI chạy trên chính máy chủ, nhưng nhà cung cấp AI đang khai là dịch vụ bên ngoài.");
-        return gw.Ready(c, !string.IsNullOrEmpty(c.ApiKey)) ? (true, local, c.Model, null) : (false, local, null, "Chưa cấu hình nhà cung cấp AI cho đơn vị (Trợ lý AI › Quản trị AI).");
+            return (false, false, null, "Đơn vị chỉ cho dùng AI chạy trên chính máy chủ, nhưng AI đang dùng gửi dữ liệu ra dịch vụ bên ngoài.");
+        return gw.Ready(c, !string.IsNullOrEmpty(c.ApiKey)) ? (true, local, c.Model, null) : (false, local, null, await AiCliRelay.OfflineNoteAsync(conn, companyId, userId) ?? "Chưa cấu hình nhà cung cấp AI cho đơn vị (Trợ lý AI › Quản trị AI).");
     }
 
     /// <summary>PDF có lớp chữ → đọc thẳng; ảnh / PDF quét → nhận dạng chữ. Không đọc được → null.</summary>
@@ -61,12 +61,12 @@ public sealed class ReceiptScanReader(AiGateway gw, AssistantOptions opt, OcrSer
 
     public async Task<ScanDoc> ReadAiAsync(IDbConnection conn, int companyId, int userId, byte[] content, bool pdf, CancellationToken ct)
     {
-        var st = await AiStateAsync(conn, companyId, true);
+        var st = await AiStateAsync(conn, companyId, userId, true);
         if (!st.Ready) throw new ErpException(st.Reason!, 403);
         await AiGateway.GuardAsync(conn, companyId, userId, "scan");
         var images = (pdf ? OcrService.PageImages(content, MaxPages) : [content]).Select(ScanImage.ForAi).Where(x => x is not null).ToList();
         if (images.Count == 0) throw new ErpException("Không mở được ảnh để gửi AI — chụp lại bằng JPG / PNG.");
-        var c = await gw.ResolveAsync(conn, companyId);
+        var c = await gw.ResolveAsync(conn, companyId, userId: userId);
         var blocks = images.Select(i => (object)new { type = "image", source = new { type = "base64", media_type = "image/jpeg", data = Convert.ToBase64String(i!) } })
             .Append(new { type = "text", text = "Chép phiếu này thành JSON theo đúng khuôn." }).ToArray();
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -255,7 +255,7 @@ public static class ReceiptScanEndpoints
         g.MapGet("/options", async (HttpContext ctx, Db db, ReceiptScanReader reader) =>
         {
             await using var conn = await db.OpenAsync();
-            var ai = await reader.AiStateAsync(conn, ctx.CompanyId(), ctx.User.HasPerm(Perm.AiUse));
+            var ai = await reader.AiStateAsync(conn, ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm(Perm.AiUse));
             return Results.Ok(new { ocr = reader.OcrReady, ocr_vietnamese = reader.OcrVietnamese, ai = ai.Ready, ai_local = ai.Local, ai_model = ai.Model, ai_reason = ai.Reason });
         }).RequirePerm(Perm.VoucherEdit);
 

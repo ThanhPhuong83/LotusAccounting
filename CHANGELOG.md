@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — AI bằng tài khoản của chính người dùng
+- Màn mới AI trên máy của tôi: chạy trợ lý AI bằng tài khoản Claude hoặc ChatGPT đã đăng nhập trên máy mình, qua một chương trình nhỏ. Phần mềm không nhận đăng nhập AI.
+- Dùng được cho hỏi đáp số liệu, nhận xét tài chính, hộp hướng dẫn, đọc ảnh phiếu nhập kho (cả viết tay).
+- Quản trị AI: cho phép theo từng đơn vị, mặc định không.
+
 ## 16/12/2026 — Nhập kho từ ảnh phiếu
 - Màn mới Nhập kho từ ảnh phiếu: chụp hoặc quét phiếu nhập kho, phiếu giao hàng, phần mềm đọc và điền sẵn; soát cạnh ảnh gốc rồi tạo chứng từ nháp kèm ảnh.
 - Phiếu in đọc tại máy chủ. Phiếu viết tay đọc bằng AI, mặc định tắt; đơn vị chọn chỉ dùng AI trên máy chủ hoặc cho gửi ra ngoài (Tuỳ chọn đơn vị).

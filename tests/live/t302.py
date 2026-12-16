@@ -179,7 +179,7 @@ if step == "run":
         call("PUT", f"/admin/ai/providers/{cid}", {"kind": "openai", "model": "doc-anh", "endpoint": "https://ai.example.invalid/v1/chat/completions", "api_key": "khoa-302", "clear_key": False,
                                                    "effort": None, "max_output_tokens": 4000, "is_active": True, "note": None})
         op = call("GET", "/receipt-scans/options")
-        check(not op["ai"] and "dịch vụ bên ngoài" in op["ai_reason"], "chỉ cho AI trên máy chủ mà khai dịch vụ ngoài → không gửi ảnh")
+        check(not op["ai"] and "ra dịch vụ bên ngoài" in op["ai_reason"], "chỉ cho AI trên máy chủ mà khai dịch vụ ngoài → không gửi ảnh")
         up("phieu-chup.jpg", mode="ai", expect=(403, 409))
         call("PUT", f"/admin/ai/providers/{cid}", {"kind": "openai", "model": "doc-anh", "endpoint": f"http://localhost:{AIP}/v1/chat/completions", "api_key": "khoa-302", "clear_key": False,
                                                    "effort": None, "max_output_tokens": 4000, "is_active": True, "note": None})

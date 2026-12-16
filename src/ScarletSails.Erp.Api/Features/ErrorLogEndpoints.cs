@@ -247,7 +247,7 @@ public sealed class ErrorLogService(Db db, AiGateway gw, AssistantOptions opt, I
             "select detail, context, path from error_events where group_id = @groupId order by at desc, id desc limit 1", new { groupId });
         if (!opt.Enabled) throw new ErpException("Trợ lý AI đang tắt (cấu hình máy chủ Assistant:Enabled).", 503);
         await AiGateway.GuardAsync(conn, companyId, userId, "errors");
-        var c = await gw.ResolveAsync(conn, companyId);
+        var c = await gw.ResolveAsync(conn, companyId, userId: userId);
         if (!gw.Ready(c, !string.IsNullOrEmpty(c.ApiKey)))
             throw new ErpException("Chưa cấu hình nhà cung cấp AI cho đơn vị — quản trị vào Trợ lý AI › Quản trị AI (hoặc đặt khoá Claude cho máy chủ).", 503);
         var privacy = await AiGateway.PrivacyAsync(conn);

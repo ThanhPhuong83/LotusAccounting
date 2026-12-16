@@ -1,5 +1,5 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
-import { ScanText,
+import { MonitorSmartphone, ScanText,
   Network, Plug, Contact, UserPlus, Workflow, UsersRound, LifeBuoy, ScanFace, HeartHandshake, Goal, Megaphone,
   MapPin,
   FileSignature,
@@ -287,6 +287,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'ai/insights': (s) => <Sparkles size={s} />,
   'ai/anomalies': (s) => <ShieldAlert size={s} />,
   'ai/assistant': (s) => <Bot size={s} />,
+  'ai/my-machine': (s) => <MonitorSmartphone size={s} />,
   'ai/admin': (s) => <Settings2 size={s} />,
   'sys/settings': (s) => <Settings2 size={s} />,
   'sys/audit': (s) => <ScrollText size={s} />,

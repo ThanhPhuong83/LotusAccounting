@@ -79,7 +79,7 @@ Nhập kho từ ảnh chụp hoặc bản quét của phiếu nhập kho, phiế
 # Trước khi bắt đầu
 - Mặt hàng [[inventory/items]], kho [[inventory/warehouses]], nhà cung cấp [[purchase/suppliers]].
 - Cách đọc Tại máy chủ: máy chủ cần cài bộ nhận dạng chữ có gói tiếng Việt (quản trị cài). Dùng cho phiếu in.
-- Cách đọc Bằng AI: dùng được cho cả phiếu viết tay. Quản trị bật ở [[sys/settings]], mục Nhập kho từ ảnh phiếu, và khai nhà cung cấp AI có khả năng đọc ảnh ở [[ai/admin]]. Mặc định tắt.
+- Cách đọc Bằng AI: dùng được cho cả phiếu viết tay. Quản trị bật ở [[sys/settings]], mục Nhập kho từ ảnh phiếu, và khai nhà cung cấp AI có khả năng đọc ảnh ở [[ai/admin]], hoặc từng người dùng tài khoản của mình ở [[ai/my-machine]]. Mặc định tắt.
 - Hàng mua đã có hoá đơn điện tử: nên nhập ở [[purchase/xml-import]], không phải đọc ảnh nên không sai số.
 - Quyền: lập / sửa chứng từ; đọc bằng AI cần thêm quyền dùng trợ lý AI; nút Thêm mã cần quyền sửa danh mục.
 

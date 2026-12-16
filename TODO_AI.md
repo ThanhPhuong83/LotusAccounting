@@ -1,6 +1,26 @@
 # TODO
 
 
+## Còn lại sau ngày 16/12/2026 (migration 242–248)
+Chờ người dùng quyết định (không tự chọn):
+- [ ] Thuế GTGT đầu vào dùng chung khi kỳ không có doanh thu: đang tạm khấu trừ hết và cảnh báo — giữ hay không khấu trừ?
+- [ ] Phiếu nhập thành phẩm lập khi báo hoàn thành (242) ghi sổ thẳng — có phải qua phê duyệt không?
+- [ ] Tiền nộp thuế không ghi kỳ đang trừ vào kỳ đến hạn sớm nhất — có đúng thứ tự thanh toán tiền thuế theo luật không?
+- [ ] Nhập hoá đơn mua từ Excel có mã hàng chưa khai: có làm danh sách chờ như tệp XML (246) không?
+
+Chờ tài liệu / mẫu thật:
+- [ ] Đọc ảnh phiếu (247): thử với phiếu giấy chụp thật, chữ viết tay thật (mới thử phiếu vẽ bằng máy); chỉnh bộ đọc theo mẫu người dùng gửi.
+- [ ] Mẫu 01-VT theo TT 99/2025: đối chiếu bản gốc phụ lục. Câu chữ NĐ 144/2026 sửa khoản 2 Điều 23 NĐ 181/2025; lược đồ XML tờ khai 01/GTGT mẫu TT 89/2026; toàn văn NĐ 252/2026 (hạn nộp thuế nhà thầu).
+- [ ] Phân bổ lại thuế GTGT đầu vào theo doanh thu cả năm: các nguồn mâu thuẫn, chưa làm.
+
+Khi cài máy chủ thật:
+- [ ] Cài Tesseract + gói tiếng Việt (`tesseract-ocr`, `tesseract-ocr-vie`), không thì cách đọc "Tại máy chủ" không dùng được.
+
+Còn có thể (248, AI qua CLI):
+- [ ] Chương trình trên máy tự chạy khi mở Windows, biểu tượng ở khay; bản cho macOS / Linux; GitHub Copilot CLI (chưa có máy để thử).
+- [ ] Chữ chạy dần khi trả lời (hiện đợi xong mới hiện); dừng hẳn lệnh trên máy khi người dùng bấm Dừng (hiện chỉ thôi chờ).
+- [ ] Đọc ảnh phiếu: gợi ý ghép phiếu nhập với đơn mua; nhiều phiếu trong một tệp.
+
 ## Đợt Hệ thống / AI (tham khảo HRM, người dùng 13/12)
 - Người dùng chọn làm trước: **A1 phiên đăng nhập (xong 181)**, **A2 xác thực 2 lớp (xong 182)**, **B1 + B2 quản trị AI (xong 183 — nhà cung cấp theo đơn vị, hạn mức, nhật ký)**, **A3 chính sách mật khẩu (xong 184)**, **B4 bảo vệ dữ liệu AI (xong 185 — che 6 loại, từ khoá chặn, quyền từng công cụ)**, **B3 cấu hình trợ lý + kho kiến thức (xong 186)**, **B5 trả lời dạng luồng + nút Dừng (xong 187)**.
 - **A4** (người dùng 13/12: làm cả SSO OIDC + LDAP/AD + giới hạn IP; SSO / LDAP chỉ khớp tài khoản có sẵn; SSO tin 2 lớp của nhà cung cấp, LDAP theo 2 lớp ERP;

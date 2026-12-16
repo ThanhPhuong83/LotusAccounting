@@ -28,6 +28,7 @@
     <EmbeddedResource Include="Sql\*.sql" LogicalName="sql.%(Filename)%(Extension)" />
     <!-- Roboto (Apache 2.0, xem Fonts/LICENSE-Roboto.txt) nhúng vào PDF: chạy được cả trên máy chủ Linux không cài font. -->
     <EmbeddedResource Include="Fonts\*.ttf" LogicalName="font.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\scarlet-ai-runner.ps1" LogicalName="ai.scarlet-ai-runner.ps1" />
     <EmbeddedResource Include="Security\common-passwords.txt" LogicalName="security.common-passwords.txt" />
   </ItemGroup>
   <ItemGroup>

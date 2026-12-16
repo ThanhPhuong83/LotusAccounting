@@ -40,7 +40,7 @@ type Privacy = {
   blocked_keywords: string[]; tools: { name: string; description: string; perm: string; perm_label: string }[];
 };
 
-const SOURCE: Record<string, string> = { company: 'Riêng đơn vị', system: 'Mặc định hệ thống', config: 'Cấu hình máy chủ' };
+const SOURCE: Record<string, string> = { company: 'Riêng đơn vị', system: 'Mặc định hệ thống', config: 'Cấu hình máy chủ', user: 'Máy người dùng' };
 
 /**
  * Quản trị AI (183): thống kê sử dụng, nhà cung cấp (mặc định hệ thống / riêng đơn vị, khoá mã hoá, kiểm tra kết nối), hạn mức token theo tháng,
@@ -77,6 +77,33 @@ export function AiAdminScreen() {
         {tab === 'privacy' && <PrivacyPanel />}
         {tab === 'log' && from && to && <LogPanel from={from} to={to} />}
       </div>
+    </div>
+  );
+}
+
+/** Đơn vị nào cho phép từng người dùng tài khoản AI của chính họ trên máy của họ (248). */
+function CliPolicyCard() {
+  const [rows, setRows] = useState<{ id: number; code: string; name: string; allowed: boolean; updated_at: string | null; updated_by_name: string | null }[]>([]);
+  const load = () => get<typeof rows>('/admin/ai/cli-policies').then(setRows, (e) => toast(errorText(e), 'error'));
+  useEffect(() => { void load(); }, []);
+  async function change(id: number, code: string, allowed: boolean) {
+    if (allowed && !(await confirmDialog(`Cho phép người dùng của ${code} chạy trợ lý AI bằng tài khoản AI cá nhân (Claude, ChatGPT) trên máy của họ? Số liệu họ được xem và ảnh phiếu sẽ được gửi tới nhà cung cấp của tài khoản đó, theo điều khoản của gói cá nhân.`, { okText: 'Cho phép' }))) return;
+    try {
+      await put(`/admin/ai/cli-policies/${id}`, { allowed });
+      toast('Đã lưu.');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+    void load();
+  }
+  return (
+    <div className="card" data-testid="ai-cli-policy">
+      <div className="card-title">Tài khoản AI cá nhân trên máy người dùng</div>
+      <p className="muted small" style={{ marginTop: 0 }}>Cho phép thì từng người tự bật ở màn AI trên máy của tôi; câu hỏi của ai chạy bằng tài khoản và máy của người đó, được ưu tiên hơn các nhà cung cấp ở trên. Không dùng một tài khoản cá nhân để phục vụ cả đơn vị — muốn dùng chung thì cấu hình khoá API ở trên.</p>
+      <table className="mini-table"><tbody>{rows.map((r) => (
+        <tr key={r.id}><td><label className="fld-check"><input type="checkbox" checked={r.allowed} onChange={(e) => void change(r.id, r.code, e.target.checked)} data-testid={`ai-cli-allow-${r.code}`} /> {r.code} — {r.name}</label></td>
+          <td className="muted small">{r.updated_by_name ? `${r.updated_by_name} đổi` : ''}</td></tr>
+      ))}</tbody></table>
     </div>
   );
 }
@@ -213,7 +240,7 @@ function ProvidersPanel() {
   return (
     <div className="page-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 1200 }} data-testid="ai-providers">
       <div className="check-strip">
-        <span>Thứ tự dùng: cấu hình riêng của đơn vị (đang bật) → mặc định hệ thống → cấu hình máy chủ (Assistant:*; khoá Claude máy chủ: <b>{d.server.claude_key ? 'có' : 'không'}</b>, mô hình {d.server.model}).
+        <span>Thứ tự dùng: tài khoản trên máy người hỏi (nếu cho phép và đang chạy) → cấu hình riêng của đơn vị (đang bật) → mặc định hệ thống → cấu hình máy chủ (Assistant:*; khoá Claude máy chủ: <b>{d.server.claude_key ? 'có' : 'không'}</b>, mô hình {d.server.model}).
           Khoá lưu mã hoá, chỉ hiện 4 ký tự cuối. Số liệu hỏi đáp được gửi tới nhà cung cấp đã chọn — với dịch vụ chạy trên chính máy chủ (localhost) dữ liệu không ra ngoài.</span>
       </div>
       <div className="card" data-testid="ai-provider-system">
@@ -249,6 +276,7 @@ function ProvidersPanel() {
           </tbody>
         </table>
       </div>
+      <CliPolicyCard />
       {edit && <ProviderDialog scope={edit.scope} title={edit.title} row={edit.row} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
     </div>
   );

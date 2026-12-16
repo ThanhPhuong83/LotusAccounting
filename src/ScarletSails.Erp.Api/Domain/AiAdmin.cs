@@ -3,14 +3,15 @@ namespace ScarletSails.Erp.Api.Domain;
 /// <summary>Mẫu cấu hình sẵn cho màn Quản trị AI (chọn để điền địa chỉ; mô hình người quản trị tự nhập trừ Claude).</summary>
 public sealed record AiPreset(string Code, string Name, string Kind, string Endpoint, string Model, bool Local, string Note);
 
-/// <summary>Cấu hình nhà cung cấp đã giải (khoá đã giải mã). Source: company | system | config.</summary>
+/// <summary>Cấu hình nhà cung cấp đã giải (khoá đã giải mã). Source: company | system | config | user (máy của chính người hỏi — các trường Cli*).</summary>
 public sealed record AiProviderConfig(string Kind, string Model, string? Endpoint, string? ApiKey, string? Effort, int MaxOutputTokens, string Source,
-    int? ProviderId = null);
+    int? ProviderId = null, int? UserId = null, int? CompanyId = null, string? CliEngine = null, string? CliModel = null);
 
 /// <summary>Quy tắc quản trị AI (183): kiểm cấu hình nhà cung cấp, địa chỉ nội bộ, che khoá, hạn mức tháng.</summary>
 public static class AiRules
 {
-    public const string KindAnthropic = "anthropic", KindOpenAi = "openai";
+    public const string KindAnthropic = "anthropic", KindOpenAi = "openai", KindCli = "cli";
+    /// <summary>Loại khai được ở Quản trị AI; "cli" do từng người tự bật trên máy mình (248).</summary>
     public static readonly string[] Kinds = [KindAnthropic, KindOpenAi];
     public static readonly string[] Efforts = ["low", "medium", "high"];
 
@@ -18,6 +19,7 @@ public static class AiRules
     {
         [KindAnthropic] = "Claude (Anthropic)",
         [KindOpenAi] = "Chuẩn OpenAI (chat completions)",
+        [KindCli] = "Tài khoản AI trên máy người dùng",
     };
 
     public static readonly IReadOnlyDictionary<string, string> FeatureLabels = new Dictionary<string, string>

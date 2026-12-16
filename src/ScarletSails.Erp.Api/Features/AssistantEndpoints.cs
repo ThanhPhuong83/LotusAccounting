@@ -40,7 +40,7 @@ public sealed partial class AssistantService(Db db, AssistantOptions opt, AiGate
     public async Task<object> StatusAsync(int companyId, int userId, Func<string, bool> can)
     {
         await using var conn = await db.OpenAsync();
-        var c = await gw.ResolveAsync(conn, companyId, withKey: false);
+        var c = await gw.ResolveAsync(conn, companyId, withKey: false, userId: userId);
         var hasKey = c.ProviderId is int pid && await conn.ExecuteScalarAsync<bool>("select api_key_enc is not null from ai_providers where id = @pid", new { pid });
         var q = await AiGateway.QuotaAsync(conn, userId);
         var p = await AiGateway.PrivacyAsync(conn);
@@ -176,13 +176,14 @@ public sealed partial class AssistantService(Db db, AssistantOptions opt, AiGate
     private static string Type(JsonElement b) => b.TryGetProperty("type", out var t) ? t.GetString() ?? "" : "";
 
     /// <summary>Chuẩn bị gọi: AI bật (cấu hình máy chủ), hạn mức, nhà cung cấp sẵn sàng.</summary>
-    private async Task<AiProviderConfig> PrepareAsync(System.Data.IDbConnection conn, int companyId, int userId, string feature)
+    private async Task<AiProviderConfig> PrepareAsync(System.Data.IDbConnection conn, int companyId, int userId, string feature, bool unattended = false)
     {
         if (!opt.Enabled) throw new ErpException("Trợ lý AI đang tắt (cấu hình máy chủ Assistant:Enabled).", 503);
         await AiGateway.GuardAsync(conn, companyId, userId, feature);
-        var c = await gw.ResolveAsync(conn, companyId);
+        // Câu hỏi theo lịch chạy khi người dùng vắng mặt: không dùng tài khoản AI cá nhân trên máy.
+        var c = await gw.ResolveAsync(conn, companyId, userId: unattended ? null : userId);
         if (!gw.Ready(c, !string.IsNullOrEmpty(c.ApiKey)))
-            throw new ErpException("Chưa cấu hình nhà cung cấp AI cho đơn vị — quản trị vào Trợ lý AI › Quản trị AI (hoặc đặt khoá Claude cho máy chủ).", 503);
+            throw new ErpException((unattended ? null : await AiCliRelay.OfflineNoteAsync(conn, companyId, userId)) ?? "Chưa cấu hình nhà cung cấp AI cho đơn vị — quản trị vào Trợ lý AI › Quản trị AI (hoặc đặt khoá Claude cho máy chủ).", 503);
         return c;
     }
 
@@ -260,7 +261,7 @@ public sealed partial class AssistantService(Db db, AssistantOptions opt, AiGate
             await using var conn = await db.OpenAsync(ct);
             var privacy = await AiGateway.PrivacyAsync(conn);
             await AiGateway.BlockCheckAsync(conn, companyId, userId, "chat", privacy, text);
-            var cfg = await PrepareAsync(conn, companyId, userId, "chat");
+            var cfg = await PrepareAsync(conn, companyId, userId, "chat", scheduled);
             var masker = await AiGateway.MaskerAsync(conn, companyId, privacy);
             var assistant = await ConfigAsync(conn, companyId);
             var docs = await AssistantTools.KnowledgeDocsAsync(conn, companyId);

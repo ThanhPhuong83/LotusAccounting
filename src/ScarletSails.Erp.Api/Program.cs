@@ -61,6 +61,7 @@ builder.Services.AddHostedService<ErrorLogWriter>();
 builder.Services.AddSingleton<AttachmentStore>();
 builder.Services.AddSingleton<OcrService>();
 builder.Services.AddSingleton<ReceiptScanReader>();
+builder.Services.AddSingleton<AiCliRelay>();
 // Tác vụ nền (193): một bộ lập lịch cho mọi tác vụ — ghi trạng thái / lịch sử, chạy tay, cảnh báo ở màn Vận hành hệ thống.
 builder.Services.AddSingleton<JobRegistry>();
 builder.Services.AddSingleton<JobRunner>();
@@ -317,6 +318,7 @@ BinEndpoints.Map(api);
 FxLedgerEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);
 ReceiptScanEndpoints.Map(api);
+AiCliEndpoints.Map(api);
 VoucherImportEndpoints.Map(api);
 AssemblyEndpoints.Map(api);
 CashCountEndpoints.Map(api);

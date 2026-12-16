@@ -104,6 +104,44 @@ Soát xét sổ sách tìm chứng từ có dấu hiệu bất thường theo qu
 # Liên quan
 - [[tax/risky-purchases]], [[cash/cash-book]], [[ai/insights]].`;
 
+g['ai/my-machine'] = `# Màn này dùng để làm gì
+Chạy trợ lý AI bằng tài khoản Claude hoặc ChatGPT của chính bạn, qua chương trình đặt trên máy của bạn, thay cho nhà cung cấp AI của đơn vị. Dùng cho hỏi đáp số liệu, nhận xét tài chính, hộp hướng dẫn và đọc ảnh phiếu nhập kho (cả viết tay).
+
+# Trước khi bắt đầu
+- Đơn vị đã cho phép: quản trị bật ở [[ai/admin]], thẻ Nhà cung cấp AI, mục Tài khoản AI cá nhân trên máy người dùng.
+- Máy Windows đã cài Claude Code hoặc Codex và đăng nhập bằng tài khoản của bạn.
+- Quyền hỏi đáp trợ lý AI.
+
+# Các bước thực hiện
+1. Tick Chạy trợ lý AI bằng tài khoản AI của tôi. Chọn Tài khoản và Mô hình.
+2. Bấm Tải chương trình, lưu vào thư mục Tải về.
+3. Bấm Ghép máy này: lệnh có mã kết nối hiện ra, chỉ hiện một lần. Bấm Chép, mở PowerShell, dán và Enter.
+4. Khi dải xanh báo Đang chạy, bấm Thử kết nối.
+5. Để cửa sổ PowerShell mở trong lúc dùng. Lần sau chỉ cần chạy lại lệnh ở cuối màn, không cần mã.
+6. Không dùng máy đó nữa: bấm thùng rác để thu hồi, chương trình trên máy tự dừng.
+
+# Các ô / cột chính
+- Mô hình: Sonnet là mặc định. Với ChatGPT để trống là theo mặc định của gói.
+- Tình trạng Đang chạy: máy vừa hỏi việc trong 45 giây qua.
+- AI có trên máy: chương trình tự dò các lệnh đã cài; cài thêm thì chạy lại chương trình.
+- Bản cũ: tải lại chương trình rồi chạy lại.
+
+# Phần mềm tự kiểm tra
+- Máy chỉ nhận câu hỏi của chính người đã ghép máy. Mỗi người ghép tối đa 5 máy.
+- Máy không chạy: trợ lý dùng nhà cung cấp AI của đơn vị; đơn vị chưa có thì báo mở lại chương trình.
+- AI trên máy không đọc tệp, không chạy lệnh. Việc tra số liệu do máy chủ làm, theo đúng quyền của bạn; các thông tin đã chọn che ở [[ai/admin]] vẫn được che trước khi gửi.
+- Câu hỏi và ảnh bị xoá khỏi hàng đợi ngay khi có trả lời. Hạn mức, nhật ký AI vẫn tính.
+- Câu hỏi chạy theo lịch không dùng tài khoản này vì chạy cả khi bạn vắng mặt.
+
+# Lưu ý
+! Số liệu bạn hỏi và ảnh phiếu được gửi tới nhà cung cấp của tài khoản đó và theo điều khoản của gói cá nhân. Hỏi lại đơn vị nếu chưa chắc được phép.
+! Chỉ dùng cho việc của chính bạn, không cho người khác dùng chung. Mã kết nối giống như mật khẩu: không gửi cho ai; lỡ lộ thì thu hồi máy rồi ghép lại.
+- Báo chưa đăng nhập: mở cửa sổ lệnh, đăng nhập lại Claude hoặc Codex rồi hỏi lại.
+- Đọc ảnh phiếu còn cần đơn vị bật Đọc ảnh phiếu bằng AI ở [[sys/settings]], chọn mức cho gửi ra ngoài.
+
+# Liên quan
+- [[ai/assistant]], [[ai/insights]], [[inventory/receipt-scans]].`;
+
 g['ai/admin'] = `# Màn này dùng để làm gì
 Quản trị toàn bộ chức năng AI. Gồm: nhà cung cấp và mô hình AI, cấu hình trợ lý, kho kiến thức, hạn mức token, quyền AI theo vai trò, trợ lý lập chứng từ, bảo vệ dữ liệu gửi đi, thống kê và nhật ký sử dụng.
 
@@ -133,7 +171,8 @@ Quản trị toàn bộ chức năng AI. Gồm: nhà cung cấp và mô hình AI
 8. Thẻ Thống kê sử dụng và Nhật ký: chọn khoảng ngày để xem token theo người / chức năng, kết quả, lỗi.
 
 # Các ô / cột chính
-- Thứ tự dùng nhà cung cấp: cấu hình riêng của đơn vị (đang bật) → mặc định hệ thống → cấu hình máy chủ.
+- Thứ tự dùng nhà cung cấp: tài khoản AI trên máy của người hỏi (khi đơn vị cho phép, người đó đã bật và máy đang chạy) → cấu hình riêng của đơn vị (đang bật) → mặc định hệ thống → cấu hình máy chủ.
+- Tài khoản AI cá nhân trên máy người dùng (thẻ Nhà cung cấp AI): cho phép theo từng đơn vị, mặc định không. Từng người tự bật ở [[ai/my-machine]].
 - Khoá API lưu mã hoá, chỉ hiện 4 ký tự cuối; để trống khi sửa là giữ khoá đang lưu.
 - Hạn mức: lọc Người có quyền AI / Gần hết hạn mức (≥ 80%) / Hết hạn mức / Tất cả.
 - Nhật ký: Thời điểm, Người dùng, Đơn vị, Chức năng, Kết quả, Mô hình, Token đọc / viết, Số chỗ đã che, Thời gian, Lỗi / lý do.

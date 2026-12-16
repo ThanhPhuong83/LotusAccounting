@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 16/12/2026 — AI qua CLI bằng tài khoản trên máy người dùng (migration 248)
+- Người dùng yêu cầu dùng tài khoản AI trên máy qua CLI, tham khảo HRM. Lấy mô hình của HRM: mỗi người ghép máy của mình bằng mã kết nối, máy hỏi việc, chạy `claude -p` / `codex exec` tắt hết công cụ, trả kết quả.
+- Gắn ở `AiGateway` (loại `cli`, nguồn `user`) nên mọi chức năng AI dùng chung; `ResolveAsync` nhận `userId`, câu hỏi theo lịch không truyền. `Domain/AiCli.cs` đổi hội thoại dạng khối ↔ chữ, công cụ tra số liệu vẫn chạy trên máy chủ.
+- Khác HRM: chính sách theo đơn vị; máy giữ yêu cầu chờ việc 20 giây (ít gọi, nhận việc nhanh); có ảnh; việc bị xoá ngay khi đọc xong thay vì giữ 1 ngày; thêm `--safe-mode`; chưa có Copilot.
+- Tài khoản cá nhân được coi là gửi ra ngoài: đọc ảnh phiếu phải bật mức "cho gửi ra ngoài".
+- Kiểm thử: tests/live/t303.py (chương trình thật + lệnh claude giả), ui/erp-310-shot.js, AiCliTests; chạy thật với Claude 2.1.179 và Codex 0.178 đã đăng nhập trên máy phát triển: hỏi số dư TK và đọc phiếu phông chữ viết tay đều đúng.
+  dotnet test 1656/1656, tsc, guides-check 365/365; các kịch bản AI cũ 0 BAD.
+
 ## 16/12/2026 — Nhập kho từ ảnh phiếu (migration 247)
 - Người dùng yêu cầu đọc phiếu nhập cả in lẫn viết tay, cả tại máy chủ lẫn bằng AI.
 - `Infrastructure/ScanImage.cs`: xoay theo thông tin máy ảnh, làm phẳng ánh sáng, nắn thẳng, xoá kẻ ô (kẻ ô làm mất cột số lượng). `OcrService.ReadWords` lấy chữ kèm vị trí. `Domain/ReceiptScan.cs` dựng lại bảng, đối chiếu số lượng × đơn giá = thành tiền.

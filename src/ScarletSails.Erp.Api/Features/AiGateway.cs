@@ -32,7 +32,7 @@ public sealed class AiCallException(string message, int status) : ErpException(m
 /// Cổng gọi AI (183): giải nhà cung cấp theo đơn vị (dòng của đơn vị → mặc định hệ thống → cấu hình máy chủ), gọi Claude (SDK) hoặc dịch vụ chuẩn OpenAI
 /// (HTTP), quy kết quả về dạng khối chung; kiểm hạn mức tháng và ghi nhật ký ai_usage.
 /// </summary>
-public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, ILogger<AiGateway> log)
+public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, AiCliRelay cli, ILogger<AiGateway> log)
 {
     private readonly IDataProtector _protector = dp.CreateProtector("ScarletSails.Erp.AiKey.v1");
     private readonly ConcurrentDictionary<string, IAnthropicClient> _clients = new();
@@ -70,8 +70,10 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
     }
 
     /// <summary>Nhà cung cấp dùng cho đơn vị. Không giải mã khoá khi <paramref name="withKey"/> = false (màn trạng thái).</summary>
-    public async Task<AiProviderConfig> ResolveAsync(IDbConnection conn, int? companyId, bool withKey = true)
+    /// <param name="userId">Người đang hỏi: bật AI trên máy mình và máy đang chạy thì dùng máy đó (248). Việc chạy tự động không truyền.</param>
+    public async Task<AiProviderConfig> ResolveAsync(IDbConnection conn, int? companyId, bool withKey = true, int? userId = null)
     {
+        if (userId is int uid && companyId is int cid && await AiCliRelay.ResolveAsync(conn, cid, uid) is { } own) return own;
         var rows = await conn.QueryAsync<ProviderRow>("""
             select id as "Id", company_id as "CompanyId", kind as "Kind", model as "Model", endpoint as "Endpoint", api_key_enc as "ApiKeyEnc",
                    effort as "Effort", max_output_tokens as "MaxOutputTokens"
@@ -88,7 +90,7 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
 
     /// <summary>Cấu hình đủ để gọi: Claude có khoá (lưu hoặc của máy chủ); chuẩn OpenAI có địa chỉ (khoá đã kiểm khi lưu).</summary>
     public bool Ready(AiProviderConfig c, bool hasStoredKey)
-        => c.Kind == AiRules.KindOpenAi ? !string.IsNullOrWhiteSpace(c.Endpoint) : hasStoredKey || ServerClaudeKey;
+        => c.Kind == AiRules.KindCli || (c.Kind == AiRules.KindOpenAi ? !string.IsNullOrWhiteSpace(c.Endpoint) : hasStoredKey || ServerClaudeKey);
 
     // ---------------- Hạn mức + nhật ký ----------------
 
@@ -155,7 +157,8 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
     /// <param name="stream">Có thì gọi dạng luồng (187): chữ mô hình viết được đẩy dần qua observer; kết quả cuối giống gọi thường.</param>
     public async Task<AiTurn> CallAsync(AiProviderConfig c, string system, IReadOnlyList<AiMessage> messages, IReadOnlyList<AiToolSpec>? tools,
         CancellationToken ct, int? maxTokens = null, AiStreamObserver? stream = null)
-        => c.Kind == AiRules.KindOpenAi
+        => c.Kind == AiRules.KindCli ? await cli.CallAsync(c, system, messages, tools, ct, stream)
+            : c.Kind == AiRules.KindOpenAi
             ? await CallOpenAiAsync(c, system, messages, tools, maxTokens ?? c.MaxOutputTokens, ct, stream)
             : await CallAnthropicAsync(c, system, messages, tools, maxTokens ?? c.MaxOutputTokens, ct, stream);
 
