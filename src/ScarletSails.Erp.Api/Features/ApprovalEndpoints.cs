@@ -600,12 +600,29 @@ public static class ApprovalEndpoints
         if (await RuleForAsync(conn, tx, companyId, d) is not int ruleId) return null;
         var rule = await conn.QuerySingleAsync<(string Name, bool AutoRecurring)>("select name, auto_recurring from approval_rules where id = @ruleId", new { ruleId }, tx);
         if (!rule.AutoRecurring) return "needs";
+        await AutoApproveAsync(conn, tx, companyId, userId, d, ruleId, rule.Name, $"chứng từ định kỳ \"{templateName}\"");
+        return "approved";
+    }
+
+    /// <summary>
+    /// Phiếu phần mềm lập khi tính giá thành (số lượng theo lần báo hoàn thành, giá do phần mềm tính): kết chuyển và nhập kho phải ghi sổ cùng lúc nên không chờ duyệt được —
+    /// có quy trình áp cho loại phiếu này thì ghi một lần duyệt "tự duyệt" để còn dấu vết.
+    /// </summary>
+    internal static async Task AutoApproveSystemAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long voucherId, string reason)
+    {
+        var d = await LoadDocAsync(conn, tx, companyId, voucherId, null);
+        if (await RuleForAsync(conn, tx, companyId, d) is not int ruleId) return;
+        await AutoApproveAsync(conn, tx, companyId, userId, d, ruleId, await conn.ExecuteScalarAsync<string>("select name from approval_rules where id = @ruleId", new { ruleId }, tx) ?? "", reason);
+    }
+
+    private static async Task AutoApproveAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, Doc d, int ruleId, string ruleName, string reason)
+    {
         var levels = await conn.ExecuteScalarAsync<int>("select count(*) from approval_steps where rule_id = @ruleId", new { ruleId }, tx);
         var id = await conn.ExecuteScalarAsync<long>("""
             insert into approval_requests(company_id, voucher_id, doc_type, doc_no, amount, rule_id, rule_name, levels, current_level, status, submitted_by, submit_note,
                 decided_at)
-            values (@companyId, @voucherId, @Type, @No, @Amount, @ruleId, @Name, @levels, @levels, 'approved', @userId, @note, now()) returning id
-            """, new { companyId, voucherId, d.Type, d.No, d.Amount, ruleId, rule.Name, levels, userId, note = $"Chứng từ định kỳ: {templateName}" }, tx);
+            values (@companyId, @Id, @Type, @No, @Amount, @ruleId, @ruleName, @levels, @levels, 'approved', @userId, @note, now()) returning id
+            """, new { companyId, d.Id, d.Type, d.No, d.Amount, ruleId, ruleName, levels, userId, note = char.ToUpper(reason[0]) + reason[1..] }, tx);
         await conn.ExecuteAsync("""
             insert into approval_request_steps(request_id, level, name, user_id, role_id, user_ids, max_amount)
             select @id, level, name, user_id, role_id, user_ids, max_amount from approval_steps where rule_id = @ruleId
@@ -613,9 +630,8 @@ public static class ApprovalEndpoints
         await conn.ExecuteAsync("""
             insert into approval_actions(request_id, level, user_id, action, note)
             select @id, s.level, @userId, 'auto', @note from approval_request_steps s where s.request_id = @id order by s.level
-            """, new { id, userId, note = $"Tự duyệt: chứng từ định kỳ \"{templateName}\"" }, tx);
-        await Audit.WriteAsync(conn, tx, companyId, userId, "auto-approve", "approval", id, $"{d.No} {d.Amount:0}: chứng từ định kỳ {templateName}");
-        return "approved";
+            """, new { id, userId, note = $"Tự duyệt: {reason}" }, tx);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "auto-approve", "approval", id, $"{d.No} {d.Amount:0}: {reason}");
     }
 
     /// <summary>Chứng từ định kỳ cần duyệt, đã lập nháp: quy trình bật tự gửi duyệt → gửi duyệt (trả lần gửi), không thì null.</summary>

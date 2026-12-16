@@ -321,6 +321,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             nkId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput(
                 "NK", null, MonthEnd(y, m), null, null, null, null, null, $"Nhập kho thành phẩm hoàn thành tháng {m:00}/{y}", "154",
                 null, null, null, null, null, 0, true, plan.NkLines));
+        if (nkId is long newNk) await ApprovalEndpoints.AutoApproveSystemAsync(conn, tx, companyId, userId, newNk, $"phiếu do tính giá thành tháng {m:00}/{y} lập");
 
         var z = plan.Pools.Sum(p => p.Total - p.TransferOut);
         var runId = await SaveRun(conn, tx, companyId, userId, "costing", y, m, gtId, nkId, z, plan.Detail);

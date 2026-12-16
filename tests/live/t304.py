@@ -196,6 +196,14 @@ if step == "run":
     rule(True, skip=True)
     r = complete(o, "2026-03-03", [(l[ts], 1, {"unit_cost": 5000, "serials": ["S9"]})])
     check(vst(r["receipts"][0]) == "posted" and r["notes"] == [] and stock(ts) == 1, "người lập là người duyệt: duyệt tự động, ghi sổ luôn")
+
+    # ---- Tắt nhập kho khi báo hoàn thành: phiếu do tính giá thành lập không kẹt quy trình duyệt, có dấu vết tự duyệt
+    settings(completion_receipt=False); rule(False)
+    complete(o, "2026-04-05", [(l[tp], 20, {})]); tv("XK", "2026-04-02", [{"item_id": nvl, "quantity": 100}], None, "621", o); s0 = stock(tp)
+    run = costing(2026, 4, prods(2026, 4)); nk = run["nk_voucher_id"]
+    au = lambda v: sql(f"select a.status || ':' || string_agg(x.action || ' ' || x.note, ',') from approval_requests a join approval_actions x on x.request_id = a.id where a.voucher_id = {v} group by a.id")
+    check(sql(f"select status from vouchers where id = {nk}") == "posted" and stock(tp) == s0 + 20 and au(nk).startswith("approved:auto"), f"tính giá thành: ghi sổ, lịch sử duyệt ghi tự duyệt ({au(nk)})")
+    run = costing(2026, 4, prods(2026, 4)); check(run["nk_voucher_id"] != nk and au(run["nk_voucher_id"]) != "" and au(nk) == "", "tính lại: phiếu mới tự duyệt lại, hết lần duyệt của phiếu cũ")
     print("XONG", cid)
 elif step == "clean":
     cid = st.get("cid")

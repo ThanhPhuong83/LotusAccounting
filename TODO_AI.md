@@ -21,7 +21,7 @@ Bốn việc chờ quyết định (xong 16/12) và phần còn lại của chú
 - [x] Phiếu nhập thành phẩm lập khi báo hoàn thành (250): theo quy trình duyệt phiếu nhập kho của đơn vị; không có quy trình thì ghi sổ ngay.
 - [x] Thứ tự thanh toán tiền thuế: nộp từ 01/07/2026 chưa ghi kỳ thì để riêng, không tự trừ (Luật 108/2025, TT 89/2026). Còn có thể: ghi mã khoản phải nộp (ID) trên chứng từ nộp thuế.
 - [x] Nhập hoá đơn mua, phiếu nhập kho từ Excel có mã hàng chưa khai (251): danh sách Chờ mã hàng.
-- [ ] Đơn vị có quy trình duyệt phiếu nhập kho mà tắt "nhập kho khi báo hoàn thành": phiếu nhập thành phẩm do bước tính giá thành lập vẫn bị chặn duyệt khi ghi sổ.
+- [x] Đơn vị có quy trình duyệt phiếu nhập kho mà tắt "nhập kho khi báo hoàn thành": phiếu do bước tính giá thành lập được tự duyệt, có dấu vết (xong 16/12).
 
 Chờ tài liệu / mẫu thật:
 - [ ] Đọc ảnh phiếu (247): thử với phiếu giấy chụp thật, chữ viết tay thật (mới thử phiếu vẽ bằng máy); chỉnh bộ đọc theo mẫu người dùng gửi.

@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 16/12/2026 — Tính giá thành khi phiếu nhập kho phải duyệt
+- Đơn vị có quy trình duyệt phiếu nhập kho mà không nhập kho lúc báo hoàn thành: tính giá thành không còn bị chặn. Phiếu nhập thành phẩm ghi sổ ngay, lịch sử duyệt ghi là tự duyệt.
+
 ## 16/12/2026 — Kho nhận trên đề nghị mua hàng
 - Đơn vị nhiều kho: chọn Kho nhận cho cả đề nghị mua hoặc riêng từng dòng. Đơn mua lập từ đề nghị, từ so sánh báo giá hay từ báo giá nhà cung cấp, lấy sẵn kho đó.
 - Hoạch định riêng một kho: đề nghị mua lập ra ghi kho đó và được tính là nguồn ở lần chạy sau, không bị đề xuất mua lần nữa.

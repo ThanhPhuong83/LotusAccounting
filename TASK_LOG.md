@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 16/12/2026 — Tính giá thành khi phiếu nhập kho phải duyệt (không đổi CSDL)
+- `ApprovalEndpoints.AutoApproveSystemAsync`: ghi một lần duyệt loại auto cho phiếu nhập do `RunCostingAsync` lập; kết chuyển và nhập kho phải ghi cùng giao dịch nên không chờ duyệt được.
+- Muốn duyệt số lượng trước khi vào kho: bật nhập kho khi báo hoàn thành (250).
+- Kiểm thử: t304.
+
 ## 16/12/2026 — Kho nhận trên đề nghị mua hàng (không đổi CSDL)
 - Dùng lại `order_lines.warehouse_id` (258) cho đề nghị mua (PR); báo giá NCC không ghi kho, đơn mua lấy kho theo dòng đề nghị (`request_line_id`). Đề nghị đã có báo giá vẫn đổi được kho. Người bị giới hạn kho không ghi được kho ngoài phạm vi.
 - MRP: luồng PR mang kho; lần chạy đúng một kho thì đề nghị mua lập ra nhận về kho đó.
