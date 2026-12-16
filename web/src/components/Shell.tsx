@@ -3,7 +3,7 @@ import { Bot, Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsD
 import { BACKGROUND, errorText, get, logout, put } from '../lib/api';
 import { toast } from './ui';
 import { MODULES, REPORT_GROUP_PREFIX, REPORT_GROUP_TITLE, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, type ModuleKey, type ScreenDef } from '../screens/registry';
-import { can, getSession, setSession, currentCompany, dataScope, restricted, type DataScopeInfo, type User } from '../lib/session';
+import { can, getSession, setSession, currentCompany, dataScope, moduleOn, restricted, screenHidden, type DataScopeInfo, type User } from '../lib/session';
 import { AppFooter } from './AppFooter';
 import { ErrorBoundary } from './ErrorBoundary';
 import { invalidate } from '../lib/catalog';
@@ -97,15 +97,19 @@ function sideTree(list: ScreenDef[], withSubs: boolean): SideNode[] {
   return out;
 }
 
+/** Phân hệ của đơn vị vừa đổi (màn Phân hệ sử dụng). */
+export const MODULES_CHANGED = 'erp:modules-changed';
+
 export function navigate(key: string) {
   window.location.hash = '#/' + key;
 }
 
 export function visibleScreens(): ScreenDef[] {
   // Người bị giới hạn phạm vi dữ liệu (164): chỉ chức năng đã hỗ trợ phạm vi + sơ đồ quy trình.
+  // Phân hệ đơn vị đã tắt (262): ẩn mọi màn của phân hệ.
   // Báo cáo (195): ẩn báo cáo bị tắt / không được cấp ở đơn vị này; báo cáo đổi tên hiện tên riêng của đơn vị.
   const r = restricted();
-  const list = SCREENS.filter((s) => (!s.perm || can(s.perm)) && (!r || SCOPED_SCREENS.has(s.key) || s.key.endsWith('/flow') || s.key.startsWith(REPORT_GROUP_PREFIX)) && !reportHidden(s.key));
+  const list = SCREENS.filter((s) => (!s.perm || can(s.perm)) && (!r || SCOPED_SCREENS.has(s.key) || s.key.endsWith('/flow') || s.key.startsWith(REPORT_GROUP_PREFIX)) && !reportHidden(s.key) && !screenHidden(s.key));
   // Nhóm báo cáo (menu Báo cáo): chỉ hiện phân hệ có ít nhất một báo cáo người dùng xem được.
   const withReports = new Set(list.filter((s) => reportMeta(s.key)?.can_view).map((s) => s.module));
   return list.filter((s) => !s.key.startsWith(REPORT_GROUP_PREFIX) || withReports.has(s.key.slice(REPORT_GROUP_PREFIX.length) as ModuleKey))
@@ -153,6 +157,16 @@ export function Shell() {
     refreshReports();
     return () => { live = false; };
   }, [companyVer]);
+  // Bật / tắt phân hệ xong: nạp lại menu, quyền xem báo cáo.
+  useEffect(() => {
+    const on = () => setCompanyVer((v) => v + 1);
+    window.addEventListener(MODULES_CHANGED, on);
+    return () => window.removeEventListener(MODULES_CHANGED, on);
+  }, []);
+  // Mở đường dẫn tới màn của phân hệ đã tắt: nói rõ vì sao lại về màn đầu.
+  useEffect(() => {
+    if (screenHidden(route)) toast('Chức năng này thuộc phân hệ đang tắt ở đơn vị. Quản trị bật lại ở Hệ thống › Phân hệ sử dụng.', 'error');
+  }, [route, scopeVer]);
   const rs = useReports();
   const screens = useMemo(visibleScreens, [scopeVer, companyVer, rs]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -231,7 +245,7 @@ export function Shell() {
       <div className="main">
         <nav className="rail" aria-label="Phân hệ">
           <ThinScroll className="rail-scroll" viewClassName="rail-view" label="Kéo để cuộn danh sách phân hệ" mark="S" knob={18}>
-            {MODULES.map((m) => (
+            {MODULES.filter((m) => !SCREENS.some((s) => s.module === m.key) || SCREENS.some((s) => s.module === m.key && !screenHidden(s.key))).map((m) => (
               <button
                 key={m.key}
                 className={'rail-btn' + (m.key === module ? ' is-on' : '') + (m.soon ? ' is-soon' : '')}
@@ -407,7 +421,7 @@ export const AI_OPEN_PENDING = 'erp.ai.openPending';
 
 function AiPendingChip({ companyId }: { companyId: number | null }) {
   const [count, setCount] = useState(0);
-  const allowed = can('ai.use');
+  const allowed = can('ai.use') && moduleOn('ai');
   useEffect(() => {
     if (!allowed || !companyId) return;
     let alive = true;

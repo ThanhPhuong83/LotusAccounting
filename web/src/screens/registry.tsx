@@ -25,6 +25,7 @@ import { EInvoiceMonitorScreen } from './einvoice/EInvoiceMonitorScreen';
 import { EInvoiceConnectionScreen } from './einvoice/EInvoiceConnectionScreen';
 import { MailSettingsScreen } from './system/MailSettingsScreen';
 import { SmsSettingsScreen } from './system/SmsSettingsScreen';
+import { ModulesScreen } from './system/ModulesScreen';
 import { ApprovalReminderScreen } from './system/ApprovalReminderScreen';
 import { IntegrationScreen } from './system/IntegrationScreen';
 import { IssueScreen } from './system/IssueScreen';
@@ -542,6 +543,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ai/anomalies', title: 'Soát xét chứng từ bất thường', module: 'ai', group: 'Kiểm soát', perm: 'report.view', keywords: 'trung hoa don quy am ban duoi gia von thieu mst nhap lau chi tien mat lon', render: () => <AnomalyScreen /> },
 
   { key: 'sys/companies', title: 'Đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'cong ty chi nhanh', render: () => <CatalogScreen spec={companyCatalog} /> },
+  { key: 'sys/modules', title: 'Phân hệ sử dụng', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'bat tat phan he an hien chuc nang goi ke toan kho thuong mai nha may menu', render: () => <ModulesScreen /> },
   { key: 'sys/legal-documents', title: 'Văn bản pháp luật', module: 'sys', group: 'Quy định', keywords: 'van ban phap luat luat nghi dinh thong tu quyet dinh hieu luc thay the can cu', render: () => <LegalDocumentsScreen /> },
   { key: 'sys/legal-params', title: 'Soát tham số theo quy định', module: 'sys', group: 'Quy định', perm: 'sys.admin', keywords: 'soat tham so quy dinh thue suat han soat van ban can cu het hieu luc', render: () => <LegalParamsScreen /> },
   { key: 'sys/users', title: 'Người dùng', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tai khoan dang nhap', render: () => <CatalogScreen spec={userCatalog} /> },
@@ -604,7 +606,7 @@ export const SUBGROUP: Record<string, string> = {
   'ar/credit': 'Kiểm soát, nhắc nợ', 'ar/confirmations': 'Kiểm soát, nhắc nợ', 'ar/reminders': 'Kiểm soát, nhắc nợ',
   'tax/vat-out': 'Bảng kê, tờ khai', 'tax/vat-in': 'Bảng kê, tờ khai', 'tax/vat-return': 'Bảng kê, tờ khai', 'tax/vat-reduction': 'Bảng kê, tờ khai',
   'tax/vat-reconcile': 'Đối chiếu, kiểm soát', 'tax/noncash': 'Đối chiếu, kiểm soát',
-  'sys/companies': 'Đơn vị, cấu hình', 'sys/settings': 'Đơn vị, cấu hình', 'sys/mail': 'Đơn vị, cấu hình', 'sys/approval-rules': 'Đơn vị, cấu hình', 'sys/approval-reminders': 'Đơn vị, cấu hình',
+  'sys/companies': 'Đơn vị, cấu hình', 'sys/modules': 'Đơn vị, cấu hình', 'sys/settings': 'Đơn vị, cấu hình', 'sys/mail': 'Đơn vị, cấu hình', 'sys/approval-rules': 'Đơn vị, cấu hình', 'sys/approval-reminders': 'Đơn vị, cấu hình',
   'sys/users': 'Người dùng, bảo mật', 'sys/login-sessions': 'Người dùng, bảo mật', 'sys/roles': 'Người dùng, bảo mật', 'sys/access-control': 'Người dùng, bảo mật', 'sys/api-keys': 'Người dùng, bảo mật', 'sys/integrations': 'Người dùng, bảo mật', 'sys/issues': 'Người dùng, bảo mật', 'sys/personal-data': 'Người dùng, bảo mật', 'sys/audit': 'Người dùng, bảo mật', 'sys/change-log': 'Người dùng, bảo mật', 'sys/error-log': 'Người dùng, bảo mật', 'sys/ops': 'Người dùng, bảo mật', 'sys/import-history': 'Người dùng, bảo mật',
 };
 

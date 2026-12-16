@@ -8,8 +8,9 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record LoginInput(string Username, string Password, string? DeviceToken = null);
 public sealed record ChangePasswordInput(string CurrentPassword, string NewPassword);
 public sealed record MyPreferencesInput(bool TodoDigest);
+/// <param name="Package">Gói phân hệ khi tạo đơn vị (AppModules.Packages); trống = dùng tất cả. Sửa đơn vị thì bỏ qua: đổi ở Phân hệ sử dụng.</param>
 public sealed record CompanyInput(string Code, string Name, string? TaxCode, string? Address, string? Phone, string? Email,
-    string? Director, string? ChiefAccountant, string? Cashier, DateTime StartDate, bool IsActive = true, bool CostByWarehouse = false);
+    string? Director, string? ChiefAccountant, string? Cashier, DateTime StartDate, bool IsActive = true, bool CostByWarehouse = false, string? Package = null);
 /// <summary>MustChangePassword (184): null = theo chính sách (pw_force_change) khi có đặt mật khẩu; không đặt mật khẩu thì null = giữ nguyên.</summary>
 public sealed record UserInput(string Username, string FullName, string? Email, string? Password, int? RoleId,
     bool IsAdmin, bool IsActive, int[]? CompanyIds, bool? MustChangePassword = null);
@@ -528,11 +529,11 @@ public static class SystemEndpoints
     public static async Task<int> CreateCompanyAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction tx, CompanyInput input)
     {
         var id = await conn.ExecuteScalarAsync<int>("""
-            insert into companies(code, name, tax_code, address, phone, email, director, chief_accountant, cashier, start_date, is_active, cost_by_warehouse)
-            values (@Code, @Name, @TaxCode, @Address, @Phone, @Email, @Director, @ChiefAccountant, @Cashier, @StartDate::date, @IsActive, @CostByWarehouse)
+            insert into companies(code, name, tax_code, address, phone, email, director, chief_accountant, cashier, start_date, is_active, cost_by_warehouse, modules)
+            values (@Code, @Name, @TaxCode, @Address, @Phone, @Email, @Director, @ChiefAccountant, @Cashier, @StartDate::date, @IsActive, @CostByWarehouse, @modules)
             returning id
             """, new { input.Code, input.Name, input.TaxCode, input.Address, input.Phone, input.Email, input.Director,
-                input.ChiefAccountant, input.Cashier, StartDate = input.StartDate.Date, input.IsActive, input.CostByWarehouse }, tx);
+                input.ChiefAccountant, input.Cashier, StartDate = input.StartDate.Date, input.IsActive, input.CostByWarehouse, modules = AppModules.OfPackage(input.Package) }, tx);
 
         // Sao hệ thống tài khoản mẫu; cấp TK tính theo chuỗi cấp trên.
         await conn.ExecuteAsync("""

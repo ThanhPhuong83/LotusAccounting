@@ -181,16 +181,19 @@ public static class CloseChecklistEndpoints
             var added = 0;
             var baseOrder = await conn.ExecuteScalarAsync<int>("select coalesce(max(sort_order), 0) from close_task_templates where company_id = @companyId",
                 new { companyId }, tx);
+            var modules = await ModuleEndpoints.OfAsync(conn, companyId, tx);
             for (var i = 0; i < Suggested.Length; i++)
             {
                 var s = Suggested[i];
+                // Việc của phân hệ đã tắt (262) không gợi ý.
+                if (s.Route is not null && AppModules.Hides(modules, s.Route) is not null) continue;
                 if (existing.TryGetValue(s.Title, out var have)) { ids[i] = have; continue; }
                 var input = new CloseTemplateInput(baseOrder + (i + 1) * 10, s.Group, s.Title, s.Description, null, null, s.Frequency, s.Mode, s.Offset, s.Day,
                     s.Months, s.Required, s.LinkType, s.LinkKey, s.Route, true, null);
                 ids[i] = await conn.ExecuteScalarAsync<int>($"""
                     insert into close_task_templates(company_id, {TplCols}, created_by) values (@companyId, {TplVals}, @userId) returning id
                     """, TplParams(companyId, input, ctx.UserId()), tx);
-                foreach (var d in s.Deps)
+                foreach (var d in s.Deps.Where(ids.ContainsKey))
                     await conn.ExecuteAsync("insert into close_task_template_deps(template_id, depends_on_id) values (@a, @b) on conflict do nothing",
                         new { a = ids[i], b = ids[d] }, tx);
                 added++;
@@ -538,6 +541,7 @@ public static class CloseChecklistEndpoints
             ?? await conn.ExecuteScalarAsync<int>("""
                 insert into close_checklists(company_id, year, month, generated_by) values (@companyId, @year, @month, @userId) returning id
                 """, new { companyId, year, month, userId }, tx);
+        var modules = await ModuleEndpoints.OfAsync(conn, companyId, tx);
         var tpls = (await conn.QueryAsync<(int Id, int SortOrder, string GroupName, string Title, string? Description, int? Owner, int? Approver, string Frequency,
             string DueMode, int DueOffset, int? DueDay, int DueMonths, bool Required, string? LinkType, string? LinkKey, string? Route)>("""
             select id, sort_order, group_name, title, description, owner_user_id, approver_user_id, frequency, due_mode, due_offset, due_day, due_months,
@@ -546,7 +550,7 @@ public static class CloseChecklistEndpoints
             where company_id = @companyId and is_active
               and not exists(select 1 from close_tasks x where x.checklist_id = @id and x.template_id = t.id)
             order by sort_order, id
-            """, new { companyId, id }, tx)).Where(t => CloseChecklist.Applies(t.Frequency, month)).ToList();
+            """, new { companyId, id }, tx)).Where(t => CloseChecklist.Applies(t.Frequency, month) && (t.Route is null || AppModules.Hides(modules, t.Route) is null)).ToList();
         if (tpls.Count == 0)
         {
             var any = await conn.ExecuteScalarAsync<int>("select count(*)::int from close_tasks where checklist_id = @id", new { id }, tx);

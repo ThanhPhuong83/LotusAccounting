@@ -218,6 +218,7 @@ public static class HrCostEndpoints
                 returning company_id, created_by
                 """, new { hash = PayrollEndpoints.Hash(key) });
             if (k is not { } kk) return Results.Json(new { message = "Khoá API không hợp lệ hoặc đã thu hồi." }, statusCode: 401);
+            await ModuleEndpoints.EnsureOnAsync(conn, kk.CompanyId, AppModules.Payroll);
             return Results.Ok(await s.SaveAsync(kk.CompanyId, kk.CreatedBy ?? 0, "api", input));
         }).AllowAnonymous();
     }

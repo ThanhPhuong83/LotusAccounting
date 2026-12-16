@@ -8,7 +8,7 @@ import { useBinStock } from '../../lib/binStock';
 import { invalidate, useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
-import { can } from '../../lib/session';
+import { can, moduleOn } from '../../lib/session';
 import { printVoucher } from '../printVoucher';
 import { ReportFrame, presetRange, useReport, type Range } from '../reports/ReportFrame';
 import { openTradeVoucher } from '../trade/tradeTypes';
@@ -140,7 +140,8 @@ export function PeriodEndScreen() {
     }
   }
 
-  const jobs = status?.jobs ?? [];
+  // Bước của phân hệ đã tắt (262) không hiện.
+  const jobs = (status?.jobs ?? []).filter((j) => moduleOn(({ costing: 'production', depreciation: 'assets', allocation: 'assets', 'rebate-accrual': 'pricing' } as Record<string, string>)[j.job] ?? ''));
   const steps: (JobStatus | 'recalc' | 'fxbook')[] = [
     ...jobs.filter((j) => j.job === 'retained'),
     ...jobs.filter((j) => j.job === 'depreciation' || j.job === 'allocation' || j.job === 'deferred-revenue'),

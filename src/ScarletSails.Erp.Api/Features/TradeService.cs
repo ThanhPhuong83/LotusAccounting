@@ -431,6 +431,7 @@ public sealed class TradeService(Db db)
         if (input.Delivery)
         {
             if (def.Code != "XK") throw new ErpException("Chỉ phiếu xuất kho đánh dấu phiếu giao hàng được.");
+            await ModuleEndpoints.EnsureOnAsync(conn, companyId, AppModules.Orders, tx);
             if (input.PartnerId is null) throw new ErpException("Phiếu giao hàng phải chọn khách hàng.");
             if (input.ProductionOrderId is not null) throw new ErpException("Phiếu giao hàng không gắn lệnh sản xuất.");
         }

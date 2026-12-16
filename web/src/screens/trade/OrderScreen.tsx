@@ -9,7 +9,7 @@ import { QuoteRequestDialog } from './QuoteRequestDialog';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday, isoYearStart, fmtDateTime } from '../../lib/format';
-import { can } from '../../lib/session';
+import { can, moduleOn } from '../../lib/session';
 import { TRADE_TYPES, calcLine } from './tradeTypes';
 import { applyPromotions } from './promotions';
 import { lineFromDelivery, loadPendingDeliveries } from './deliveries';
@@ -485,9 +485,9 @@ export function OrderScreen({ kind }: { kind: Kind }) {
             <button className="btn" disabled={!sel} onClick={() => sel && setJobOf(sel)} title="Tạo / gắn vụ việc cho đơn để tập hợp chi phí, tính giá thành, lãi gộp theo đơn hàng">
               <Target size={15} /> Đối tượng THCP
             </button>
-            <button className="btn" disabled={!sel || !canEdit || sel.status === 'cancelled' || sel.status === 'done'} onClick={() => sel && makeProduction(sel)}>
+            {moduleOn('production') && <button className="btn" disabled={!sel || !canEdit || sel.status === 'cancelled' || sel.status === 'done'} onClick={() => sel && makeProduction(sel)}>
               <Factory size={15} /> Lập lệnh sản xuất
-            </button>
+            </button>}
           </>
         )}
         <button className="btn" disabled={!sel} onClick={() => sel && print(sel)} title={`In ${M.noun} ra PDF`} hidden={rfq}><Printer size={15} /> In</button>
@@ -524,7 +524,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
             ...(so ? [
               { label: 'Lập phiếu giao hàng', icon: <Truck size={14} />, onClick: () => makeDelivery(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' },
               { label: 'Đối tượng tập hợp chi phí…', icon: <Target size={14} />, onClick: () => setJobOf(r) },
-              { label: 'Lập lệnh sản xuất', icon: <Factory size={14} />, onClick: () => makeProduction(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' },
+              ...(moduleOn('production') ? [{ label: 'Lập lệnh sản xuất', icon: <Factory size={14} />, onClick: () => makeProduction(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' }] : []),
             ] : []),
             ...(rfq ? [] : [{ label: 'In (PDF)', icon: <Printer size={14} />, onClick: () => print(r) }]),
             ...(mailable ? [{ label: 'Gửi thư…', icon: <Mail size={14} />, onClick: () => setMailOf(r), disabled: !canEdit || !sent(r) }] : []),
@@ -794,7 +794,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
                 onChange={(v) => setHead({ ...head, salesperson_id: v ? Number(v) : null })} />
             </label>
           )}
-          {(kind === 'SO' || kind === 'PO') && (
+          {(kind === 'SO' || kind === 'PO') && moduleOn('contracts') && (
             <label className="fld" title="Đơn thuộc hợp đồng: hoá đơn lập từ đơn tự thuộc hợp đồng đó">
               <span>Hợp đồng</span>
               <ContractCombo kind={sale ? 'sale' : 'purchase'} partnerId={head.partner_id} value={head.contract_id} disabled={locked}

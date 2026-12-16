@@ -7,7 +7,7 @@ import { Combo, DateInput, MoneyInput, type ComboOption } from '../components/in
 import { Dialog, confirmDialog, toast } from '../components/ui';
 import { del, errorText, get, post, put } from '../lib/api';
 import { invalidate, type Kind } from '../lib/catalog';
-import { can } from '../lib/session';
+import { can, moduleOn } from '../lib/session';
 
 export type FieldDef = {
   key: string;
@@ -24,6 +24,10 @@ export type FieldDef = {
   helpAsync?: () => Promise<string>;
   /** Ô số (money): số chữ số lẻ. */
   decimals?: number;
+  /** Ô của phân hệ bật / tắt (262): tắt thì ẩn ô, giá trị giữ nguyên khi lưu. */
+  module?: string;
+  /** Chỉ hỏi khi thêm mới. */
+  createOnly?: boolean;
 };
 
 export type Row = Record<string, unknown> & { id: number };
@@ -32,7 +36,7 @@ export type CatalogSpec = {
   key: string;
   title: string;
   endpoint: string;
-  columns: Column<Row>[];
+  columns: (Column<Row> & { module?: string })[];
   fields: FieldDef[];
   defaults: Record<string, unknown>;
   filter?: (r: Row) => boolean;
@@ -70,13 +74,13 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
     () =>
       spec.attachments
         ? [
-            ...spec.columns,
+            ...spec.columns.filter((c) => !c.module || moduleOn(c.module)),
             {
               key: 'file_count', title: 'Tệp', width: 56, align: 'center', type: 'number', decimals: 0,
               render: (r) => <FileCountCell count={Number(r.file_count ?? 0)} onOpen={() => setFilesOf(r)} />,
             },
           ]
-        : spec.columns,
+        : spec.columns.filter((c) => !c.module || moduleOn(c.module)),
     [spec],
   );
 
@@ -233,7 +237,7 @@ export function CatalogForm({ spec, row, initial, onClose, onSaved }: {
     }
   }
 
-  const ordered = useMemo(() => spec.fields, [spec]);
+  const ordered = useMemo(() => spec.fields.filter((f) => (!f.module || moduleOn(f.module)) && (!f.createOnly || !row)), [spec, row]);
 
   return (
     <Dialog

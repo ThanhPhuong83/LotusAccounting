@@ -7,7 +7,7 @@ import { errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
-import { can } from '../../lib/session';
+import { can, screenHidden } from '../../lib/session';
 import { PROJECT_STATUS } from './ProjectScreens';
 
 const STATUS = PROJECT_STATUS;
@@ -79,7 +79,7 @@ export function ProjectProgressScreen() {
         </select>
         <button className="icon-btn" onClick={load} title="Làm tươi"><RefreshCw size={16} /></button>
         <span className="toolbar-sep" />
-        <button className="btn" disabled={!sel} onClick={() => sel && drillTo('project/estimates', { jobId: sel.id })}><ClipboardList size={15} /> Dự toán chi phí</button>
+        {!screenHidden('project/estimates') && <button className="btn" disabled={!sel} onClick={() => sel && drillTo('project/estimates', { jobId: sel.id })}><ClipboardList size={15} /> Dự toán chi phí</button>}
         <button className="btn btn-primary" disabled={!sel || !can('voucher.post')} onClick={() => sel && setTransfer(sel)}><ArrowRightLeft size={15} /> Kết chuyển giá vốn</button>
       </div>
       <div className="split-fill">

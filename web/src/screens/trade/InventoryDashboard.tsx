@@ -4,6 +4,7 @@ import { DateInput } from '../../components/inputs';
 import { toast } from '../../components/ui';
 import { errorText, get } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
+import { moduleOn } from '../../lib/session';
 import { fmtDate, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
 import { HBars, Kpi, TableToggle, monthLabel, niceMax, roundTop, shortMoney } from './TradeDashboard';
 
@@ -53,8 +54,8 @@ export function InventoryDashboard() {
         <Kpi icon={<ArrowUpFromLine size={18} />} label="Xuất kho trong kỳ" value={d ? n(d.value_out) : undefined} unit="VND" onClick={() => drillTo('inventory/stock-summary', { from, to })} />
         <Kpi icon={<Hourglass size={18} />} label="Hàng chậm luân chuyển" value={d ? n(d.slow_value) : undefined}
           unit={d ? `VND · ${d.slow_count} mặt hàng ≥ 90 ngày không xuất` : 'VND'} onClick={() => (window.location.hash = '#/inventory/slow-moving')} />
-        <Kpi icon={<AlertTriangle size={18} />} label="Dưới tồn tối thiểu" value={d ? n(d.below_min) : undefined} unit="mặt hàng — lập đơn mua theo gợi ý"
-          onClick={() => (window.location.hash = '#/purchase/reorder')} />
+        <Kpi icon={<AlertTriangle size={18} />} label="Dưới tồn tối thiểu" value={d ? n(d.below_min) : undefined} unit={moduleOn('orders') ? 'mặt hàng — lập đơn mua theo gợi ý' : 'mặt hàng'}
+          onClick={() => (window.location.hash = moduleOn('orders') ? '#/purchase/reorder' : '#/inventory/stock-summary')} />
       </div>
       <div className="ov-grid" style={{ marginTop: 10 }}>
         <div className="card"><FlowChart months={d?.months ?? []} to={to ?? isoToday()} /></div>

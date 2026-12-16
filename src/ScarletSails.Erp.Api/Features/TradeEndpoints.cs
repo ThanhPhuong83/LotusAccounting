@@ -903,10 +903,12 @@ public static class TradeEndpoints
     }
 
     /// <summary>Lưu đơn hàng / báo giá trong giao dịch của bên gọi (không commit).</summary>
+    // Kiểm phân hệ ngay ở đây: agent, hoạch định, so sánh báo giá cũng lập đơn qua hàm này.
     internal static async Task<int> SaveOrderInTx(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, int userId, int? id,
         OrderInput input, bool canOverride = false, BudgetOverride? budget = null)
     {
         var kind = NormalizeKind(input.Kind);
+        await ModuleEndpoints.EnsureOnAsync(conn, companyId, AppModules.Orders, tx);
         // Kiểm soát ngân sách khi phát sinh (165): cam kết của đề nghị mua / đơn mua trước khi lưu.
         var gate = kind is "PR" or "PO" ? await BudgetControlService.BeginAsync(conn, tx, companyId) : null;
         input = await PurchaseDimensionsAsync(conn, tx, companyId, kind, input);

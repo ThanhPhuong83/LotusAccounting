@@ -7,7 +7,7 @@ import { ApprovalPanel, type SavedWithApproval } from '../../components/Approval
 import { errorText, get, post, put } from '../../lib/api';
 import { binFull, binRoomLabel, useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
-import { can } from '../../lib/session';
+import { can, moduleOn } from '../../lib/session';
 import { amountInWords } from '../../lib/amountInWords';
 import { printTrade } from './printTrade';
 import { applyPromotions as applyPromotionsTo } from './promotions';
@@ -806,19 +806,19 @@ export function TradeEditor(props: {
                 onChange={(v) => setHead({ ...head, salesperson_id: v ? Number(v) : null })} />
             </label>
           )}
-          {(props.type === 'XK' && !isDelivery || props.type === 'NK') && (
+          {moduleOn('production') && (props.type === 'XK' && !isDelivery || props.type === 'NK') && (
             <label className="fld" title="Phiếu xuất NVL / nhập lại NVL thừa theo lệnh sản xuất: theo dõi NVL đã xuất so với định mức của lệnh">
               <span>Lệnh sản xuất</span>
               <ProductionOrderCombo value={head.production_order_id} onChange={(v) => setHead((h) => ({ ...h, production_order_id: v }))} />
             </label>
           )}
-          {((props.type === 'XK' && !isDelivery) || props.type === 'NK' || props.type === 'MH') && (
+          {moduleOn('maintenance') && ((props.type === 'XK' && !isDelivery) || props.type === 'NK' || props.type === 'MH') && (
             <label className="fld" title="Chi phí bảo trì thiết bị: phiếu xuất vật tư (Nợ TK tập hợp của lệnh), nhập lại vật tư thừa, hoá đơn mua dịch vụ sửa chữa theo lệnh bảo trì">
               <span>Lệnh bảo trì</span>
               <MaintenanceOrderCombo value={head.maintenance_order_id} onChange={(v) => setHead((h) => ({ ...h, maintenance_order_id: v }))} />
             </label>
           )}
-          {contractKind && (
+          {contractKind && moduleOn('contracts') && (
             <label className="fld" title="Chứng từ thuộc hợp đồng: theo dõi giá trị đã thực hiện, đã thu / trả ở màn Hợp đồng">
               <span>Hợp đồng</span>
               <ContractCombo kind={contractKind} partnerId={head.partner_id} value={head.contract_id} onChange={(v) => setHead((h) => ({ ...h, contract_id: v }))} />
@@ -1076,8 +1076,8 @@ export function TradeEditor(props: {
             <tr>
               <td colSpan={isTransfer ? 4 : 3}>
                 {!isCostVoucher && <button className="btn btn-sm" onClick={() => setLines((ls) => [...ls, emptyLine(defaultWh)])}><Plus size={14} /> Thêm dòng</button>}
-                {def.code === 'HD' && <button className="btn btn-sm" style={{ marginLeft: 6 }} title="Tính chiết khấu / hàng tặng theo chương trình khuyến mại đang áp dụng" onClick={applyPromotions}><BadgePercent size={14} /> Áp khuyến mại</button>}
-                {def.code === 'HD' && (
+                {def.code === 'HD' && moduleOn('pricing') && <button className="btn btn-sm" style={{ marginLeft: 6 }} title="Tính chiết khấu / hàng tặng theo chương trình khuyến mại đang áp dụng" onClick={applyPromotions}><BadgePercent size={14} /> Áp khuyến mại</button>}
+                {def.code === 'HD' && moduleOn('orders') && (
                   <button className="btn btn-sm" style={{ marginLeft: 6 }} title="Hàng đã giao (phiếu giao hàng) chưa xuất hoá đơn của khách hàng" onClick={() => {
                     if (!head.partner_id) return setErr('Hãy chọn khách hàng trước.');
                     setErr('');

@@ -7,7 +7,7 @@ import { del, errorText, get, post, put } from '../../lib/api';
 import { invalidate, useCatalog } from '../../lib/catalog';
 import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney } from '../../lib/format';
-import { can, getSession } from '../../lib/session';
+import { can, getSession, moduleOn } from '../../lib/session';
 import type { OrderPrefill } from '../trade/OrderScreen';
 import { ContactDialog, contactOptions, useContacts } from './CrmContactScreens';
 
@@ -382,7 +382,7 @@ export function OpportunityDialog({ id, onClose, onChanged }: { id: number | nul
                 <span className="badge" title="Chốt đơn ở màn Báo giá (Lập đơn đặt hàng) — cơ hội tự chuyển Thắng"><FileText size={12} /> Báo giá {extra.order_no}</span>
               ) : extra.order_no ? (
                 <span className="badge badge-ok"><ShoppingCart size={12} /> Đơn {extra.order_no}</span>
-              ) : (
+              ) : moduleOn('orders') && (
                 <>
                   <button className="btn btn-sm" disabled={!f.partner_id || !can('voucher.edit') || closed} title={f.partner_id ? '' : 'Cần khách hàng trong danh mục — bấm Tạo khách hàng trước'} onClick={() => makeOrder('QT')}>
                     <FileText size={13} /> Lập báo giá

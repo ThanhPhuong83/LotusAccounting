@@ -1317,3 +1317,11 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .hc-input { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); flex-shrink: 0; }
 .hc-input input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--input-bg); color: var(--text); }
 @media print { .help-chat { display: none; } }
+
+/* Phân hệ sử dụng (262) */
+.mod-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px; }
+.mod-row { display: flex; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.mod-row.is-on { border-color: var(--primary); }
+.mod-row input { margin-top: 2px; flex: none; }
+.mod-row span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mod-row .mod-lock { display: inline-flex; align-items: baseline; gap: 4px; color: var(--muted-strong); }

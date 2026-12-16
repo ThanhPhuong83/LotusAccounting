@@ -3,6 +3,11 @@
 - [x] Xử lý [9 phát hiện về luồng dữ liệu LD01–LD09](docs/REVIEW_LUONG_DU_LIEU_20261216.md).
 - [ ] Soát hoá đơn đã nhập từ XML trước bản 256 có đơn vị tính khác đơn vị kho (số lượng nhập kho có thể sai) — kiểm 16/12: dữ liệu máy thử không có hoá đơn nào nhập từ XML; chỉ cần soát ở máy chủ đã dùng thật.
 
+## Nhà máy lớn (người dùng 16/12: lõi ERP trước; MES, WMS, DMS để sau)
+- [x] Bật, tắt phân hệ theo đơn vị (262).
+- [ ] Kỹ thuật sản phẩm: phiên bản định mức, vật tư thay thế, sản phẩm phụ, duyệt thay đổi — tìm hiểu thực tế, gửi đề xuất, được duyệt mới làm.
+- [ ] Sau đó: kế hoạch tổng thể và lập lịch, nhiều nhà máy, chất lượng, phụ tùng và khuôn, nhận gia công.
+
 ## Agent tự động (người dùng 16/12: làm 5 agent)
 - [x] Khung agent + agent 1 Lấy hoá đơn từ hộp thư (252). Còn: thử với Gmail, Microsoft 365 thật (cần tài khoản của người dùng); công cụ lấy hoá đơn từ cổng cơ quan thuế do người dùng bấm chạy.
 - [x] Agent 2 Kiểm tra, hạch toán hoá đơn mua (253). Còn có thể: kiểm chứng thư số còn hiệu lực / thu hồi (cần danh sách tổ chức chứng thực), tự nhận hoá đơn cho hàng về trước.

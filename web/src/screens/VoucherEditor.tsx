@@ -8,7 +8,7 @@ import { ApprovalPanel, type SavedWithApproval } from '../components/ApprovalPan
 import { errorText, get, post, put } from '../lib/api';
 import { useCatalog } from '../lib/catalog';
 import { fmtMoney, isoToday } from '../lib/format';
-import { can } from '../lib/session';
+import { can, moduleOn } from '../lib/session';
 import { amountInWords } from '../lib/amountInWords';
 import { printVoucher } from './printVoucher';
 import { openFxBookRecalc, recalcFrom } from './system/FxBookRecalcDialog';
@@ -356,13 +356,13 @@ export function VoucherEditor(props: {
                 }} />
             </label>
           )}
-          {def.side !== 'none' && (
+          {def.side !== 'none' && moduleOn('contracts') && (
             <label className="fld" title="Thu / chi theo hợp đồng của đối tượng: số chưa trừ vào hoá đơn là tiền ứng trước của hợp đồng">
               <span>Hợp đồng</span>
               <ContractCombo partnerId={head.partner_id} value={head.contract_id} onChange={(v) => setHead((h) => ({ ...h, contract_id: v }))} />
             </label>
           )}
-          {['PC', 'BN', 'PK'].includes(props.type) && (
+          {['PC', 'BN', 'PK'].includes(props.type) && moduleOn('maintenance') && (
             <label className="fld" title="Chi phí bảo trì thiết bị (thuê ngoài, chi phí khác) theo lệnh bảo trì: dòng phải ghi Nợ TK tập hợp của lệnh">
               <span>Lệnh bảo trì</span>
               <MaintenanceOrderCombo value={head.maintenance_order_id} onChange={(v) => setHead((h) => ({ ...h, maintenance_order_id: v }))} />

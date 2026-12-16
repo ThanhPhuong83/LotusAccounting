@@ -124,6 +124,9 @@ public static class HttpContextExtensions
             ? id
             : throw new ErpException("Chưa chọn đơn vị làm việc.");
 
+    /// <summary>Phân hệ đơn vị đang dùng (262); null = tất cả.</summary>
+    public static string[]? Modules(this HttpContext ctx) => ctx.Items.TryGetValue("modules", out var v) ? v as string[] : null;
+
     /// <summary>Phạm vi dữ liệu của người dùng trong đơn vị đang làm việc (164); quản trị / ngoài CompanyScope = không giới hạn.</summary>
     public static Domain.DataScope DataScope(this HttpContext ctx)
         => ctx.Items.TryGetValue("data_scope", out var v) && v is Domain.DataScope s ? s : Domain.DataScope.None;
@@ -171,16 +174,19 @@ public static class HttpContextExtensions
 
             var db = http.RequestServices.GetRequiredService<Db>();
             await using var conn = await db.OpenAsync();
-            var ok = await conn.ExecuteScalarAsync<bool>("""
-                select exists(
-                    select 1 from companies c
-                    where c.id = @companyId and c.is_active
-                      and (@admin or exists(select 1 from user_companies uc where uc.company_id = c.id and uc.user_id = @userId)))
+            var (ok, modules) = await conn.QuerySingleOrDefaultAsync<(bool, string[]?)>("""
+                select true, c.modules from companies c
+                where c.id = @companyId and c.is_active
+                  and (@admin or exists(select 1 from user_companies uc where uc.company_id = c.id and uc.user_id = @userId))
                 """, new { companyId, admin = http.User.IsAdmin(), userId = http.UserId() });
             if (!ok)
                 return Results.Json(new { message = "Bạn không được phép làm việc với đơn vị này." }, statusCode: 403);
 
             http.Items["company_id"] = companyId;
+            // Phân hệ đơn vị đã tắt (262): không ghi được gì vào phân hệ đó.
+            http.Items["modules"] = modules;
+            if (Domain.AppModules.Blocks(modules, http.Request.Method, http.Request.Path) is { } off)
+                return Results.Json(new { message = Domain.AppModules.OffMessage(off), code = "module_off" }, statusCode: 403);
             // Phạm vi dữ liệu (164): người bị giới hạn chỉ dùng chức năng đã đánh dấu ScopeAware, còn lại chặn.
             if (!http.User.IsAdmin())
             {

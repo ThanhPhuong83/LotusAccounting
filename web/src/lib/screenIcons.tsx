@@ -295,6 +295,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'sys/access-control': (s) => <ShieldCheck size={s} />,
   'sys/backup': (s) => <Archive size={s} />,
   'sys/attachments': (s) => <Paperclip size={s} />,
+  'sys/modules': (s) => <Boxes size={s} />,
   'sys/companies': (s) => <Building2 size={s} />,
   'sys/users': (s) => <UserCog size={s} />,
   'sys/roles': (s) => <ShieldCheck size={s} />,

@@ -325,6 +325,7 @@ public static class PayrollEndpoints
                 returning company_id as "CompanyId", created_by as "CreatedBy"
                 """, new { hash = Hash(key) });
             if (k is null) return Results.Json(new { message = "Khoá API không hợp lệ hoặc đã thu hồi." }, statusCode: 401);
+            await ModuleEndpoints.EnsureOnAsync(conn, k.CompanyId, AppModules.Payroll);
             return Results.Ok(await s.SaveAsync(k.CompanyId, k.CreatedBy ?? 0, "api", input));
         }).AllowAnonymous();
     }

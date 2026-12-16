@@ -325,6 +325,7 @@ Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công n�
   `BinCount.Reconcile` theo từng mặt hàng: thừa / thiếu giữa các vị trí → `bin_moves` (lưu `stocktakes.bin_move_id`), phần ròng → NK / XK có `BinId`. Giá trị thừa /
   thiếu (danh sách, màn) tính theo chênh lệch ròng của mặt hàng. Biên bản không theo vị trí giữ nguyên hành vi cũ (bin_id null).
 - **Quyền theo phiên**: claim `perm` / `adm` lấy từ CSDL qua `SessionGuard.CheckAsync` (giữ 15 giây), không tin quyền trong token; chỗ nào đổi vai trò / quyền phải gọi `InvalidateAll()`.
+- **Phân hệ bật / tắt theo đơn vị (262)**: màn mới, nhóm API ghi mới của một phân hệ phải khai vào `Domain/AppModules.cs` (`AppModulesTests` kiểm mã màn, đường dẫn có thật). Phân hệ làm thêm khai mục mới, kèm câu kiểm số liệu; ô nhập, nút của phân hệ đặt ở màn khác thì bọc `moduleOn(...)` / `module:` trên ô. Đường ghi không đi qua API của phân hệ (agent, HRM, hoạch định) gọi `ModuleEndpoints.EnsureOnAsync`. Màn không khai = phần lõi, luôn bật.
 - **Agent lập chứng từ (261)**: agent mới lập chứng từ thì gọi `AgentVouchers.RecordAsync` ngay sau khi lưu để đo được tỷ lệ phải sửa.
 - **MRP (147)**: kết quả lưu ảnh chụp (`mrp_runs.result` JSON) — không tự cập nhật khi chứng từ đổi; lệnh dự kiến "đã lập" chỉ theo `order_id` /
   `production_order_id` (FK set null). Tồn an toàn = `items.min_stock` (tuỳ chọn khi chạy). Định mức dùng `item_boms` hiện hành (không theo thời kỳ). Còn phải giao / nhận

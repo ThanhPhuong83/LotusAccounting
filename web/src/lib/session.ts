@@ -7,6 +7,8 @@ export type ScopeRef = { id: number; code: string; name: string };
 /** Phạm vi dữ liệu của người dùng trong đơn vị đang làm việc (164); null ở từng chiều = không giới hạn chiều đó. */
 export type DataScopeInfo = {
   company_id: number; restricted: boolean; warehouses: ScopeRef[] | null; stat_codes: ScopeRef[] | null; jobs: ScopeRef[] | null;
+  /** Phân hệ đơn vị đã tắt (262) và các màn bị ẩn theo: mã màn hoặc nhóm mã (kết thúc bằng "/"); shown_screens = ngoại lệ trong nhóm. */
+  modules_off?: string[]; hidden_screens?: string[]; shown_screens?: string[];
 };
 export type Session = { token: string; expires: string; user: User; companies: Company[]; companyId: number | null; scope?: DataScopeInfo | null };
 
@@ -57,6 +59,17 @@ export function can(perm: string) {
 export function dataScope(): DataScopeInfo | undefined {
   const s = current;
   return s?.scope && s.scope.company_id === s.companyId ? s.scope : undefined;
+}
+
+/** Phân hệ có đang bật ở đơn vị không (262). Mã: Domain/AppModules.cs. */
+export function moduleOn(code: string) {
+  return !dataScope()?.modules_off?.includes(code);
+}
+
+/** Màn thuộc phân hệ đơn vị đã tắt. */
+export function screenHidden(key: string) {
+  const s = dataScope();
+  return !s?.shown_screens?.includes(key) && !!s?.hidden_screens?.some((h) => h === key || (h.endsWith('/') && key.startsWith(h)));
 }
 
 /** Người dùng bị giới hạn phạm vi dữ liệu trong đơn vị đang làm việc. */

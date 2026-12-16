@@ -12,8 +12,9 @@ Khai các đơn vị (công ty, chi nhánh hạch toán độc lập) dùng chun
 1. Bấm "Thêm", khai Mã đơn vị, Tên đơn vị, Ngày bắt đầu sử dụng (bắt buộc).
 2. Khai Mã số thuế, Địa chỉ, Điện thoại, Email.
 3. Khai Giám đốc, Kế toán trưởng, Thủ quỹ — tên in ở phần ký trên chứng từ và báo cáo.
-4. Chọn cách tính giá xuất kho nếu cần tính riêng từng kho.
-5. Lưu, rồi cấp cho người dùng quyền làm việc với đơn vị ở [[sys/users]].
+4. Đơn vị mới: chọn gói ở ô Phân hệ sử dụng (Kế toán + Kho, Thương mại, Nhà máy hoặc Tất cả). Đổi về sau ở [[sys/modules]].
+5. Chọn cách tính giá xuất kho nếu cần tính riêng từng kho.
+6. Lưu, rồi cấp cho người dùng quyền làm việc với đơn vị ở [[sys/users]].
 
 # Các ô / cột chính
 - Ngày bắt đầu sử dụng: ngày bắt đầu ghi sổ trên phần mềm; số dư đầu kỳ nhập tại ngày này ([[gl/opening]]).
@@ -27,6 +28,38 @@ Khai các đơn vị (công ty, chi nhánh hạch toán độc lập) dùng chun
 
 # Liên quan
 [[sys/users]], [[sys/settings]], [[sys/mail]]
+`;
+
+g['sys/modules'] = `# Màn này dùng để làm gì
+Chọn phân hệ mà đơn vị đang làm việc dùng. Đơn vị chỉ làm kế toán và kho thì tắt phần còn lại để menu, ô tìm, Trung tâm báo cáo và danh sách việc cần làm gọn đi. Mỗi đơn vị chọn riêng.
+
+# Trước khi bắt đầu
+- Cần quyền quản trị hệ thống. Chọn đúng đơn vị ở thanh trên cùng.
+- Phần kế toán tổng hợp, tiền, công nợ, hoá đơn mua và bán, kho, thuế, báo cáo tài chính luôn bật.
+
+# Các bước thực hiện
+1. Bấm một gói ở Chọn nhanh: Kế toán + Kho, Thương mại hoặc Nhà máy. Bấm Tất cả để dùng mọi phân hệ.
+2. Đánh dấu thêm hoặc bỏ bớt từng phân hệ.
+3. Bấm Lưu. Menu đổi ngay; người dùng khác thấy thay đổi khi mở lại trang.
+
+# Các ô / cột chính
+- Cần bật cả …: bật phân hệ này thì phân hệ kia bật theo; tắt phân hệ kia thì phân hệ này tắt theo.
+- Không tắt được: phân hệ đã có số liệu (đơn hàng, thẻ tài sản, lệnh sản xuất…). Muốn tắt thì phải xoá hết số liệu đó.
+
+# Phần mềm làm gì khi một phân hệ tắt
+- Ẩn màn hình và báo cáo của phân hệ khỏi menu, ô tìm, sơ đồ quy trình, việc cần làm, các bước cuối kỳ, việc khoá sổ gợi ý.
+- Ẩn ô nhập và nút liên quan trên màn khác, ví dụ ô Hợp đồng trên hoá đơn, ô Theo dõi lô trên mặt hàng.
+- Không nhận thao tác ghi vào phân hệ, kể cả từ HRM hoặc kết nối khác.
+
+# Lưu ý
+! Tắt Trợ lý AI, agent thì mọi agent và lịch hỏi đang bật cũng dừng. Bật lại phân hệ không tự bật lại agent: bật ở [[ai/agents]]. Màn [[ai/anomalies]] cũng ẩn theo.
+! Tắt Đơn hàng, báo giá thì không còn gợi ý đặt hàng và nhắc tồn dưới mức tối thiểu.
+- Chọn Tất cả thì phân hệ bổ sung ở bản sau cũng tự bật. Chọn danh sách riêng thì phân hệ mới ở trạng thái tắt.
+- Đơn vị mới: chọn gói ngay ở ô Phân hệ sử dụng khi thêm đơn vị ở [[sys/companies]].
+- Mỗi lần đổi ghi ở [[sys/audit]].
+
+# Liên quan
+[[sys/companies]], [[sys/roles]], [[sys/settings]], [[report/settings]]
 `;
 
 g['sys/legal-documents'] = `# Màn này dùng để làm gì

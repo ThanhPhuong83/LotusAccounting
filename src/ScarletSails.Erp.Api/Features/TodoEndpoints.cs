@@ -712,6 +712,9 @@ public static class TodoEndpoints
                     1, r.Cash, "cash/cash-count"));
         });
 
+        // Việc của phân hệ đã tắt (262) không nhắc.
+        var modules = await ModuleEndpoints.OfAsync(conn, companyId);
+        items.RemoveAll(i => AppModules.Hides(modules, i.Route) is not null);
         var order = new Dictionary<string, int> { ["high"] = 0, ["warn"] = 1, ["info"] = 2 };
         return items.OrderBy(i => order[i.Severity]).ToList();
     }

@@ -29,6 +29,10 @@ public static class AccessControlEndpoints
             return Results.Ok(new
             {
                 restricted = s.Restricted,
+                // Phân hệ đã tắt (262): web ẩn màn, ô nhập theo hai danh sách này.
+                modules_off = AppModules.All.Where(m => !AppModules.IsOn(ctx.Modules(), m.Code)).Select(m => m.Code),
+                hidden_screens = AppModules.ScreenLists(ctx.Modules()).Hidden,
+                shown_screens = AppModules.ScreenLists(ctx.Modules()).Shown,
                 warehouses = s.Warehouses is null ? null : await conn.QueryAsync("select id, code, name from warehouses where id = any(@ids) order by code", new { ids = s.Warehouses }),
                 stat_codes = s.StatCodes is null ? null : await conn.QueryAsync("select id, code, name from stat_codes where id = any(@ids) order by code", new { ids = s.StatCodes }),
                 jobs = s.Jobs is null ? null : await conn.QueryAsync("select id, code, name from jobs where id = any(@ids) order by code", new { ids = s.Jobs }),

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Maximize2, MessageCircleQuestion, Minimize2, X } from 'lucide-react';
-import { can } from '../../lib/session';
+import { can, moduleOn } from '../../lib/session';
 import { errorText, get, keyPath, post } from '../../lib/api';
 import { allBuiltinGuides } from '../../guides';
 import { GuideText } from '../ScreenHelp';
@@ -92,6 +92,7 @@ export default function HelpChatBox({ screens, route, onNavigate }: { screens: H
   // Kiểm quyền AI khi mở hộp lần đầu (không gọi khi người dùng chưa từng mở).
   useEffect(() => {
     if (!open || aiBlocked !== null) return;
+    if (!moduleOn('ai')) { setAiBlocked('Phân hệ Trợ lý AI đang tắt ở đơn vị này.'); return; }
     if (!can('ai.use')) { setAiBlocked('Tài khoản chưa được cấp quyền dùng Trợ lý AI (ai.use).'); return; }
     get<Status>('/assistant/status').then((s) => {
       setDataAllowed(s.tools.allowed > 0);

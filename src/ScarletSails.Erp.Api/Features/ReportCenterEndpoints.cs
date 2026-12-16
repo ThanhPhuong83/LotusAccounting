@@ -101,6 +101,9 @@ public sealed class ReportGate
         else
             codes = ReportCatalog.EffectiveOwners(gr.Route, http.Request.Query["account"].FirstOrDefault(), codes);
 
+        // Báo cáo của phân hệ đã tắt: chặn cả quản trị. Đường dẫn dùng chung nhiều báo cáo thì còn một báo cáo được dùng là qua.
+        var off = codes.Select(c => AppModules.Hides(http.Modules(), c)).ToList();
+        if (off.Count > 0 && off.All(m => m is not null)) return Results.Json(new { message = AppModules.OffMessage(off[0]!), code = "module_off" }, statusCode: 403);
         var userId = http.UserId();
         var acc = http.User.IsAdmin()
             ? ReportAccess.Full
@@ -140,10 +143,12 @@ public sealed class ReportGate
     {
         var list = defs.ToList();
         var admin = user.IsAdmin();
-        if (admin) return list.ToDictionary(d => d.Code, _ => ReportAccess.Full);
+        var modules = await ModuleEndpoints.OfAsync(conn, companyId);
+        ReportAccess? Off(ReportDef d) => AppModules.Hides(modules, d.Code) is { } m ? new(false, false, $"phân hệ {m.Name} đang tắt.") : null;
+        if (admin) return list.ToDictionary(d => d.Code, d => Off(d) ?? ReportAccess.Full);
         var settings = (await SettingsAsync(conn, companyId, list.Select(d => d.Code))).ToDictionary(s => s.ReportCode);
         var roleId = await conn.ExecuteScalarAsync<int?>("select role_id from users where id = @userId", new { userId });
-        return list.ToDictionary(d => d.Code, d => ReportAccessRules.Evaluate(d, settings.GetValueOrDefault(d.Code), false, user.HasPerm, roleId, userId));
+        return list.ToDictionary(d => d.Code, d => Off(d) ?? ReportAccessRules.Evaluate(d, settings.GetValueOrDefault(d.Code), false, user.HasPerm, roleId, userId));
     }
 
     /// <summary>

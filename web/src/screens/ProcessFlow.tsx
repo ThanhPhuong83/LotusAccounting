@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowDown } from 'lucide-react';
-import { can } from '../lib/session';
+import { can, screenHidden } from '../lib/session';
 import { screenIcon } from '../lib/screenIcons';
 import { screenByKey, type ModuleKey } from './registry';
 
@@ -183,7 +183,7 @@ export function ProcessFlowScreen({ module }: { module: ModuleKey }) {
         <div className="card-title">Quy trình nghiệp vụ</div>
         <p className="muted pf-intro">{f.intro}</p>
         <div className="pf-stages">
-          {f.stages.map((st, i) => (
+          {f.stages.filter((st) => st.nodes.some((k) => !screenHidden(k))).map((st, i) => (
             <div className="pf-step" key={st.title}>
               {i > 0 && (
                 <div className="pf-arrow" aria-hidden>
@@ -198,23 +198,23 @@ export function ProcessFlowScreen({ module }: { module: ModuleKey }) {
                 </div>
                 {st.hint && <small className="muted">{st.hint}</small>}
                 <div className="pf-nodes">
-                  {st.nodes.map((k) => <Node key={k} k={k} />)}
+                  {st.nodes.filter((k) => !screenHidden(k)).map((k) => <Node key={k} k={k} />)}
                 </div>
               </div>
             </div>
           ))}
         </div>
       </div>
-      {f.reports && f.reports.length > 0 && (
+      {f.reports?.some((k) => !screenHidden(k)) && (
         <div className="card">
           <div className="card-title">Báo cáo, sổ sách</div>
-          <div className="pf-chips">{f.reports.map((k) => <Node key={k} k={k} />)}</div>
+          <div className="pf-chips">{f.reports.filter((k) => !screenHidden(k)).map((k) => <Node key={k} k={k} />)}</div>
         </div>
       )}
-      {f.catalogs && f.catalogs.length > 0 && (
+      {f.catalogs?.some((k) => !screenHidden(k)) && (
         <div className="card">
           <div className="card-title">Danh mục, khai báo</div>
-          <div className="pf-chips">{f.catalogs.map((k) => <Node key={k} k={k} />)}</div>
+          <div className="pf-chips">{f.catalogs.filter((k) => !screenHidden(k)).map((k) => <Node key={k} k={k} />)}</div>
         </div>
       )}
     </div>

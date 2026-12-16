@@ -5,7 +5,7 @@ import { AssetActions } from './period/AssetActions';
 import { OwnershipChangesButton } from './period/OwnershipChanges';
 import { fmtDateTime, fmtMoney } from '../lib/format';
 import { loadCatalog } from '../lib/catalog';
-import { getSession, setSession, type Company } from '../lib/session';
+import { getSession, screenHidden, setSession, type Company } from '../lib/session';
 import type { CatalogSpec, Row } from './CatalogScreen';
 import type { MyPassword } from '../lib/password';
 import { REPAYMENT_METHODS } from './cash/loanTypes';
@@ -386,6 +386,18 @@ async function refreshSessionCompanies() {
   setSession({ ...s, companies: me.companies });
 }
 
+/** Gói chọn nhanh phân hệ (Domain/AppModules.cs giữ danh sách từng gói). */
+export const MODULE_PACKAGES = [
+  { code: 'basic', name: 'Kế toán + Kho', hint: 'kế toán, hoá đơn mua bán, kho, tài sản' },
+  { code: 'trade', name: 'Thương mại', hint: 'thêm đơn hàng, giá, hợp đồng, bảo hành, kho nâng cao, CRM' },
+  { code: 'factory', name: 'Nhà máy', hint: 'thêm đơn hàng, giá, hợp đồng, kho nâng cao, sản xuất, chất lượng, bảo trì' },
+];
+
+/** Nút sang màn khác; màn thuộc phân hệ đã tắt (262) thì không hiện. */
+function GoTo({ k, children }: { k: string; children: string }) {
+  return screenHidden(k) ? null : <button className="btn" onClick={() => (window.location.hash = '#/' + k)}>{children}</button>;
+}
+
 export const companyCatalog: CatalogSpec = {
   key: 'companies',
   title: 'Đơn vị',
@@ -393,7 +405,7 @@ export const companyCatalog: CatalogSpec = {
   history: 'companies',
   editPerm: 'sys.admin',
   canDelete: false,
-  defaults: { is_active: true, cost_by_warehouse: false, start_date: `${new Date().getFullYear()}-01-01` },
+  defaults: { is_active: true, cost_by_warehouse: false, start_date: `${new Date().getFullYear()}-01-01`, package: 'all' },
   onSaved: refreshSessionCompanies,
   columns: [
     { key: 'code', title: 'Mã', width: 80 },
@@ -416,6 +428,11 @@ export const companyCatalog: CatalogSpec = {
     { key: 'director', label: 'Giám đốc' },
     { key: 'chief_accountant', label: 'Kế toán trưởng' },
     { key: 'cashier', label: 'Thủ quỹ' },
+    {
+      key: 'package', label: 'Phân hệ sử dụng', type: 'select', required: true, createOnly: true, span: 2,
+      help: 'Phân hệ không chọn thì ẩn khỏi menu, báo cáo. Đổi từng phân hệ ở màn Phân hệ sử dụng.',
+      options: async () => [{ value: 'all', label: 'Tất cả phân hệ' }, ...MODULE_PACKAGES.map((p) => ({ value: p.code, label: p.name, sub: p.hint }))],
+    },
     {
       key: 'cost_by_warehouse', label: 'Tính giá xuất kho theo từng kho', type: 'bool',
       help: 'Bình quân / nhập trước xuất trước riêng từng kho; chuyển kho xuất theo giá kho đi. Đổi xong chạy lại Tính giá xuất kho các tháng chưa khoá.',
@@ -582,11 +599,11 @@ export const itemCatalog: CatalogSpec = {
     { key: 'max_stock', title: 'Tồn tối đa', type: 'number', decimals: 0, width: 90 },
     { key: 'supplier_name', title: 'NCC thường mua', width: 180 },
     { key: 'cost_method', title: 'Tính giá xuất', width: 120, value: (r) => COST_METHOD_LABEL[String(r.cost_method)] ?? '' },
-    { key: 'track_serial', title: 'Serial', type: 'bool', width: 70 },
-    { key: 'warranty_months', title: 'Bảo hành (tháng)', type: 'number', decimals: 0, width: 100 },
-    { key: 'qc_required', title: 'Kiểm tra khi nhập', type: 'bool', width: 90 },
-    { key: 'supply_type', title: 'Cung ứng (MRP)', width: 110, value: (r) => SUPPLY_TYPE_LABEL[String(r.supply_type)] ?? '' },
-    { key: 'lead_time_days', title: 'Thời gian mua / SX (ngày)', type: 'number', decimals: 0, width: 110 },
+    { key: 'track_serial', module: 'stock-plus', title: 'Serial', type: 'bool', width: 70 },
+    { key: 'warranty_months', module: 'service', title: 'Bảo hành (tháng)', type: 'number', decimals: 0, width: 100 },
+    { key: 'qc_required', module: 'quality', title: 'Kiểm tra khi nhập', type: 'bool', width: 90 },
+    { key: 'supply_type', module: 'planning', title: 'Cung ứng (MRP)', width: 110, value: (r) => SUPPLY_TYPE_LABEL[String(r.supply_type)] ?? '' },
+    { key: 'lead_time_days', module: 'planning', title: 'Thời gian mua / SX (ngày)', type: 'number', decimals: 0, width: 110 },
     { key: 'inventory_account', title: 'TK kho', width: 70, align: 'center' },
     { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
   ],
@@ -609,7 +626,7 @@ export const itemCatalog: CatalogSpec = {
       options: async () => [0, 5, 8, 10].map((r) => ({ value: String(r), label: `${r}%` })),
     },
     {
-      key: 'excise_rate', label: 'Thuế suất TTĐB (%)', type: 'money', decimals: 2,
+      key: 'excise_rate', module: 'special-tax', label: 'Thuế suất TTĐB (%)', type: 'money', decimals: 2,
       help: 'Hàng chịu thuế tiêu thụ đặc biệt (rượu, bia, thuốc lá, ô tô, nước ngọt…): khi bán tự tách thuế TTĐB khỏi doanh thu. Để trống = không chịu TTĐB.',
     },
     { key: 'min_stock', label: 'Tồn tối thiểu', type: 'int', help: 'Mức chung cả đơn vị: tồn + đang đặt mua − đã nhận đặt bán dưới mức này thì vào Gợi ý đặt hàng. Mức riêng từng kho khai ở nút Tồn tối thiểu theo kho.' },
@@ -624,30 +641,30 @@ export const itemCatalog: CatalogSpec = {
       options: async () => Object.entries(COST_METHOD_LABEL).map(([value, label]) => ({ value, label })),
     },
     {
-      key: 'track_expiry', label: 'Theo dõi hạn dùng theo lô', type: 'bool',
+      key: 'track_expiry', module: 'stock-plus', label: 'Theo dõi hạn dùng theo lô', type: 'bool',
       help: 'Dược phẩm, thực phẩm…: nhập hàng ghi số lô + hạn dùng. Tính giá đích danh: xuất chọn lô (gợi ý hết hạn sớm nhất), không bán lô hết hạn. Cách tính khác: lô còn tồn suy theo nhập trước xuất trước.',
     },
     {
-      key: 'track_lot', label: 'Theo dõi lô (truy xuất, thu hồi)', type: 'bool',
+      key: 'track_lot', module: 'stock-plus', label: 'Theo dõi lô (truy xuất, thu hồi)', type: 'bool',
       help: 'Mỗi lần nhập là một lô có số lô (ghi tay, trống thì tự sinh theo mẫu ở Tuỳ chọn đơn vị); mọi lần xuất, chuyển kho, kiểm kê thiếu, xuất NVL phải chọn lô (gợi ý hết hạn sớm nhất / nhập trước). Giá xuất kho vẫn theo cách tính ở trên. Dùng để truy xuất lô và thu hồi sản phẩm. Chỉ bật / tắt khi mặt hàng chưa có phát sinh kho.',
     },
     {
-      key: 'track_serial', label: 'Theo dõi số serial', type: 'bool',
+      key: 'track_serial', module: 'stock-plus', label: 'Theo dõi số serial', type: 'bool',
       help: 'Máy móc, thiết bị điện tử…: nhập / xuất / chuyển kho / trả lại phải ghi đủ số serial (số serial = số lượng) mới ghi sổ được; tra cứu serial, bảo hành theo serial. Chỉ bật cho mặt hàng chưa có phát sinh kho.',
     },
     {
-      key: 'qc_required', label: 'Kiểm tra chất lượng khi nhập', type: 'bool',
+      key: 'qc_required', module: 'quality', label: 'Kiểm tra chất lượng khi nhập', type: 'bool',
       help: 'Ghi sổ phiếu nhập (loại chọn ở Tuỳ chọn) sinh phiếu kiểm tra chất lượng theo kế hoạch kiểm của mặt hàng / nhóm; hàng chờ kiểm và không đạt bị khoá, không xuất được đến khi kết luận / xử lý. Không áp dụng cho dịch vụ.',
     },
-    { key: 'warranty_months', label: 'Bảo hành (tháng)', type: 'int', help: 'Hạn bảo hành tính từ ngày bán / giao hàng; 0 = không bảo hành.' },
+    { key: 'warranty_months', module: 'service', label: 'Bảo hành (tháng)', type: 'int', help: 'Hạn bảo hành tính từ ngày bán / giao hàng; 0 = không bảo hành.' },
     {
-      key: 'supply_type', label: 'Cách cung ứng (hoạch định nhu cầu vật tư)', type: 'select', required: true,
+      key: 'supply_type', module: 'planning', label: 'Cách cung ứng (hoạch định nhu cầu vật tư)', type: 'select', required: true,
       help: 'Tự động: có định mức NVL thì sản xuất, không thì mua. Tồn an toàn khi hoạch định = tồn tối thiểu.',
       options: async () => Object.entries(SUPPLY_TYPE_LABEL).map(([value, label]) => ({ value, label })),
     },
-    { key: 'lead_time_days', label: 'Thời gian mua / sản xuất (ngày)', type: 'int', help: 'Ngày phải đặt mua / bắt đầu sản xuất = ngày cần − số ngày này.' },
-    { key: 'min_order_qty', label: 'SL đặt tối thiểu', type: 'money', decimals: 3, help: 'Lệnh dự kiến không nhỏ hơn số này; 0 = đặt đúng số thiếu.' },
-    { key: 'order_multiple', label: 'Bội số đặt', type: 'money', decimals: 3, help: 'Làm tròn lên theo bội số (thùng, kiện…); 0 = không làm tròn.' },
+    { key: 'lead_time_days', module: 'planning', label: 'Thời gian mua / sản xuất (ngày)', type: 'int', help: 'Ngày phải đặt mua / bắt đầu sản xuất = ngày cần − số ngày này.' },
+    { key: 'min_order_qty', module: 'orders', label: 'SL đặt tối thiểu', type: 'money', decimals: 3, help: 'Lệnh dự kiến không nhỏ hơn số này; 0 = đặt đúng số thiếu.' },
+    { key: 'order_multiple', module: 'orders', label: 'Bội số đặt', type: 'money', decimals: 3, help: 'Làm tròn lên theo bội số (thùng, kiện…); 0 = không làm tròn.' },
     { key: 'barcode', label: 'Mã vạch' },
     { key: 'inventory_account', label: 'TK kho (để trống = theo loại)', type: 'select', options: detailAccounts(['15']) },
     { key: 'revenue_account', label: 'TK doanh thu', type: 'select', options: detailAccounts(['511', '711']) },
@@ -697,11 +714,11 @@ export const warehouseCatalog: CatalogSpec = {
     { key: 'inventory_account', title: 'TK kho riêng', width: 96, align: 'center' },
     { key: 'partner_name', title: 'Đại lý / bên gia công', width: 180 },
     { key: 'is_subcontract', title: 'Tại bên gia công', type: 'bool', width: 96 },
-    { key: 'bin_count', title: 'Số vị trí', type: 'number', decimals: 0, width: 80 },
-    { key: 'require_bin', title: 'Bắt buộc vị trí', type: 'bool', width: 96 },
+    { key: 'bin_count', module: 'stock-plus', title: 'Số vị trí', type: 'number', decimals: 0, width: 80 },
+    { key: 'require_bin', module: 'stock-plus', title: 'Bắt buộc vị trí', type: 'bool', width: 96 },
     { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 },
   ],
-  toolbar: () => <button className="btn" onClick={() => (window.location.hash = '#/inventory/bins')}>Vị trí trong kho</button>,
+  toolbar: () => <GoTo k="inventory/bins">Vị trí trong kho</GoTo>,
   fields: [
     { key: 'code', label: 'Mã kho', required: true },
     { key: 'name', label: 'Tên kho', required: true, span: 2 },
@@ -716,7 +733,7 @@ export const warehouseCatalog: CatalogSpec = {
       options: async () => (await loadCatalog('partners')).filter((p) => p.is_active).map((p) => ({ value: String(p.id), code: p.code, label: p.name })),
     },
     {
-      key: 'require_bin', label: 'Bắt buộc ghi vị trí (ngăn / kệ) trên phiếu nhập, xuất, chuyển', type: 'bool', span: 2,
+      key: 'require_bin', module: 'stock-plus', label: 'Bắt buộc ghi vị trí (ngăn / kệ) trên phiếu nhập, xuất, chuyển', type: 'bool', span: 2,
       help: 'Khai báo vị trí ở danh mục Vị trí trong kho. Chứng từ nhập từ Excel / XML và lệnh lắp ráp cũng phải ghi; phiếu tự lập của tính giá thành, kiểm kê, gia công ngoài không bị chặn — hàng vào "chưa xếp vị trí".',
     },
     {
@@ -739,9 +756,9 @@ export const warehouseBinCatalog: CatalogSpec = {
   defaults: { is_active: true },
   toolbar: () => (
     <>
-      <button className="btn" onClick={() => (window.location.hash = '#/inventory/bin-moves')}>Điều chuyển vị trí</button>
-      <button className="btn" onClick={() => (window.location.hash = '#/inventory/bin-stock')}>Tồn kho theo vị trí</button>
-      <button className="btn" onClick={() => (window.location.hash = '#/inventory/bin-import')}>Nhập từ Excel</button>
+      <GoTo k="inventory/bin-moves">Điều chuyển vị trí</GoTo>
+      <GoTo k="inventory/bin-stock">Tồn kho theo vị trí</GoTo>
+      <GoTo k="inventory/bin-import">Nhập từ Excel</GoTo>
     </>
   ),
   columns: [
@@ -1087,7 +1104,7 @@ export const standardCostCatalog: CatalogSpec = {
   editPerm: 'cat.edit',
   defaults: { effective_from: `${new Date().getFullYear()}-01-01`, material: 0, labor: 0, machine: 0, overhead: 0 },
   dialogWidth: 680,
-  toolbar: () => <button className="btn" onClick={() => (window.location.hash = '#/costing/cost-variance')}>So sánh thực tế với định mức</button>,
+  toolbar: () => <GoTo k="costing/cost-variance">So sánh thực tế với định mức</GoTo>,
   columns: [
     { key: 'item_code', title: 'Mã sản phẩm', width: 110 },
     { key: 'item_name', title: 'Tên sản phẩm', width: 230 },
@@ -1283,7 +1300,7 @@ export const mrpForecastCatalog: CatalogSpec = {
   editPerm: 'cat.edit',
   defaults: { need_date: null, quantity: null, note: '' },
   dialogWidth: 640,
-  toolbar: () => <button className="btn" onClick={() => (window.location.hash = '#/costing/mrp')}>Hoạch định nhu cầu vật tư</button>,
+  toolbar: () => <GoTo k="costing/mrp">Hoạch định nhu cầu vật tư</GoTo>,
   columns: [
     { key: 'need_date', title: 'Ngày cần', type: 'date', width: 100 },
     { key: 'item_code', title: 'Mã hàng', width: 110 },

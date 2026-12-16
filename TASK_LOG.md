@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 16/12/2026 — Phân hệ sử dụng: bật, tắt theo từng đơn vị (262)
+- CSDL: `262_company_modules.sql` (`companies.modules`, null = dùng tất cả).
+- `Domain/AppModules.cs`: khai 17 phân hệ (màn, đường dẫn ghi, phụ thuộc, câu kiểm số liệu), ba gói. `ModuleEndpoints`: GET / PUT `/system/modules`, chỉ quản trị hệ thống, ghi nhật ký.
+- Chặn ghi ở `CompanyScope` (403, code module_off); báo cáo ở `ReportGate` (cả quản trị). `SaveOrderInTx`, phiếu giao hàng, hai API HRM kiểm riêng vì không đi qua đường dẫn của phân hệ. Đọc danh sách không chặn.
+- `/data-scope/me` trả modules_off, hidden_screens, shown_screens; web dùng `moduleOn`, `screenHidden` (`lib/session.ts`). `FieldDef.module`, cột danh mục có `module`.
+- File chính: màn `screens/system/ModulesScreen.tsx`; sửa Shell, ProcessFlow, PeriodEndScreens, CatalogScreen, catalogs, TradeEditor, VoucherEditor, OrderScreen, CrmScreens, HelpChatBox.
+- Kiểm thử: AppModulesTests, t319, ui/erp-329; hồi quy 260 bài có đơn vị thử riêng: đạt 259 (t022, t027, t083 cần máy nhận thư giả); t217 chưa chạy được vì cần máy chủ hoá đơn điện tử giả.
+
 ## 16/12/2026 — Agent: đo tỷ lệ chứng từ phải sửa (migration 261)
 - Migration 261: `agent_vouchers` (không khoá ngoại tới vouchers để đếm được chứng từ đã xoá; `log_id` là mốc nhật ký thay đổi lúc lập xong).
 - `AgentQuality`: chỉ tính lần người dùng lưu sửa (PUT chứng từ) đổi trường quyết định bút toán, thuế, kho, công nợ; không tính diễn giải, số phần mềm tự tính lại. `GET /agents/quality?days=`.

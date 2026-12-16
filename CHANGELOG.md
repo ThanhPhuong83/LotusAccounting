@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 16/12/2026 — Phân hệ sử dụng: bật, tắt theo từng đơn vị
+- Màn Hệ thống › Phân hệ sử dụng: chọn gói Kế toán + Kho, Thương mại, Nhà máy hoặc bật, tắt từng phân hệ trong 17 phân hệ. Phần kế toán, tiền, công nợ, hoá đơn, kho, thuế luôn bật.
+- Phân hệ tắt thì không còn ở menu, ô tìm, sơ đồ quy trình, Trung tâm báo cáo, việc cần làm, bước cuối kỳ, việc khoá sổ gợi ý; ô nhập và nút liên quan trên màn khác cũng ẩn. Máy chủ không nhận ghi vào phân hệ đó, kể cả từ HRM.
+- Phân hệ đã có số liệu thì không tắt được, màn nêu rõ số liệu nào. Tắt Trợ lý AI thì agent và lịch hỏi dừng theo.
+- Thêm đơn vị mới: chọn gói ngay trên hộp thoại. Đơn vị đang dùng giữ nguyên tất cả phân hệ.
+
 ## 16/12/2026 — Agent: đo tỷ lệ chứng từ phải sửa
 - Thẻ agent Kiểm tra, hạch toán hoá đơn mua và Đối chiếu ngân hàng hiện số chứng từ đã lập trong 90 ngày và tỷ lệ giữ nguyên. Bấm vào để xem chứng từ phải sửa, bị xoá và trường hay phải sửa.
 - Khi chọn mức Tự ghi sổ, phần mềm nhắc lại tỷ lệ này.
