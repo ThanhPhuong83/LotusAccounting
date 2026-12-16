@@ -1059,6 +1059,7 @@ Dự báo dòng tiền: ước tính tồn quỹ (111, 112, 113) theo từng tu�
 
 # Lưu ý
 ! Dải cảnh báo vàng báo khoản định kỳ có vẻ trùng với thuế hoặc lương đã tính tự động — tắt một trong hai để không tính trùng.
+- Khoản khách đã quá hạn được tính là thu ngay ở kỳ đầu, nên tồn quỹ có thể cao hơn thực tế. Agent Dòng tiền ở [[ai/agents]] tính thận trọng hơn và tự báo ngày thiếu tiền.
 - Nút Khoản định kỳ mở danh mục [[cash/recurring]]. Lưới khoản dự kiến xuất Excel, PDF được.
 
 # Liên quan

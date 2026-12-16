@@ -19,7 +19,7 @@ const E = process.env.WEB || 'http://localhost:5180';
     await p.evaluate((c) => { const s = JSON.parse(localStorage.getItem('erp.session')); s.companyId = c; localStorage.setItem('erp.session', JSON.stringify(s)); }, cid);
     await p.goto(E + '/#/ai/agents'); await p.reload(); await p.waitForTimeout(2200);
     const t = (id) => p.locator(`[data-testid="${id}"]`);
-    say(await t('agent-list').locator('.agent-card').count() === 6, 'thẻ Agent: đủ sáu agent'); await shot('nam-agent');
+    say(await t('agent-list').locator('.agent-card').count() === 7, 'thẻ Agent: đủ bảy agent'); await shot('nam-agent');
     await t('agent-close-review').getByRole('button', { name: 'Cấu hình' }).click(); await p.waitForTimeout(900); await shot('cau-hinh');
     await p.locator('.dlg').last().getByRole('button', { name: 'Huỷ', exact: true }).click();
     await t('agent-tabs').getByRole('button', { name: /Việc chờ/ }).click(); await p.waitForTimeout(1500);

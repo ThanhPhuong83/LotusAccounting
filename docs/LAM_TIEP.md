@@ -94,6 +94,7 @@ Lưu ý:
 - t303 (AI qua CLI 248 — đơn vị T303, dùng tài khoản admin; tự chạy chương trình trên máy với lệnh claude giả `fake_cli.cmd`, còn chạy tới khi clean; giao diện ui/erp-310 chạy giữa run và clean).
   Sửa `Resources/scarlet-ai-runner.ps1`: giữ UTF-8 có BOM, tăng `$Version` cùng `AiCli.RunnerVersion`.
 - t299 (phân bổ, điều chỉnh tờ khai 01/GTGT 244 — đơn vị T299) → ui/erp-306-shot.js <cid T299> trước clean (lập bút toán thật, chụp lại thì clean + run)
+- t313 (agent dòng tiền — đơn vị T313; chạy `python`; ngày tính theo hôm nay; `run ui` đợi Enter) → ui/erp-319-shot.js <cid T313>
 - t312 (agent thuế 255 — đơn vị T312; chạy `python`; ngày tính theo tháng trước của hôm nay; `run ui` đợi Enter) → ui/erp-318-shot.js <cid T312>
 - t311 (agent soát sổ, khoá kỳ — đơn vị T311; chạy `python`; ngày tính theo tháng trước của hôm nay; AI giả 9559; `run ui` đợi Enter) → ui/erp-317-shot.js <cid T311>
 - t310 (agent thu hồi công nợ 254 — đơn vị T310; chạy `python`; tự mở smtp_sink cổng 2610, AI giả 9558; `run ui` đợi Enter) → ui/erp-316-shot.js <cid T310>

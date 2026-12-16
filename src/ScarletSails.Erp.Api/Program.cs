@@ -70,6 +70,7 @@ builder.Services.AddSingleton<IAgent, BankMatchAgent>();
 builder.Services.AddSingleton<IAgent, DebtCollectAgent>();
 builder.Services.AddSingleton<IAgent, CloseReviewAgent>();
 builder.Services.AddSingleton<IAgent, TaxReviewAgent>();
+builder.Services.AddSingleton<IAgent, CashWatchAgent>();
 builder.Services.AddSingleton<AgentService>();
 // Tác vụ nền (193): một bộ lập lịch cho mọi tác vụ — ghi trạng thái / lịch sử, chạy tay, cảnh báo ở màn Vận hành hệ thống.
 builder.Services.AddSingleton<JobRegistry>();

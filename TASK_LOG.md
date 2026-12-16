@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 16/12/2026 — Agent Dòng tiền (không đổi CSDL)
+- `CashWatchRules`, `CashWatchAgent`. Số liệu từ `CashForecastEndpoints.LoadAsync` (tách từ màn Dự báo dòng tiền), thói quen trả chậm từ `DebtCollectAgent.UsualLateAsync`, lời hẹn từ `debt_promises`.
+- Thận trọng hơn màn dự báo: khoản thu quá hạn không coi là thu ngay. Khoản nhà cung cấp chỉ đề xuất trả khi sau đó không ngày nào trong khoảng xem trước xuống dưới mức tối thiểu.
+- Chưa làm: lập sẵn lệnh trả tiền từ việc chờ, báo tiền nhàn rỗi, dự báo riêng từng tài khoản ngân hàng.
+- Kiểm thử: CashWatchRulesTests; t313, ui/erp-319. Chạy lại t046, t050–t052, t093, t096, t111, t114, t167, t305, t310, t312.
+
 ## 16/12/2026 — Agent Thuế (migration 255)
 - `TaxReviewRules` (khai bổ sung hay khai kỳ phát hiện, mức nhắc, các kỳ đã kết thúc), `TaxReviewAgent`. Chỉ dùng quy tắc, không gửi số liệu cho AI.
 - Căn cứ: khoản 5 Điều 12 Luật 108/2025/QH15, Điều 12 Nghị định 252/2026/NĐ-CP, sai sót thuế đầu vào theo Nghị định 181/2025/NĐ-CP. Tăng số phải nộp: khai bổ sung kỳ phát sinh. Thuế đầu vào làm giảm số phải nộp hoặc chỉ đổi số chuyển kỳ sau: khai kỳ phát hiện.

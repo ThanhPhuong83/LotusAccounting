@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Agent dòng tiền
+- Agent mới báo trước ngày thiếu tiền hoặc tồn quỹ xuống dưới mức muốn giữ, kèm khoản chi phải đúng hạn, khoản nhà cung cấp có thể xin giãn, nợ quá hạn cần đòi.
+- Đề xuất khoản nhà cung cấp nên trả trước, sau khi dành tiền cho lương, thuế, nợ vay; nhắc nợ vay đến hạn.
+- Nợ khách quá hạn chỉ tính khi khách đã hẹn trả; ngày thu lùi theo thói quen trả chậm. Agent không chuyển tiền, không lập chứng từ.
+
 ## 16/12/2026 — Agent thuế
 - Agent mới nhắc lập, nộp tờ khai thuế GTGT, TNCN theo hạn nộp; soát trước thuế GTGT của kỳ: sổ cái lệch bảng kê, hoá đơn chưa hạch toán, còn nháp, chưa có số, trả tiền mặt, nhà cung cấp rủi ro, hoá đơn trùng.
 - Tờ khai đã nộp mà sổ sách nay khác: báo kèm chứng từ đã đổi, cho biết phải khai bổ sung kỳ cũ hay khai vào kỳ đang khai, tiền chậm nộp tạm tính.

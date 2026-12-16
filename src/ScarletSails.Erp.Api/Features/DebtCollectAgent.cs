@@ -60,12 +60,7 @@ public sealed class DebtCollectAgent(Db db, AgentAi ai) : IAgent
             select (payload->>'partner_id')::int from agent_items where company_id = @CompanyId and agent = @Code and status <> 'open' and decided_by is not null and decided_at > now() - make_interval(days => @RemindDays)
             union select partner_id from debt_reminders where company_id = @CompanyId and account like @Account || '%' and status = 'sent' and sent_at > now() - make_interval(days => @RemindDays)
             """, new { c.CompanyId, Code, cfg.RemindDays, Account })).ToHashSet();
-        var late = (await conn.QueryAsync<(int Partner, int Days)>("""
-            select s.partner_id, round(sum((v.posting_date - coalesce(i.due_date, oi.due_date)) * s.amount) / sum(s.amount))::int
-            from debt_settlements s join vouchers v on v.id = s.payment_voucher_id and v.status = 'posted' left join vouchers i on i.id = s.invoice_voucher_id left join opening_invoices oi on oi.id = s.opening_invoice_id
-            where s.company_id = @CompanyId and s.account like @Account || '%' and coalesce(i.due_date, oi.due_date) is not null and v.posting_date > @from::date and s.amount > 0
-            group by s.partner_id having count(*) >= 3
-            """, new { c.CompanyId, Account, from = today.AddYears(-1) })).ToDictionary(x => x.Partner, x => x.Days);
+        var late = await UsualLateAsync(conn, c.CompanyId, Account, today);
         var sent = (await conn.QueryAsync<(int Partner, int N, DateTime Last)>("""
             select partner_id, count(*)::int, max(sent_at)::timestamp from debt_reminders where company_id = @CompanyId and account like @Account || '%' and status = 'sent' and sent_at > now() - interval '90 days' group by 1
             """, new { c.CompanyId, Account })).ToDictionary(x => x.Partner);
@@ -194,6 +189,15 @@ public sealed class DebtCollectAgent(Db db, AgentAi ai) : IAgent
             default: throw new ErpException("Chọn gửi thư, ghi lời hẹn hoặc tạo việc gọi điện.");
         }
     }
+
+    /// <summary>Số ngày khách thường trả chậm (bình quân theo số tiền, 12 tháng, từ ba lần đối trừ).</summary>
+    internal static async Task<Dictionary<int, int>> UsualLateAsync(System.Data.IDbConnection conn, int companyId, string account, DateTime today)
+        => (await conn.QueryAsync<(int Partner, int Days)>("""
+            select s.partner_id, round(sum((v.posting_date - coalesce(i.due_date, oi.due_date)) * s.amount) / sum(s.amount))::int
+            from debt_settlements s join vouchers v on v.id = s.payment_voucher_id and v.status = 'posted' left join vouchers i on i.id = s.invoice_voucher_id left join opening_invoices oi on oi.id = s.opening_invoice_id
+            where s.company_id = @companyId and s.account like @account || '%' and coalesce(i.due_date, oi.due_date) is not null and v.posting_date > @from::date and s.amount > 0
+            group by s.partner_id having count(*) >= 3
+            """, new { companyId, account, from = today.AddYears(-1) })).ToDictionary(x => x.Partner, x => x.Days);
 }
 
 /// <summary>Lời hẹn trả nợ của khách (254).</summary>

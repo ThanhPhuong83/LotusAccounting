@@ -7,6 +7,7 @@
 - [x] Agent 4 Thu hồi công nợ (254). Còn có thể: nhắc qua tin nhắn, gợi ý chính sách chiết khấu thanh toán.
 - [x] Agent 5 Soát sổ, khoá kỳ. Còn có thể: đề xuất bút toán trích trước chi phí, gửi tóm tắt cho kế toán trưởng qua email.
 - [x] Agent 6 Thuế (255). Còn có thể: soát quyết toán TNCN, TNDN năm, tờ khai thuế nhà thầu, TTĐB, tài nguyên (hiện chỉ nhắc hạn); tải kết quả nộp tờ khai, nộp tiền từ cổng cơ quan thuế.
+- [x] Agent 7 Dòng tiền. Còn có thể: lập sẵn lệnh trả tiền từ việc chờ, báo tiền nhàn rỗi, dự báo riêng từng tài khoản ngân hàng.
 - [ ] Sau 1–2 tháng chạy mức lập nháp: đo tỷ lệ chứng từ agent lập phải sửa rồi mới khuyên bật mức tự ghi sổ.
 
 

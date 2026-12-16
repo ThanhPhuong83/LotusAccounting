@@ -29,94 +29,10 @@ public static class CashForecastEndpoints
             var orders = includeOrders ?? true;
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            var opening = await conn.ExecuteScalarAsync<decimal>("""
-                select coalesce((select sum(debit - credit) from opening_balances where company_id = @companyId and account ~ '^11[123]'), 0)
-                     + coalesce((select sum(debit - credit) from ledger_entries where company_id = @companyId and account ~ '^11[123]'
-                                 and posting_date <= @asOf::date), 0)
-                """, new { companyId, asOf });
-            var items = new List<CashItem>();
-            foreach (var (acc, kind) in new[] { ("131", "ar"), ("331", "ap") })
-                foreach (var p in (await DebtEndpoints.AgingAsync(conn, companyId, acc, asOf, null)).Partners)
-                    foreach (var d in p.Docs.Where(d => d.Remaining > 0 && (overdue || d.DueDate >= asOf)))
-                        items.Add(new(kind, p.PartnerId, p.PartnerCode, p.PartnerName, d.InvoiceNo is { Length: > 0 } i ? $"{d.DocNo} (HĐ {i})" : d.DocNo,
-                            d.DueDate, d.Remaining));
-            if (orders)
-            {
-                var rests = await conn.QueryAsync<OrderRest>("""
-                    select o.kind as "Kind", p.id as "PartnerId", p.code as "PartnerCode", p.name as "PartnerName", o.order_no as "OrderNo",
-                           (coalesce(o.delivery_date, o.order_date) + coalesce(p.payment_terms_days, 0))::timestamp as "Due",
-                           round(sum((ol.amount - ol.discount_amount + ol.vat_amount)
-                                     * greatest(ol.quantity - coalesce(inv.q, 0), 0) / nullif(ol.quantity, 0)) * o.exchange_rate, 0) as "Rest"
-                    from orders o join partners p on p.id = o.partner_id join order_lines ol on ol.order_id = o.id
-                    left join lateral (select sum(t.quantity) as q from trade_lines t join vouchers tv on tv.id = t.voucher_id where t.order_line_id = ol.id and not tv.is_delivery and tv.status = 'posted') inv on true
-                    where o.company_id = @companyId and o.status = 'open' and o.kind in ('SO', 'PO')
-                    group by o.id, o.kind, p.id, p.code, p.name, o.order_no, o.delivery_date, o.order_date, p.payment_terms_days, o.exchange_rate
-                    """, new { companyId });
-                foreach (var r in rests.Where(r => r.Rest > 0 && (overdue || r.Due >= asOf)))
-                    items.Add(new(r.Kind == "SO" ? "so" : "po", r.PartnerId, r.PartnerCode, r.PartnerName, r.OrderNo, r.Due, r.Rest));
-            }
             var periods = CashForecast.Periods(asOf, u, n);
             var horizon = periods[^1].To;
-            if (includeLoans ?? true)
-            {
-                foreach (var d in await LoanScheduleEndpoints.DuesAsync(conn, companyId, asOf))
-                    if (overdue || !d.Overdue)
-                        items.Add(new("loan", null, d.Code, d.LenderName, LoanDoc(d), d.Due, d.Principal + d.Interest));
-                // Khế ước cho vay (121): kỳ thu nợ gốc + lãi theo lịch là khoản thu.
-                foreach (var d in await LoanScheduleEndpoints.DuesAsync(conn, companyId, asOf, lend: true))
-                    if (overdue || !d.Overdue)
-                        items.Add(new("lend", null, d.Code, d.LenderName, LoanDoc(d), d.Due, d.Principal + d.Interest));
-            }
-            var warnings = new List<string>();
-            // Thuế khâu nhập khẩu của đơn mua trước: GTGT hàng nhập khẩu nộp khi hàng về được trừ vào GTGT ước tính của kỳ đó.
-            var importVat = orders && (includeTaxes ?? true) && (includeTaxEstimates ?? true)
-                ? await ImportTaxItemsAsync(conn, companyId, asOf, overdue, items, warnings) : [];
-            if (includeTaxes ?? true)
-                await TaxItemsAsync(conn, companyId, asOf, horizon, overdue, includeTaxEstimates ?? true, items, warnings, importVat);
-            if (includeRecurring ?? true)
-            {
-                // Dapper không ghép tuple quá 7 phần tử → đọc vào record.
-                var rules = await conn.QueryAsync<RecurringRow>("""
-                    select name as "Name", direction as "Direction", amount as "Amount", frequency as "Frequency", day_of_month as "Day",
-                           start_date::timestamp as "Start", end_date::timestamp as "End", account as "Account"
-                    from cash_recurring where company_id = @companyId and is_active
-                    """, new { companyId });
-                foreach (var r in rules)
-                    foreach (var d in CashForecast.Occurrences(new(r.Name, r.Direction, r.Amount, r.Frequency, r.Day, r.Start, r.End), asOf, horizon))
-                        items.Add(new(r.Direction == "in" ? "rin" : "rout", null, r.Account, null, r.Name, d, r.Amount));
-                if ((includeTaxes ?? true) && (includeTaxEstimates ?? true))
-                    foreach (var r in rules.Where(r => r.Direction == "out" && (r.Name.Contains("thuế", StringComparison.OrdinalIgnoreCase)
-                                                                                 || (r.Account ?? "").StartsWith("333", StringComparison.Ordinal))))
-                        warnings.Add($"Khoản chi định kỳ \"{r.Name}\" giống nộp thuế — dự báo đã tính thuế còn nợ và thuế ước tính các kỳ sau; tắt một trong hai để không tính trùng.");
-            }
-            if (includePayroll ?? true)
-            {
-                var settings = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
-                var months = (await conn.QueryAsync<PayrollMonth>("""
-                    select b.year as "Year", b.month as "Month", sum(l.net) as "Salary",
-                           sum(l.emp_si + l.co_si + l.emp_hi + l.co_hi + l.emp_ui + l.co_ui) as "Insurance", sum(l.co_union) as "Union",
-                           coalesce(max(pp.salary), 0) as "SalaryPaid", coalesce(max(pp.ins), 0) as "InsurancePaid", coalesce(max(pp.uni), 0) as "UnionPaid"
-                    from payroll_batches b join payroll_batch_lines l on l.batch_id = b.id
-                    left join lateral (
-                        select sum(p.amount) filter (where p.kind = 'salary') as salary, sum(p.amount) filter (where p.kind in ('si', 'hi', 'ui')) as ins,
-                               sum(p.amount) filter (where p.kind = 'union') as uni
-                        from payroll_payments p join vouchers v on v.id = p.voucher_id and v.status = 'posted'
-                        where p.company_id = b.company_id and p.year = b.year and p.month = b.month
-                    ) pp on true
-                    where b.company_id = @companyId
-                    group by b.year, b.month order by b.year, b.month
-                    """, new { companyId })).ToList();
-                items.AddRange(CashForecast.PayrollItems(months, asOf, horizon, settings.PayrollPayDay, overdue));
-                if (months.Count == 0) warnings.Add("Chưa có bảng lương nào — lương chưa vào dự báo (nhận bảng lương ở Tiền lương, hoặc khai khoản chi định kỳ).");
-                if (includeRecurring ?? true)
-                {
-                    var same = await conn.QueryAsync<string>("""
-                        select name from cash_recurring where company_id = @companyId and is_active and direction = 'out' and lower(name) like '%lương%'
-                        """, new { companyId });
-                    foreach (var name in same)
-                        warnings.Add($"Khoản chi định kỳ \"{name}\" giống tiền lương — dự báo đã tính lương theo bảng lương; tắt một trong hai để không tính trùng.");
-                }
-            }
+            var (opening, items, warnings) = await LoadAsync(conn, companyId, asOf, horizon, overdue, orders, includeLoans ?? true, includeTaxes ?? true, includeTaxEstimates ?? true,
+                includeRecurring ?? true, includePayroll ?? true);
             var rows = CashForecast.Build(periods, opening, items);
             var beyond = items.Where(i => CashForecast.PeriodOf(periods, i.Date) < 0).ToList();
             return Results.Ok(new
@@ -139,6 +55,99 @@ public static class CashForecastEndpoints
                 }).OrderBy(i => i.date).ThenBy(i => i.kind),
             });
         }).RequirePerm(Perm.ReportView);
+    }
+
+    /// <summary>Tồn quỹ đến ngày <paramref name="asOf"/> và các khoản dự kiến thu, chi (màn Dự báo dòng tiền và agent Dòng tiền dùng chung).</summary>
+    internal static async Task<(decimal Opening, List<CashItem> Items, List<string> Warnings)> LoadAsync(IDbConnection conn, int companyId, DateTime asOf, DateTime horizon, bool overdue = true, bool orders = true,
+        bool loans = true, bool taxes = true, bool taxEstimates = true, bool recurring = true, bool payroll = true)
+    {
+        var opening = await conn.ExecuteScalarAsync<decimal>("""
+            select coalesce((select sum(debit - credit) from opening_balances where company_id = @companyId and account ~ '^11[123]'), 0)
+                 + coalesce((select sum(debit - credit) from ledger_entries where company_id = @companyId and account ~ '^11[123]'
+                             and posting_date <= @asOf::date), 0)
+            """, new { companyId, asOf });
+        var items = new List<CashItem>();
+        foreach (var (acc, kind) in new[] { ("131", "ar"), ("331", "ap") })
+            foreach (var p in (await DebtEndpoints.AgingAsync(conn, companyId, acc, asOf, null)).Partners)
+                foreach (var d in p.Docs.Where(d => d.Remaining > 0 && (overdue || d.DueDate >= asOf)))
+                    items.Add(new(kind, p.PartnerId, p.PartnerCode, p.PartnerName, d.InvoiceNo is { Length: > 0 } i ? $"{d.DocNo} (HĐ {i})" : d.DocNo,
+                        d.DueDate, d.Remaining));
+        if (orders)
+        {
+            var rests = await conn.QueryAsync<OrderRest>("""
+                select o.kind as "Kind", p.id as "PartnerId", p.code as "PartnerCode", p.name as "PartnerName", o.order_no as "OrderNo",
+                       (coalesce(o.delivery_date, o.order_date) + coalesce(p.payment_terms_days, 0))::timestamp as "Due",
+                       round(sum((ol.amount - ol.discount_amount + ol.vat_amount)
+                                 * greatest(ol.quantity - coalesce(inv.q, 0), 0) / nullif(ol.quantity, 0)) * o.exchange_rate, 0) as "Rest"
+                from orders o join partners p on p.id = o.partner_id join order_lines ol on ol.order_id = o.id
+                left join lateral (select sum(t.quantity) as q from trade_lines t join vouchers tv on tv.id = t.voucher_id where t.order_line_id = ol.id and not tv.is_delivery and tv.status = 'posted') inv on true
+                where o.company_id = @companyId and o.status = 'open' and o.kind in ('SO', 'PO')
+                group by o.id, o.kind, p.id, p.code, p.name, o.order_no, o.delivery_date, o.order_date, p.payment_terms_days, o.exchange_rate
+                """, new { companyId });
+            foreach (var r in rests.Where(r => r.Rest > 0 && (overdue || r.Due >= asOf)))
+                items.Add(new(r.Kind == "SO" ? "so" : "po", r.PartnerId, r.PartnerCode, r.PartnerName, r.OrderNo, r.Due, r.Rest));
+        }
+        if (loans)
+        {
+            foreach (var d in await LoanScheduleEndpoints.DuesAsync(conn, companyId, asOf))
+                if (overdue || !d.Overdue)
+                    items.Add(new("loan", null, d.Code, d.LenderName, LoanDoc(d), d.Due, d.Principal + d.Interest));
+            // Khế ước cho vay (121): kỳ thu nợ gốc + lãi theo lịch là khoản thu.
+            foreach (var d in await LoanScheduleEndpoints.DuesAsync(conn, companyId, asOf, lend: true))
+                if (overdue || !d.Overdue)
+                    items.Add(new("lend", null, d.Code, d.LenderName, LoanDoc(d), d.Due, d.Principal + d.Interest));
+        }
+        var warnings = new List<string>();
+        // Thuế khâu nhập khẩu của đơn mua trước: GTGT hàng nhập khẩu nộp khi hàng về được trừ vào GTGT ước tính của kỳ đó.
+        var importVat = orders && taxes && taxEstimates
+            ? await ImportTaxItemsAsync(conn, companyId, asOf, overdue, items, warnings) : [];
+        if (taxes)
+            await TaxItemsAsync(conn, companyId, asOf, horizon, overdue, taxEstimates, items, warnings, importVat);
+        if (recurring)
+        {
+            // Dapper không ghép tuple quá 7 phần tử → đọc vào record.
+            var rules = await conn.QueryAsync<RecurringRow>("""
+                select name as "Name", direction as "Direction", amount as "Amount", frequency as "Frequency", day_of_month as "Day",
+                       start_date::timestamp as "Start", end_date::timestamp as "End", account as "Account"
+                from cash_recurring where company_id = @companyId and is_active
+                """, new { companyId });
+            foreach (var r in rules)
+                foreach (var d in CashForecast.Occurrences(new(r.Name, r.Direction, r.Amount, r.Frequency, r.Day, r.Start, r.End), asOf, horizon))
+                    items.Add(new(r.Direction == "in" ? "rin" : "rout", null, r.Account, null, r.Name, d, r.Amount));
+            if (taxes && taxEstimates)
+                foreach (var r in rules.Where(r => r.Direction == "out" && (r.Name.Contains("thuế", StringComparison.OrdinalIgnoreCase)
+                                                                             || (r.Account ?? "").StartsWith("333", StringComparison.Ordinal))))
+                    warnings.Add($"Khoản chi định kỳ \"{r.Name}\" giống nộp thuế — dự báo đã tính thuế còn nợ và thuế ước tính các kỳ sau; tắt một trong hai để không tính trùng.");
+        }
+        if (payroll)
+        {
+            var settings = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
+            var months = (await conn.QueryAsync<PayrollMonth>("""
+                select b.year as "Year", b.month as "Month", sum(l.net) as "Salary",
+                       sum(l.emp_si + l.co_si + l.emp_hi + l.co_hi + l.emp_ui + l.co_ui) as "Insurance", sum(l.co_union) as "Union",
+                       coalesce(max(pp.salary), 0) as "SalaryPaid", coalesce(max(pp.ins), 0) as "InsurancePaid", coalesce(max(pp.uni), 0) as "UnionPaid"
+                from payroll_batches b join payroll_batch_lines l on l.batch_id = b.id
+                left join lateral (
+                    select sum(p.amount) filter (where p.kind = 'salary') as salary, sum(p.amount) filter (where p.kind in ('si', 'hi', 'ui')) as ins,
+                           sum(p.amount) filter (where p.kind = 'union') as uni
+                    from payroll_payments p join vouchers v on v.id = p.voucher_id and v.status = 'posted'
+                    where p.company_id = b.company_id and p.year = b.year and p.month = b.month
+                ) pp on true
+                where b.company_id = @companyId
+                group by b.year, b.month order by b.year, b.month
+                """, new { companyId })).ToList();
+            items.AddRange(CashForecast.PayrollItems(months, asOf, horizon, settings.PayrollPayDay, overdue));
+            if (months.Count == 0) warnings.Add("Chưa có bảng lương nào — lương chưa vào dự báo (nhận bảng lương ở Tiền lương, hoặc khai khoản chi định kỳ).");
+            if (recurring)
+            {
+                var same = await conn.QueryAsync<string>("""
+                    select name from cash_recurring where company_id = @companyId and is_active and direction = 'out' and lower(name) like '%lương%'
+                    """, new { companyId });
+                foreach (var name in same)
+                    warnings.Add($"Khoản chi định kỳ \"{name}\" giống tiền lương — dự báo đã tính lương theo bảng lương; tắt một trong hai để không tính trùng.");
+            }
+        }
+        return (opening, items, warnings);
     }
 
     private static string Vnd(decimal v) => DebtSettlementEndpoints.Vnd(v);
