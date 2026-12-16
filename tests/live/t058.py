@@ -173,7 +173,7 @@ elif step == "shot":
 elif step == "clean":
     cid = st.get("cid")
     if cid:
-        print(sql(f"delete from assembly_orders where company_id = {cid}; delete from vouchers where company_id = {cid}; delete from item_boms where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
+        print(sql(f"delete from assembly_orders where company_id = {cid}; delete from vouchers where company_id = {cid}; delete from boms where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"),
           sql("select string_agg(voucher_type||count, ' ' order by voucher_type) from (select voucher_type, count(*) from vouchers group by 1) x"),
           sql("select count(*) from items"), sql("select count(*) from assembly_orders"))

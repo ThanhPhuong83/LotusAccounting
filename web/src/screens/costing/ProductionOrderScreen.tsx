@@ -22,7 +22,7 @@ type OrderRow = {
   planned: number; completed: number; percent: number; overdue: boolean; voucher_count: number;
 };
 type Line = { id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; note: string | null;
-  completed: number; remaining: number; has_norm: boolean };
+  completed: number; remaining: number; has_norm: boolean; bom_id: number | null; bom: string | null };
 type Material = { item_id: number; item_code: string; item_name: string; unit: string; norm_planned: number; norm_completed: number; issued: number;
   to_issue: number; over_norm: number; in_norm: boolean };
 type Completion = { id: number; line_id: number; completion_date: string; quantity: number; note: string | null; item_code: string; item_name: string; unit: string;
@@ -120,6 +120,7 @@ export function ProductionOrderScreen() {
     { key: 'quantity', title: 'SL kế hoạch', type: 'number', decimals: 3, width: 110, total: true },
     { key: 'completed', title: 'Đã hoàn thành', type: 'number', decimals: 3, width: 110, total: true },
     { key: 'remaining', title: 'Còn lại', type: 'number', decimals: 3, width: 110, total: true },
+    { key: 'bom', title: 'Định mức', width: 200 },
     { key: 'note', title: 'Ghi chú', width: 200 },
   ], []);
   const matCols = useMemo<Column<Material>[]>(() => [
@@ -295,7 +296,8 @@ export function ProductionOrderScreen() {
   );
 }
 
-type EditLine = { item_id: number | null; quantity: number | null; note: string };
+type EditLine = { item_id: number | null; quantity: number | null; note: string; bom_id: number | null };
+type BomOption = { id: number; product_id: number; code: string; name: string; kind: string; is_default: boolean };
 
 function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; prefill?: ProductionPrefill | null; onClose: () => void; onDone: (id: number) => void }) {
   const items = useCatalog('items');
@@ -307,8 +309,13 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
     job_id: row?.job_id ?? prefill?.job_id ?? null as number | null, warehouse_id: row?.warehouse_id ?? null as number | null,
     finished_warehouse_id: row?.finished_warehouse_id ?? null as number | null, description: row?.description ?? prefill?.description ?? '',
   });
-  const [lines, setLines] = useState<EditLine[]>(row?.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, note: l.note ?? '' }))
-    ?? prefill?.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, note: '' })) ?? [{ item_id: null, quantity: null, note: '' }]);
+  const [lines, setLines] = useState<EditLine[]>(row?.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, note: l.note ?? '', bom_id: l.bom_id }))
+    ?? prefill?.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, note: '', bom_id: null })) ?? [{ item_id: null, quantity: null, note: '', bom_id: null }]);
+  // Bộ định mức có bản hiệu lực tại ngày lệnh; chỉ hỏi khi sản phẩm có từ hai bộ.
+  const [boms, setBoms] = useState<BomOption[]>([]);
+  useEffect(() => { if (f.order_date) get<BomOption[]>('/boms/options', { date: f.order_date }).then(setBoms, () => undefined); }, [f.order_date]);
+  const bomsOf = (id: number | null) => boms.filter((b) => b.product_id === id);
+  const pickBom = lines.some((l) => bomsOf(l.item_id).length > 1 || l.bom_id);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const started = !!row && row.completions.length > 0;
@@ -331,7 +338,7 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
     setErr('');
     try {
       const body = { ...f, code: f.code.trim() || null, description: f.description || null,
-        lines: clean.map((l) => ({ item_id: l.item_id, quantity: l.quantity, note: l.note || null })) };
+        lines: clean.map((l) => ({ item_id: l.item_id, quantity: l.quantity, note: l.note || null, bom_id: l.bom_id })) };
       const r = row ? await put<{ id: number; code: string }>(`/production-orders/${row.id}`, body) : await post<{ id: number; code: string }>('/production-orders', body);
       toast(row ? 'Đã lưu lệnh sản xuất.' : `Đã lập lệnh ${r.code}.`);
       onDone(r.id);
@@ -345,7 +352,7 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
     <Dialog title={row ? `Lệnh sản xuất ${row.code}` : 'Thêm lệnh sản xuất'} onClose={onClose} width={820}
       footer={<>
         {err ? <div className="form-error grow">{err}</div>
-          : <span className="muted small grow">{started ? 'Lệnh đã báo hoàn thành: không đổi thành phẩm; số lượng sửa được nhưng không nhỏ hơn số đã hoàn thành.' : 'Định mức NVL lấy theo định mức hiện hành của thành phẩm lúc lưu.'}</span>}
+          : <span className="muted small grow">{started ? 'Lệnh đã báo hoàn thành: không đổi thành phẩm; số lượng sửa được nhưng không nhỏ hơn số đã hoàn thành.' : 'Định mức lấy theo bộ đã chọn, không chọn thì bộ mặc định có hiệu lực tại ngày lệnh.'}</span>}
         <button className="btn" onClick={onClose}>Huỷ</button>
         <button className="btn btn-primary" disabled={busy} onClick={save}>Lưu</button>
       </>}>
@@ -364,21 +371,26 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
         <label className="fld span3"><span>Diễn giải</span><input className="inp" value={f.description} maxLength={500} onChange={(e) => setF((x) => ({ ...x, description: e.target.value }))} /></label>
       </div>
       <table className="mini-table" style={{ marginTop: 10 }}>
-        <thead><tr><th style={{ width: 36 }}>#</th><th>Thành phẩm</th><th className="num" style={{ width: 150 }}>Số lượng</th><th>Ghi chú</th><th style={{ width: 36 }} /></tr></thead>
+        <thead><tr><th style={{ width: 36 }}>#</th><th>Thành phẩm</th><th className="num" style={{ width: 150 }}>Số lượng</th>{pickBom && <th style={{ width: 190 }}>Bộ định mức</th>}<th>Ghi chú</th><th style={{ width: 36 }} /></tr></thead>
         <tbody>
           {lines.map((l, i) => (
             <tr key={i}>
               <td>{i + 1}</td>
               <td><Combo value={l.item_id ? String(l.item_id) : null} options={itemOpts} disabled={started} dropdownWidth={420} placeholder="Gõ mã hoặc tên thành phẩm…"
-                onChange={(v) => setLine(i, { item_id: v ? Number(v) : null })} /></td>
+                onChange={(v) => setLine(i, { item_id: v ? Number(v) : null, bom_id: null })} /></td>
               <td><MoneyInput value={l.quantity} decimals={3} onChange={(v) => setLine(i, { quantity: v })} /></td>
+              {pickBom && <td><select className="inp" data-testid={`po-bom-${i}`} disabled={started} value={l.bom_id ?? ''} onChange={(e) => setLine(i, { bom_id: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">{row ? 'Giữ định mức đã chụp' : 'Mặc định'}</option>
+                {bomsOf(l.item_id).map((b) => <option key={b.id} value={b.id}>{b.code} · {b.name}{b.is_default ? ' (mặc định)' : b.kind === 'trial' ? ' (làm thử)' : ''}</option>)}
+                {l.bom_id && !bomsOf(l.item_id).some((b) => b.id === l.bom_id) && <option value={l.bom_id}>Bộ lúc lập lệnh (đã ngừng)</option>}
+              </select></td>}
               <td><input className="inp" value={l.note} onChange={(e) => setLine(i, { note: e.target.value })} /></td>
               <td>{!started && lines.length > 1 && <button className="icon-btn" onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}><Trash2 size={13} /></button>}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {!started && <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setLines((ls) => [...ls, { item_id: null, quantity: null, note: '' }])}><Plus size={13} /> Thêm dòng</button>}
+      {!started && <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setLines((ls) => [...ls, { item_id: null, quantity: null, note: '', bom_id: null }])}><Plus size={13} /> Thêm dòng</button>}
     </Dialog>
   );
 }

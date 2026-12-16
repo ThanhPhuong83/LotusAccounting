@@ -5,7 +5,10 @@
 
 ## Nhà máy lớn (người dùng 16/12: lõi ERP trước; MES, WMS, DMS để sau)
 - [x] Bật, tắt phân hệ theo đơn vị (262).
-- [ ] Kỹ thuật sản phẩm: phiên bản định mức, vật tư thay thế, sản phẩm phụ, duyệt thay đổi — tìm hiểu thực tế, gửi đề xuất, được duyệt mới làm.
+- [x] Kỹ thuật sản phẩm đợt 1: quản lý định mức (263), theo [đề xuất](docs/DE_XUAT_KY_THUAT_SAN_PHAM.md).
+- [ ] Đợt 2: vật tư thay thế, hao hụt cố định mỗi lệnh.
+- [ ] Đợt 3: phụ phẩm, phế liệu thu hồi; vật tư vượt mức bình thường (kế toán xác nhận).
+- [ ] Chờ người dùng: có nhập vật tư miễn thuế làm hàng xuất khẩu không, có thì làm bảng định mức thực tế cho hải quan.
 - [ ] Sau đó: kế hoạch tổng thể và lập lịch, nhiều nhà máy, chất lượng, phụ tùng và khuôn, nhận gia công.
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)

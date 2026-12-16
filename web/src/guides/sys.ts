@@ -53,6 +53,7 @@ Chọn phân hệ mà đơn vị đang làm việc dùng. Đơn vị chỉ làm 
 
 # Lưu ý
 ! Tắt Trợ lý AI, agent thì mọi agent và lịch hỏi đang bật cũng dừng. Bật lại phân hệ không tự bật lại agent: bật ở [[ai/agents]]. Màn [[ai/anomalies]] cũng ẩn theo.
+- Màn [[costing/boms]] còn khi bật một trong hai phân hệ Sản xuất, giá thành hoặc Kho nâng cao, vì lệnh lắp ráp cũng lấy định mức.
 ! Tắt Đơn hàng, báo giá thì không còn gợi ý đặt hàng và nhắc tồn dưới mức tối thiểu.
 - Chọn Tất cả thì phân hệ bổ sung ở bản sau cũng tự bật. Chọn danh sách riêng thì phân hệ mới ở trạng thái tắt.
 - Đơn vị mới: chọn gói ngay ở ô Phân hệ sử dụng khi thêm đơn vị ở [[sys/companies]].

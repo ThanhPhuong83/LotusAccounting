@@ -5,7 +5,8 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record ProductionLineInput(int ItemId, decimal Quantity, string? Note);
+/// <param name="BomId">Bộ định mức (263); null = bộ mặc định tại ngày lệnh; khi sửa lệnh null = giữ định mức đã chụp.</param>
+public sealed record ProductionLineInput(int ItemId, decimal Quantity, string? Note, int? BomId = null);
 public sealed record ProductionOrderInput(string? Code, DateTime OrderDate, DateTime? DueDate, int? JobId, int? WarehouseId, int? FinishedWarehouseId,
     string? Description, List<ProductionLineInput> Lines);
 public sealed record ProductionStatusInput(string Status);
@@ -25,7 +26,7 @@ public static class ProductionOrderEndpoints
     private sealed record Header(int Id, string Code, DateTime OrderDate, DateTime? DueDate, int? JobId, string? JobCode, string? JobName, int? WarehouseId,
         int? FinishedWarehouseId, string Status, string? Description);
     private sealed record LineRow(int Id, int OrderId, int LineNo, int ItemId, string ItemCode, string ItemName, string Unit, decimal Quantity, string? Note,
-        decimal Completed);
+        decimal Completed, int? BomId, string? Bom);
 
     private const string HeaderSql = """
         select o.id as "Id", o.code as "Code", o.order_date::timestamp as "OrderDate", o.due_date::timestamp as "DueDate", o.job_id as "JobId",
@@ -37,8 +38,9 @@ public static class ProductionOrderEndpoints
     private const string LinesSql = """
         select l.id as "Id", l.order_id as "OrderId", l.line_no as "LineNo", l.item_id as "ItemId", i.code as "ItemCode", i.name as "ItemName", i.unit as "Unit",
                l.quantity as "Quantity", l.note as "Note",
-               coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0) as "Completed"
-        from production_order_lines l join items i on i.id = l.item_id
+               coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0) as "Completed",
+               bv.bom_id as "BomId", b.code || ' · ' || b.name || ', bản ' || bv.version_no as "Bom"
+        from production_order_lines l join items i on i.id = l.item_id left join bom_versions bv on bv.id = l.bom_version_id left join boms b on b.id = bv.bom_id
         where l.order_id = any(@ids) order by l.order_id, l.line_no
         """;
 
@@ -119,10 +121,10 @@ public static class ProductionOrderEndpoints
                 """, new { id, code, d = i.OrderDate.Date, due = i.DueDate?.Date, i.JobId, i.WarehouseId, i.FinishedWarehouseId,
                     desc = Clean(i.Description), userId = ctx.UserId() }, tx);
             // Cùng thành phẩm, cùng thứ tự: sửa SL / ghi chú tại chỗ (giữ định mức đã chụp, báo hoàn thành theo dòng); SL không nhỏ hơn SL đã hoàn thành.
-            // Đổi / bỏ thành phẩm: chỉ khi chưa báo hoàn thành (lập lại dòng, chụp lại định mức hiện hành).
-            var oldLines = (await conn.QueryAsync<(int Id, int ItemId, string Code, decimal Completed)>("""
-                select l.id, l.item_id, i.code, coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0)
-                from production_order_lines l join items i on i.id = l.item_id where l.order_id = @id order by l.line_no
+            // Đổi / bỏ thành phẩm: chỉ khi chưa báo hoàn thành (lập lại dòng, chụp lại định mức).
+            var oldLines = (await conn.QueryAsync<(int Id, int ItemId, string Code, decimal Completed, int? BomId)>("""
+                select l.id, l.item_id, i.code, coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0), bv.bom_id
+                from production_order_lines l join items i on i.id = l.item_id left join bom_versions bv on bv.id = l.bom_version_id where l.order_id = @id order by l.line_no
                 """, new { id }, tx)).ToList();
             var sameItems = oldLines.Count == i.Lines.Count && oldLines.Zip(i.Lines).All(x => x.First.ItemId == x.Second.ItemId);
             if (sameItems)
@@ -132,6 +134,12 @@ public static class ProductionOrderEndpoints
                         throw new ErpException($"{old.Code}: số lượng không được nhỏ hơn số đã báo hoàn thành ({old.Completed:0.###}).");
                     await conn.ExecuteAsync("update production_order_lines set quantity = @q, note = @note where id = @lid",
                         new { q = decimal.Round(l.Quantity, 3), note = Clean(l.Note), lid = old.Id }, tx);
+                    // Chọn bộ định mức khác: chỉ khi chưa xuất vật tư, chưa báo hoàn thành.
+                    if (l.BomId is null || l.BomId == old.BomId) continue;
+                    if (old.Completed > 0) throw new ErpException($"{old.Code}: đã báo hoàn thành, không đổi bộ định mức được.");
+                    if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where production_order_id = @id and voucher_type = 'XK')", new { id }, tx))
+                        throw new ErpException($"{old.Code}: lệnh đã có phiếu xuất vật tư, không đổi bộ định mức được.");
+                    await SnapshotBomAsync(conn, tx, id, old.Id, await BomStore.ForOrderAsync(conn, tx, companyId, l.ItemId, l.BomId, i.OrderDate));
                 }
             else
             {
@@ -140,7 +148,7 @@ public static class ProductionOrderEndpoints
                 if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_operation_reports where order_id = @id)", new { id }, tx))
                     throw new ErpException("Lệnh đã có báo cáo công đoạn: không đổi / bỏ thành phẩm được (chỉ sửa số lượng; muốn đổi hãy xoá các báo cáo công đoạn trước).");
                 await conn.ExecuteAsync("delete from production_order_lines where order_id = @id", new { id }, tx);
-                await SaveLinesAsync(conn, tx, companyId, id, i.Lines);
+                await SaveLinesAsync(conn, tx, companyId, id, i.Lines, i.OrderDate);
             }
             await RoutingStore.ScheduleOrderAsync(conn, tx, companyId, id);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "production_orders", id, code);
@@ -314,7 +322,7 @@ public static class ProductionOrderEndpoints
             returning id
             """, new { companyId, code, d = i.OrderDate.Date, due = i.DueDate?.Date, i.JobId, i.WarehouseId, i.FinishedWarehouseId,
                 desc = Clean(i.Description), userId }, tx);
-        await SaveLinesAsync(conn, tx, companyId, id, i.Lines);
+        await SaveLinesAsync(conn, tx, companyId, id, i.Lines, i.OrderDate);
         await RoutingStore.ScheduleOrderAsync(conn, tx, companyId, id);
         await Audit.WriteAsync(conn, tx, companyId, userId, "create", "production_orders", id, code);
         return (id, code);
@@ -381,8 +389,17 @@ public static class ProductionOrderEndpoints
         return code;
     }
 
-    /// <summary>Lưu thành phẩm, chụp định mức NVL hiện hành (SL × (1 + hao hụt)) và quy trình công nghệ hiện hành (162).</summary>
-    private static async Task SaveLinesAsync(IDbConnection conn, IDbTransaction tx, int companyId, int orderId, List<ProductionLineInput> lines)
+    /// <summary>Chụp định mức NVL vào dòng lệnh (SL × (1 + hao hụt)) và ghi bản định mức đã dùng; thay định mức đã chụp trước đó.</summary>
+    internal static async Task SnapshotBomAsync(IDbConnection conn, IDbTransaction tx, int orderId, int lineId, List<BomNorm> norms)
+    {
+        await conn.ExecuteAsync("delete from production_order_materials where line_id = @lineId", new { lineId }, tx);
+        foreach (var b in norms)
+            await conn.ExecuteAsync("insert into production_order_materials(order_id, line_id, material_id, per_unit) values (@orderId, @lineId, @m, @p)", new { orderId, lineId, m = b.MaterialId, p = b.PerUnit }, tx);
+        await conn.ExecuteAsync("update production_order_lines set bom_version_id = @v where id = @lineId", new { lineId, v = norms.FirstOrDefault()?.VersionId }, tx);
+    }
+
+    /// <summary>Lưu thành phẩm, chụp định mức NVL hiệu lực tại ngày lệnh (263) và quy trình công nghệ hiện hành (162).</summary>
+    private static async Task SaveLinesAsync(IDbConnection conn, IDbTransaction tx, int companyId, int orderId, List<ProductionLineInput> lines, DateTime orderDate)
     {
         var n = 0;
         foreach (var l in lines)
@@ -390,11 +407,7 @@ public static class ProductionOrderEndpoints
             var lineId = await conn.ExecuteScalarAsync<int>("""
                 insert into production_order_lines(order_id, line_no, item_id, quantity, note) values (@orderId, @n, @ItemId, @q, @note) returning id
                 """, new { orderId, n = ++n, l.ItemId, q = decimal.Round(l.Quantity, 3), note = Clean(l.Note) }, tx);
-            var bom = await conn.QueryAsync<(int MaterialId, decimal Quantity, decimal LossRate)>(
-                "select material_id, quantity, loss_rate from item_boms where company_id = @companyId and product_id = @ItemId", new { companyId, l.ItemId }, tx);
-            foreach (var b in bom)
-                await conn.ExecuteAsync("insert into production_order_materials(order_id, line_id, material_id, per_unit) values (@orderId, @lineId, @m, @p)",
-                    new { orderId, lineId, m = b.MaterialId, p = ProductionOrders.PerUnit(b.Quantity, b.LossRate) }, tx);
+            await SnapshotBomAsync(conn, tx, orderId, lineId, await BomStore.ForOrderAsync(conn, tx, companyId, l.ItemId, l.BomId, orderDate));
             await RoutingStore.SnapshotAsync(conn, tx, companyId, orderId, lineId, l.ItemId);
         }
     }
@@ -453,7 +466,7 @@ public static class ProductionOrderEndpoints
             percent = ProductionOrders.Percent(qty), operations, operation_reports = reports,
             lines = lines.Select(l => new
             {
-                id = l.Id, line_no = l.LineNo, item_id = l.ItemId, item_code = l.ItemCode, item_name = l.ItemName, unit = l.Unit, quantity = l.Quantity, note = l.Note,
+                id = l.Id, line_no = l.LineNo, item_id = l.ItemId, item_code = l.ItemCode, item_name = l.ItemName, unit = l.Unit, quantity = l.Quantity, note = l.Note, bom_id = l.BomId, bom = l.Bom,
                 completed = l.Completed, remaining = Math.Max(0, l.Quantity - l.Completed), has_norm = norms.Any(n => n.LineId == l.Id),
             }),
             materials = mats.Select(m => new

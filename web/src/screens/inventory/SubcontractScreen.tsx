@@ -224,7 +224,7 @@ function OrderDialog({ id, onClose, onChanged }: { id: number | null; onClose: (
     setF({ ...f, lines });
     if (iid) {
       try {
-        const bom = await get<Norm[]>(`/subcontract/bom/${iid}`);
+        const bom = await get<Norm[]>(`/subcontract/bom/${iid}`, { date: f.order_date });
         setF((x) => ({ ...x, lines: x.lines.map((l, j) => (j === k ? { ...l, materials: bom } : l)) }));
       } catch (e) { setErr(errorText(e)); }
     }

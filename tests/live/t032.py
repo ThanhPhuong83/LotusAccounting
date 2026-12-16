@@ -127,8 +127,8 @@ if step == "run":
     call("PUT", f"/boms/{it['P2']}", {"lines": [{"material_id": it["M1"], "quantity": 1}]})
     b = call("GET", "/boms")
     check(len(b) == 3 and [x["gross_quantity"] for x in b if x["product_code"] == "P1" and x["material_code"] == "M1"] == [2.1], "3 dòng định mức, M1 cho P1 = 2 × 1,05")
-    call("PUT", f"/boms/{it['P2']}", {"lines": [{"material_id": it["M1"], "quantity": 1.2}]})
-    check(sql(f"select quantity from item_boms where product_id = {it['P2']}") == "1.200000", "sửa định mức = thay toàn bộ dòng")
+    call("PUT", f"/boms/{it['P2']}", {"reason": "Thử đổi", "lines": [{"material_id": it["M1"], "quantity": 1.2}]})
+    check(sql(f"select trim_scale(quantity) from bom_norms where product_id = {it['P2']}") == "1.2", "sửa định mức = thay toàn bộ dòng")
 
     # ---- NVL cần xuất
     ex = {r["item_code"]: (r["quantity"], r["on_hand"], r["shortage"]) for r in call("POST", "/boms/explode", {"warehouse_id": wh["K1"], "products": [{"item_id": it["P1"], "quantity": 10}, {"item_id": it["P2"], "quantity": 5}]})}
@@ -171,7 +171,7 @@ elif step == "clean":
         print(sql(f"delete from period_jobs where company_id = {cid}; delete from stocktakes where company_id = {cid}; delete from vouchers where company_id = {cid}; delete from orders where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"),
           sql("select string_agg(voucher_type||count, ' ' order by voucher_type) from (select voucher_type, count(*) from vouchers group by 1) x"),
-          sql("select count(*) from partners"), sql("select count(*) from orders"), sql("select count(*) from items"), sql("select count(*) from item_boms"),
+          sql("select count(*) from partners"), sql("select count(*) from orders"), sql("select count(*) from items"), sql("select count(*) from boms"),
           sql("select count(*) from period_jobs"))
     if cid and sql(f"select count(*) from companies where id = {cid}") == "0" and os.path.exists(SP):
         os.remove(SP)

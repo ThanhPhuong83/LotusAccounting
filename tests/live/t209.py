@@ -342,7 +342,7 @@ elif step == "clean":
                   f"delete from production_orders where company_id = {cid}; delete from routing_operations where company_id = {cid}; "
                   f"delete from work_centers where company_id = {cid}; delete from standard_costs where company_id = {cid}; "
                   f"delete from maintenance_orders where company_id = {cid}; delete from fixed_assets where company_id = {cid}; "
-                  f"delete from item_bom_history where company_id = {cid}; delete from item_boms where company_id = {cid}; "
+                  f"delete from boms where company_id = {cid}; "
                   f"delete from items where company_id = {cid}; delete from jobs where company_id = {cid}; delete from partners where company_id = {cid}; "
                   f"delete from audit_log where company_id = {cid}; delete from company_settings where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))

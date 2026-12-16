@@ -270,8 +270,7 @@ public static class TaxOtherEndpoints
     {
         var mats = (await conn.QueryAsync<MaterialRow>("""
             select i.id as "Id", i.code as "Code", i.name as "Name", i.unit as "Unit" from items i
-            where i.company_id = @companyId and (exists(select 1 from item_boms b where b.company_id = @companyId and b.material_id = i.id)
-                                                 or exists(select 1 from item_bom_history h where h.company_id = @companyId and h.material_id = i.id))
+            where i.company_id = @companyId and i.id in (select n.material_id from bom_norms n where n.company_id = @companyId and n.kind = 'production')
               and exists(select 1 from trade_lines l join vouchers v on v.id = l.voucher_id
                          where l.item_id = i.id and v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and l.excise_tax > 0
                            and v.posting_date <= @to::date)
@@ -297,11 +296,8 @@ public static class TaxOtherEndpoints
                    round(l.quantity * (case when v.price_only then 0 when v.voucher_type = 'TL' then -1 else 1 end) * b.quantity * (1 + b.loss_rate / 100), 6),
                    l.excise_tax <> 0
             from trade_lines l join vouchers v on v.id = l.voucher_id
-            -- Định mức có hiệu lực tại ngày bán (085: định mức đang dùng từ valid_from + các định mức cũ).
-            join (select product_id, material_id, quantity, loss_rate, valid_from, null::date as valid_to from item_boms where company_id = @companyId
-                  union all
-                  select product_id, material_id, quantity, loss_rate, valid_from, valid_to from item_bom_history where company_id = @companyId) b
-              on b.product_id = l.item_id and b.material_id = any(@ids)
+            -- Định mức mặc định có hiệu lực tại ngày bán (263).
+            join bom_norms b on b.company_id = @companyId and b.kind = 'production' and b.product_id = l.item_id and b.material_id = any(@ids)
              and (b.valid_from is null or b.valid_from <= v.posting_date) and (b.valid_to is null or b.valid_to >= v.posting_date)
             where v.company_id = @companyId and v.status = 'posted' and v.voucher_type in ('HD', 'TL') and v.posting_date <= @to::date
             """, new { companyId, ids, to }, tx)).Select(u => new ExciseDeductionRules.Use(u.MaterialId, u.ProductId, u.Date, u.Quantity, u.Taxed)).ToList();
@@ -314,10 +310,8 @@ public static class TaxOtherEndpoints
             """, new { companyId, ids, to }, tx)).Select(r => new ExciseDeductionRules.Return(r.MaterialId, r.Date, r.Quantity)).ToList();
         var productsOf = (await conn.QueryAsync<(int MaterialId, string Code)>("""
             select distinct b.material_id, i.code
-            from (select product_id, material_id from item_boms where company_id = @companyId
-                  union select product_id, material_id from item_bom_history where company_id = @companyId) b
-            join items i on i.id = b.product_id
-            where b.material_id = any(@ids) order by i.code
+            from bom_norms b join items i on i.id = b.product_id
+            where b.company_id = @companyId and b.kind = 'production' and b.material_id = any(@ids) order by i.code
             """, new { companyId, ids }, tx)).GroupBy(x => x.MaterialId).ToDictionary(g => g.Key, g => g.Select(x => x.Code).ToList());
         return (ExciseDeductionRules.Compute(receipts, uses, from, to, returns), mats, productsOf);
     }

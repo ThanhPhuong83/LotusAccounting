@@ -393,7 +393,7 @@ elif step == "clean":
                   f"delete from subcontract_transfers where order_id in (select id from subcontract_orders where company_id = {cid}); "
                   f"delete from qc_inspections where company_id = {cid}; "
                   f"delete from vouchers where company_id = {cid}; delete from subcontract_orders where company_id = {cid}; "
-                  f"delete from item_boms where company_id = {cid}; delete from warehouse_bins where company_id = {cid}; delete from items where company_id = {cid}; delete from warehouses where company_id = {cid}; "
+                  f"delete from boms where company_id = {cid}; delete from warehouse_bins where company_id = {cid}; delete from items where company_id = {cid}; delete from warehouses where company_id = {cid}; "
                   f"delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))
     if (not cid or sql(f"select count(*) from companies where id = {cid}") == "0") and os.path.exists(SP):

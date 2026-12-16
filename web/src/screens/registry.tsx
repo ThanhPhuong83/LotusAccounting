@@ -88,7 +88,8 @@ import { RebateScreen } from './trade/RebateScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
 import { CycleCountScreen } from './inventory/CycleCountScreen';
 import { BinMoveScreen, BinStockScreen } from './inventory/BinScreens';
-import { BomScreen, CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
+import { BomScreen } from './costing/BomScreen';
+import { CostHistoryScreen, MaterialPlanScreen, MaterialUsageScreen } from './costing/CostingExtraScreens';
 import { AssetCountScreen, AssetMovementScreen, AssetRegisterScreen, AssetUsageScreen, DepreciationByDepartmentScreen } from './assets/AssetExtraScreens';
 import { MaintenanceScreen } from './assets/MaintenanceScreen';
 import { CitScreen, NoInvoicePurchaseScreen, NonCashPaymentScreen, TaxCalendarScreen, VatReconcileScreen } from './tax/TaxExtraScreens';
@@ -455,7 +456,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'costing/wip-openings', title: 'Chi phí dở dang đầu kỳ', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'do dang dau ky 154 doi tuong tap hop chi phi cong trinh don hang hop dong khoan muc 621 622 623 627 so du ban dau', render: () => <CatalogScreen key="wip" spec={wipOpeningCatalog} /> },
   { key: 'costing/standard-costs', title: 'Giá thành định mức / kế hoạch', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'gia thanh dinh muc ke hoach ty le san pham khoan muc nvl nhan cong san xuat chung', render: () => <CatalogScreen key="stdcost" spec={standardCostCatalog} /> },
   { key: 'costing/cost-variance', title: 'So sánh giá thành thực tế với định mức', module: 'costing', group: 'Báo cáo', perm: 'report.view', keywords: 'chenh lech gia thanh thuc te dinh muc ke hoach vuot', render: () => <CostVarianceScreen /> },
-  { key: 'costing/boms', title: 'Định mức nguyên vật liệu', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'bom dinh muc vat tu thanh pham hao hut', render: () => <BomScreen /> },
+  { key: 'costing/boms', title: 'Định mức nguyên vật liệu', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'bom dinh muc vat tu thanh pham hao hut phien ban duyet cay cau truc noi dung ban ve', render: () => <BomScreen /> },
   { key: 'costing/period-end', title: 'Thực hiện cuối kỳ', module: 'costing', group: 'Cuối kỳ', perm: 'voucher.view', render: () => <PeriodEndScreen /> },
 
   { key: 'assets/fixed', title: 'Tài sản cố định', module: 'assets', group: 'Danh mục', perm: 'cat.view', keywords: 'tscd 211 nguyen gia', render: () => <CatalogScreen key="fixed" spec={assetCatalog('fixed')} /> },

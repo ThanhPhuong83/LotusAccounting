@@ -175,7 +175,7 @@ if step == "run":
 
     # ---- NVL thực tế so định mức: định mức theo ngày nhập, trừ NVL nhập lại
     call("PUT", f"/boms/{P}", {"lines": [{"material_id": M, "quantity": 2, "loss_rate": 0}]})
-    call("PUT", f"/boms/{P}", {"lines": [{"material_id": M, "quantity": 3, "loss_rate": 0}], "valid_from": "2026-06-16"})
+    call("PUT", f"/boms/{P}", {"reason": "Thử đổi", "lines": [{"material_id": M, "quantity": 3, "loss_rate": 0}], "valid_from": "2026-06-16"})
     tv("XK", "2026-06-01", [{"item_id": M, "quantity": 60}], "621")
     tv("NK", "2026-06-20", [{"item_id": M, "quantity": 5, "unit_price": 2000}], "621")
     tv("NK", "2026-06-10", [{"item_id": P, "quantity": 10, "unit_price": 5000}], "154")
@@ -210,7 +210,7 @@ elif step == "clean":
                   f"update vouchers set subcontract_order_id = null where company_id = {cid}; delete from subcontract_settlements where order_id in {so}; "
                   f"delete from subcontract_receipts where order_id in {so}; delete from subcontract_transfers where order_id in {so}",
                   f"delete from vouchers where company_id = {cid}; delete from subcontract_orders where company_id = {cid}; delete from item_openings where company_id = {cid}; delete from serials where company_id = {cid}",
-                  f"delete from item_boms where company_id = {cid}; delete from item_bom_history where company_id = {cid}; delete from items where company_id = {cid}; delete from warehouses where company_id = {cid}",
+                  f"delete from boms where company_id = {cid}; delete from items where company_id = {cid}; delete from warehouses where company_id = {cid}",
                   f"delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"):
             print(sql(q))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))

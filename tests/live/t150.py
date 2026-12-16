@@ -124,7 +124,7 @@ if step == "run":
     m = {x["item_code"]: x for x in d["materials"]}
     check((m["NVL1"]["norm_planned"], m["NVL2"]["norm_planned"], m["NVL1"]["to_issue"]) == (260, 100, 260), "định mức: NVL1 2,1 × 100 + 1 × 50 = 260, NVL2 100")
     # Đổi định mức sau khi lập lệnh: lệnh giữ định mức cũ.
-    call("PUT", f"/boms/{tp2}", {"lines": [{"material_id": n1, "quantity": 3, "loss_rate": 0, "note": None}]})
+    call("PUT", f"/boms/{tp2}", {"reason": "Thử đổi", "lines": [{"material_id": n1, "quantity": 3, "loss_rate": 0, "note": None}]})
     check({x["item_code"]: x["norm_planned"] for x in call("GET", f"/production-orders/{oid}")["materials"]}["NVL1"] == 260, "đổi định mức sau: lệnh giữ định mức đã chụp")
 
     # Xuất NVL theo lệnh (Nợ 621, vụ việc của lệnh), nhập lại 10 NVL1 thừa; phiếu mua hàng không gắn lệnh được.
@@ -186,8 +186,8 @@ elif step == "clean":
     cid = st.get("cid")
     if cid:
         print(sql(f"delete from period_jobs where company_id = {cid}; delete from stock_entries where company_id = {cid}; delete from vouchers where company_id = {cid}; "
-                  f"delete from production_orders where company_id = {cid}; delete from item_bom_history where company_id = {cid}; "
-                  f"delete from item_boms where company_id = {cid}; delete from items where company_id = {cid}; delete from jobs where company_id = {cid}; "
+                  f"delete from production_orders where company_id = {cid}; "
+                  f"delete from boms where company_id = {cid}; delete from items where company_id = {cid}; delete from jobs where company_id = {cid}; "
                   f"delete from partners where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))
     if (not cid or sql(f"select count(*) from companies where id = {cid}") == "0") and os.path.exists(SP):

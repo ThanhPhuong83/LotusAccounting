@@ -223,15 +223,8 @@ if step in ("run", "ui"):
     check(all(o["order_id"] is None for o in call("GET", f"/mrp/runs/{rid}")["orders"] if o["item_code"] == "CHAN"), "xoá đơn mua: lệnh dự kiến chưa chuyển")
 
     # 6) Định mức vòng lặp.
-    call("PUT", f"/boms/{van}", {"lines": [{"material_id": ban, "quantity": 1, "loss_rate": 0, "note": None}]})
-    code, msg = None, None
-    try:
-        urllib.request.urlopen(urllib.request.Request(B + "/mrp/runs", method="POST", headers=dict(H, **{"Content-Type": "application/json"}),
-                                                      data=json.dumps({"date": "2026-12-14", "to": "2027-02-28"}).encode()))
-    except urllib.error.HTTPError as ex:
-        code, msg = ex.code, json.loads(ex.read().decode())["message"]
-    check(code == 400 and msg.endswith(": BAN, MAT, VAN."), f"định mức vòng lặp: chỉ nêu mặt hàng trong vòng ({msg})")
-    call("PUT", f"/boms/{van}", {"lines": []})
+    msg = call("PUT", f"/boms/{van}", {"lines": [{"material_id": ban, "quantity": 1, "loss_rate": 0, "note": None}]}, expect=400)["message"]
+    check("VAN → BAN → MAT → VAN" in msg, f"định mức vòng lặp: chặn khi lưu, nêu đường đi ({msg})")
     if step == "ui":
         print("cid", cid, "run", r6["id"])
         sys.exit(0)
@@ -244,7 +237,7 @@ elif step == "clean":
     if cid:
         print(sql(f"delete from vouchers where company_id = {cid}; delete from mrp_runs where company_id = {cid}; delete from mrp_forecasts where company_id = {cid}; "
                   f"delete from production_orders where company_id = {cid}; delete from orders where company_id = {cid}; "
-                  f"delete from item_boms where company_id = {cid}; delete from items where company_id = {cid}; delete from partners where company_id = {cid}; "
+                  f"delete from boms where company_id = {cid}; delete from items where company_id = {cid}; delete from partners where company_id = {cid}; "
                   f"delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from partners"))
     if (not cid or sql(f"select count(*) from companies where id = {cid}") == "0") and os.path.exists(SP):

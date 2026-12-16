@@ -211,7 +211,7 @@ if step == "run":
     mo = call("POST", "/production-orders", {"code": None, "order_date": day(0), "due_date": day(3), "job_id": None, "warehouse_id": w3, "finished_warehouse_id": w2, "description": None, "lines": [{"item_id": a, "quantity": 7, "note": None}]})["id"]
     check(ck([(a, 15, w2, L1)], s1)["A"][2] == [] and ck([(a, 15, w2, L1)], s1, d=1)["A"][2] == [("CH1", 8, day(3))] and (end(b, w3), end(b, w2)) == (-18, 0), "lệnh sản xuất 7: tính vào kho thành phẩm, vật tư 14 trừ ở kho vật tư")
     call("POST", f"/production-orders/{mo}/completions", {"date": day(0), "lines": [{"line_id": call("GET", f"/production-orders/{mo}")["lines"][0]["id"], "quantity": 7, "note": None}]})
-    check(ck([(a, 15, w2, L1)], s1, d=0)["A"][2] == [], "đã báo hoàn thành, chưa nhập kho: tính vào kho thành phẩm"); sql(f"delete from production_orders where id = {mo}"); call("PUT", f"/boms/{a}", {"lines": []})
+    check(ck([(a, 15, w2, L1)], s1, d=0)["A"][2] == [], "đã báo hoàn thành, chưa nhập kho: tính vào kho thành phẩm"); sql(f"delete from production_orders where id = {mo}"); sql(f"delete from boms where product_id = {a}")
     sql(f"with o as (insert into subcontract_orders(company_id, order_no, order_date, due_date, partner_id, warehouse_id, finished_warehouse_id, wip_account) values ({cid}, 'GC1', '{day(0)}', '{day(4)}', {n1}, {w3}, {w2}, '154') returning id), "
         f"l as (insert into subcontract_order_lines(order_id, line_no, item_id, quantity) select id, 1, {a}, 7 from o returning id) insert into subcontract_order_materials(line_id, line_no, material_id, per_unit) select id, 1, {b}, 2 from l")
     check(ck([(a, 15, w2, L1)], s1, d=1)["A"][2] == [("CH1", 8, day(4))] and end(b, w3) == -18, "lệnh gia công: như lệnh sản xuất"); sql(f"delete from subcontract_orders where company_id = {cid}")
@@ -238,7 +238,7 @@ if step == "run":
     check(fig(r2, a) == fig(rs[2], a) and fig(r0, a)[0] == fig(rs[0], a)[0] + 2 + 5 and fig(r0, a)[1] == 7 + 3 + 6 + 9, f"chưa ghi kho: không tính vào kho, vẫn tính khi chạy mọi kho ({fig(r2, a)}, {fig(r0, a)})")
     check(all(t in msg for t in ("1 đơn bán", "1 đơn mua", "1 đề nghị mua", "1 mặt hàng có dự báo", "1 lệnh sản xuất chưa ghi kho vật tư", "1 lệnh sản xuất chưa ghi kho thành phẩm")) and not any("Chưa ghi kho" in w for w in r0["warnings"]), f"nêu khoản bị bỏ ra ({msg})")
     if len(sys.argv) <= 2 or sys.argv[2] != "mrp":
-        sql(f"delete from production_orders where id in ({m1}, {m2}); delete from mrp_forecasts where company_id = {cid}; delete from orders where company_id = {cid} and id in ({n0}, {q0}) or company_id = {cid} and kind = 'PR'"); call("PUT", f"/boms/{a}", {"lines": []})
+        sql(f"delete from production_orders where id in ({m1}, {m2}); delete from mrp_forecasts where company_id = {cid}; delete from orders where company_id = {cid} and id in ({n0}, {q0}) or company_id = {cid} and kind = 'PR'"); sql(f"delete from boms where product_id = {a}")
     else:
         print("CID", cid, "— Enter để kết thúc", flush=True); sys.stdin.readline(); sys.exit()
     ol = {l["item_code"]: l["id"] for l in call("GET", f"/orders/{s1}")["lines"]}

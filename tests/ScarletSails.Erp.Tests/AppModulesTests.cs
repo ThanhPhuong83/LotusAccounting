@@ -63,6 +63,11 @@ public class AppModulesTests
         on = AppModules.Normalize(["production"]);
         Assert.Null(AppModules.Hides(on, "costing/run"));
         Assert.Equal("planning", AppModules.Hides(on, "costing/mrp")!.Code);
+        // Định mức dùng chung: lắp ráp (Kho nâng cao) cũng cần; tắt cả hai mới ẩn.
+        Assert.Null(AppModules.Hides(on, "costing/boms"));
+        Assert.Null(AppModules.Hides(AppModules.OfPackage("trade"), "costing/boms"));
+        Assert.Null(AppModules.Blocks(AppModules.OfPackage("trade"), "PUT", "/api/boms/5"));
+        Assert.Equal("production", AppModules.Hides(AppModules.OfPackage("basic"), "costing/boms")!.Code);
         // Chi phí theo đơn hàng cần phân hệ Đơn hàng.
         Assert.Equal("orders", AppModules.Hides(on, "costing/order-costing")!.Code);
     }

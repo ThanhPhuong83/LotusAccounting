@@ -143,7 +143,7 @@ export function AssemblyScreen() {
   async function fillBom(e: Edit) {
     if (!e.product_id) { toast('Chọn hàng trước.', 'error'); return; }
     try {
-      const b = await get<{ item_id: number; quantity: number }[]>(`/assembly-orders/bom/${e.product_id}?quantity=${e.quantity ?? 1}`);
+      const b = await get<{ item_id: number; quantity: number }[]>(`/assembly-orders/bom/${e.product_id}?quantity=${e.quantity ?? 1}&date=${e.order_date}`);
       if (!b.length) { toast('Mặt hàng chưa có định mức — khai báo ở Giá thành › Định mức nguyên vật liệu, hoặc nhập dòng linh kiện.', 'error'); return; }
       setEdit({ ...e, lines: b.map((x) => ({ item_id: x.item_id, quantity: x.quantity, warehouse_id: e.warehouse_id, source_line_id: null, source_opening_id: null,
         bin_id: bs.suggest(x.item_id, e.warehouse_id, e.kind === 'disassemble'), serials: [] })) });

@@ -33,13 +33,13 @@ public static class AppModules
             ["/warranty-claims", "/service-contracts"], [], Any("warranty_claims", "service_contracts"), "phiếu dịch vụ hoặc hợp đồng dịch vụ"),
         new("stock-plus", "Kho nâng cao", "Vị trí trong kho, lô, hạn dùng, serial, kiểm kê luân phiên, thu hồi sản phẩm, lắp ráp",
             ["inventory/bins", "inventory/bin-import", "inventory/bin-moves", "inventory/bin-stock", "inventory/lot-trace", "inventory/lot-expiry", "inventory/recalls", "inventory/serials", "sales/serials", "inventory/cycle-count", "inventory/assembly"],
-            ["/warehouse-bins", "/bin-moves", "/cycle-count", "/assembly-orders", "/lots", "/import/warehouse-bins", "/import/bin-placements"], [],
+            ["/warehouse-bins", "/bin-moves", "/cycle-count", "/assembly-orders", "/boms", "/lots", "/import/warehouse-bins", "/import/bin-placements"], [],
             Any("warehouse_bins", "assembly_orders", "lot_recalls", "abc_runs", "items where company_id = @companyId and (track_lot or track_expiry or track_serial)"), "vị trí kho, mặt hàng theo dõi lô / hạn dùng / serial, lệnh lắp ráp, hồ sơ thu hồi hoặc phân loại ABC"),
         new("assets", "Tài sản, công cụ dụng cụ", "Thẻ tài sản, khấu hao, phân bổ, kiểm kê, sổ tài sản", ["assets/"], ["/assets", "/asset-counts", "/import/assets"], [], Any("fixed_assets", "asset_counts"), "thẻ tài sản, công cụ dụng cụ"),
         new("maintenance", "Bảo trì thiết bị", "Kế hoạch, lệnh bảo trì máy móc của đơn vị", ["assets/maintenance"], ["/maintenance"], ["assets"], Any("maintenance_plans", "maintenance_orders", "asset_meter_readings"), "kế hoạch, lệnh bảo trì hoặc chỉ số máy"),
         new("production", "Sản xuất, giá thành", "Định mức, lệnh sản xuất, gia công ngoài, tính giá thành", ["costing/", "inventory/production-orders", "inventory/subcontract"],
             ["/production-orders", "/costing", "/boms", "/subcontract", "/wip-openings", "/standard-costs"], [],
-            Any("production_orders", "subcontract_orders", "item_boms", "wip_openings", "standard_costs", "period_jobs where company_id = @companyId and job = 'costing'"), "định mức, lệnh sản xuất, lệnh gia công, giá thành định mức hoặc kỳ đã tính giá thành"),
+            Any("production_orders", "subcontract_orders", "boms", "wip_openings", "standard_costs", "period_jobs where company_id = @companyId and job = 'costing'"), "định mức, lệnh sản xuất, lệnh gia công, giá thành định mức hoặc kỳ đã tính giá thành"),
         new("planning", "Hoạch định vật tư, công đoạn", "MRP, dự báo nhu cầu, trung tâm công việc, quy trình công nghệ, tải năng lực", ["costing/mrp", "costing/mrp-forecasts", "costing/operations", "purchase/mrp"],
             ["/mrp", "/mrp-forecasts", "/work-centers", "/routings", "/production-ops"], ["production"], Any("mrp_runs", "mrp_forecasts", "work_centers", "routing_operations"), "lần chạy hoạch định, dự báo, trung tâm công việc hoặc quy trình công nghệ"),
         new("quality", "Kiểm tra chất lượng", "Kế hoạch kiểm, phiếu kiểm hàng nhập và thành phẩm, xử lý hàng không đạt", ["inventory/quality"], ["/qc"], [],
@@ -60,6 +60,9 @@ public static class AppModules
     /// <summary>Màn cần thêm phân hệ khác mới có số liệu.</summary>
     private static readonly Dictionary<string, string> AlsoNeeds = new() { ["costing/order-costing"] = Orders, ["project/construction"] = "contracts" };
 
+    /// <summary>Màn dùng chung: phân hệ chứa nó tắt nhưng phân hệ ghi ở đây bật thì vẫn dùng. Định mức: lệnh lắp ráp (Kho nâng cao) lấy linh kiện từ đó.</summary>
+    private static readonly Dictionary<string, string> AlsoIn = new() { ["costing/boms"] = "stock-plus" };
+
     public static readonly (string Code, string Name, string[] Modules)[] Packages =
     [
         ("basic", "Kế toán + Kho", ["assets"]),
@@ -77,7 +80,7 @@ public static class AppModules
 
     /// <summary>Phân hệ đang tắt làm ẩn màn này; null = được dùng.</summary>
     public static AppModule? Hides(string[]? enabled, string screen)
-        => enabled is null ? null
+        => enabled is null || AlsoIn.TryGetValue(screen, out var shared) && enabled.Contains(shared) ? null
             : OfScreen(screen) is { } m && !enabled.Contains(m) ? Get(m) : AlsoNeeds.TryGetValue(screen, out var n) && !enabled.Contains(n) ? Get(n) : null;
 
     /// <summary>
@@ -88,7 +91,7 @@ public static class AppModules
     {
         if (enabled is null) return ([], []);
         var hidden = All.Where(m => !enabled.Contains(m.Code)).SelectMany(m => m.Screens).Concat(AlsoNeeds.Where(x => !enabled.Contains(x.Value)).Select(x => x.Key)).Distinct().ToArray();
-        var shown = All.Where(m => enabled.Contains(m.Code)).SelectMany(m => m.Screens).Where(s => !s.EndsWith('/') && !hidden.Contains(s) && hidden.Any(h => h.EndsWith('/') && s.StartsWith(h, StringComparison.Ordinal))).ToArray();
+        var shown = All.Where(m => enabled.Contains(m.Code)).SelectMany(m => m.Screens).Concat(AlsoIn.Where(x => enabled.Contains(x.Value)).Select(x => x.Key)).Where(s => !s.EndsWith('/') && !hidden.Contains(s) && hidden.Any(h => h.EndsWith('/') && s.StartsWith(h, StringComparison.Ordinal))).ToArray();
         return (hidden, shown);
     }
 

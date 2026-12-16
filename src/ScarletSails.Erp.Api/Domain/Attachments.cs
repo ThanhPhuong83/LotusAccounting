@@ -57,14 +57,18 @@ public static class AttachmentOwners
         "exists(select 1 from fiscal_periods f where f.company_id = {0}.company_id and f.year = {0}.year and f.month = {0}.month and f.is_locked)",
         "Kỳ đã khoá sổ — chỉ xem tệp của việc khoá sổ.");
 
-    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection, CloseTask];
+    /// <summary>Bộ định mức (263): bản vẽ, quy cách, hướng dẫn kỹ thuật.</summary>
+    public static readonly AttachmentOwner Bom = new("bom", "boms/sets", "bom_id", "boms", "bộ định mức", Perm.CatView, Perm.CatEdit,
+        "'Định mức ' || (select i.code from items i where i.id = {0}.product_id) || ' · ' || {0}.code");
+
+    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection, CloseTask, Bom];
 
     public static AttachmentOwner ByKind(string kind)
         => All.FirstOrDefault(o => o.Kind == kind) ?? throw new ErpException("Loại chủ tệp đính kèm không hợp lệ.");
 
     /// <summary>Chủ của một tệp theo các cột khoá ngoại (đúng một cột có giá trị — ràng buộc attachments_one_owner).</summary>
     public static (AttachmentOwner Owner, long Id) Of(long? voucherId, int? orderId, int? assetId, int? loanId, int? partnerId, int? cashRequestId = null,
-        int? jobId = null, int? qcInspectionId = null, int? closeTaskId = null)
+        int? jobId = null, int? qcInspectionId = null, int? closeTaskId = null, int? bomId = null)
         => voucherId is long v ? (Voucher, v)
          : orderId is int o ? (Order, o)
          : assetId is int a ? (Asset, a)
@@ -74,6 +78,7 @@ public static class AttachmentOwners
          : jobId is int j ? (Job, j)
          : qcInspectionId is int q ? (QcInspection, q)
          : closeTaskId is int ct ? (CloseTask, ct)
+         : bomId is int b ? (Bom, b)
          : throw new ErpException("Tệp đính kèm không có chủ.");
 
     /// <summary>SQL loại chủ của dòng attachments (bí danh {alias}) — dùng cho thống kê dung lượng.</summary>

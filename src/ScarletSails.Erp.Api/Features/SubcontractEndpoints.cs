@@ -255,11 +255,13 @@ public static class SubcontractEndpoints
             from items where company_id = @companyId and id = any(@ids)
             """, new { companyId, ids = ids.Distinct().ToArray() }, tx)).ToDictionary(x => x.Id);
 
-    private static async Task<List<(int MaterialId, decimal PerUnit)>> BomAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int productId)
-        => (await conn.QueryAsync<(int MaterialId, decimal Quantity, decimal LossRate)>(
-                "select material_id, quantity, loss_rate from item_boms where company_id = @companyId and product_id = @productId order by id",
-                new { companyId, productId }, tx))
-            .GroupBy(b => b.MaterialId).Select(g => (g.Key, g.Sum(b => ProductionOrders.PerUnit(b.Quantity, b.LossRate)))).Where(x => x.Item2 > 0).ToList();
+    /// <summary>Định mức gia công ngoài của sản phẩm tại ngày lệnh (263); chưa khai thì dùng định mức sản xuất.</summary>
+    private static async Task<List<(int MaterialId, decimal PerUnit)>> BomAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int productId, DateTime date)
+    {
+        var norms = await BomStore.DefaultAsync(conn, tx, companyId, date, [productId], "subcontract");
+        if (norms.Count == 0) norms = await BomStore.DefaultAsync(conn, tx, companyId, date, [productId]);
+        return norms.Select(n => (n.MaterialId, n.PerUnit)).Where(x => x.PerUnit > 0).ToList();
+    }
 
     private static Task EnsureOpen(OrderRow o)
         => o.Status == "open" ? Task.CompletedTask
@@ -300,11 +302,11 @@ public static class SubcontractEndpoints
         }).RequirePerm(Perm.SysAdmin);
 
         // ---------------- định mức NVL theo mặt hàng
-        g.MapGet("/bom/{productId:int}", async (HttpContext ctx, Db db, int productId) =>
+        g.MapGet("/bom/{productId:int}", async (HttpContext ctx, Db db, int productId, DateTime? date) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            var bom = await BomAsync(conn, null, companyId, productId);
+            var bom = await BomAsync(conn, null, companyId, productId, date ?? DateTime.Today);
             var items = await ItemsAsync(conn, null, companyId, bom.Select(b => b.MaterialId));
             return Results.Ok(bom.Select(b => new
             {
@@ -864,7 +866,7 @@ public static class SubcontractEndpoints
                 if (l.Quantity < got) throw new ErpException($"{row}: số lượng đặt {l.Quantity:0.###} nhỏ hơn đã nhận {got:0.###}.");
             }
             var mats = l.Materials is null
-                ? await BomAsync(conn, tx, companyId, l.ItemId)
+                ? await BomAsync(conn, tx, companyId, l.ItemId, i.OrderDate)
                 : l.Materials.Where(m => m.PerUnit != 0).Select(m => (m.MaterialId, m.PerUnit)).ToList();
             var mItems = mats.Count == 0 ? items : await ItemsAsync(conn, tx, companyId, mats.Select(m => m.MaterialId));
             foreach (var (m, per) in mats)

@@ -468,6 +468,19 @@ public static class TodoEndpoints
         });
 
         // Công đoạn sản xuất (162): công đoạn quá ngày kết thúc theo lịch chưa xong; trung tâm quá tải trong số ngày xét (tuỳ chọn năng lực).
+        // Định mức chờ duyệt, bị trả lại (263).
+        await Try("bom-approval", async () =>
+        {
+            var (wait, back) = await conn.QuerySingleAsync<(int, int)>("""
+                select (count(*) filter (where v.reject_note is null))::int, (count(*) filter (where v.reject_note is not null))::int
+                from bom_versions v where v.company_id = @companyId and v.status = 'draft'
+                """, new { companyId });
+            if (wait > 0)
+                items.Add(new("bom-approve", "warn", $"{wait} định mức chờ duyệt", "Xem thay đổi so với bản đang dùng rồi duyệt hoặc trả lại.", wait, null, "costing/boms"));
+            if (back > 0)
+                items.Add(new("bom-rejected", "warn", $"{back} định mức bị trả lại", "Xem lý do, sửa và lưu lại để gửi duyệt.", back, null, "costing/boms"));
+        });
+
         await Try("production-ops", async () =>
         {
             var late = await conn.QuerySingleAsync<(int Count, DateTime? Oldest)>("""

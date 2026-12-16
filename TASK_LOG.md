@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 16/12/2026 — Quản lý định mức: nhiều bộ, có ngày áp dụng, lý do và duyệt (263)
+- CSDL: `263_bom_versions.sql` — `boms`, `bom_versions`, `bom_lines`, `bom_defaults`, view `bom_norms`; chuyển hết `item_boms`, `item_bom_history` sang rồi bỏ hai bảng này; `production_order_lines.bom_version_id`; `company_settings.bom_approval`; `attachments.bom_id`.
+- `BomEndpoints` (API `/boms`), `BomStore` (đọc định mức theo ngày), `Domain/Boms.cs` (ngày bắt đầu, lặp vòng, cây, nơi dùng). Bỏ `GET /boms/{id}/history`, thay bằng `/boms/{id}/sets`.
+- Nơi dùng đã chuyển sang `bom_norms`: lệnh sản xuất, tính NVL cần xuất, hoạch định (theo ngày bắt đầu của lệnh dự kiến), gợi ý đặt hàng, gia công ngoài, lắp ráp, NVL so định mức, khấu trừ TTĐB.
+- Màn Định mức mở cả khi chỉ bật Kho nâng cao (`AppModules.AlsoIn`). Quyền mới `bom.approve`. SL cho 1 sản phẩm giữ 10 số lẻ.
+- Web: `screens/costing/BomScreen.tsx`; sửa ProductionOrderScreen, CostingExtraScreens, Attachments.
+- Kiểm thử: BomsTests, AppModulesTests, t320, ui/erp-330; hồi quy 40 bài có dùng định mức, sản xuất, hoạch định, kho, tệp đính kèm: đạt hết.
+
 ## 16/12/2026 — Phân hệ sử dụng: bật, tắt theo từng đơn vị (262)
 - CSDL: `262_company_modules.sql` (`companies.modules`, null = dùng tất cả).
 - `Domain/AppModules.cs`: khai 17 phân hệ (màn, đường dẫn ghi, phụ thuộc, câu kiểm số liệu), ba gói. `ModuleEndpoints`: GET / PUT `/system/modules`, chỉ quản trị hệ thống, ghi nhật ký.

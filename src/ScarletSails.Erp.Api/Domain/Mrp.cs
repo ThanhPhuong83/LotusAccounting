@@ -5,8 +5,8 @@ namespace ScarletSails.Erp.Api.Domain;
 /// <summary>Thông số hoạch định của mặt hàng: tồn tại ngày tính, tồn an toàn, thời gian mua / sản xuất, SL đặt tối thiểu, bội số đặt, sản xuất hay mua.</summary>
 public sealed record MrpItem(int ItemId, string Code, decimal OnHand, decimal SafetyStock, int LeadTimeDays, decimal MinOrderQty, decimal OrderMultiple, bool Make);
 
-/// <summary>Định mức: SL NVL cho 1 thành phẩm (đã gồm hao hụt).</summary>
-public sealed record MrpBom(int ProductId, int MaterialId, decimal PerUnit);
+/// <summary>Định mức: SL NVL cho 1 thành phẩm (đã gồm hao hụt), hiệu lực From – To (null = không giới hạn, 263).</summary>
+public sealed record MrpBom(int ProductId, int MaterialId, decimal PerUnit, DateTime? From = null, DateTime? To = null);
 
 /// <summary>
 /// Một luồng hàng theo ngày: nhu cầu (cần xuất) hoặc nguồn đã có (sẽ nhập); Quantity luôn dương.
@@ -155,7 +155,8 @@ public static class Mrp
                 count++;
                 lines.Add(new MrpLine(need, "PLAN", it.Make ? "Lệnh sản xuất dự kiến" : "Mua dự kiến", 0, qty, balance, seq));
                 if (!it.Make) return;
-                foreach (var m in materials[it.ItemId])
+                // Định mức có hiệu lực vào ngày bắt đầu sản xuất.
+                foreach (var m in materials[it.ItemId].Where(m => (m.From is null || m.From <= release) && (m.To is null || m.To >= release)))
                 {
                     var q = R3(qty * m.PerUnit);
                     if (q <= 0) continue;

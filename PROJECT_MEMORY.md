@@ -326,9 +326,10 @@ Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công n�
   thiếu (danh sách, màn) tính theo chênh lệch ròng của mặt hàng. Biên bản không theo vị trí giữ nguyên hành vi cũ (bin_id null).
 - **Quyền theo phiên**: claim `perm` / `adm` lấy từ CSDL qua `SessionGuard.CheckAsync` (giữ 15 giây), không tin quyền trong token; chỗ nào đổi vai trò / quyền phải gọi `InvalidateAll()`.
 - **Phân hệ bật / tắt theo đơn vị (262)**: màn mới, nhóm API ghi mới của một phân hệ phải khai vào `Domain/AppModules.cs` (`AppModulesTests` kiểm mã màn, đường dẫn có thật). Phân hệ làm thêm khai mục mới, kèm câu kiểm số liệu; ô nhập, nút của phân hệ đặt ở màn khác thì bọc `moduleOn(...)` / `module:` trên ô. Đường ghi không đi qua API của phân hệ (agent, HRM, hoạch định) gọi `ModuleEndpoints.EnsureOnAsync`. Màn không khai = phần lõi, luôn bật.
+- **Định mức (263)**: cần định mức thì đọc `BomStore.DefaultAsync` hoặc view `bom_norms` với điều kiện ngày (`BomStore.At`), không đọc thẳng `bom_lines`. Không sửa bản đã lưu: đổi là thêm bản mới, bản bị thay thành `replaced`. Bộ mặc định theo ngày ở `bom_defaults`, không sửa lùi để số liệu kỳ trước không đổi. Lệnh sản xuất chụp định mức qua `SnapshotBomAsync`.
 - **Agent lập chứng từ (261)**: agent mới lập chứng từ thì gọi `AgentVouchers.RecordAsync` ngay sau khi lưu để đo được tỷ lệ phải sửa.
 - **MRP (147)**: kết quả lưu ảnh chụp (`mrp_runs.result` JSON) — không tự cập nhật khi chứng từ đổi; lệnh dự kiến "đã lập" chỉ theo `order_id` /
-  `production_order_id` (FK set null). Tồn an toàn = `items.min_stock` (tuỳ chọn khi chạy). Định mức dùng `item_boms` hiện hành (không theo thời kỳ). Còn phải giao / nhận
+  `production_order_id` (FK set null). Tồn an toàn = `items.min_stock` (tuỳ chọn khi chạy). Định mức lấy theo ngày bắt đầu của lệnh dự kiến (263). Còn phải giao / nhận
   của đơn chỉ tính chứng từ ĐÃ GHI SỔ (khác màn đơn hàng — tính cả nháp). Thành phẩm báo hoàn thành coi là "chưa nhập kho" nếu tháng hoàn thành sau tháng tính giá
   thành gần nhất (chưa tính lần nào: tháng ngày tính và tháng trước). Nguồn mới của MRP (vd đơn sản xuất ngoài…) thêm ở `MrpEndpoints.ComputeAsync`,
   điền `MrpFlow.Warehouse`: chạy theo kho chỉ giữ luồng ghi đúng kho, luồng trống kho chỉ thuộc lần chạy mọi kho và phải nêu ở cảnh báo.
@@ -630,7 +631,7 @@ Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công n�
 - Kiểm kê tài sản lọc theo bộ phận HIỆN TẠI của tài sản (fixed_assets.department), không theo bộ phận tại ngày kiểm kê.
 
 ## Giá thành bổ sung (08/12/2026)
-- Định mức NVL `item_boms` chỉ dùng cho kế hoạch xuất và so sánh; KHÔNG tham gia tính giá thành (giá thành vẫn phân bổ theo hệ số / định mức giá trị).
+- Định mức NVL (view `bom_norms`) chỉ dùng cho kế hoạch xuất và so sánh; KHÔNG tham gia tính giá thành (giá thành vẫn phân bổ theo hệ số / định mức giá trị).
 - So sánh NVL lấy thực tế = XK header 621%, thành phẩm = NK header 154% (cả phiếu do Tính giá thành lập) trong kỳ.
 - Giá thành qua các kỳ đọc `period_jobs.detail` (JSON lưu lúc chạy) — tháng chạy lại thì số mới thay số cũ.
 

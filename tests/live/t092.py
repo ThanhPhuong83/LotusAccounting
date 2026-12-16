@@ -232,8 +232,8 @@ if step == "run":
           "trả lại không theo dòng gốc: còn lại bớt 20 lít + TTĐB bình quân (lô còn lại cùng đơn giá TTĐB → số khấu trừ tháng 5 không đổi)")
 
     # Định mức theo thời kỳ (085): từ 01/06 mỗi chai 0,5 lít (+25% hao hụt) thay 0,4 — tháng 3, 5 không đổi, không cảnh báo lệch bút toán đã lập.
-    call("PUT", f"/boms/{sp}", {"lines": [{"material_id": nl, "quantity": 0.5, "loss_rate": 25, "note": None}], "valid_from": "2026-06-01"})
-    e = call("PUT", f"/boms/{sp}", {"lines": [{"material_id": nl, "quantity": 0.5, "loss_rate": 25, "note": None}], "valid_from": "2026-05-15"}, expect=400)
+    call("PUT", f"/boms/{sp}", {"reason": "Thử đổi", "lines": [{"material_id": nl, "quantity": 0.5, "loss_rate": 25, "note": None}], "valid_from": "2026-06-01"})
+    e = call("PUT", f"/boms/{sp}", {"reason": "Thử đổi", "lines": [{"material_id": nl, "quantity": 0.5, "loss_rate": 25, "note": None}], "valid_from": "2026-05-15"}, expect=400)
     check("sau 01/06/2026" in e["message"], f"không lùi về trước định mức đang dùng ({e['message']})")
     e3 = excise("2026-03-01", "2026-03-31")
     check(f(e3["total_deductible"]) == 1800000 and not e3["warnings"], f"đổi định mức từ 01/06: tháng 3 vẫn 1.800.000, không cảnh báo ({e3['warnings']})")
@@ -241,13 +241,14 @@ if step == "run":
     tv("HD", "2026-06-10", kh, [ln(sp, 10, 1650000)], "131")
     e6 = excise("2026-06-01", "2026-06-30")["materials"][0]
     check(f(e6["used_qty"]) == 6.25 and f(e6["deductible"]) == 625000, f"tháng 6: 10 chai × 0,625 lít = 6,25 lít × 100.000 ({e6['used_qty']}, {e6['deductible']})")
-    h = call("GET", f"/boms/{sp}/history")
+    old = lambda: [v for v in call("GET", f"/boms/{sp}/sets")["versions"] if v["status"] == "active" and v["valid_to"]]
+    h = old()
     cur = [x for x in call("GET", f"/boms?productId={sp}")]
-    check(len(h) == 1 and h[0]["valid_from"] is None and h[0]["valid_to"].startswith("2026-05-31") and f(h[0]["quantity"]) == 0.4
+    check(len(h) == 1 and h[0]["valid_from"] is None and h[0]["valid_to"].startswith("2026-05-31") and f(next(l for l in call("GET", f"/boms/{sp}/sets")["lines"] if l["version_id"] == h[0]["id"])["quantity"]) == 0.4
           and cur[0]["valid_from"].startswith("2026-06-01"), f"định mức cũ lưu đến 31/05, định mức đang dùng từ 01/06 ({h}, {cur[0]['valid_from']})")
     # Sửa định mức đang dùng (không ngày): giữ ngày bắt đầu 01/06, tháng 5 không đổi.
-    call("PUT", f"/boms/{sp}", {"lines": [{"material_id": nl, "quantity": 0.6, "loss_rate": 25, "note": None}]})
-    check(call("GET", f"/boms?productId={sp}")[0]["valid_from"].startswith("2026-06-01") and len(call("GET", f"/boms/{sp}/history")) == 1
+    call("PUT", f"/boms/{sp}", {"reason": "Thử đổi", "lines": [{"material_id": nl, "quantity": 0.6, "loss_rate": 25, "note": None}]})
+    check(call("GET", f"/boms?productId={sp}")[0]["valid_from"].startswith("2026-06-01") and len(old()) == 1
           and f(excise("2026-05-01", "2026-05-31")["total_deductible"]) == 1000000 and f(excise("2026-06-01", "2026-06-30")["materials"][0]["used_qty"]) == 7.5,
           "sửa định mức đang dùng: giữ từ 01/06, tháng 6 theo số mới 7,5 lít, tháng 5 không đổi")
 

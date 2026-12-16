@@ -27,7 +27,7 @@ public static class ProductionOrders
         return mode == "last" ? (act.Cost is null ? std : act) : (std.Cost is null ? act : std);
     }
 
-    public static decimal PerUnit(decimal bomQuantity, decimal lossRate) => decimal.Round(bomQuantity * (1 + lossRate / 100), 6, MidpointRounding.AwayFromZero);
+    public static decimal PerUnit(decimal bomQuantity, decimal lossRate) => decimal.Round(bomQuantity * (1 + lossRate / 100), 10, MidpointRounding.AwayFromZero);
 
     public static List<OrderMaterial> Materials(IReadOnlyCollection<OrderLineQty> lines, IReadOnlyCollection<OrderNorm> norms,
         IReadOnlyDictionary<int, decimal> issued)

@@ -369,9 +369,10 @@ public static class MrpEndpoints
         }
 
         // Mặt hàng cần xét: có nhu cầu / nguồn, có tồn an toàn, và NVL (nhiều cấp) của chúng.
-        var bom = (await conn.QueryAsync<(int ProductId, int MaterialId, decimal Quantity, decimal LossRate)>(
-            "select product_id, material_id, quantity, loss_rate from item_boms where company_id = @companyId", p, tx))
-            .Select(b => new MrpBom(b.ProductId, b.MaterialId, ProductionOrders.PerUnit(b.Quantity, b.LossRate))).ToList();
+        var bom = (await conn.QueryAsync<(int ProductId, int MaterialId, decimal Quantity, decimal LossRate, DateTime? From, DateTime? To)>("""
+            select product_id, material_id, quantity, loss_rate, valid_from::timestamp, valid_to::timestamp from bom_norms
+            where company_id = @companyId and kind = 'production' and (valid_to is null or valid_to >= @start::date)
+            """, p, tx)).Select(b => new MrpBom(b.ProductId, b.MaterialId, ProductionOrders.PerUnit(b.Quantity, b.LossRate), b.From, b.To)).ToList();
         var ids = demands.Select(d => d.ItemId).Concat(supplies.Select(s => s.ItemId)).ToHashSet();
         if (i.UseSafetyStock)
             ids.UnionWith(await conn.QueryAsync<int>(
@@ -385,9 +386,9 @@ public static class MrpEndpoints
         var rows = (await conn.QueryAsync<ItemRow>("""
             select i.id as "Id", i.code as "Code", i.name as "Name", i.unit as "Unit", item_min_stock(i.id, @wh::int[]) as "MinStock", i.lead_time_days as "LeadTimeDays",
                    i.min_order_qty as "MinOrderQty", i.order_multiple as "OrderMultiple", i.supply_type as "SupplyType",
-                   exists(select 1 from item_boms b where b.product_id = i.id) as "HasBom"
+                   i.id = any(@withBom) as "HasBom"
             from items i where i.company_id = @companyId and i.id = any(@idArr) and i.item_type <> 'service'
-            """, new { companyId, idArr, wh }, tx)).ToList();
+            """, new { companyId, idArr, wh, withBom = byProduct.Select(b => b.Key).ToArray() }, tx)).ToList();
         var onHand = (await conn.QueryAsync<(int ItemId, decimal Qty)>("""
             select item_id, sum(q) from (
                 select item_id, quantity as q from item_openings where company_id = @companyId and item_id = any(@idArr) and (@wh::int[] is null or warehouse_id = any(@wh))

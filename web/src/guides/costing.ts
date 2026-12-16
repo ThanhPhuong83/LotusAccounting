@@ -87,14 +87,14 @@ Lập lệnh sản xuất, xuất nguyên vật liệu theo lệnh, báo số l�
 
 # Trước khi bắt đầu
 - Thành phẩm có ở [[inventory/items]], loại thành phẩm hoặc hàng hoá.
-- Nên khai [[costing/boms]] trước: lệnh chụp lại định mức lúc lập, thiếu định mức thì không tính được nguyên vật liệu cần xuất.
+- Nên khai [[costing/boms]] trước: lệnh chụp lại định mức có hiệu lực vào ngày lệnh, thiếu định mức thì không tính được nguyên vật liệu cần xuất.
 - Tính giá thành theo đơn hàng, công trình: khai vụ việc ở [[gl/jobs]] và chọn trên lệnh.
 - Quyền: xem chứng từ để mở màn; lập / sửa chứng từ để lập lệnh, báo hoàn thành.
 
 # Lập lệnh
 1. Bấm Thêm lệnh. Số lệnh để trống thì tự cấp.
 2. Nhập Ngày lệnh, Hoàn thành dự kiến, Vụ việc (nếu có), Kho xuất NVL, Kho nhập thành phẩm.
-3. Nhập Thành phẩm, Số lượng; mỗi thành phẩm một dòng. Bấm Lưu.
+3. Nhập Thành phẩm, Số lượng; mỗi thành phẩm một dòng. Sản phẩm có nhiều bộ định mức thì chọn ở ô Bộ định mức, để Mặc định nếu không cần bộ riêng. Bấm Lưu.
 
 Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lệnh sản xuất) hoặc từ [[costing/mrp]].
 
@@ -130,7 +130,7 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 # Lưu ý
 ! Mặc định báo hoàn thành chưa làm tăng tồn kho, thành phẩm vào kho khi tính giá thành cuối tháng. Cần bán, giao ngay trong tháng thì bật nhập kho khi báo hoàn thành ở [[sys/settings]].
 - Thẻ Báo hoàn thành có cột Giá tạm tính và Giá thành thực tế; giá thực tế có sau khi tính giá thành tháng.
-! Đổi định mức sau khi lập lệnh không ảnh hưởng lệnh đã lập.
+! Đổi định mức sau khi lập lệnh không tự ảnh hưởng lệnh đã lập. Muốn lệnh lấy định mức mới: bấm Đưa vào lệnh ở [[costing/boms]], hoặc Sửa lệnh và chọn bộ khác. Chỉ làm được khi lệnh chưa xuất vật tư, chưa báo hoàn thành.
 - Lệnh lập từ [[costing/mrp]] chưa có kho: bấm Sửa để chọn Kho xuất NVL, Kho nhập thành phẩm.
 
 # Liên quan
@@ -600,38 +600,55 @@ So sánh giá thành thực tế của từng sản phẩm, từng tháng với 
 
 g['costing/boms'] = `
 # Màn này dùng để làm gì
-Khai định mức nguyên vật liệu: làm 1 sản phẩm cần những vật tư gì, mỗi thứ bao nhiêu, hao hụt bao nhiêu. Lệnh sản xuất, tính vật tư cần xuất, hoạch định mua hàng và báo cáo vượt định mức đều dựa vào đây.
+Khai định mức nguyên vật liệu: làm sản phẩm cần những vật tư gì, bao nhiêu, hao hụt bao nhiêu, áp dụng từ ngày nào. Lệnh sản xuất, hoạch định mua hàng, gia công ngoài, lắp ráp và báo cáo vượt định mức đều lấy số ở đây.
 
 # Trước khi bắt đầu
 - Thành phẩm và nguyên vật liệu đã có ở [[inventory/items]]. Danh sách bên trái hiện mặt hàng loại Thành phẩm và mặt hàng đã có định mức.
-- Quyền: xem danh mục để xem; sửa danh mục để lưu.
+- Quyền: xem danh mục để xem; sửa danh mục để lưu; Duyệt định mức để duyệt.
 
 # Khai định mức lần đầu
-1. Chọn thành phẩm ở danh sách bên trái.
-2. Bấm Thêm nguyên vật liệu. Chọn vật tư, nhập Định mức / 1 SP, Hao hụt %, Ghi chú.
-3. Kiểm tra cột Cần xuất / 1 SP, đã gồm hao hụt.
-4. Để trống Áp dụng từ, bấm Lưu định mức.
+1. Chọn sản phẩm ở danh sách bên trái.
+2. Nhập số sản phẩm mà lượng vật tư làm được. Ví dụ 100 cái, để khỏi chia ra số lẻ cho 1 cái.
+3. Bấm Thêm nguyên vật liệu. Chọn vật tư, nhập Số lượng, Hao hụt %.
+4. Kiểm tra cột Cần xuất / 1 SP, đã gồm hao hụt. Bấm Lưu định mức.
 
 # Đổi định mức
-- Sửa cho đúng (nhập sai): để trống Áp dụng từ rồi lưu, định mức hiện tại được ghi đè.
-- Thay đổi từ một ngày: nhập Áp dụng từ rồi lưu. Định mức cũ được giữ đến hết ngày trước đó và nằm trong danh sách Định mức cũ.
+1. Sửa ngay trên bảng, bấm Lưu định mức. Màn nêu dòng nào đổi và tiền vật tư tăng giảm bao nhiêu.
+2. Chọn Áp dụng từ ngày nếu sản xuất đổi từ ngày đó. Chọn Sửa sai nếu số cũ nhập nhầm.
+3. Nhập Lý do đổi, bấm Lưu.
+4. Nếu có lệnh sản xuất đang mở, chọn lệnh nào lấy định mức mới. Lệnh không chọn giữ định mức lúc lập.
 
-# Ví dụ
-Làm 1 bàn cần 2,5 m² gỗ, hao hụt 4%: nhập Định mức 2,5 và Hao hụt 4, phần mềm tính cần xuất 2,6 m² cho 1 bàn. Nhớ tính theo đúng đơn vị tính của vật tư.
+# Nhiều bộ định mức cho một sản phẩm
+- Bấm Thêm bộ khi cùng sản phẩm có cách làm khác: dùng gỗ khác, gia công ngoài, làm thử. Bộ mới chép số đang có trên màn.
+- Bộ mặc định: lệnh sản xuất và hoạch định tự lấy. Bấm Đặt mặc định để đổi, chọn ngày bắt đầu.
+- Trên [[costing/production-orders]], sản phẩm có từ hai bộ thì có ô Bộ định mức để chọn bộ khác.
+- Gia công ngoài: [[inventory/subcontract]] lấy bộ gia công ngoài, chưa khai thì lấy bộ sản xuất mặc định.
+- Làm thử: không tự lấy, chỉ dùng khi chọn tay trên lệnh.
+
+# Duyệt định mức
+- Quản trị đánh dấu Định mức phải duyệt. Từ đó định mức lưu xong ở trạng thái Chờ duyệt, bản đang dùng chưa đổi.
+- Người duyệt bấm Xem, duyệt: xem phần So với bản đang dùng, rồi Duyệt hoặc Trả lại kèm lý do. Người lập không tự duyệt được.
+
+# Các nút khác
+- Cây cấu trúc: bung sản phẩm qua mọi cấp bán thành phẩm, có tiền vật tư cho 1 sản phẩm.
+- Vật tư dùng ở đâu: chọn một vật tư để xem mọi sản phẩm đang dùng nó.
+- Bản vẽ, tài liệu: đính kèm bản vẽ, quy cách của bộ định mức.
+- Ngừng dùng: bộ không chọn được cho lệnh mới; lệnh đã lập và số liệu các kỳ trước giữ nguyên.
 
 # Phần mềm tự kiểm tra
-- Định mức lớn hơn 0; hao hụt từ 0 đến dưới 100%.
-- Vật tư không được là chính thành phẩm; mỗi vật tư một dòng; chỉ chọn hàng có theo dõi kho.
-- Ngày áp dụng mới phải sau ngày bắt đầu của định mức hiện tại.
+- Số lượng lớn hơn 0; hao hụt từ 0 đến dưới 100%; mỗi vật tư một dòng; chỉ chọn hàng có theo dõi kho.
+- Định mức lặp vòng (A cần B, B cần A) thì không lưu được.
+- Ngày áp dụng phải sau ngày bắt đầu của bản đang dùng.
+- Bộ đã dùng ở lệnh sản xuất hoặc từng là mặc định thì không xoá được, chỉ ngừng dùng.
 
 # Lưu ý
-! Bỏ hết dòng rồi lưu là xoá định mức của sản phẩm.
-! Lệnh sản xuất đã lập giữ định mức tại lúc lập; đổi ở đây chỉ ảnh hưởng lệnh lập sau.
-- Bán thành phẩm cũng khai định mức riêng. [[costing/mrp]] tự bung qua nhiều cấp, còn [[costing/material-plan]] chỉ bung một cấp.
-- Định mức theo ngày còn dùng để tính thuế tiêu thụ đặc biệt được khấu trừ ([[tax/excise]]): phần mềm lấy định mức có hiệu lực vào ngày bán.
+! Chọn Sửa sai thì báo cáo [[costing/material-usage]] và thuế tiêu thụ đặc biệt được khấu trừ ([[tax/excise]]) của các kỳ trước cũng tính theo số mới. Sản xuất đổi thật thì dùng Áp dụng từ ngày.
+! [[costing/material-usage]] so theo bộ mặc định. Lệnh dùng bộ khác thì xem chênh lệch ở thẻ Nguyên vật liệu của lệnh.
+- Tiền vật tư chỉ để so sánh: lấy giá bình quân tồn kho hiện tại, hết tồn thì lấy giá mua ở danh mục.
+- [[costing/mrp]] lấy định mức có hiệu lực vào ngày bắt đầu sản xuất của từng lệnh dự kiến.
 
 # Liên quan
-- [[costing/production-orders]], [[costing/material-usage]], [[costing/standard-costs]].
+- [[costing/production-orders]], [[costing/material-plan]], [[costing/standard-costs]].
 `;
 
 g['costing/period-end'] = `

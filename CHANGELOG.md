@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 16/12/2026 — Quản lý định mức: nhiều bộ, có ngày áp dụng, lý do và duyệt
+- Một sản phẩm có nhiều bộ định mức: sản xuất, gia công ngoài, làm thử. Đặt bộ mặc định từ một ngày; lệnh sản xuất chọn được bộ khác.
+- Đổi định mức phải ghi lý do, màn nêu dòng đổi và tiền vật tư tăng giảm trước khi lưu. Các bản cũ giữ lại, xem được ai lập, ai duyệt. Khai được cho nhiều sản phẩm, ví dụ cho 100 cái.
+- Sửa lỗi: định mức áp dụng từ ngày tương lai không còn bị dùng ngay. Lệnh sản xuất, hoạch định, gia công ngoài, lắp ráp lấy định mức có hiệu lực vào ngày của lệnh.
+- Đơn vị bật được duyệt định mức: bản mới chờ người khác có quyền Duyệt định mức duyệt hoặc trả lại.
+- Đưa định mức mới vào lệnh đang mở chưa xuất vật tư, chưa báo hoàn thành. Thêm cây cấu trúc nhiều cấp, tra vật tư dùng ở đâu, đính kèm bản vẽ. Định mức lặp vòng bị chặn ngay khi lưu.
+
 ## 16/12/2026 — Phân hệ sử dụng: bật, tắt theo từng đơn vị
 - Màn Hệ thống › Phân hệ sử dụng: chọn gói Kế toán + Kho, Thương mại, Nhà máy hoặc bật, tắt từng phân hệ trong 17 phân hệ. Phần kế toán, tiền, công nợ, hoá đơn, kho, thuế luôn bật.
 - Phân hệ tắt thì không còn ở menu, ô tìm, sơ đồ quy trình, Trung tâm báo cáo, việc cần làm, bước cuối kỳ, việc khoá sổ gợi ý; ô nhập và nút liên quan trên màn khác cũng ẩn. Máy chủ không nhận ghi vào phân hệ đó, kể cả từ HRM.

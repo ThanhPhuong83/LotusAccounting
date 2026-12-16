@@ -114,11 +114,11 @@ public static class AssemblyEndpoints
         }).RequirePerm(Perm.VoucherView);
 
         // Linh kiện theo định mức cho số lượng hàng.
-        g.MapGet("/bom/{productId:int}", async (HttpContext ctx, Db db, int productId, decimal? quantity) =>
+        g.MapGet("/bom/{productId:int}", async (HttpContext ctx, Db db, int productId, decimal? quantity, DateTime? date) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            var bom = await Bom(conn, null, companyId, productId);
+            var bom = await Bom(conn, null, companyId, productId, date ?? DateTime.Today);
             var scaled = Assembly.Scale(bom, quantity is > 0 ? quantity.Value : 1);
             var items = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit)>(
                 "select id, code, name, unit from items where id = any(@ids)", new { ids = scaled.Select(s => s.ItemId).ToArray() })).ToDictionary(x => x.Id);
@@ -435,7 +435,7 @@ public static class AssemblyEndpoints
             ? i.Lines.Select((l, k) => new OrderLine(l.ItemId, l.Quantity, l.WarehouseId ?? i.WarehouseId, l.SourceLineId, l.SourceOpeningId, l.BinId,
                 SerialRules.Normalize($"Dòng {k + 1}", l.Serials) is { Count: > 0 } sl ? sl : null,
                 kind == "disassemble" ? LotNumbers.Clean(l.LotNo, $"Dòng {k + 1}") : null, kind == "disassemble" ? l.ExpiryDate?.Date : null)).ToList()
-            : Assembly.Scale(await Bom(conn, tx, companyId, i.ProductId), i.Quantity).Select(s => new OrderLine(s.ItemId, s.Quantity, i.WarehouseId)).ToList();
+            : Assembly.Scale(await Bom(conn, tx, companyId, i.ProductId, i.OrderDate), i.Quantity).Select(s => new OrderLine(s.ItemId, s.Quantity, i.WarehouseId)).ToList();
         if (Assembly.Problem(i.ProductId, i.Quantity, src.Select(s => (s.ItemId, s.Quantity)).ToList()) is { } p) throw new ErpException(p);
         var ids = src.Select(s => s.ItemId).Distinct().ToArray();
         var types = (await conn.QueryAsync<(int Id, string Type, string Code, bool Track)>(
@@ -610,11 +610,8 @@ public static class AssemblyEndpoints
         if (!ok) throw new ErpException($"{row}: lô không đúng mặt hàng.");
     }
 
-    private static async Task<List<Assembly.BomLine>> Bom(IDbConnection conn, IDbTransaction? tx, int companyId, int productId)
-        => (await conn.QueryAsync<Assembly.BomLine>("""
-            select material_id as "MaterialId", quantity as "Quantity", loss_rate as "LossRate" from item_boms
-            where company_id = @companyId and product_id = @productId order by id
-            """, new { companyId, productId }, tx)).ToList();
+    private static async Task<List<Assembly.BomLine>> Bom(IDbConnection conn, IDbTransaction? tx, int companyId, int productId, DateTime date)
+        => (await BomStore.DefaultAsync(conn, tx, companyId, date, [productId])).Select(n => new Assembly.BomLine(n.MaterialId, n.Quantity, n.LossRate)).ToList();
 
     private static async Task<IEnumerable<LineRow>> Lines(IDbConnection conn, IDbTransaction tx, int orderId)
         => await conn.QueryAsync<LineRow>("""
