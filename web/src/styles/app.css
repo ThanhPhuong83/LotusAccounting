@@ -501,6 +501,7 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .check-strip.ok { background: var(--ok-bg); color: var(--ok); }
 .check-strip.warn { background: var(--warn-bg); color: var(--warn); }
 .check-strip .link-btn { margin-left: auto; }
+.pinv-lack > td { background: var(--warn-bg); }
 
 .narrow-card { max-width: 760px; }
 .narrow-card .card-title { display: flex; align-items: center; gap: 8px; }

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 16/12/2026 — Hoá đơn mua từ tệp có mã hàng chưa khai
+- Hoá đơn có mã hàng chưa có trong danh mục vẫn lưu được ở thẻ Chờ mã hàng, có cảnh báo các mã còn thiếu; chưa đủ mã thì không lập, không ghi sổ được.
+- Thêm mã ngay trên dòng hoá đơn (điền sẵn theo hoá đơn) hoặc chọn mã có sẵn. Thêm, sửa mã ở đâu thì mọi hoá đơn chờ cũng tự cập nhật.
+- Bảng ghép mã theo người bán xem và sửa được.
+- Phần mềm không còn tự tạo mặt hàng mới khi người dùng chưa chọn.
+
 ## 16/12/2026 — Số dư đầu kỳ theo vụ việc, mã thống kê, khoản mục phí
 - Nhập được số dư đầu kỳ chi tiết theo vụ việc / công trình, mã thống kê, khoản mục phí (không bắt buộc), cả bằng Excel.
 - Báo cáo tổng hợp theo vụ việc, mã thống kê, sổ chi phí, giá thành có số đầu kỳ đúng từng đối tượng.

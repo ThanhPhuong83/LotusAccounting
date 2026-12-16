@@ -19,6 +19,7 @@ const { chromium } = require('playwright');
   await p.setInputFiles('input[type=file]', [dir + '/HD_C26TAB_126.xml', dir + '/HD_C26TVP_77.xml']);
   await p.waitForTimeout(2500);
   await p.screenshot({ path: 'erp/w57-xml-parsed.png' });
+  for (const b of await p.getByText('Tạo mới tất cả theo hoá đơn').all()) await b.click();   // 246: mã chưa có không tự tạo
   await p.click('button:has-text("Lập tất cả")'); await p.waitForTimeout(3000);
   await p.screenshot({ path: 'erp/w57-xml-created.png' });
   console.log(errs.length ? errs.join('\n') : 'no page errors');

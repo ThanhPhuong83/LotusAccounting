@@ -12,12 +12,14 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record PurchaseXmlLineMap(int Stt, int? ItemId, string? NewType, string? ExpenseAccount, string? LotNo = null, DateTime? ExpiryDate = null,
     List<string>? Serials = null, int? BinId = null);
 /// <param name="AttachmentTokens">Tệp giữ tạm từ /purchase-xml/parse-batch (XML gốc, PDF) — đính kèm vào hoá đơn mua trong cùng giao dịch.</param>
+/// <param name="ParkedId">Lập từ hoá đơn chờ mã hàng: đọc lại XML đã lưu, lập xong thì bỏ khỏi danh sách chờ.</param>
 public sealed record PurchaseXmlCreateInput(string Xml, int? WarehouseId, string? HeaderAccount, bool Post, string? Description, List<PurchaseXmlLineMap>? Lines,
-    List<Guid>? AttachmentTokens = null);
+    List<Guid>? AttachmentTokens = null, long? ParkedId = null);
 
 /// <summary>
 /// Nhập hoá đơn mua vào từ tệp XML hoá đơn điện tử: đọc thử (nhà cung cấp theo MST, ghép mặt hàng — theo lần ghép trước, mã hàng, tên hàng — báo trùng),
-/// lập hoá đơn mua (MH) — tạo nhà cung cấp / mặt hàng mới khi cần, ghi nhớ cách ghép cho lần sau.
+/// lập hoá đơn mua (MH) — tạo nhà cung cấp mới khi cần, ghi nhớ cách ghép cho lần sau. Dòng chưa có mã hàng thì không lập (trừ khi người dùng chọn tạo mặt hàng
+/// theo hoá đơn): hoá đơn lưu ở danh sách chờ — PurchaseXmlParkedEndpoints.
 /// Gói hoá đơn (ZIP, nhiều XML + PDF): giải nén, ghép PDF với XML, giữ tạm các tệp; lập hoá đơn thì XML gốc + PDF thành tệp đính kèm chứng từ.
 /// </summary>
 public static class PurchaseXmlEndpoints
@@ -31,7 +33,6 @@ public static class PurchaseXmlEndpoints
     public const int OcrMax = 20;
     public static readonly TimeSpan OcrBudget = TimeSpan.FromSeconds(90);
 
-    private sealed record ItemRow(int Id, string Code, string Name, string ItemType);
     private sealed record StagedRow(Guid Token, string FileName, string ContentType, int SizeBytes, string Sha256);
 
     private static async Task<string> ReadXml(IFormFile file)
@@ -46,40 +47,51 @@ public static class PurchaseXmlEndpoints
     private static string DecodeXml(byte[] bytes) => new UTF8Encoding(false).GetString(bytes).TrimStart('﻿');
 
     /// <summary>Kết quả đọc thử một hoá đơn (nhà cung cấp, trùng, ghép mặt hàng). Danh mục hàng / MST đơn vị đọc một lần cho cả gói.</summary>
-    private sealed class ParseLookup(IDbConnection conn, int companyId, IDbTransaction? tx = null)
+    internal sealed class ParseLookup(IDbConnection conn, int companyId, IDbTransaction? tx = null)
     {
         private bool loaded;
         private string? companyTax;
-        private List<ItemRow> items = [];
+        private InvoiceItemMatch match = new([]);
         private readonly Dictionary<string, Dictionary<string, int>> mapsBySeller = [];
 
-        public async Task<object> ShapeAsync(string xml, EInvoiceReader.Invoice inv)
+        private async Task LoadAsync()
         {
-            if (!loaded)
-            {
-                companyTax = await conn.ExecuteScalarAsync<string?>("select nullif(trim(tax_code), '') from companies where id = @companyId", new { companyId }, tx);
-                items = (await conn.QueryAsync<ItemRow>(
-                    "select id as \"Id\", code as \"Code\", name as \"Name\", item_type as \"ItemType\" from items where company_id = @companyId and is_active",
-                    new { companyId }, tx)).ToList();
-                loaded = true;
-            }
+            if (loaded) return;
+            companyTax = await conn.ExecuteScalarAsync<string?>("select nullif(trim(tax_code), '') from companies where id = @companyId", new { companyId }, tx);
+            match = new((await conn.QueryAsync<(int Id, string Code, string Name, string Type)>(
+                "select id, code, name, item_type from items where company_id = @companyId and is_active order by id", new { companyId }, tx))
+                .Select(x => new InvoiceItemMatch.Item(x.Id, x.Code, x.Name, x.Type)));
+            loaded = true;
+        }
+
+        /// <summary>Mã hàng của một dòng hoá đơn: mã chọn riêng → bảng ghép mã của người bán → mã hàng → tên hàng.</summary>
+        public async Task<InvoiceItemMatch.Hit> ResolveAsync(string? sellerTax, int? chosen, string? code, string? name)
+        {
+            await LoadAsync();
+            var seller = sellerTax?.Trim() ?? "";
+            if (!mapsBySeller.TryGetValue(seller, out var maps))
+                mapsBySeller[seller] = maps = seller == "" ? [] : (await conn.QueryAsync<(string Key, int ItemId)>(
+                    "select line_key, item_id from purchase_xml_maps where company_id = @companyId and seller_tax_code = @seller", new { companyId, seller }, tx))
+                    .ToDictionary(x => x.Key, x => x.ItemId);
+            return match.Resolve(chosen, code, name, maps);
+        }
+
+        /// <param name="chosen">Ghép dòng đã lưu của hoá đơn chờ mã hàng.</param>
+        public async Task<object> ShapeAsync(string xml, EInvoiceReader.Invoice inv, IReadOnlyDictionary<int, PurchaseXmlLineMap>? chosen = null, bool checkParked = true)
+        {
+            await LoadAsync();
             var partner = inv.SellerTaxCode is null ? null : await conn.QuerySingleOrDefaultAsync<(int Id, string Code, string Name)?>(
                 "select id, code, name from partners where company_id = @companyId and nullif(trim(tax_code), '') = @mst order by is_supplier desc, id limit 1",
                 new { companyId, mst = inv.SellerTaxCode }, tx);
             var dup = await DuplicateAsync(conn, companyId, inv, tx);
-            Dictionary<string, int> maps = [];
-            if (inv.SellerTaxCode is { } seller)
-            {
-                if (!mapsBySeller.TryGetValue(seller, out var cached))
-                    mapsBySeller[seller] = cached = (await conn.QueryAsync<(string Key, int ItemId)>(
-                        "select line_key, item_id from purchase_xml_maps where company_id = @companyId and seller_tax_code = @mst", new { companyId, mst = seller }, tx))
-                        .ToDictionary(x => x.Key, x => x.ItemId);
-                maps = cached;
-            }
+            var parked = checkParked ? await PurchaseXmlParkedEndpoints.FindAsync(conn, companyId, inv, tx) : null;
+            var hits = new Dictionary<int, InvoiceItemMatch.Hit>();
+            foreach (var l in inv.Lines) hits[l.Stt] = await ResolveAsync(inv.SellerTaxCode, chosen?.GetValueOrDefault(l.Stt)?.ItemId, l.Code, l.Name);
             var warnings = new List<string>(inv.Warnings);
             if (companyTax is not null && inv.BuyerTaxCode is not null && inv.BuyerTaxCode != companyTax)
                 warnings.Insert(0, $"Mã số thuế người mua trên hoá đơn ({inv.BuyerTaxCode}) khác mã số thuế đơn vị ({companyTax}) — hoá đơn không phải của đơn vị?");
             if (dup is { } dd) warnings.Insert(0, $"Hoá đơn này đã nhập: chứng từ {dd.No}.");
+            else if (parked is not null) warnings.Insert(0, "Hoá đơn này đang ở danh sách Chờ mã hàng.");
             return new
             {
                 xml,
@@ -92,17 +104,15 @@ public static class PurchaseXmlEndpoints
                 },
                 partner = partner is { } p ? new { id = p.Id, code = p.Code, name = p.Name } : null,
                 duplicate = dup is { } d2 ? new { voucher_id = d2.Id, voucher_no = d2.No } : null,
+                parked_id = parked,
                 lines = inv.Lines.Select(l =>
                 {
-                    var key = BankRecon.Norm(l.Name);
-                    var hit = maps.TryGetValue(key, out var mid) ? items.FirstOrDefault(i => i.Id == mid)
-                        : items.FirstOrDefault(i => l.Code is not null && string.Equals(i.Code, l.Code, StringComparison.OrdinalIgnoreCase))
-                          ?? items.FirstOrDefault(i => BankRecon.Norm(i.Name) == key);
+                    var (hit, by) = hits[l.Stt];
                     return new
                     {
                         stt = l.Stt, code = l.Code, name = l.Name, unit = l.Unit, quantity = l.Quantity, unit_price = l.UnitPrice, discount = l.Discount, amount = l.Amount,
                         vat_rate = l.VatRate, rate_label = l.RateLabel, item_id = hit?.Id, item_code = hit?.Code, item_name = hit?.Name,
-                        matched_by = hit is null ? null : maps.ContainsKey(key) ? "remembered" : string.Equals(hit.Code, l.Code, StringComparison.OrdinalIgnoreCase) ? "code" : "name",
+                        matched_by = by, cleared = chosen?.GetValueOrDefault(l.Stt)?.ItemId == 0,
                         suggest_type = hit?.ItemType == "service" || (hit is null && EInvoiceReader.LooksLikeService(l)) ? "service" : "goods",
                     };
                 }).ToList(),
@@ -111,7 +121,7 @@ public static class PurchaseXmlEndpoints
         }
     }
 
-    private static async Task<(long Id, string No)?> DuplicateAsync(IDbConnection conn, int companyId, EInvoiceReader.Invoice inv, IDbTransaction? tx = null)
+    internal static async Task<(long Id, string No)?> DuplicateAsync(IDbConnection conn, int companyId, EInvoiceReader.Invoice inv, IDbTransaction? tx = null)
     {
         if (string.IsNullOrEmpty(inv.Number)) return null;
         var r = await conn.QuerySingleOrDefaultAsync<(long Id, string No)>("""
@@ -126,6 +136,7 @@ public static class PurchaseXmlEndpoints
     public static void Map(RouteGroupBuilder api)
     {
         var g = api.MapGroup("/purchase-xml").RequireAuthorization().CompanyScope();
+        PurchaseXmlParkedEndpoints.Map(g);
 
         g.MapPost("/parse", async (HttpContext ctx, Db db, IFormFile file) =>
         {
@@ -282,9 +293,9 @@ public static class PurchaseXmlEndpoints
 
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            await conn.ExecuteAsync("delete from attachment_staging where created_at < now() - interval '1 day'", transaction: tx);
+            await conn.ExecuteAsync("delete from attachment_staging where created_at < now() - interval '1 day' and parked_id is null", transaction: tx);
             var adding = xmls.Where(x => x.Kind is not null).Sum(x => (long)x.File.Content.Length) + pdfs.Sum(p => (long)p.File.Content.Length);
-            var held = await conn.ExecuteScalarAsync<long>("select coalesce(sum(size_bytes), 0) from attachment_staging where company_id = @companyId", new { companyId }, tx);
+            var held = await conn.ExecuteScalarAsync<long>("select coalesce(sum(size_bytes), 0) from attachment_staging where company_id = @companyId and parked_id is null", new { companyId }, tx);
             if (held + adding > StagingMaxBytes)
                 throw new ErpException($"Đang giữ tạm {held / 1024 / 1024} MB tệp hoá đơn chưa lập chứng từ (tối đa {StagingMaxBytes / 1024 / 1024} MB) — lập các hoá đơn đang chờ hoặc đợi sau 1 ngày tệp cũ tự xoá.");
 
@@ -336,12 +347,12 @@ public static class PurchaseXmlEndpoints
             return Results.Ok(new { invoices, unmatched = loose, failed, skipped = skipped.Select(s => new { path = s.Path, reason = s.Reason }) });
         }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery().RecordImport("purchase-xml", ImportShape.XmlBatch, fixedApply: false, alwaysStorePreview: true);
 
-        // Xem tệp đang giữ tạm (trước khi lập chứng từ) — chỉ người tải lên.
+        // Xem tệp đang giữ tạm (trước khi lập chứng từ) — chỉ người tải lên; tệp của hoá đơn chờ mã hàng thì mọi người lập được chứng từ.
         g.MapGet("/staged/{token:guid}", async (HttpContext ctx, Db db, Guid token) =>
         {
             await using var conn = await db.OpenAsync();
             var f = await conn.QuerySingleOrDefaultAsync<(string Name, string Type, byte[] Content)?>("""
-                select file_name, content_type, content from attachment_staging where token = @token and company_id = @companyId and user_id = @userId
+                select file_name, content_type, content from attachment_staging where token = @token and company_id = @companyId and (user_id = @userId or parked_id is not null)
                 """, new { token, companyId = ctx.CompanyId(), userId = ctx.UserId() })
                 ?? throw new ErpException("Tệp giữ tạm đã hết hạn (quá 1 ngày) hoặc đã đính kèm vào chứng từ.", 404);
             ctx.Response.Headers.XContentTypeOptions = "nosniff";
@@ -354,10 +365,20 @@ public static class PurchaseXmlEndpoints
             var companyId = ctx.CompanyId();
             var userId = ctx.UserId();
             if (i.Post && !ctx.User.HasPerm(Perm.VoucherPost)) throw new ErpException("Bạn không có quyền ghi sổ chứng từ.", 403);
+            if (i.ParkedId is long parkedId)
+            {
+                await using var pc = await db.OpenAsync();
+                i = i with { Xml = (await PurchaseXmlParkedEndpoints.LoadAsync(pc, companyId, parkedId)).Xml };
+            }
             var inv = EInvoiceReader.Parse(i.Xml ?? "");
             var header = (i.HeaderAccount ?? "331").Trim();
             if (header is not ("331" or "1111")) throw new ErpException("Thanh toán: công nợ (331) hoặc tiền mặt (1111).");
             var maps = (i.Lines ?? []).ToDictionary(x => x.Stt);
+            // Dòng chưa có mã hàng thì không lập chứng từ — không tự tạo mặt hàng khi người dùng chưa chọn.
+            var missing = inv.Lines.Where(l => maps.GetValueOrDefault(l.Stt) is not { } m || (m.ItemId is null or <= 0 && m.NewType is not ("goods" or "service"))).ToList();
+            if (missing.Count > 0)
+                throw new ErpException($"Hoá đơn còn {missing.Count} dòng chưa có mã hàng: " + string.Join("; ", missing.Take(5).Select(l => $"dòng {l.Stt} ({l.Name})"))
+                    + (missing.Count > 5 ? "…" : "") + ". Thêm mã vào danh mục hoặc chọn mã có sẵn rồi lập lại.");
             Created? done = null;
             // Ghi sổ ngay mà hoá đơn cần duyệt: quy trình bật tự gửi duyệt thì lưu nháp + gửi duyệt như màn hoá đơn mua; không bật thì báo lỗi, không lập gì.
             var saved = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, companyId, userId, i.Post, async post => (done = await SaveAsync(post)).VoucherId,
@@ -377,6 +398,9 @@ public static class PurchaseXmlEndpoints
                 await using var tx = await conn.BeginTransactionAsync();
                 await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('purchase-xml:' || @companyId))", new { companyId }, tx);
                 if (await DuplicateAsync(conn, companyId, inv, tx) is { } dup) throw new ErpException($"Hoá đơn này đã nhập: chứng từ {dup.No}.", 409);
+                if (i.ParkedId is long pid) await PurchaseXmlParkedEndpoints.LoadAsync(conn, companyId, pid, tx);   // người khác vừa lập / xoá
+                else if (await PurchaseXmlParkedEndpoints.FindAsync(conn, companyId, inv, tx) is not null)
+                    throw new ErpException("Hoá đơn này đang ở danh sách Chờ mã hàng — lập từ danh sách đó.", 409);
                 if (i.WarehouseId is int wid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @wid and company_id = @companyId)",
                         new { wid, companyId }, tx))
                     throw new ErpException("Kho không thuộc đơn vị.");
@@ -402,13 +426,14 @@ public static class PurchaseXmlEndpoints
 
                 var lines = new List<TradeLineInput>();
                 var itemsCreated = 0;
+                var created = new Dictionary<string, int>();   // hai dòng cùng mã + tên hàng trên hoá đơn: tạo một mặt hàng
                 foreach (var l in inv.Lines)
                 {
                     maps.TryGetValue(l.Stt, out var m);
                     int itemId;
                     string? lineAccount = null;
                     bool service;
-                    if (m?.ItemId is int id)
+                    if (m?.ItemId is int id and > 0)
                     {
                         var t = await conn.QuerySingleOrDefaultAsync<string?>("select item_type from items where id = @id and company_id = @companyId", new { id, companyId }, tx)
                             ?? throw new ErpException($"Dòng {l.Stt}: mặt hàng không thuộc đơn vị.");
@@ -418,18 +443,23 @@ public static class PurchaseXmlEndpoints
                     }
                     else
                     {
-                        service = (m?.NewType ?? (EInvoiceReader.LooksLikeService(l) ? "service" : "goods")) == "service";
-                        var expense = service ? (string.IsNullOrWhiteSpace(m?.ExpenseAccount) ? "6427" : m.ExpenseAccount.Trim()) : null;
+                        service = m!.NewType == "service";
+                        var expense = service ? (string.IsNullOrWhiteSpace(m.ExpenseAccount) ? "6427" : m.ExpenseAccount.Trim()) : null;
                         var code = string.IsNullOrWhiteSpace(l.Code) ? null : l.Code.Trim();
-                        if (code is null || code.Length > 40 || await conn.ExecuteScalarAsync<bool>("select exists(select 1 from items where company_id = @companyId and code = @code)",
-                                new { companyId, code }, tx))
-                            code = await TradeEndpoints.NextItemCodeAsync(conn, tx, companyId, "X");
-                        itemId = await conn.ExecuteScalarAsync<int>("""
-                            insert into items(company_id, code, name, unit, item_type, expense_account, vat_rate, purchase_price)
-                            values (@companyId, @code, @name, @unit, @type, @expense, @vat, @price) returning id
-                            """, new { companyId, code, name = l.Name.Length > 300 ? l.Name[..300] : l.Name, unit = string.IsNullOrWhiteSpace(l.Unit) ? "Cái" : l.Unit,
-                                type = service ? "service" : "goods", expense, vat = l.VatRate, price = l.UnitPrice }, tx);
-                        itemsCreated++;
+                        var same = $"{code}|{InvoiceItemMatch.Key(l.Name)}|{service}|{expense}";
+                        if (!created.TryGetValue(same, out itemId))
+                        {
+                            if (code is null || code.Length > 40 || await conn.ExecuteScalarAsync<bool>("select exists(select 1 from items where company_id = @companyId and code = @code)",
+                                    new { companyId, code }, tx))
+                                code = await TradeEndpoints.NextItemCodeAsync(conn, tx, companyId, "X");
+                            created[same] = itemId = await conn.ExecuteScalarAsync<int>("""
+                                insert into items(company_id, code, name, unit, item_type, expense_account, vat_rate, purchase_price)
+                                values (@companyId, @code, @name, @unit, @type, @expense, @vat, @price) returning id
+                                """, new { companyId, code, name = l.Name.Length > 300 ? l.Name[..300] : l.Name, unit = string.IsNullOrWhiteSpace(l.Unit) ? "Cái" : l.Unit,
+                                    type = service ? "service" : "goods", expense, vat = l.VatRate,
+                                    price = decimal.Round(l.UnitPrice * (inv.Currency == "VND" ? 1 : inv.ExchangeRate), 2) }, tx);
+                            itemsCreated++;
+                        }
                     }
                     if (!service && i.WarehouseId is null) throw new ErpException($"Dòng {l.Stt} ({l.Name}) là hàng hoá — chọn kho nhập.");
                     if (!service) await BinEndpoints.EnsureFileLineBinAsync(conn, tx, companyId, $"Dòng {l.Stt} ({l.Name})", i.WarehouseId!.Value, m?.BinId);
@@ -439,10 +469,7 @@ public static class PurchaseXmlEndpoints
                         l.VatRate, lineAccount, null, null, LotNo: service ? null : m?.LotNo, ExpiryDate: service ? null : m?.ExpiryDate, Serials: service ? null : m?.Serials,
                         BinId: service ? null : m?.BinId));
                     if (inv.SellerTaxCode is not null)
-                        await conn.ExecuteAsync("""
-                            insert into purchase_xml_maps(company_id, seller_tax_code, line_key, item_id) values (@companyId, @mst, @key, @itemId)
-                            on conflict (company_id, seller_tax_code, line_key) do update set item_id = excluded.item_id, updated_at = now()
-                            """, new { companyId, mst = inv.SellerTaxCode, key = BankRecon.Norm(l.Name) is { Length: > 300 } k ? k[..300] : BankRecon.Norm(l.Name), itemId }, tx);
+                        await PurchaseXmlParkedEndpoints.RememberAsync(conn, tx, companyId, inv.SellerTaxCode.Trim(), l.Name, itemId);
                 }
                 var date = inv.Date ?? DateTime.Today;
                 var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Mua hàng theo hoá đơn {inv.Series}-{inv.Number} của {inv.SellerName}" : i.Description.Trim();
@@ -460,7 +487,12 @@ public static class PurchaseXmlEndpoints
                 // Hộp hoá đơn đầu vào (119): lưu hoá đơn đã nhập để đối chiếu (đã có thì thôi).
                 if (!string.IsNullOrWhiteSpace(inv.SellerTaxCode) && !string.IsNullOrWhiteSpace(inv.Number))
                     await InputInvoiceEndpoints.InsertAsync(conn, tx, companyId, ctx.UserId(), inv, i.Xml!, null, "xml-import");
-                var attached = await AttachStagedAsync(conn, tx, store, companyId, ctx.UserId(), vid, v.No, i.AttachmentTokens, warnings);
+                // Hoá đơn chờ: không gửi danh sách tệp thì đính kèm mọi tệp đã lưu cùng hoá đơn.
+                var tokens = i.AttachmentTokens ?? (i.ParkedId is null ? null : (await conn.QueryAsync<Guid>(
+                    "select token from attachment_staging where parked_id = @ParkedId and company_id = @companyId order by (content_type like '%xml%') desc, file_name",
+                    new { i.ParkedId, companyId }, tx)).ToList());
+                var attached = await AttachStagedAsync(conn, tx, store, companyId, ctx.UserId(), vid, v.No, tokens, warnings, i.ParkedId);
+                if (i.ParkedId is long from) await conn.ExecuteAsync("delete from purchase_xml_parked where id = @from and company_id = @companyId", new { from, companyId }, tx);
                 await tx.CommitAsync();
                 return new Created(vid, v.No, partnerId, partnerCreated, itemsCreated, attached, warnings);
             }
@@ -474,14 +506,14 @@ public static class PurchaseXmlEndpoints
     /// Token hết hạn / đã dùng, vượt hạn mức dung lượng tệp của đơn vị: cảnh báo, không chặn việc lập hoá đơn.
     /// </summary>
     private static async Task<int> AttachStagedAsync(IDbConnection conn, IDbTransaction tx, AttachmentStore store, int companyId, int userId, long voucherId, string voucherNo,
-        List<Guid>? tokens, List<string> warnings)
+        List<Guid>? tokens, List<string> warnings, long? parkedId = null)
     {
         if (tokens is not { Count: > 0 }) return 0;
         var ids = tokens.Distinct().ToArray();
         var rows = (await conn.QueryAsync<StagedRow>("""
             select token as "Token", file_name as "FileName", content_type as "ContentType", size_bytes as "SizeBytes", sha256 as "Sha256"
-            from attachment_staging where token = any(@ids) and company_id = @companyId and user_id = @userId for update
-            """, new { ids, companyId, userId }, tx)).ToDictionary(r => r.Token);
+            from attachment_staging where token = any(@ids) and company_id = @companyId and (user_id = @userId or parked_id = @parkedId) for update
+            """, new { ids, companyId, userId, parkedId }, tx)).ToDictionary(r => r.Token);
         var shas = new HashSet<string>();
         var names = new List<string>();
         int missing = 0, over = 0, overQuota = 0;
@@ -507,8 +539,8 @@ public static class PurchaseXmlEndpoints
                     new { aid, t }, tx);
             names.Add(r.FileName);
         }
-        await conn.ExecuteAsync("delete from attachment_staging where token = any(@ids) and company_id = @companyId and user_id = @userId",
-            new { ids, companyId, userId }, tx);
+        await conn.ExecuteAsync("delete from attachment_staging where token = any(@ids) and company_id = @companyId and (user_id = @userId or parked_id = @parkedId)",
+            new { ids, companyId, userId, parkedId }, tx);
         if (missing > 0)
             warnings.Add($"{missing} tệp đính kèm không còn trong vùng giữ tạm (quá 1 ngày hoặc đã dùng) — mở chứng từ để đính kèm lại.");
         if (over > 0)

@@ -20,6 +20,8 @@ type Row = {
   status: Status; booked: Booked[]; booked_net: number; booked_vat: number;
   /** Người bán nằm trong danh sách NCC có rủi ro về thuế (hoá đơn từ ngày thông báo). */
   risk: string | null;
+  /** Đã đọc, đang ở danh sách Chờ mã hàng của màn nhập hoá đơn mua từ tệp XML. */
+  parked: boolean;
 };
 type Missing = {
   voucher_id: number; voucher_type: string; voucher_no: string; posting_date: string; invoice_series: string | null; invoice_no: string; invoice_date: string | null;
@@ -93,6 +95,7 @@ export function InputInvoiceScreen() {
   }
 
   async function createPurchase(r: Row) {
+    if (r.parked) { window.location.hash = '#/purchase/xml-import'; return; }
     try {
       const x = await get<{ xml: string; file_name: string }>(`/input-invoices/${r.id}/xml`);
       drillTo('purchase/xml-import', { files: [{ name: x.file_name, xml: x.xml }] });
@@ -133,8 +136,8 @@ export function InputInvoiceScreen() {
   const counts = useMemo(() => Object.fromEntries(ORDER.map((s) => [s, rows.filter((r) => r.status === s).length])) as Record<Status, number>, [rows]);
   const shown = filter ? rows.filter((r) => r.status === filter) : rows;
   const cols = useMemo<Column<Row>[]>(() => [
-    { key: 'status', title: 'Đối chiếu', width: 150, value: (r) => STATUS[r.status].label,
-      render: (r) => <span className={'badge ' + STATUS[r.status].cls} title={STATUS[r.status].hint}>{STATUS[r.status].label}</span> },
+    { key: 'status', title: 'Đối chiếu', width: 150, value: (r) => (r.parked ? 'Chờ mã hàng' : STATUS[r.status].label),
+      render: (r) => <span className={'badge ' + STATUS[r.status].cls} title={r.parked ? 'Hoá đơn còn mã hàng chưa có trong danh mục — thêm mã rồi lập hoá đơn mua' : STATUS[r.status].hint}>{r.parked ? 'Chờ mã hàng' : STATUS[r.status].label}</span> },
     { key: 'invoice_date', title: 'Ngày HĐ', type: 'date', width: 88 },
     { key: 'invoice_no', title: 'Ký hiệu - số', width: 140, value: (r) => `${r.invoice_series ? r.invoice_series + '-' : ''}${r.invoice_no}` },
     { key: 'seller_name', title: 'Người bán', width: 240 },
@@ -171,7 +174,7 @@ export function InputInvoiceScreen() {
         <ImportHistoryButton source="input-invoices" title="Lịch sử tải hoá đơn đầu vào của tôi" />
         {tab === 'inbox' && sel && (
           <>
-            {(sel.status === 'missing' || sel.status === 'pending') && <button className="btn" disabled={!canEdit} onClick={() => createPurchase(sel)}><FilePlus2 size={14} /> Lập hoá đơn mua</button>}
+            {(sel.status === 'missing' || sel.status === 'pending') && <button className="btn" disabled={!canEdit} onClick={() => createPurchase(sel)}><FilePlus2 size={14} /> {sel.parked ? 'Mở hoá đơn chờ' : 'Lập hoá đơn mua'}</button>}
             {sel.status === 'pending' && <button className="btn" disabled={!can('voucher.post')} onClick={() => receive(sel)}><FileCheck2 size={14} /> Nhận hoá đơn</button>}
             {sel.status === 'ignored'
               ? <button className="btn" disabled={!canEdit} onClick={() => ignore(sel, false)}><RotateCcw size={14} /> Khôi phục</button>

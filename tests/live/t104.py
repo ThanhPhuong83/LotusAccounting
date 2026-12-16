@@ -248,7 +248,7 @@ if step == "run":
     # 8) Gói hoá đơn mua: tệp giữ tạm tính vào hạn mức ngay lúc tải gói — XML nhỏ giữ được, PDF lớn vượt hạn mức không giữ (báo ở danh sách bỏ qua),
     #    hoá đơn vẫn đọc / lập được.
     def create(x):
-        lines = [{"stt": l["stt"], "item_id": l["item_id"], "new_type": None, "expense_account": None} for l in x["data"]["lines"]]
+        lines = [{"stt": l["stt"], "item_id": l["item_id"], "new_type": l["suggest_type"], "expense_account": None} for l in x["data"]["lines"]]
         return call("POST", "/purchase-xml/create", {"xml": x["data"]["xml"], "warehouse_id": wh, "header_account": "331", "post": False, "description": None,
                                                      "lines": lines, "attachment_tokens": [a["token"] for a in x["attachments"]]})
 

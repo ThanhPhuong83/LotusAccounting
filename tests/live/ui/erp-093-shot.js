@@ -38,6 +38,7 @@ const { chromium } = require('playwright');
   console.log('loose after assign:', await p.locator('.pinv-loose').count());
   // Lập hoá đơn C26TCC-77.
   const card = p.locator('.from-inv-wrap', { hasText: 'C26TCC-77' });
+  if (await card.getByText('Tạo mới tất cả theo hoá đơn').count()) await card.getByText('Tạo mới tất cả theo hoá đơn').click();   // 246: mã chưa có không tự tạo
   await card.locator('button', { hasText: 'Lập hoá đơn mua' }).click();
   await card.locator('.att-chip.is-done').first().waitFor({ timeout: 15000 }); await p.waitForTimeout(500);
   await card.scrollIntoViewIfNeeded();

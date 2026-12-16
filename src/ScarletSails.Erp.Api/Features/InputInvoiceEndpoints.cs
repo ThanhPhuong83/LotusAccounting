@@ -158,6 +158,9 @@ public static class InputInvoiceEndpoints
                 select trim(tax_code), min(id) from partners where company_id = @companyId and trim(tax_code) = any(@taxes) group by 1
                 """, new { companyId, taxes })).ToDictionary(x => x.Tax, x => x.Id);
             var risky = await RiskyTaxpayerEndpoints.ActiveAsync(conn, companyId);
+            var parked = (await conn.QueryAsync<(string Tax, string Series, string No)>(
+                "select seller_tax_code, invoice_series, invoice_no from purchase_xml_parked where company_id = @companyId", new { companyId }))
+                .Select(x => Key(x.Tax, x.Series, x.No)).ToHashSet();
             return Results.Ok(rows.Select(r =>
             {
                 var b = booked[Key(r.SellerTaxCode, r.InvoiceSeries, r.InvoiceNo)].ToList();
@@ -167,7 +170,7 @@ public static class InputInvoiceEndpoints
                     id = r.Id, seller_tax_code = r.SellerTaxCode, seller_name = r.SellerName, partner_id = partners.TryGetValue(r.SellerTaxCode, out var pid) ? pid : (int?)null,
                     invoice_series = r.InvoiceSeries, invoice_no = r.InvoiceNo, invoice_date = r.InvoiceDate, currency = r.Currency,
                     net_amount = r.NetAmount, vat_amount = r.VatAmount, total_amount = r.TotalAmount, source = r.Source, note = r.Note, file_name = r.FileName,
-                    status = st, booked = b.Select(x => new { voucher_id = x.VoucherId, voucher_type = x.VoucherType, voucher_no = x.VoucherNo, net = x.Net, vat = x.Vat }),
+                    status = st, parked = st is "missing" or "pending" && parked.Contains(Key(r.SellerTaxCode, r.InvoiceSeries, r.InvoiceNo)), booked = b.Select(x => new { voucher_id = x.VoucherId, voucher_type = x.VoucherType, voucher_no = x.VoucherNo, net = x.Net, vat = x.Vat }),
                     booked_net = b.Sum(x => x.Net), booked_vat = b.Sum(x => x.Vat),
                     risk = RiskyTaxpayers.Find(risky, r.SellerTaxCode) is { } h && RiskyTaxpayers.AfterNotice(h, r.InvoiceDate ?? r.CreatedAt.Date) ? h.Label : null,
                 };

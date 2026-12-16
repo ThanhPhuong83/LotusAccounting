@@ -40,6 +40,7 @@ const xml = (no, series, seller, buyer, rows) => {
     await pg.goto(E + '/#/purchase/xml-import'); await pg.reload(); await pg.waitForTimeout(2500);
     await pg.locator('input[type=file][accept*=".xml"]').setInputFiles({ name: 'mua.xml', mimeType: 'text/xml', buffer: Buffer.from(xml('131', 'C26TNB', '0109999999', '0101112223', [['HH', 6, 10000], ['MOI2', 2, 20000]])) });
     await pg.waitForTimeout(2500);
+    await pg.getByLabel('Cách xử lý dòng 2').selectOption('goods'); await pg.waitForTimeout(300);   // 246: mã chưa có thì chọn tạo mới
     say((await val(1)).includes('A1') && await val(2) === '' && (await bin(2).locator('input').getAttribute('placeholder')).includes('bắt buộc'), `mua: điền sẵn A1, hàng mới để trống (bắt buộc) (${await val(1)})`);
     const buy = pg.getByRole('button', { name: 'Lập hoá đơn mua' });
     await buy.click(); await pg.waitForTimeout(1500);

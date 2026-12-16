@@ -177,9 +177,12 @@ export function CatalogScreen({ spec }: { spec: CatalogSpec }) {
   );
 }
 
-function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: Row | null; onClose: () => void; onSaved: () => void }) {
+/** Hộp thoại thêm / sửa một bản ghi danh mục. initial: giá trị điền sẵn khi thêm từ màn khác; onSaved nhận id bản ghi. */
+export function CatalogForm({ spec, row, initial, onClose, onSaved }: {
+  spec: CatalogSpec; row: Row | null; initial?: Record<string, unknown>; onClose: () => void; onSaved: (id: number) => void;
+}) {
   const [values, setValues] = useState<Record<string, unknown>>(() => {
-    const v: Record<string, unknown> = { ...spec.defaults };
+    const v: Record<string, unknown> = { ...spec.defaults, ...(row ? undefined : initial) };
     if (row) for (const f of spec.fields) v[f.key] = f.type === 'password' ? '' : row[f.key] ?? null;
     return v;
   });
@@ -214,13 +217,15 @@ function CatalogForm({ spec, row, onClose, onSaved }: { spec: CatalogSpec; row: 
     setBusy(true);
     try {
       if (spec.confirmSave && !(await spec.confirmSave(values, row))) return;
+      let id = row?.id ?? 0;
       if (row) await put(`${spec.endpoint}/${row.id}`, values);
       else {
         const r = await post<{ id: number }>(spec.endpoint, values);
+        id = r?.id ?? 0;
         if (spec.attachments && r?.id) await finishPending(r.id, pending, spec.attachments);
       }
       toast('Đã lưu.');
-      onSaved();
+      onSaved(id);
     } catch (e) {
       setErr(errorText(e));
     } finally {

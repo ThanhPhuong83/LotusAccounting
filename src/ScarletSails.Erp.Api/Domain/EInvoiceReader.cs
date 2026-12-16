@@ -95,11 +95,12 @@ public static class EInvoiceReader
             }
             warnings.Add($"Đã trừ chiết khấu thương mại {V(total)} vào {pool.Count} dòng hàng cùng thuế suất.");
         }
+        var numbered = goods.All(g => g.Stt > 0) && goods.Select(g => g.Stt).Distinct().Count() == goods.Count;   // người bán để trùng / trống số thứ tự: đánh lại
         var lines = goods.Select((g, i) =>
         {
             var qty = g.Qty == 0 ? 1 : g.Qty;
             var price = g.Price == 0 && g.Qty == 0 ? g.Amount + g.Disc : g.Price;
-            return new Line(g.Stt > 0 ? g.Stt : i + 1, g.Code, g.Name, g.Unit, qty, price, g.Disc + extra[g], g.Amount - extra[g], Rate(g.Label), g.Label);
+            return new Line(numbered ? g.Stt : i + 1, g.Code, g.Name, g.Unit, qty, price, g.Disc + extra[g], g.Amount - extra[g], Rate(g.Label), g.Label);
         }).ToList();
 
         var tto = El(nd, "TToan");

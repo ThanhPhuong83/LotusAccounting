@@ -119,7 +119,7 @@ def pdf(tag):
 
 
 def lines_of(p, wh):
-    return [{"stt": l["stt"], "item_id": l["item_id"], "new_type": None, "expense_account": None} for l in p["data"]["lines"]]
+    return [{"stt": l["stt"], "item_id": l["item_id"], "new_type": l["suggest_type"], "expense_account": None} for l in p["data"]["lines"]]
 
 
 
@@ -192,7 +192,7 @@ elif step == "run":
 
     # 2) Lập hoá đơn 601 kèm tệp ghép theo nội dung → 2 tệp đính kèm, đúng nội dung PDF.
     x = by["601"]
-    lines = [{"stt": l["stt"], "item_id": l["item_id"], "new_type": None, "expense_account": None} for l in x["data"]["lines"]]
+    lines = [{"stt": l["stt"], "item_id": l["item_id"], "new_type": l["suggest_type"], "expense_account": None} for l in x["data"]["lines"]]
     c = call("POST", "/purchase-xml/create", {"xml": x["data"]["xml"], "warehouse_id": wh, "header_account": "331", "post": False, "description": None,
                                               "lines": lines, "attachment_tokens": [a["token"] for a in x["attachments"]]})
     check(c["attachments_added"] == 2, f"đính kèm 2 tệp ({c})")

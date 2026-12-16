@@ -155,7 +155,7 @@ def rar(entries):
 
 
 def create(x, wh):
-    lines = [{"stt": l["stt"], "item_id": l["item_id"], "new_type": None, "expense_account": None} for l in x["data"]["lines"]]
+    lines = [{"stt": l["stt"], "item_id": l["item_id"], "new_type": l["suggest_type"], "expense_account": None} for l in x["data"]["lines"]]
     return call("POST", "/purchase-xml/create", {"xml": x["data"]["xml"], "warehouse_id": wh, "header_account": "331", "post": False, "description": None,
                                                  "lines": lines, "attachment_tokens": [a["token"] for a in x["attachments"]]})
 

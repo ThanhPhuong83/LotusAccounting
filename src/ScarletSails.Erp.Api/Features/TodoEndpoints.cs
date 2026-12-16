@@ -53,6 +53,16 @@ public static class TodoEndpoints
                     d.Count, null, "gl/post-batch"));
         });
 
+        // Hoá đơn mua đọc từ tệp đang chờ mã hàng (246): chưa có chứng từ nên không nằm trong số chứng từ nháp.
+        await Try("purchase-parked", async () =>
+        {
+            var d = await conn.QuerySingleAsync<(int Count, DateTime? Oldest)>(
+                "select count(*)::int, min(invoice_date)::timestamp from purchase_xml_parked where company_id = @companyId", new { companyId });
+            if (d.Count > 0)
+                items.Add(new("purchase-parked", "warn", $"{d.Count} hoá đơn mua chờ mã hàng", "Chưa lập chứng từ, chưa vào sổ"
+                    + (d.Oldest is { } o ? $" — cũ nhất ngày {Day(o)}" : "") + ". Thêm mã còn thiếu rồi lập hoá đơn mua.", d.Count, null, "purchase/xml-import"));
+        });
+
         // Phê duyệt nhiều cấp (101): lần gửi duyệt đang chờ (cũ nhất trước 3 ngày → cần xử lý ngay).
         await Try("approvals", async () =>
         {

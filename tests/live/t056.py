@@ -151,7 +151,7 @@ if step == "run":
     p3 = upload_xml("hd124.xml", x124)
     check(all(l["matched_by"] == "remembered" for l in p3["lines"]) and p3["duplicate"] is None, "HĐ 124: cả 4 dòng ghép theo lần trước")
     r3 = call("POST", "/purchase-xml/create", {"xml": p3["xml"], "warehouse_id": wh, "header_account": "1111", "post": False, "description": "HD 124 tra tien mat",
-                                               "lines": [{"stt": l["stt"], "item_id": l["item_id"], "new_type": None, "expense_account": None} for l in p3["lines"]]})
+                                               "lines": [{"stt": l["stt"], "item_id": l["item_id"], "new_type": l["suggest_type"], "expense_account": None} for l in p3["lines"]]})
     check(not r3["partner_created"] and r3["items_created"] == 0, "HĐ 124: không tạo thêm NCC / mặt hàng")
     check(sql(f"select status||' '||description from vouchers where id = {r3['voucher_id']}") == "draft HD 124 tra tien mat", "lưu chưa ghi sổ, diễn giải tự nhập")
 

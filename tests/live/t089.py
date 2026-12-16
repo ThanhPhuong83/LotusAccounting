@@ -120,7 +120,7 @@ def pdf(tag):
 
 
 def lines_of(p, wh):
-    return [{"stt": l["stt"], "item_id": l["item_id"], "new_type": None, "expense_account": None} for l in p["data"]["lines"]]
+    return [{"stt": l["stt"], "item_id": l["item_id"], "new_type": l["suggest_type"], "expense_account": None} for l in p["data"]["lines"]]
 
 
 H["Authorization"] = login("admin", "Admin@123")
@@ -240,7 +240,7 @@ if step == "run":
     # 8) /parse + /create cũ vẫn chạy (không token).
     p = call("POST", "/purchase-xml/parse", files=[("hd301.xml", inv(301, "0300000003", "K26TCC"))])
     c301 = call("POST", "/purchase-xml/create", {"xml": p["xml"], "warehouse_id": wh, "header_account": "331", "post": False, "description": None,
-                                                 "lines": [{"stt": l["stt"], "item_id": l["item_id"], "new_type": None, "expense_account": None} for l in p["lines"]]})
+                                                 "lines": [{"stt": l["stt"], "item_id": l["item_id"], "new_type": l["suggest_type"], "expense_account": None} for l in p["lines"]]})
     check(c301["attachments_added"] == 0 and call("GET", f"/vouchers/{c301['voucher_id']}/attachments")["files"] == [], "/parse + /create cũ: không đính kèm")
     print("XONG — giữ tạm còn", sql(f"select count(*) from attachment_staging where company_id = {cid}"), "tệp")
 

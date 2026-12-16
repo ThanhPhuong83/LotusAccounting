@@ -82,6 +82,9 @@ public static class PeriodCloseCheckEndpoints
             where company_id = @companyId and status = 'draft' and coalesce(posting_date, voucher_date) between @from::date and @to::date
             """, p);
 
+        var parked = await conn.ExecuteScalarAsync<int>(
+            "select count(*)::int from purchase_xml_parked where company_id = @companyId and coalesce(invoice_date, created_at::date) between @from::date and @to::date", p);
+
         // Tồn từng hàng–kho cuối tháng.
         var stock = (await conn.QueryAsync<(int ItemId, int Wh, string Item, string WhCode, decimal Qty, decimal Value)>("""
             select b.item_id, b.warehouse_id, i.code, w.code, b.q, b.v
@@ -161,7 +164,7 @@ public static class PeriodCloseCheckEndpoints
         var facts = new CloseCheckFacts
         {
             Year = year, Month = month,
-            Drafts = drafts.Count, DraftAmount = drafts.Amount,
+            Drafts = drafts.Count, DraftAmount = drafts.Amount, ParkedInvoices = parked,
             NegativeStock = negative.Count,
             NegativeSample = negative.Count == 0 ? null
                 : $"{negative[0].Item} ở kho {negative[0].WhCode} còn {negative[0].Qty.ToString("#,0.###", CultureInfo.GetCultureInfo("vi-VN"))}",

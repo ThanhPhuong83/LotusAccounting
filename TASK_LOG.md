@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 16/12/2026 — Hoá đơn mua từ tệp XML chờ mã hàng (migration 246)
+- Người dùng yêu cầu: hoá đơn đọc từ tệp có mã hàng chưa có vẫn nhập vào, cảnh báo mã cần thêm; thêm / sửa mã thì cập nhật lại, lúc đó mới ghi sổ.
+- Bảng `purchase_xml_parked` giữ XML + lựa chọn từng dòng (không phải chứng từ, không có số); tệp ở `attachment_staging.parked_id` không bị dọn sau 1 ngày. Mã hàng dò lại từ danh mục mỗi lần đọc (`Domain/InvoiceItemMatch.cs`),
+  nên thêm / sửa / ngừng dùng mặt hàng, nhập Excel, sửa bảng ghép mã đều có hiệu lực ngay, không cần móc vào từng chỗ ghi danh mục.
+- `/purchase-xml/create` từ chối dòng không có mã và không chọn tạo mới (trước đây tự tạo mặt hàng); mọi lối lập, kể cả gửi duyệt, đều qua chặn này. Đổi hành vi API: bên gọi ngoài phải gửi `new_type` khi muốn tạo mặt hàng.
+- Bảng ghép mã (`purchase_xml_maps`, thêm `line_name`) xem, sửa, xoá. Trùng tên nhiều mặt hàng thì không tự chọn. Hai dòng cùng mã + tên chọn tạo mới thì tạo một mặt hàng. XML trùng số thứ tự dòng thì đánh lại.
+- Nhắc ở Việc cần làm, kiểm tra khoá sổ tháng, hộp hoá đơn đầu vào.
+- Kiểm thử: tests/live/t301.py, tests/live/ui/erp-308-shot.js, InvoiceItemMatchTests; 13 kịch bản hoá đơn XML liên quan 0 BAD (t117, t119, t132 cần máy lưu tệp ngoài / nhận dạng chữ nên dừng ở bước đó);
+  dotnet test 1626/1626, tsc, guides-check.
+
 ## 16/12/2026 — Số dư đầu kỳ chi tiết theo vụ việc, mã thống kê, khoản mục phí (migration 245)
 - Người dùng yêu cầu: không suy diễn, làm theo đúng thực tế nghiệp vụ và cách các phần mềm kế toán / ERP phổ biến đang làm. Đã tra trước khi làm: chi tiết số dư theo công trình, mã thống kê, khoản mục là không bắt buộc.
 - `opening_balances` thêm `job_id`, `stat_code_id`, `expense_item_id`; số dư TK = tổng các dòng. Nhập tay, sửa theo dòng, Excel (3 cột mới), xuất dữ liệu.
