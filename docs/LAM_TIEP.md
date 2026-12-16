@@ -94,6 +94,7 @@ Lưu ý:
 - t303 (AI qua CLI 248 — đơn vị T303, dùng tài khoản admin; tự chạy chương trình trên máy với lệnh claude giả `fake_cli.cmd`, còn chạy tới khi clean; giao diện ui/erp-310 chạy giữa run và clean).
   Sửa `Resources/scarlet-ai-runner.ps1`: giữ UTF-8 có BOM, tăng `$Version` cùng `AiCli.RunnerVersion`.
 - t299 (phân bổ, điều chỉnh tờ khai 01/GTGT 244 — đơn vị T299) → ui/erp-306-shot.js <cid T299> trước clean (lập bút toán thật, chụp lại thì clean + run)
+- t309 (agent đối chiếu ngân hàng — đơn vị T309; chạy `python`; AI giả cổng 9557; `run ui` đợi Enter) → ui/erp-315-shot.js <cid T309>
 - t308 (agent hạch toán hoá đơn mua 253 — đơn vị T308; chạy `python`; cần openssl của Git; AI giả cổng 9556 nằm trong kịch bản; `run ui` đợi Enter) → ui/erp-314-shot.js <cid T308>
 - t307 (agent lấy hoá đơn 252 — đơn vị T307; chạy `python`, không `-I`; API cần `Agents__AllowPlainImap=true` vì máy chủ thư giả cổng 2143 không có TLS; `run ui` giữ máy chủ giả tới khi Enter) → ui/erp-313-shot.js <cid T307>
 - t306 (nhập Excel chờ mã hàng 251 — đơn vị T306; `run ui` để lại 2 chứng từ chờ) → ui/erp-312-shot.js <cid T306> <thư mục ảnh> [tệp xlsx] trước clean

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, FilePlus2, Sparkles } from 'lucide-react';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { get } from '../../lib/api';
-import { fmtMoney } from '../../lib/format';
+import { fmtDate, fmtMoney } from '../../lib/format';
 import { can } from '../../lib/session';
 import type { AgentItem } from './AgentScreen';
 
@@ -24,6 +24,7 @@ function useWarehouses() {
 
 export function AgentConfigFields({ code, mode, config, onChange }: { code: string; mode: string; config: Config; onChange: (c: Config) => void }) {
   if (code === 'invoice-post') return <InvoicePostConfig mode={mode} config={config} onChange={onChange} />;
+  if (code === 'bank-match') return <BankConfig mode={mode} config={config} onChange={onChange} />;
   return null;
 }
 
@@ -48,6 +49,19 @@ function InvoicePostConfig({ mode, config, onChange }: { mode: string; config: C
   );
 }
 
+function BankConfig({ mode, config, onChange }: { mode: string; config: Config; onChange: (c: Config) => void }) {
+  const set = (p: Config) => onChange({ ...config, ...p });
+  return (
+    <>
+      <label className="fld"><span>Xét sao kê trong (ngày gần đây)</span><input className="inp" type="number" min={1} max={400} value={(config.days as number) ?? 90} onChange={(e) => set({ days: Number(e.target.value) })} /></label>
+      {mode === 'auto' && <label className="fld"><span>Tự ghi sổ tối đa mỗi dòng</span><MoneyInput value={(config.max_amount as number) ?? 20_000_000} onChange={(v) => set({ max_amount: v ?? 0 })} /></label>}
+      <label className="fld fld-check span3"><input type="checkbox" checked={!!config.use_ai} onChange={(e) => set({ use_ai: e.target.checked })} />
+        Dùng AI gợi ý tài khoản cho dòng chưa tìm được căn cứ (gửi diễn giải sao kê tới nhà cung cấp AI của đơn vị)</label>
+      {mode === 'auto' && <p className="muted small" style={{ gridColumn: '1 / -1', margin: 0 }}>Chỉ tự ghi sổ dòng đủ căn cứ: đúng hoá đơn và đúng số tiền, phí ngân hàng đến 1.000.000, hoặc giống từ 2 lần trước. Dòng do AI gợi ý luôn chờ người duyệt.</p>}
+    </>
+  );
+}
+
 // ================================================================ Nội dung từng việc
 
 export function AgentItemBody({ item, busy, onApprove }: { item: AgentItem; busy: boolean; onApprove: (input: unknown) => void }) {
@@ -57,6 +71,7 @@ export function AgentItemBody({ item, busy, onApprove }: { item: AgentItem; busy
       <div className="small">Đường dẫn trong thư (kiểm tra người gửi trước khi mở): {links.map((u) => <div key={u} className="agent-link"><a href={u} target="_blank" rel="noopener noreferrer nofollow">{u}</a></div>)}</div>
     );
   }
+  if (item.kind === 'bank' && item.status === 'open') return <BankLines key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   if (item.kind === 'post' && item.status === 'open') return <InvoicePost key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   return null;
 }
@@ -110,6 +125,48 @@ function InvoicePost({ item, busy, onApprove }: { item: AgentItem; busy: boolean
         <button className="btn btn-sm" disabled={busy || left > 0} onClick={() => send(false)}><FilePlus2 size={13} /> Lập nháp</button>
         {can('voucher.post') && <button className="btn btn-sm btn-primary" disabled={busy || left > 0} onClick={() => send(true)}>Lập và ghi sổ</button>}
         {left > 0 && <span className="muted small"><AlertTriangle size={12} /> Còn {left} dòng chưa chọn mã</span>}
+      </div>
+    </div>
+  );
+}
+
+type BankLine = { line_id: number; date: string; description: string | null; counterparty: string | null; amount: number; account: string | null; partner_id: number | null; partner_name: string | null; reason: string;
+  sure: boolean; manual: boolean; docs: unknown[]; ai: boolean };
+
+/** Dòng sao kê chưa có chứng từ: dòng đủ căn cứ chọn sẵn, dòng khác người dùng soát tài khoản, đối tượng rồi chọn. Lập là ghi sổ ngay. */
+function BankLines({ item, busy, onApprove }: { item: AgentItem; busy: boolean; onApprove: (input: unknown) => void }) {
+  const lines = item.payload.lines as BankLine[];
+  const [on, setOn] = useState<Set<number>>(() => new Set(lines.filter((l) => l.sure).map((l) => l.line_id)));
+  const [edit, setEdit] = useState<Record<number, { account: string; partner_id: number | null }>>(() => Object.fromEntries(lines.map((l) => [l.line_id, { account: l.account ?? '', partner_id: l.partner_id }])));
+  const [partners, setPartners] = useState<ComboOption[]>([]);
+  const [all, setAll] = useState(lines.length <= 15);
+  useEffect(() => { get<{ id: number; code: string; name: string; is_active: boolean }[]>('/partners').then((l) => setPartners(l.filter((x) => x.is_active).map((x) => ({ value: String(x.id), code: x.code, label: x.name }))), () => undefined); }, []);
+  const toggle = (id: number) => setOn((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
+  const set = (id: number, v: Partial<{ account: string; partner_id: number | null }>) => { setEdit((x) => ({ ...x, [id]: { ...x[id], ...v } })); setOn((s) => new Set(s).add(id)); };
+  const chosen = lines.filter((l) => on.has(l.line_id) && !l.manual);
+  const bad = chosen.filter((l) => !edit[l.line_id].account.trim()).length;
+  const sum = (sign: number) => chosen.filter((l) => Math.sign(l.amount) === sign).reduce((a, l) => a + Math.abs(l.amount), 0);
+  return (
+    <div className="agent-post">
+      <table className="mini-table">
+        <thead><tr><th style={{ width: 28 }} /><th style={{ width: 84 }}>Ngày</th><th>Diễn giải</th><th className="num" style={{ width: 116 }}>Tiền vào</th><th className="num" style={{ width: 116 }}>Tiền ra</th><th style={{ width: 84 }}>TK đối ứng</th><th style={{ width: 220 }}>Đối tượng</th></tr></thead>
+        <tbody>{(all ? lines : lines.slice(0, 15)).map((l) => (
+          <tr key={l.line_id}>
+            <td>{!l.manual && <input type="checkbox" checked={on.has(l.line_id)} aria-label={`Chọn dòng ${l.description ?? ''}`} onChange={() => toggle(l.line_id)} />}</td>
+            <td>{fmtDate(l.date)}</td>
+            <td>{l.description}{l.counterparty && <span className="muted"> · {l.counterparty}</span>}
+              <div className={'small ' + (l.manual ? 'text-warn' : l.sure ? 'text-ok' : 'muted')}>{l.ai && <Sparkles size={12} />} {l.reason}</div></td>
+            <td className="num">{l.amount > 0 ? fmtMoney(l.amount) : ''}</td><td className="num">{l.amount < 0 ? fmtMoney(-l.amount) : ''}</td>
+            <td>{!l.manual && <input className="inp" aria-label={`Tài khoản đối ứng ${l.description ?? ''}`} value={edit[l.line_id].account} onChange={(e) => set(l.line_id, { account: e.target.value })} />}</td>
+            <td>{!l.manual && <Combo value={edit[l.line_id].partner_id ? String(edit[l.line_id].partner_id) : null} options={partners} dropdownWidth={380} placeholder={l.partner_name ?? ''} onChange={(v) => set(l.line_id, { partner_id: v ? Number(v) : null })} />}</td>
+          </tr>))}</tbody>
+      </table>
+      <div className="agent-acts">
+        {!all && <button type="button" className="link-btn" onClick={() => setAll(true)}>Xem cả {lines.length} dòng</button>}
+        <button className="btn btn-sm btn-primary" disabled={busy || chosen.length === 0 || bad > 0 || !can('voucher.post')} title={can('voucher.post') ? '' : 'Cần quyền ghi sổ chứng từ'}
+          onClick={() => onApprove({ lines: chosen.map((l) => ({ line_id: l.line_id, account: edit[l.line_id].account.trim(), partner_id: edit[l.line_id].partner_id })) })}>Lập và ghi sổ {chosen.length} dòng</button>
+        {chosen.length > 0 && <span className="muted small">Vào {fmtMoney(sum(1))}, ra {fmtMoney(sum(-1))}</span>}
+        {bad > 0 && <span className="text-err small">{bad} dòng chưa có tài khoản</span>}
       </div>
     </div>
   );

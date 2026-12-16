@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 16/12/2026 — Agent Đối chiếu ngân hàng (không đổi CSDL)
+- `BankAgentRules` (suy ra đối tượng, hoá đơn, thói quen, gần trùng), `BankMatchAgent`. Khớp lại bằng `BankReconEndpoints.AutoMatchAsync`; lập giấy báo qua `BankReconEndpoints.CreateAsync` (tách từ /create-vouchers); đối trừ
+  hoá đơn bằng `DebtSettlementEndpoints.SaveItemsAsync`.
+- Hai mức: chỉ gợi ý / tự ghi sổ. Không có lập nháp vì dòng sao kê chỉ khớp với chứng từ đã ghi sổ.
+- So số tiền theo cả số còn nợ và số hoá đơn chưa đối trừ (khách có khoản ứng trước chưa đối trừ vẫn có thể trả đủ hoá đơn).
+- Không lập: gần trùng chứng từ đã ghi, chuyển nội bộ, nộp ngân sách (phải ghi loại thuế, kỳ), tài khoản ngoại tệ / vàng. Không có căn cứ thì để trống tài khoản.
+- Kiểm thử: BankAgentRulesTests; t309, ui/erp-315.
+
 ## 16/12/2026 — Agent Kiểm tra, hạch toán hoá đơn mua (migration 253)
 - `InvoicePostRules` (kiểm, điều kiện tự ghi sổ), `InvoiceSignature` (chữ ký số XML-DSig: nội dung chưa sửa, chữ ký trùm lên DLHDon, chứng thư ghi nguyên mã số thuế người bán), `InvoicePostAgent`.
 - Lập chứng từ qua `PurchaseXmlEndpoints.CreateAsync` (tách từ /purchase-xml/create) nên kiểm tra và quy trình duyệt giống lập tay; đính kèm tệp XML, PDF của hộp.

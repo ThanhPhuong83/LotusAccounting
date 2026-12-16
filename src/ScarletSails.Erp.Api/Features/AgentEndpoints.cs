@@ -200,7 +200,7 @@ public static class AgentEndpoints
                 var a = AgentRules.Get(x.Agent);
                 EnsureDecide(ctx, a);
                 var r = await svc.Agent(x.Agent).ApproveAsync(new(companyId, ctx.UserId(), ctx.User, id, x.Kind, x.Title, JsonSerializer.Deserialize<JsonElement>(x.Payload), i.Input, ctx.RequestAborted));
-                await gate.ExecuteAsync("""
+                if (!r.KeepOpen) await gate.ExecuteAsync("""
                     update agent_items set status = 'done', result = @result, voucher_id = coalesce(@VoucherId, voucher_id), decided_by = @userId, decided_at = now(), updated_at = now() where id = @id
                     """, new { id, result = AgentRules.Cut(r.Result, 1000), r.VoucherId, userId = ctx.UserId() });
                 await Audit.WriteAsync(gate, null, companyId, ctx.UserId(), "approve", "agent-item", id, $"{a.Name}: {r.Result}");

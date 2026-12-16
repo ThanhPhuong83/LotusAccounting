@@ -130,6 +130,11 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 3. Tick Dùng AI nếu muốn AI gợi ý mã hàng, tài khoản chi phí cho dòng chưa có mã. Gợi ý chỉ có hiệu lực khi người duyệt bấm Dùng.
 4. Nên chạy mức Lập nháp một thời gian, xem kế toán phải sửa nhiều hay ít, rồi mới chọn Tự ghi sổ.
 
+# Agent Đối chiếu ngân hàng
+1. Nhập sao kê ở [[cash/bank-reconcile]] như bình thường. Agent khớp lại với sổ rồi xét các dòng còn lại.
+2. Chỉ gợi ý: mỗi sao kê một việc chờ. Tự ghi sổ khi đủ điều kiện: lập và ghi sổ dòng đủ căn cứ, không vượt mức tiền đã đặt.
+3. Không có mức lập nháp, vì giấy báo lập từ sao kê là tiền đã đi qua ngân hàng.
+
 # Xử lý việc chờ
 1. Mở thẻ Việc chờ. Việc quan trọng nằm trên.
 2. Thư chỉ có đường dẫn: kiểm tra người gửi, mở đường dẫn, tải tệp XML, rồi tải lên [[purchase/input-invoices]].
@@ -137,7 +142,8 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 4. Hoá đơn đã lập nháp: bấm số chứng từ để xem, rồi bấm Ghi sổ. Nháp bị xoá thì agent không lập lại.
 5. Hoá đơn cần bổ sung: chọn mã hàng có sẵn hoặc tạo mới cho từng dòng, chọn kho, bấm Lập nháp hoặc Lập và ghi sổ.
 6. Hoá đơn chưa được hạch toán: đọc lý do, bấm Mở màn để xử lý ở [[purchase/input-invoices]].
-7. Không cần làm: bấm Bỏ qua. Việc đã bỏ qua không hiện lại ở lượt sau.
+7. Sao kê còn dòng chưa có chứng từ: dòng đủ căn cứ được chọn sẵn. Soát tài khoản, đối tượng các dòng khác rồi chọn, bấm Lập và ghi sổ. Dòng đúng hoá đơn được đối trừ công nợ luôn.
+8. Không cần làm: bấm Bỏ qua. Việc đã bỏ qua không hiện lại ở lượt sau.
 
 # Các ô / cột chính
 - Đã xem, Tự làm, Chờ người, Lỗi: số việc của một lượt chạy.
@@ -151,6 +157,8 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Hạch toán hoá đơn mua: không lập khi hoá đơn không phải của đơn vị, bị sửa sau khi ký, người bán thuộc [[tax/risky-suppliers]], hoá đơn thay thế hoặc điều chỉnh, kỳ đã khoá sổ, đã có chứng từ.
 - Ghép mã hàng theo lần ghép trước, mã hàng, tên hàng; dịch vụ hằng tháng nhận theo tên đã bỏ tháng, năm. Ghép đơn mua khi đúng một dòng đơn còn đủ số lượng.
 - Tự ghi sổ chỉ khi: chữ ký số đúng người bán, không có cảnh báo, người bán đã có đủ số hoá đơn, không vượt mức tiền, hàng hoá khớp đơn mua. Quy trình duyệt chứng từ vẫn áp dụng.
+- Đối chiếu ngân hàng: nhận ra đối tượng theo số tài khoản, mã số thuế, tên; hoá đơn theo số và số tiền; nội dung giống các lần trước thì theo cách đã hạch toán.
+- Dòng gần trùng chứng từ đã ghi (lệch ít tiền), chuyển tiền giữa hai tài khoản của đơn vị, nộp ngân sách: không lập từ đây, hiện cách xử lý.
 - Người chịu quyền bị khoá, mất quyền hoặc không còn vào đơn vị: agent tự tắt và ghi lý do.
 
 # Lưu ý
@@ -161,7 +169,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Chọn Giữ nguyên thư thì hộp thư không bị thay đổi gì.
 
 # Liên quan
-- [[purchase/input-invoices]], [[purchase/xml-import]], [[ai/admin]].`;
+- [[purchase/input-invoices]], [[purchase/xml-import]], [[cash/bank-reconcile]], [[ai/admin]].`;
 
 g['ai/my-machine'] = `# Màn này dùng để làm gì
 Chạy trợ lý AI bằng tài khoản Claude hoặc ChatGPT của chính bạn, qua chương trình đặt trên máy của bạn, thay cho nhà cung cấp AI của đơn vị. Dùng cho hỏi đáp số liệu, nhận xét tài chính, hộp hướng dẫn và đọc ảnh phiếu nhập kho (cả viết tay).

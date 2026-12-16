@@ -41,7 +41,11 @@ public interface IAgent
 
 /// <param name="Input">Phần người dùng sửa trước khi duyệt (tuỳ loại việc).</param>
 public sealed record AgentDecisionContext(int CompanyId, int UserId, ClaimsPrincipal User, long ItemId, string Kind, string Key, JsonElement Payload, JsonElement? Input, CancellationToken Ct);
-public sealed record AgentDecision(string Result, long? VoucherId = null);
+public sealed record AgentDecision(string Result, long? VoucherId = null)
+{
+    /// <summary>Mới làm một phần: việc vẫn chờ, agent đã tự cập nhật nội dung.</summary>
+    public bool KeepOpen { get; init; }
+}
 
 public sealed record AgentItem(string Kind, string Key, string Level, string Title, string? Detail = null, decimal? Amount = null, string? Route = null, object? Payload = null, long? VoucherId = null);
 

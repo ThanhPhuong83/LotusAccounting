@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Agent đối chiếu ngân hàng
+- Agent mới khớp lại sao kê đã nhập với sổ, rồi tìm khách hàng, nhà cung cấp, hoá đơn cho dòng chưa khớp và đề xuất giấy báo có, báo nợ kèm lý do. Lập xong đối trừ luôn với hoá đơn.
+- Dòng gần trùng chứng từ đã ghi (ví dụ ngân hàng trừ phí), chuyển tiền nội bộ, nộp thuế: báo cách xử lý, không lập thêm.
+- Hai mức: chỉ gợi ý, hoặc tự ghi sổ dòng đủ căn cứ dưới mức tiền đã đặt.
+
 ## 16/12/2026 — Agent kiểm tra, hạch toán hoá đơn mua
 - Agent mới xét từng hoá đơn chưa hạch toán trong hộp hoá đơn đầu vào: đúng đơn vị, chữ ký số, nhà cung cấp rủi ro, hoá đơn điều chỉnh, thuế suất, số học, kỳ khoá sổ; ghép mã hàng và đơn mua rồi lập hoá đơn mua nháp kèm tệp gốc.
 - Ba mức tự động: chỉ gợi ý, lập nháp, tự ghi sổ khi đủ điều kiện (mức tiền, số hoá đơn đã có của người bán, khớp đơn mua).
