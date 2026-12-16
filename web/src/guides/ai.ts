@@ -124,11 +124,20 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 3. Chọn Đọc thư từ ngày và cách xử lý thư sau khi lấy được hoá đơn.
 4. Bấm Lưu và thử kết nối.
 
+# Agent Kiểm tra, hạch toán hoá đơn mua
+1. Trong Cấu hình, chọn Mức tự động. Chỉ gợi ý: không lập chứng từ. Lập nháp: lập hoá đơn mua nháp khi đủ thông tin. Tự ghi sổ khi đủ điều kiện: ghi sổ các hoá đơn đạt mọi điều kiện, còn lại lập nháp.
+2. Chọn Xét hoá đơn từ ngày (trống là từ đầu tháng), Kho nhập mặc định, cách xử lý nhà cung cấp chưa có.
+3. Tick Dùng AI nếu muốn AI gợi ý mã hàng, tài khoản chi phí cho dòng chưa có mã. Gợi ý chỉ có hiệu lực khi người duyệt bấm Dùng.
+4. Nên chạy mức Lập nháp một thời gian, xem kế toán phải sửa nhiều hay ít, rồi mới chọn Tự ghi sổ.
+
 # Xử lý việc chờ
 1. Mở thẻ Việc chờ. Việc quan trọng nằm trên.
 2. Thư chỉ có đường dẫn: kiểm tra người gửi, mở đường dẫn, tải tệp XML, rồi tải lên [[purchase/input-invoices]].
 3. Thư chỉ có bản PDF: xin người bán gửi tệp XML.
-4. Không cần làm: bấm Bỏ qua. Việc đã bỏ qua không hiện lại ở lượt sau.
+4. Hoá đơn đã lập nháp: bấm số chứng từ để xem, rồi bấm Ghi sổ. Nháp bị xoá thì agent không lập lại.
+5. Hoá đơn cần bổ sung: chọn mã hàng có sẵn hoặc tạo mới cho từng dòng, chọn kho, bấm Lập nháp hoặc Lập và ghi sổ.
+6. Hoá đơn chưa được hạch toán: đọc lý do, bấm Mở màn để xử lý ở [[purchase/input-invoices]].
+7. Không cần làm: bấm Bỏ qua. Việc đã bỏ qua không hiện lại ở lượt sau.
 
 # Các ô / cột chính
 - Đã xem, Tự làm, Chờ người, Lỗi: số việc của một lượt chạy.
@@ -139,11 +148,15 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Hoá đơn của mã số thuế khác, hoá đơn do chính đơn vị xuất: không nhận, báo ở Việc chờ.
 - Thư trên 40 MB: không đọc, báo ở Việc chờ. Mỗi lượt đọc tối đa 100 thư một hộp.
 - Hoá đơn mua đã ghi sổ trong 90 ngày mà chưa có tệp hoá đơn: gom thành một việc, tự đóng khi đủ tệp.
+- Hạch toán hoá đơn mua: không lập khi hoá đơn không phải của đơn vị, bị sửa sau khi ký, người bán thuộc [[tax/risky-suppliers]], hoá đơn thay thế hoặc điều chỉnh, kỳ đã khoá sổ, đã có chứng từ.
+- Ghép mã hàng theo lần ghép trước, mã hàng, tên hàng; dịch vụ hằng tháng nhận theo tên đã bỏ tháng, năm. Ghép đơn mua khi đúng một dòng đơn còn đủ số lượng.
+- Tự ghi sổ chỉ khi: chữ ký số đúng người bán, không có cảnh báo, người bán đã có đủ số hoá đơn, không vượt mức tiền, hàng hoá khớp đơn mua. Quy trình duyệt chứng từ vẫn áp dụng.
 - Người chịu quyền bị khoá, mất quyền hoặc không còn vào đơn vị: agent tự tắt và ghi lý do.
 
 # Lưu ý
 ! Phần mềm không tự mở đường dẫn trong thư. Thư giả mạo hoá đơn khá phổ biến, hãy kiểm tra người gửi trước khi mở.
 ! Bấm Dừng tất cả để huỷ lượt đang chạy và tắt lịch của mọi agent trong đơn vị.
+! Chữ ký số được kiểm là nội dung chưa bị sửa và chứng thư ghi đúng mã số thuế người bán. Phần mềm chưa kiểm chứng thư còn hiệu lực hay đã thu hồi.
 - Agent Lấy hoá đơn chỉ dùng quy tắc, không gửi nội dung thư cho AI. Hoá đơn lấy về chưa vào sổ.
 - Chọn Giữ nguyên thư thì hộp thư không bị thay đổi gì.
 

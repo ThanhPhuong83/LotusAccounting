@@ -110,6 +110,36 @@ public static class InputInvoiceEndpoints
         order by v.posting_date, v.voucher_no
         """;
 
+    /// <param name="Note">Chứng từ đã hạch toán và số lệch (hoá đơn lệch tiền, hạch toán trùng).</param>
+    internal sealed record State(long Id, string Series, string No, DateTime? Date, string Status, string? Note);
+
+    /// <summary>Tình trạng đối chiếu từng hoá đơn trong hộp theo ngày hoá đơn — cùng cách với lưới của màn.</summary>
+    internal static async Task<List<State>> StatesAsync(IDbConnection conn, int companyId, DateTime from, DateTime to)
+    {
+        var rows = (await conn.QueryAsync<Row>("""
+            select id as "Id", seller_tax_code as "SellerTaxCode", invoice_series as "InvoiceSeries", invoice_no as "InvoiceNo", invoice_date::timestamp as "InvoiceDate",
+                   net_amount as "NetAmount", vat_amount as "VatAmount", ignored as "Ignored"
+            from input_invoices where company_id = @companyId and coalesce(invoice_date, created_at::date) between @from::date and @to::date
+            """, new { companyId, from, to })).ToList();
+        var taxes = rows.Select(r => r.SellerTaxCode).Distinct().ToArray();
+        var booked = await BookedAsync(conn, companyId, taxes);
+        var pending = await PendingAsync(conn, companyId, taxes);
+        return rows.Select(r =>
+        {
+            var b = booked[Key(r.SellerTaxCode, r.InvoiceSeries, r.InvoiceNo)].ToList();
+            return new State(r.Id, r.InvoiceSeries, r.InvoiceNo, r.InvoiceDate, InputInvoices.Status(r.Ignored, r.NetAmount, r.VatAmount, b, pending.Contains(r.SellerTaxCode)),
+                b.Count == 0 ? null : string.Join("; ", b.Select(x => $"{x.VoucherNo}: tiền hàng {DebtSettlementEndpoints.Vnd(x.Net)}, thuế {DebtSettlementEndpoints.Vnd(x.Vat)}"))
+                    + $". Hoá đơn: tiền hàng {DebtSettlementEndpoints.Vnd(r.NetAmount)}, thuế {DebtSettlementEndpoints.Vnd(r.VatAmount)}.");
+        }).ToList();
+    }
+
+    /// <summary>Người bán còn hoá đơn mua hàng về trước, chờ hoá đơn.</summary>
+    private static async Task<HashSet<string>> PendingAsync(IDbConnection conn, int companyId, string[] taxes) => (await conn.QueryAsync<string>("""
+        select distinct trim(p.tax_code) from vouchers v join partners p on p.id = v.partner_id
+        where v.company_id = @companyId and v.voucher_type = 'MH' and v.invoice_later and v.invoice_receipt_id is null and v.status = 'posted'
+          and trim(p.tax_code) = any(@taxes)
+        """, new { companyId, taxes })).ToHashSet();
+
     public static void Map(RouteGroupBuilder api)
     {
         var g = api.MapGroup("/input-invoices").RequireAuthorization().CompanyScope();
@@ -159,11 +189,7 @@ public static class InputInvoiceEndpoints
                 """, new { companyId, from = from.Date, to = to.Date })).ToList();
             var taxes = rows.Select(r => r.SellerTaxCode).Distinct().ToArray();
             var booked = await BookedAsync(conn, companyId, taxes);
-            var pending = (await conn.QueryAsync<string>("""
-                select distinct trim(p.tax_code) from vouchers v join partners p on p.id = v.partner_id
-                where v.company_id = @companyId and v.voucher_type = 'MH' and v.invoice_later and v.invoice_receipt_id is null and v.status = 'posted'
-                  and trim(p.tax_code) = any(@taxes)
-                """, new { companyId, taxes })).ToHashSet();
+            var pending = await PendingAsync(conn, companyId, taxes);
             var partners = (await conn.QueryAsync<(string Tax, int Id)>("""
                 select trim(tax_code), min(id) from partners where company_id = @companyId and trim(tax_code) = any(@taxes) group by 1
                 """, new { companyId, taxes })).ToDictionary(x => x.Tax, x => x.Id);

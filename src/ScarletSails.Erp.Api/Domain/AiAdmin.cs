@@ -30,6 +30,7 @@ public static class AiRules
         ["errors"] = "Phân tích nhóm lỗi",
         ["help"] = "Hộp chat hướng dẫn",
         ["scan"] = "Đọc ảnh phiếu nhập kho",
+        ["agent"] = "Agent tự động",
     };
 
     public static readonly IReadOnlyDictionary<string, string> StatusLabels = new Dictionary<string, string>

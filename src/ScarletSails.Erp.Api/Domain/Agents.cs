@@ -11,12 +11,14 @@ public sealed record AgentInfo(string Code, string Name, string Description, str
 public static class AgentRules
 {
     public const string Suggest = "suggest", Draft = "draft", Auto = "auto";
-    public const string InvoiceFetch = "invoice-fetch";
+    public const string InvoiceFetch = "invoice-fetch", InvoicePost = "invoice-post";
 
     public static readonly AgentInfo[] All =
     [
         new(InvoiceFetch, "Lấy hoá đơn", "Đọc hộp thư nhận hoá đơn, đưa tệp XML và PDF vào hộp hoá đơn đầu vào, bỏ hoá đơn trùng, báo thư chưa lấy được hoá đơn. Không ghi sổ.",
             [Perm.VoucherEdit], [Draft], 30),
+        new(InvoicePost, "Kiểm tra, hạch toán hoá đơn mua", "Xét hoá đơn chưa hạch toán trong hộp hoá đơn đầu vào: mã số thuế, chữ ký số, nhà cung cấp rủi ro, trùng, lệch tiền; ghép mã hàng và đơn mua; lập hoá đơn mua nháp.",
+            [Perm.VoucherEdit], [Suggest, Draft, Auto], 60),
     ];
 
     public static AgentInfo Get(string? code) => All.FirstOrDefault(a => a.Code == code) ?? throw new ErpException("Không có agent này.", 404);

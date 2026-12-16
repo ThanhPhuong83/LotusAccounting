@@ -43,7 +43,7 @@ public interface IAgent
 public sealed record AgentDecisionContext(int CompanyId, int UserId, ClaimsPrincipal User, long ItemId, string Kind, string Key, JsonElement Payload, JsonElement? Input, CancellationToken Ct);
 public sealed record AgentDecision(string Result, long? VoucherId = null);
 
-public sealed record AgentItem(string Kind, string Key, string Level, string Title, string? Detail = null, decimal? Amount = null, string? Route = null, object? Payload = null);
+public sealed record AgentItem(string Kind, string Key, string Level, string Title, string? Detail = null, decimal? Amount = null, string? Route = null, object? Payload = null, long? VoucherId = null);
 
 /// <summary>Việc agent để lại cho người: ghi / cập nhật theo khoá, không làm sống lại việc đã bỏ qua hoặc đã xong.</summary>
 public static class AgentItems
@@ -53,15 +53,15 @@ public static class AgentItems
     /// <returns>true = việc đang chờ người xử lý (mới hoặc cập nhật); false = người dùng đã bỏ qua / đã xong.</returns>
     public static async Task<bool> PutAsync(IDbConnection conn, IDbTransaction? tx, int companyId, string agent, long? runId, AgentItem i)
         => await conn.ExecuteScalarAsync<long?>("""
-            insert into agent_items(company_id, agent, run_id, kind, item_key, level, title, detail, amount, route, payload)
-            values (@companyId, @agent, @runId, @Kind, @key, @Level, @title, @detail, @Amount, @Route, @payload::jsonb)
+            insert into agent_items(company_id, agent, run_id, kind, item_key, level, title, detail, amount, route, payload, voucher_id)
+            values (@companyId, @agent, @runId, @Kind, @key, @Level, @title, @detail, @Amount, @Route, @payload::jsonb, @VoucherId)
             on conflict (company_id, agent, item_key) do update set run_id = excluded.run_id, kind = excluded.kind, level = excluded.level, title = excluded.title,
-                detail = excluded.detail, amount = excluded.amount, route = excluded.route, payload = excluded.payload, updated_at = now()
+                detail = excluded.detail, amount = excluded.amount, route = excluded.route, payload = excluded.payload, voucher_id = excluded.voucher_id, updated_at = now()
             where agent_items.status = 'open'
             returning id
             """, new
         {
-            companyId, agent, runId, i.Kind, key = i.Key, i.Level, title = AgentRules.Cut(i.Title, 500), detail = i.Detail is null ? null : AgentRules.Cut(i.Detail, 4000), i.Amount, i.Route,
+            companyId, agent, runId, i.Kind, key = i.Key, i.Level, i.VoucherId, title = AgentRules.Cut(i.Title, 500), detail = i.Detail is null ? null : AgentRules.Cut(i.Detail, 4000), i.Amount, i.Route,
             payload = JsonSerializer.Serialize(i.Payload ?? new { }, Json),
         }, tx) is not null;
 

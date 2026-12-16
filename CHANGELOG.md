@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Agent kiểm tra, hạch toán hoá đơn mua
+- Agent mới xét từng hoá đơn chưa hạch toán trong hộp hoá đơn đầu vào: đúng đơn vị, chữ ký số, nhà cung cấp rủi ro, hoá đơn điều chỉnh, thuế suất, số học, kỳ khoá sổ; ghép mã hàng và đơn mua rồi lập hoá đơn mua nháp kèm tệp gốc.
+- Ba mức tự động: chỉ gợi ý, lập nháp, tự ghi sổ khi đủ điều kiện (mức tiền, số hoá đơn đã có của người bán, khớp đơn mua).
+- Việc chờ: bổ sung mã hàng cho từng dòng rồi lập nháp hoặc ghi sổ. AI gợi ý mã hàng, tài khoản chi phí nếu đơn vị bật.
+
 ## 16/12/2026 — Agent tự động: lấy hoá đơn từ hộp thư
 - Màn mới Trợ lý AI › Agent tự động: bật từng agent theo đơn vị, chọn người chịu quyền, chu kỳ chạy; xem việc chờ, nhật ký; nút Dừng tất cả.
 - Agent Lấy hoá đơn đọc hộp thư nhận hoá đơn (máy chủ IMAP, Gmail, Microsoft 365), đưa tệp XML và PDF vào hộp hoá đơn đầu vào, bỏ hoá đơn trùng. Không ghi sổ.

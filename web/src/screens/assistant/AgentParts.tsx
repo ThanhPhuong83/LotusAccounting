@@ -1,20 +1,116 @@
+import { useEffect, useState } from 'react';
+import { AlertTriangle, FilePlus2, Sparkles } from 'lucide-react';
+import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
+import { get } from '../../lib/api';
+import { fmtMoney } from '../../lib/format';
+import { can } from '../../lib/session';
 import type { AgentItem } from './AgentScreen';
 
 // Phần riêng của từng agent: ô cấu hình, nội dung và nút duyệt của từng loại việc.
 
 /** Loại việc duyệt được bằng một nút, không cần nhập gì thêm: nhãn nút. */
-export const APPROVE: Record<string, string> = {};
+export const APPROVE: Record<string, string> = { review: 'Ghi sổ' };
 
-export function AgentConfigFields(_p: { code: string; mode: string; config: Record<string, unknown>; onChange: (c: Record<string, unknown>) => void }) {
+type Config = Record<string, unknown>;
+type Wh = { id: number; code: string; name: string; is_active: boolean };
+
+function useWarehouses() {
+  const [list, setList] = useState<Wh[]>([]);
+  useEffect(() => { get<Wh[]>('/warehouses').then((l) => setList(l.filter((w) => w.is_active)), () => undefined); }, []);
+  return list;
+}
+
+// ================================================================ Cấu hình
+
+export function AgentConfigFields({ code, mode, config, onChange }: { code: string; mode: string; config: Config; onChange: (c: Config) => void }) {
+  if (code === 'invoice-post') return <InvoicePostConfig mode={mode} config={config} onChange={onChange} />;
   return null;
 }
 
-export function AgentItemBody({ item }: { item: AgentItem; busy: boolean; onApprove: (input: unknown) => void }) {
+function InvoicePostConfig({ mode, config, onChange }: { mode: string; config: Config; onChange: (c: Config) => void }) {
+  const whs = useWarehouses();
+  const set = (p: Config) => onChange({ ...config, ...p });
+  return (
+    <>
+      <label className="fld"><span>Xét hoá đơn từ ngày</span><DateInput value={(config.since as string | null)?.slice(0, 10) ?? null} onChange={(v) => set({ since: v })} /></label>
+      <label className="fld"><span>Kho nhập mặc định</span><select className="inp" value={(config.warehouse_id as number | null) ?? ''} onChange={(e) => set({ warehouse_id: e.target.value ? Number(e.target.value) : null })}>
+        <option value="">{whs.length === 1 ? `${whs[0].code} — ${whs[0].name}` : 'Hỏi từng hoá đơn'}</option>{whs.length > 1 && whs.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}</select></label>
+      <label className="fld"><span>Nhà cung cấp chưa có</span><select className="inp" value={(config.new_supplier as string) ?? 'ask'} onChange={(e) => set({ new_supplier: e.target.value })}>
+        <option value="ask">Hỏi trước khi thêm</option><option value="create">Tự thêm vào danh mục</option></select></label>
+      <label className="fld fld-check span3"><input type="checkbox" checked={!!config.use_ai} data-testid="agent-use-ai" onChange={(e) => set({ use_ai: e.target.checked })} />
+        Dùng AI gợi ý mã hàng, tài khoản chi phí cho dòng chưa có mã (gửi tên hàng, tên người bán tới nhà cung cấp AI của đơn vị)</label>
+      {mode === 'auto' && <>
+        <label className="fld"><span>Tự ghi sổ tối đa mỗi hoá đơn</span><MoneyInput value={(config.max_amount as number) ?? 5_000_000} onChange={(v) => set({ max_amount: v ?? 0 })} /></label>
+        <label className="fld"><span>Người bán đã có ít nhất (hoá đơn)</span><input className="inp" type="number" min={1} max={100} value={(config.min_history as number) ?? 3} onChange={(e) => set({ min_history: Number(e.target.value) })} /></label>
+        <label className="fld fld-check"><input type="checkbox" checked={config.require_order !== false} onChange={(e) => set({ require_order: e.target.checked })} /> Hàng hoá phải khớp đơn mua</label>
+        <p className="muted small" style={{ gridColumn: '1 / -1', margin: 0 }}>Ngoài các điều kiện trên, hoá đơn phải có chữ ký số đúng người bán, không có cảnh báo nào và mọi dòng đã ghép mã theo lần trước hoặc theo mã hàng. Thiếu một điều kiện thì chỉ lập nháp.</p></>}
+    </>
+  );
+}
+
+// ================================================================ Nội dung từng việc
+
+export function AgentItemBody({ item, busy, onApprove }: { item: AgentItem; busy: boolean; onApprove: (input: unknown) => void }) {
   if (item.kind === 'mail') {
     const links = (item.payload.links as string[] | undefined) ?? [];
     return links.length === 0 ? null : (
       <div className="small">Đường dẫn trong thư (kiểm tra người gửi trước khi mở): {links.map((u) => <div key={u} className="agent-link"><a href={u} target="_blank" rel="noopener noreferrer nofollow">{u}</a></div>)}</div>
     );
   }
+  if (item.kind === 'post' && item.status === 'open') return <InvoicePost key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   return null;
+}
+
+type PostLine = { stt: number; name: string; unit: string | null; quantity: number; unit_price: number; amount: number; vat_rate: number | null; item_id: number | null; item_code: string | null; item_name: string | null;
+  service: boolean; order_no: string | null; ai_item_id: number | null; ai_item: string | null; ai_new: 'goods' | 'service' | null; ai_account: string | null; ai_reason: string | null };
+type Pick = { item_id: number | null; new_type: 'goods' | 'service' | null; expense_account: string };
+
+/** Hoá đơn mua chờ duyệt: xem cách ghép từng dòng, bổ sung dòng chưa có mã rồi lập nháp hoặc ghi sổ. Gợi ý của AI phải bấm Dùng mới có hiệu lực. */
+function InvoicePost({ item, busy, onApprove }: { item: AgentItem; busy: boolean; onApprove: (input: unknown) => void }) {
+  const p = item.payload as unknown as { lines: PostLine[]; warehouse_id: number | null; net: number; vat: number };
+  const open = p.lines.filter((l) => !l.item_id);
+  const [show, setShow] = useState(open.length > 0 && open.length <= 5);
+  const [items, setItems] = useState<ComboOption[]>([]);
+  const [pick, setPick] = useState<Record<number, Pick>>({});
+  const [wh, setWh] = useState<number | null>(p.warehouse_id);
+  const whs = useWarehouses();
+  useEffect(() => {
+    if (!show || open.length === 0) return;
+    get<{ id: number; code: string; name: string; is_active: boolean }[]>('/items').then((l) => setItems(l.filter((x) => x.is_active).map((x) => ({ value: String(x.id), code: x.code, label: x.name }))), () => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show]);
+  const set = (stt: number, v: Partial<Pick>) => setPick((x) => ({ ...x, [stt]: { ...(x[stt] ?? { item_id: null, new_type: null, expense_account: '' }), ...v } }));
+  const left = open.filter((l) => !pick[l.stt]?.item_id && !pick[l.stt]?.new_type).length;
+  const goods = p.lines.some((l) => (l.item_id ? !l.service : pick[l.stt]?.new_type ? pick[l.stt].new_type === 'goods' : !!pick[l.stt]?.item_id));
+  const send = (post: boolean) => onApprove({ post, warehouse_id: wh, lines: open.map((l) => ({ stt: l.stt, item_id: pick[l.stt]?.item_id ?? null, new_type: pick[l.stt]?.item_id ? null : pick[l.stt]?.new_type ?? null,
+    expense_account: pick[l.stt]?.new_type === 'service' ? pick[l.stt].expense_account || null : null })) });
+  return (
+    <div className="agent-post">
+      {!show ? <button type="button" className="link-btn" onClick={() => setShow(true)}>Xem {p.lines.length} dòng hàng</button> : (
+        <table className="mini-table">
+          <thead><tr><th>Tên trên hoá đơn</th><th className="num">SL</th><th className="num">Đơn giá</th><th className="num">Thành tiền</th><th className="num">Thuế</th><th style={{ width: 430 }}>Ghi vào</th></tr></thead>
+          <tbody>{p.lines.map((l) => (
+            <tr key={l.stt}>
+              <td>{l.name}</td><td className="num">{fmtMoney(l.quantity, 3)}</td><td className="num">{fmtMoney(l.unit_price, 2)}</td><td className="num">{fmtMoney(l.amount)}</td><td className="num">{l.vat_rate === null ? '' : `${l.vat_rate}%`}</td>
+              <td>{l.item_id ? <>{l.item_code} — {l.item_name}{l.order_no && <span className="muted small"> · đơn mua {l.order_no}</span>}</> : (
+                <div className="agent-pick">
+                  <div className="agent-pick-row">
+                    <span style={{ width: 210 }}><Combo value={pick[l.stt]?.item_id ? String(pick[l.stt].item_id) : null} options={items} dropdownWidth={380} placeholder="Chọn mã hàng có sẵn" onChange={(v) => set(l.stt, { item_id: v ? Number(v) : null, new_type: null })} /></span>
+                    <select className="inp" aria-label={`Cách xử lý dòng ${l.stt}`} value={pick[l.stt]?.new_type ?? ''} onChange={(e) => set(l.stt, { item_id: null, new_type: (e.target.value || null) as Pick['new_type'], expense_account: pick[l.stt]?.expense_account || l.ai_account || '6427' })}>
+                      <option value="">Chưa chọn</option><option value="goods">Tạo hàng hoá mới</option><option value="service">Tạo dịch vụ mới</option></select>
+                    {pick[l.stt]?.new_type === 'service' && <input className="inp" style={{ width: 80 }} aria-label={`Tài khoản chi phí dòng ${l.stt}`} value={pick[l.stt].expense_account} onChange={(e) => set(l.stt, { expense_account: e.target.value })} />}
+                  </div>
+                  {(l.ai_item || l.ai_new) && <div className="small"><Sparkles size={12} /> AI gợi ý: {l.ai_item ?? (l.ai_new === 'service' ? `dịch vụ, tài khoản ${l.ai_account ?? 'chưa rõ'}` : 'hàng hoá mới')} ({l.ai_reason}){' '}
+                    <button type="button" className="btn btn-sm" onClick={() => (l.ai_item_id ? set(l.stt, { item_id: l.ai_item_id, new_type: null }) : set(l.stt, { item_id: null, new_type: l.ai_new, expense_account: l.ai_account ?? '' }))}>Dùng</button></div>}
+                </div>)}</td>
+            </tr>))}</tbody>
+        </table>)}
+      <div className="agent-acts">
+        {goods && whs.length > 1 && <select className="inp" style={{ width: 220 }} aria-label="Kho nhập" value={wh ?? ''} onChange={(e) => setWh(e.target.value ? Number(e.target.value) : null)}><option value="">Chọn kho nhập</option>{whs.map((w) => <option key={w.id} value={w.id}>{w.code} — {w.name}</option>)}</select>}
+        <button className="btn btn-sm" disabled={busy || left > 0} onClick={() => send(false)}><FilePlus2 size={13} /> Lập nháp</button>
+        {can('voucher.post') && <button className="btn btn-sm btn-primary" disabled={busy || left > 0} onClick={() => send(true)}>Lập và ghi sổ</button>}
+        {left > 0 && <span className="muted small"><AlertTriangle size={12} /> Còn {left} dòng chưa chọn mã</span>}
+      </div>
+    </div>
+  );
 }

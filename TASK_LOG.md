@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 16/12/2026 — Agent Kiểm tra, hạch toán hoá đơn mua (migration 253)
+- `InvoicePostRules` (kiểm, điều kiện tự ghi sổ), `InvoiceSignature` (chữ ký số XML-DSig: nội dung chưa sửa, chữ ký trùm lên DLHDon, chứng thư ghi nguyên mã số thuế người bán), `InvoicePostAgent`.
+- Lập chứng từ qua `PurchaseXmlEndpoints.CreateAsync` (tách từ /purchase-xml/create) nên kiểm tra và quy trình duyệt giống lập tay; đính kèm tệp XML, PDF của hộp.
+- Ba mức: chỉ gợi ý / lập nháp (mặc định) / tự ghi sổ khi đủ điều kiện. Nháp người dùng đã xoá thì không lập lại. Dịch vụ hằng tháng nhận theo tên bỏ tháng, năm.
+- AI (`AgentAi`, tắt sẵn): gợi ý mã hàng, tài khoản chi phí; chỉ nhận mã có trong danh mục, người duyệt bấm Dùng mới có hiệu lực; cùng hoá đơn không hỏi lại. 253 thêm chức năng `agent` vào nhật ký AI.
+- Chưa kiểm chuỗi chứng thư, thu hồi chứng thư (cần danh sách tổ chức chứng thực).
+- Kiểm thử: InvoicePostRulesTests; t308 (ký thật bằng openssl, AI giả), ui/erp-314.
+
 ## 16/12/2026 — Khung agent tự động + agent Lấy hoá đơn (migration 252)
 - Người dùng chọn 5 agent: lấy hoá đơn, kiểm tra / hạch toán hoá đơn mua, đối chiếu ngân hàng, thu hồi công nợ, soát sổ / khoá kỳ. Mặc định mức lập nháp.
 - Khung: `AgentRules.All` (khai agent), `IAgent`, `AgentService` (tác vụ nền `agents`, mỗi phút), `AgentItems` (việc chờ người), bảng `agent_settings / agent_runs / agent_items`. Agent chạy bằng quyền hiện tại

@@ -2,7 +2,7 @@
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)
 - [x] Khung agent + agent 1 Lấy hoá đơn từ hộp thư (252). Còn: thử với Gmail, Microsoft 365 thật (cần tài khoản của người dùng); công cụ lấy hoá đơn từ cổng cơ quan thuế do người dùng bấm chạy.
-- [ ] Agent 2 Kiểm tra, hạch toán hoá đơn mua.
+- [x] Agent 2 Kiểm tra, hạch toán hoá đơn mua (253). Còn có thể: kiểm chứng thư số còn hiệu lực / thu hồi (cần danh sách tổ chức chứng thực), tự nhận hoá đơn cho hàng về trước.
 - [ ] Agent 3 Đối chiếu ngân hàng.
 - [ ] Agent 4 Thu hồi công nợ.
 - [ ] Agent 5 Soát sổ, khoá kỳ.

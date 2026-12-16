@@ -536,6 +536,11 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .agent-item-head { display: flex; justify-content: space-between; gap: 16px; }
 .agent-item.high .agent-item-head b { color: var(--err); }
 .agent-item-acts { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; width: 130px; }
+.agent-post { margin: 6px 0; }
+.agent-post .agent-acts { align-items: center; }
+.agent-pick { display: flex; flex-direction: column; gap: 4px; }
+.agent-pick-row { display: flex; gap: 6px; }
+.agent-pick-row select.inp { width: 150px; }
 .agent-link { overflow-wrap: anywhere; }
 .ai-mine { display: flex; flex-direction: column; gap: 10px; max-width: 1000px; }
 .ai-mine-steps { margin: 4px 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
