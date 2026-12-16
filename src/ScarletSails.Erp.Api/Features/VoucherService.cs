@@ -283,6 +283,8 @@ public sealed class VoucherService(Db db)
                     InvSeries = l.Invoice?.Series, InvNo = l.Invoice?.No, InvDate = l.Invoice?.Date, InvName = l.Invoice?.PartnerName,
                     InvTaxCode = l.Invoice?.TaxCode }, tx);
         }
+        // Chứng từ nộp thuế đã ghi loại thuế, kỳ (243).
+        if (id is not null) await TaxAllocations.EnsureFitsAsync(conn, tx, voucherId);
         // Bảo trì thiết bị (160): phiếu chi / báo nợ / phiếu kế toán chi phí thuê ngoài, chi phí khác theo lệnh bảo trì.
         await MaintenanceStore.LinkAsync(conn, tx, companyId, voucherId, def.Code, input.MaintenanceOrderId);
 

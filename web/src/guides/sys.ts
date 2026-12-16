@@ -463,7 +463,7 @@ Các tuỳ chọn nghiệp vụ của đơn vị đang làm việc: kỳ kê kha
 2. Lưu. Thay đổi áp dụng cho các nghiệp vụ lập sau đó.
 
 # Các ô / cột chính
-- Thuế: kỳ kê khai GTGT theo tháng / quý; thuế suất TNDN; tỷ lệ tối thiểu TNDN tạm nộp 4 quý; ngưỡng phải thanh toán không dùng tiền mặt.
+- Thuế: kỳ kê khai GTGT theo tháng / quý; thuế suất TNDN; tỷ lệ tối thiểu TNDN tạm nộp 4 quý; thuế nhà thầu nước ngoài khai từng lần phát sinh hay đã đăng ký theo tháng (quyết định hạn nộp ở [[tax/payments]]); ngưỡng phải thanh toán không dùng tiền mặt.
 - Soát xét chứng từ: ngưỡng "chi tiền mặt lớn", số ngày "chứng từ nháp tồn lâu" dùng ở [[ai/anomalies]].
 - Ngoại tệ: cách dùng tỷ giá giao dịch / tỷ giá ghi sổ, ghi chênh lệch vào 515 / 635; nút tính lại tỷ giá ghi sổ.
 - Tiền lương: ngày trả lương.

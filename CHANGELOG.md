@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Nộp thuế theo loại thuế và kỳ, tách thuế nhà thầu
+- Nộp thuế: chọn kỳ tính thuế; thuế GTGT, TNDN nộp thay nhà thầu nước ngoài có dòng, hạn nộp riêng. Mục Chứng từ nộp thuế để ghi loại thuế, kỳ cho chứng từ đã lập.
+- Khấu trừ thuế GTGT cuối kỳ không còn bù trừ nhầm thuế nộp thay nhà thầu.
+- Quyết toán TNDN: số đã tạm nộp không lẫn thuế nhà thầu, tiền nộp quyết toán năm trước, chứng từ đã huỷ.
+
 ## 16/12/2026 — Nhập kho thành phẩm ngay khi báo hoàn thành
 - Tuỳ chọn đơn vị mới: báo hoàn thành lệnh sản xuất (hoặc công đoạn cuối) là nhập kho ngay theo giá tạm tính, bán / giao được hàng trong tháng. Mặc định tắt.
 - Tính giá thành cuối tháng thay giá tạm tính bằng giá thành thực tế trên các phiếu đã nhập và tính lại giá vốn hàng đã xuất trong tháng.

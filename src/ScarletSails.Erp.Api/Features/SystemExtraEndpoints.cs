@@ -23,13 +23,14 @@ namespace ScarletSails.Erp.Api.Features;
 /// none / yy / yyyy / yyMM / yyyyMM / yyMMdd) + số tự tăng <paramref name="LotNoDigits"/> chữ số.</param>
 /// <param name="CompletionReceipt">Nhập kho thành phẩm ngay khi báo hoàn thành lệnh sản xuất theo giá tạm tính (242); tắt = nhập ngày cuối tháng khi tính giá thành.</param>
 /// <param name="CompletionPrice">Nguồn giá tạm tính gợi ý: standard = giá thành định mức trước, last = giá thành thực tế gần nhất trước.</param>
+/// <param name="ContractorTaxPeriod">Khai, nộp thuế nhà thầu nước ngoài (243): D = từng lần phát sinh (hạn ngày thứ 10), M = đã đăng ký khai theo tháng (hạn ngày 20 tháng sau).</param>
 public sealed record CompanySettings(string VatPeriod, decimal CitRate, decimal NoncashThreshold, decimal LargeCashThreshold, int DraftAgeDays, List<DateTime> Holidays,
     int PayrollPayDay = 10, string FxRateMode = "transaction", int AdvanceDays = 30, int PrepayDays = 30, int? AttachmentQuotaMb = null,
     decimal CitPrepayMinPercent = 80, int CustomerPrepayDays = 30, int ExpiryWarnDays = 30, bool InvoiceMatch = false, decimal MatchPricePercent = 0,
     decimal MatchQtyPercent = 0, bool AtpCheck = true, int AtpWarnDays = 7, string? RebateSaleAccount = null, string? RebateAccrualDebit = null,
     string? RebateAccrualCredit = null, bool QcOnPurchase = true, bool QcOnReceipt = true, bool QcOnProduction = true, bool QcOnReturn = true,
     bool QcPendingAvailable = false, string LotNoPrefix = "L", string LotNoDate = "yyMM", int LotNoDigits = 4,
-    bool CompletionReceipt = false, string CompletionPrice = "standard")
+    bool CompletionReceipt = false, string CompletionPrice = "standard", string ContractorTaxPeriod = "D")
 {
     /// <summary>Hạn mặc định cho số trả trước / nhận trước theo TK công nợ: phải thu (13x: 131, 136, 138) — đối tượng trả trước cho mình,
     /// theo số ngày khách trả trước; phải trả (331…) — trả trước NCC.</summary>
@@ -44,7 +45,7 @@ public sealed record CompanySettingsInput(string? VatPeriod, decimal? CitRate, d
     decimal? MatchQtyPercent = null, bool? AtpCheck = null, int? AtpWarnDays = null, string? RebateSaleAccount = null, string? RebateAccrualDebit = null,
     string? RebateAccrualCredit = null, bool? QcOnPurchase = null, bool? QcOnReceipt = null, bool? QcOnProduction = null, bool? QcOnReturn = null,
     bool? QcPendingAvailable = null, string? LotNoPrefix = null, string? LotNoDate = null, int? LotNoDigits = null,
-    bool? CompletionReceipt = null, string? CompletionPrice = null);
+    bool? CompletionReceipt = null, string? CompletionPrice = null, string? ContractorTaxPeriod = null);
 
 /// <summary>Hệ thống: tuỳ chọn đơn vị, nhật ký hệ thống (thao tác + đăng nhập), sao lưu dữ liệu đơn vị ra Excel.</summary>
 public static class SystemExtraEndpoints
@@ -53,7 +54,7 @@ public static class SystemExtraEndpoints
         string FxRateMode, int AdvanceDays, int PrepayDays, int? AttachmentQuotaMb, decimal CitPrepayMinPercent, int CustomerPrepayDays, int ExpiryWarnDays,
         bool InvoiceMatch, decimal MatchPricePercent, decimal MatchQtyPercent, bool AtpCheck, int AtpWarnDays, string? RebateSaleAccount, string? RebateAccrualDebit,
         string? RebateAccrualCredit, bool QcOnPurchase, bool QcOnReceipt, bool QcOnProduction, bool QcOnReturn, bool QcPendingAvailable,
-        string LotNoPrefix, string LotNoDate, int LotNoDigits, bool CompletionReceipt, string CompletionPrice);
+        string LotNoPrefix, string LotNoDate, int LotNoDigits, bool CompletionReceipt, string CompletionPrice, string ContractorTaxPeriod);
 
     internal static async Task<CompanySettings> SettingsAsync(IDbConnection conn, int companyId)
     {
@@ -67,7 +68,8 @@ public static class SystemExtraEndpoints
                    rebate_accrual_credit as "RebateAccrualCredit", qc_on_purchase as "QcOnPurchase", qc_on_receipt as "QcOnReceipt",
                    qc_on_production as "QcOnProduction", qc_on_return as "QcOnReturn", qc_pending_available as "QcPendingAvailable",
                    lot_no_prefix as "LotNoPrefix", lot_no_date as "LotNoDate", lot_no_digits as "LotNoDigits",
-                   completion_receipt as "CompletionReceipt", completion_price as "CompletionPrice"
+                   completion_receipt as "CompletionReceipt", completion_price as "CompletionPrice",
+                   contractor_tax_period::text as "ContractorTaxPeriod"
             from company_settings where company_id = @companyId
             """, new { companyId });
         if (r is null) return CompanySettings.Default;
@@ -77,7 +79,7 @@ public static class SystemExtraEndpoints
             r.AdvanceDays, r.PrepayDays, r.AttachmentQuotaMb, r.CitPrepayMinPercent, r.CustomerPrepayDays, r.ExpiryWarnDays, r.InvoiceMatch, r.MatchPricePercent,
             r.MatchQtyPercent, r.AtpCheck, r.AtpWarnDays, r.RebateSaleAccount, r.RebateAccrualDebit, r.RebateAccrualCredit,
             r.QcOnPurchase, r.QcOnReceipt, r.QcOnProduction, r.QcOnReturn, r.QcPendingAvailable, r.LotNoPrefix, r.LotNoDate, r.LotNoDigits,
-            r.CompletionReceipt, r.CompletionPrice);
+            r.CompletionReceipt, r.CompletionPrice, r.ContractorTaxPeriod);
     }
 
     private static string QcText(bool purchase, bool receipt, bool production, bool ret)
@@ -170,11 +172,13 @@ public static class SystemExtraEndpoints
             // Nhập kho thành phẩm khi báo hoàn thành (242): trống = giữ. Áp dụng cho lần báo hoàn thành từ nay.
             var compReceipt = i.CompletionReceipt ?? saved.CompletionReceipt;
             var compPrice = i.CompletionPrice ?? saved.CompletionPrice;
+            var contractorPeriod = i.ContractorTaxPeriod ?? saved.ContractorTaxPeriod;
+            if (contractorPeriod is not ("D" or "M")) throw new ErpException("Thuế nhà thầu khai theo từng lần phát sinh (D) hoặc theo tháng (M).");
             if (compPrice is not ("standard" or "last")) throw new ErpException("Nguồn giá tạm tính phải là giá thành định mức (standard) hoặc giá thành gần nhất (last).");
             await conn.ExecuteAsync("""
                 insert into company_settings(company_id, vat_period, cit_rate, noncash_threshold, large_cash_threshold, draft_age_days, holidays, payroll_pay_day,
-                    fx_rate_mode, advance_days, prepay_days, attachment_quota_mb, cit_prepay_min_percent, customer_prepay_days, expiry_warn_days, invoice_match, match_price_percent, match_qty_percent, atp_check, atp_warn_days, rebate_sale_account, rebate_accrual_debit, rebate_accrual_credit, qc_on_purchase, qc_on_receipt, qc_on_production, qc_on_return, qc_pending_available, lot_no_prefix, lot_no_date, lot_no_digits, completion_receipt, completion_price, updated_by, updated_at)
-                values (@companyId, @vat, @cit, @noncash, @largeCash, @draft, @holidays::date[], @payDay, @fxMode, @advanceDays, @prepayDays, @quotaMb, @citMin, @custPrepay, @expiryWarn, @match, @matchPrice, @matchQty, @atp, @atpDays, @rebateSale, @accrualDebit, @accrualCredit, @qcPurchase, @qcReceipt, @qcProduction, @qcReturn, @qcPendingOk, @lotPrefix, @lotDate, @lotDigits, @compReceipt, @compPrice, @u, now())
+                    fx_rate_mode, advance_days, prepay_days, attachment_quota_mb, cit_prepay_min_percent, customer_prepay_days, expiry_warn_days, invoice_match, match_price_percent, match_qty_percent, atp_check, atp_warn_days, rebate_sale_account, rebate_accrual_debit, rebate_accrual_credit, qc_on_purchase, qc_on_receipt, qc_on_production, qc_on_return, qc_pending_available, lot_no_prefix, lot_no_date, lot_no_digits, completion_receipt, completion_price, contractor_tax_period, updated_by, updated_at)
+                values (@companyId, @vat, @cit, @noncash, @largeCash, @draft, @holidays::date[], @payDay, @fxMode, @advanceDays, @prepayDays, @quotaMb, @citMin, @custPrepay, @expiryWarn, @match, @matchPrice, @matchQty, @atp, @atpDays, @rebateSale, @accrualDebit, @accrualCredit, @qcPurchase, @qcReceipt, @qcProduction, @qcReturn, @qcPendingOk, @lotPrefix, @lotDate, @lotDigits, @compReceipt, @compPrice, @contractorPeriod, @u, now())
                 on conflict (company_id) do update set vat_period = excluded.vat_period, cit_rate = excluded.cit_rate,
                     noncash_threshold = excluded.noncash_threshold, large_cash_threshold = excluded.large_cash_threshold,
                     draft_age_days = excluded.draft_age_days, holidays = excluded.holidays, payroll_pay_day = excluded.payroll_pay_day,
@@ -188,10 +192,11 @@ public static class SystemExtraEndpoints
                     qc_on_return = excluded.qc_on_return, qc_pending_available = excluded.qc_pending_available,
                     lot_no_prefix = excluded.lot_no_prefix, lot_no_date = excluded.lot_no_date, lot_no_digits = excluded.lot_no_digits,
                     completion_receipt = excluded.completion_receipt, completion_price = excluded.completion_price,
+                    contractor_tax_period = excluded.contractor_tax_period,
                     updated_by = excluded.updated_by, updated_at = now()
-                """, new { companyId, vat, cit, noncash, largeCash, draft, holidays, payDay, fxMode, advanceDays, prepayDays, quotaMb, citMin, custPrepay, expiryWarn, match, matchPrice, matchQty, atp, atpDays, rebateSale, accrualDebit, accrualCredit, qcPurchase, qcReceipt, qcProduction, qcReturn, qcPendingOk, lotPrefix, lotDate, lotDigits, compReceipt, compPrice, u = ctx.UserId() });
+                """, new { companyId, vat, cit, noncash, largeCash, draft, holidays, payDay, fxMode, advanceDays, prepayDays, quotaMb, citMin, custPrepay, expiryWarn, match, matchPrice, matchQty, atp, atpDays, rebateSale, accrualDebit, accrualCredit, qcPurchase, qcReceipt, qcProduction, qcReturn, qcPendingOk, lotPrefix, lotDate, lotDigits, compReceipt, compPrice, contractorPeriod, u = ctx.UserId() });
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "settings", companyId,
-                $"GTGT {vat}, TNDN {cit}% (tạm nộp tối thiểu {citMin:0.##}%), ngưỡng {noncash:0} / {largeCash:0}, nháp {draft} ngày, {holidays.Length} ngày lễ, trả lương ngày {payDay}, tỷ giá {fxMode}, hoàn ứng {advanceDays} ngày, trả trước {prepayDays} ngày, khách trả trước {custPrepay} ngày, báo hạn dùng trước {expiryWarn} ngày, đối chiếu hoá đơn mua {(match ? $"bật (giá {matchPrice:0.##}%, SL {matchQty:0.##}%)" : "tắt")}, kiểm tra đáp ứng đơn bán {(atp ? $"bật (nhắc trước {atpDays} ngày)" : "tắt")}, TK chiết khấu thương mại {rebateSale ?? "(chưa chọn)"}, trích trước chiết khấu {(accrualDebit is null ? "không" : $"Nợ {accrualDebit} / Có {accrualCredit}")}, kiểm tra chất lượng khi nhập: {QcText(qcPurchase, qcReceipt, qcProduction, qcReturn)}{(qcPendingOk ? " (hàng chờ kiểm tính vào tồn dùng được khi hoạch định)" : "")}, mẫu số lô {Domain.LotNumbers.Sample(lotPrefix, lotDate, lotDigits)}, nhập kho thành phẩm khi báo hoàn thành {(compReceipt ? $"bật (giá tạm tính: {(compPrice == "last" ? "giá thành gần nhất" : "định mức")})" : "tắt")}, hạn mức tệp {(quotaMb is int m ? $"{m} MB" : "không giới hạn")}");
+                $"GTGT {vat}, TNDN {cit}% (tạm nộp tối thiểu {citMin:0.##}%), ngưỡng {noncash:0} / {largeCash:0}, nháp {draft} ngày, {holidays.Length} ngày lễ, trả lương ngày {payDay}, tỷ giá {fxMode}, hoàn ứng {advanceDays} ngày, trả trước {prepayDays} ngày, khách trả trước {custPrepay} ngày, báo hạn dùng trước {expiryWarn} ngày, đối chiếu hoá đơn mua {(match ? $"bật (giá {matchPrice:0.##}%, SL {matchQty:0.##}%)" : "tắt")}, kiểm tra đáp ứng đơn bán {(atp ? $"bật (nhắc trước {atpDays} ngày)" : "tắt")}, TK chiết khấu thương mại {rebateSale ?? "(chưa chọn)"}, trích trước chiết khấu {(accrualDebit is null ? "không" : $"Nợ {accrualDebit} / Có {accrualCredit}")}, kiểm tra chất lượng khi nhập: {QcText(qcPurchase, qcReceipt, qcProduction, qcReturn)}{(qcPendingOk ? " (hàng chờ kiểm tính vào tồn dùng được khi hoạch định)" : "")}, mẫu số lô {Domain.LotNumbers.Sample(lotPrefix, lotDate, lotDigits)}, nhập kho thành phẩm khi báo hoàn thành {(compReceipt ? $"bật (giá tạm tính: {(compPrice == "last" ? "giá thành gần nhất" : "định mức")})" : "tắt")}, thuế nhà thầu khai {(contractorPeriod == "M" ? "theo tháng" : "từng lần phát sinh")}, hạn mức tệp {(quotaMb is int m ? $"{m} MB" : "không giới hạn")}");
             return Results.Ok(await SettingsAsync(conn, companyId));
         }).RequirePerm(Perm.SysAdmin);
 

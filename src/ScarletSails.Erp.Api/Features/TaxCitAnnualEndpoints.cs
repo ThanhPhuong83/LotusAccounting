@@ -92,11 +92,20 @@ public static class TaxCitAnnualEndpoints
         var off = settings.Holidays.Select(x => x.Date).ToHashSet();
         var prevQ4Due = TaxExtraEndpoints.NextWorkingDay(new DateTime(year, 1, 30), off);
         var q4Due = TaxExtraEndpoints.NextWorkingDay(new DateTime(year + 1, 1, 30), off);
-        var prepaid = await conn.ExecuteScalarAsync<decimal>("""
+        // Tiền nộp đã ghi loại thuế / kỳ (243): chỉ lấy tạm nộp các quý của năm, nộp đến hạn quý 4; bỏ thuế nhà thầu, nộp theo quyết toán, quý của năm khác.
+        // Phần chưa ghi kỳ vẫn theo khoảng ngày nộp như trên.
+        var tags = (await TaxAllocations.LoadAsync(conn, null, companyId, new DateTime(year + 1, 12, 31)))
+            .Where(a => TaxPaymentEndpoints.KindOf(a.Kind).Prefix == "3334").ToList();
+        bool InWindow(DateTime d) => d.Date > prevQ4Due && d.Date <= q4Due;
+        var quarters = tags.Where(a => a.Kind == "cit" && a.PeriodType == "Q" && a.PeriodEnd!.Value.Year == year).ToList();
+        var lateQuarters = quarters.Where(a => a.Date.Date > q4Due).Sum(a => a.Amount);
+        var inWindow = await conn.ExecuteScalarAsync<decimal>($"""
             select coalesce(sum(l.amount_vnd), 0) from voucher_lines l join vouchers v on v.id = l.voucher_id
             where v.company_id = @companyId and v.status = 'posted' and l.debit_account like '3334%' and l.credit_account like '11%'
-              and v.posting_date between @from and @to
+              and v.posting_date between @from and @to and {TaxAllocations.NotReversed}
             """, new { companyId, from = prevQ4Due.AddDays(1), to = q4Due });
+        var undated = inWindow - tags.Where(a => InWindow(a.Date) && !(a.Kind == "cit" && a.PeriodType is null or "O")).Sum(a => a.Amount);
+        var prepaid = undated + quarters.Sum(a => a.Amount) - lateQuarters;
         var (losses, usages) = await TaxCitEndpoints.LossDataAsync(conn, companyId);
         var schedule = CitRules.LossSchedule(losses, usages, year);
 
@@ -192,6 +201,10 @@ public static class TaxCitAnnualEndpoints
         };
 
         var warnings = new List<string>();
+        if (undated > 0)
+            warnings.Add($"Có {DebtSettlementEndpoints.Vnd(undated)} tiền nộp TK 3334 chưa ghi kỳ tính thuế — đang tính vào chỉ tiêu E theo ngày nộp. Nếu gồm thuế nhà thầu hoặc tiền nộp quyết toán năm trước thì ghi loại thuế, kỳ ở màn Nộp thuế.");
+        if (lateQuarters > 0)
+            warnings.Add($"Có {DebtSettlementEndpoints.Vnd(lateQuarters)} tạm nộp các quý năm {year} nộp sau hạn {q4Due:dd'/'MM'/'yyyy} — chưa tính vào chỉ tiêu E.");
         var l19 = appendix[^1].Value ?? 0;
         if (l19 != a1)
             warnings.Add($"Lợi nhuận trước thuế A1 ({DebtSettlementEndpoints.Vnd(a1)}) khác chỉ tiêu [19] phụ lục 03-1A ({DebtSettlementEndpoints.Vnd(l19)}) — kiểm tra bút toán kết chuyển, TK doanh thu / chi phí.");

@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 16/12/2026 — Loại thuế, kỳ tính thuế trên chứng từ nộp; tách thuế nhà thầu (migration 243)
+- Người dùng chốt: giữ TK 33311 / 3334, ghi thêm loại thuế + kỳ cho tiền nộp. Bảng `tax_payment_allocations` (một chứng từ nhiều loại / nhiều kỳ), ghi được cho chứng từ đã ghi sổ, kể cả kỳ khoá; không đổi sổ cái.
+- Nộp thuế: hai loại mới Thuế GTGT / TNDN nhà thầu nước ngoài (số phải nộp = chứng từ NT); chọn kỳ khi nộp; mục Chứng từ nộp thuế để ghi bổ sung; tiền đã ghi kỳ trừ đúng kỳ, chưa ghi thì của đơn vị, kỳ có hạn sớm trước; cảnh báo khi
+  nhà thầu còn nợ mà có tiền nộp chưa ghi loại.
+- Hạn nộp thuế nhà thầu theo tuỳ chọn đơn vị: từng lần phát sinh (ngày thứ 10, mặc định) / đã đăng ký theo tháng (ngày 20 tháng sau) — Luật 108/2025/QH15, NĐ 252/2026/NĐ-CP (đọc qua bài tổng hợp, chưa đối chiếu toàn văn); có trong Soát tham số.
+- Khấu trừ GTGT cuối kỳ: để riêng phần nhà thầu chưa nộp (trước đây bù trừ nhầm với thuế đầu vào của đơn vị).
+- Quyết toán TNDN chỉ tiêu E: bỏ thuế nhà thầu, nộp quyết toán, quý của năm khác khi đã ghi kỳ; bỏ chứng từ nộp đã huỷ; phần chưa ghi kỳ vẫn theo ngày nộp, có cảnh báo.
+- Kiểm thử: tests/live/t298.py, tests/live/ui/erp-305-shot.js, TaxAllocationTests; 17 kịch bản thuế liên quan đạt, t146 sửa kỳ vọng theo hành vi mới, t120 cần Tesseract (không liên quan); dotnet test 1616/1616, tsc, guides-check.
+
 ## 16/12/2026 — Nhập kho thành phẩm khi báo hoàn thành lệnh sản xuất, giá tạm tính (migration 242)
 - Người dùng chốt: nhập kho theo từng lần báo hoàn thành giá tạm tính, điều chỉnh khi tính giá thành cuối tháng. Làm thành tuỳ chọn theo đơn vị (Tuỳ chọn đơn vị › Nhập kho thành phẩm sản xuất), mặc định tắt.
 - Mỗi lần báo × thành phẩm một phiếu NK Nợ 155 / Có 154 ghi sổ ngay (CompletionReceipts.cs), kể cả báo cáo công đoạn cuối. Giá tạm tính: nhập tay, hoặc gợi ý từ giá thành định mức / giá thành

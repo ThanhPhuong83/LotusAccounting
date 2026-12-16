@@ -40,6 +40,7 @@ export type CompanySettings = {
   qc_pending_available?: boolean;
   /** Mẫu số lô tự sinh (159): tiền tố + phần ngày nhập + số tự tăng. */
   lot_no_prefix?: string; lot_no_date?: string; lot_no_digits?: number;
+  contractor_tax_period?: 'D' | 'M';
   completion_receipt?: boolean; completion_price?: 'standard' | 'last';
   /** Chiết khấu thương mại theo doanh số (157): TK ghi Nợ khoản chiết khấu cho khách; TK Nợ / Có trích trước hằng tháng (trống = không trích).
    *  Gửi chuỗi rỗng để bỏ chọn (null = giữ nguyên). */
@@ -133,6 +134,10 @@ export function CompanySettingsScreen() {
             <label className="fld" title="Tổng tạm nộp TNDN 4 quý thấp hơn tỷ lệ này so với số quyết toán năm: phần thiếu tính tiền chậm nộp từ sau hạn tạm nộp quý 4 (30/01)">
               <span>TNDN tạm nộp 4 quý tối thiểu (% số quyết toán)</span>
               <MoneyInput value={s.cit_prepay_min_percent ?? 80} decimals={2} disabled={!canEdit} onChange={(v) => set({ cit_prepay_min_percent: Math.min(100, Math.max(0, v ?? 80)) })} /></label>
+            <label className="fld"><span>Khai, nộp thuế nhà thầu nước ngoài</span>
+              <select className="inp" data-testid="contractor-tax-period" value={s.contractor_tax_period ?? 'D'} disabled={!canEdit} onChange={(e) => set({ contractor_tax_period: e.target.value as 'D' | 'M' })}>
+                <option value="D">Từng lần phát sinh (hạn ngày thứ 10)</option><option value="M">Đã đăng ký theo tháng (hạn ngày 20 tháng sau)</option>
+              </select></label>
             <label className="fld"><span>Hoá đơn mua phải thanh toán không dùng tiền mặt từ (đ)</span>
               <MoneyInput value={s.noncash_threshold} disabled={!canEdit} onChange={(v) => set({ noncash_threshold: v ?? 5_000_000 })} /></label>
           </div>

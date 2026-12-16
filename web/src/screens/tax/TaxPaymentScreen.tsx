@@ -7,6 +7,7 @@ import { errorText, get, post } from '../../lib/api';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { useCashOptions } from '../cash/CashScreens';
+import { TaxPeriodSelect, TaxVouchersPanel } from './TaxVouchersPanel';
 
 // ================================================================ Nộp thuế & tiền chậm nộp (GTGT, khâu nhập khẩu, TTĐB, TNDN, TNCN, BVMT, phí)
 
@@ -14,7 +15,7 @@ import { useCashOptions } from '../cash/CashScreens';
 type Kind = string;
 type Status = 'paid' | 'late_paid' | 'open' | 'due' | 'overdue';
 type Row = {
-  kind: Kind; kind_name: string; period: string; period_end: string; due: string; amount: number; paid: number; paid_late: number; last_paid: string | null;
+  kind: Kind; kind_name: string; period_key: string | null; period: string; period_end: string; due: string; amount: number; paid: number; paid_late: number; last_paid: string | null;
   late_days: number; interest: number; unpaid: number; overdue_days: number; accruing: number; status: Status;
   /** Khoản phải nộp ngay (thuế khâu nhập khẩu, phí, tiền chậm nộp) — không tính quá hạn. */
   immediate?: boolean;
@@ -30,7 +31,7 @@ type Sum = {
 /** Nhãn ngắn ở nút lọc. */
 const SHORT: Record<string, string> = {
   vat: 'GTGT', vat_import: 'GTGT hàng NK', customs: 'Xuất nhập khẩu', excise: 'TTĐB', cit: 'TNDN', pit: 'TNCN', env: 'BVMT, khác', resource: 'Tài nguyên',
-  other: 'Chậm nộp, phí',
+  other: 'Chậm nộp, phí', contractor_vat: 'GTGT nhà thầu', contractor_cit: 'TNDN nhà thầu',
 };
 type Data = { as_of: string; vat_period: string; rows: Row[]; summary: Sum[]; warnings: string[]; totals: { unpaid: number; overdue: number; interest: number; advance: number }; note: string };
 
@@ -45,7 +46,8 @@ export function TaxPaymentScreen() {
   const [loading, setLoading] = useState(false);
   const [onlyOpen, setOnlyOpen] = useState(true);
   const [kind, setKind] = useState<Kind | 'all'>('all');
-  const [pay, setPay] = useState<{ kind: Kind; amount: number; desc: string } | null>(null);
+  const [pay, setPay] = useState<{ kind: Kind; amount: number; desc: string; period?: string | null } | null>(null);
+  const [view, setView] = useState<'periods' | 'vouchers'>('periods');
   const [late, setLate] = useState(false);
 
   async function load(d = asOf) {
@@ -65,7 +67,7 @@ export function TaxPaymentScreen() {
 
   const used = (data?.summary ?? []).filter((s) => s.used || s.kind === 'other');
   const rows = (data?.rows ?? []).filter((r) => (kind === 'all' || r.kind === kind) && (!onlyOpen || r.unpaid > 0 || r.interest > 0));
-  const payRow = (r: Row) => setPay({ kind: r.kind, amount: r.unpaid, desc: `Nộp ${lower(r.kind_name)} ${r.period.toLowerCase()}` });
+  const payRow = (r: Row) => setPay({ kind: r.kind, amount: r.unpaid, desc: `Nộp ${lower(r.kind_name)} ${r.period.toLowerCase()}`, period: r.period_key });
   const cols = useMemo<Column<Row>[]>(() => [
     { key: 'kind_name', title: 'Loại thuế', width: 170 },
     { key: 'period', title: 'Kỳ', width: 160 },
@@ -93,6 +95,10 @@ export function TaxPaymentScreen() {
         <label className="tb-field">Tính đến ngày <span style={{ width: 130 }}><DateInput value={asOf} onChange={setAsOf} /></span></label>
         <button className="btn" disabled={loading} onClick={() => load()}><RefreshCw size={14} /> Xem</button>
         <span className="toolbar-sep" />
+        <div className="seg" data-testid="tax-view">
+          <button className={view === 'periods' ? 'on' : ''} onClick={() => setView('periods')}>Theo kỳ</button>
+          <button className={view === 'vouchers' ? 'on' : ''} onClick={() => setView('vouchers')}>Chứng từ nộp thuế</button>
+        </div>
         <div className="seg">
           {['all', ...used.map((s) => s.kind)].map((k) => (
             <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{k === 'all' ? 'Tất cả' : SHORT[k] ?? k}</button>
@@ -116,7 +122,8 @@ export function TaxPaymentScreen() {
           </div>
         )}
         {data?.warnings.map((w) => <div key={w} className="check-strip err" style={{ flexShrink: 0 }}><AlertTriangle size={14} /> {w}</div>)}
-        {data && (
+        {view === 'vouchers' && data && <TaxVouchersPanel kinds={data.summary} onChanged={() => load()} />}
+        {view === 'periods' && data && (
           <table className="plain-table" style={{ maxWidth: 1180, flexShrink: 0 }}>
             <thead><tr><th>Loại thuế</th><th>TK</th><th className="num">Phải nộp</th><th className="num">Đã nộp</th><th className="num">Còn nợ</th><th className="num">Quá hạn</th>
               <th className="num">Tiền chậm nộp</th><th className="num">Nộp thừa</th><th className="num">Số dư sổ cái</th></tr></thead>
@@ -132,13 +139,13 @@ export function TaxPaymentScreen() {
             </tbody>
           </table>
         )}
-        <div style={{ flex: 1, minHeight: 260, display: 'flex', flexDirection: 'column' }}>
+        {view === 'periods' && <div style={{ flex: 1, minHeight: 260, display: 'flex', flexDirection: 'column' }}>
           <DataGrid rows={rows} columns={cols} rowKey={(r) => `${r.kind}-${r.period}`} totalsOnTop loading={loading}
             rowClass={(r) => (r.status === 'overdue' ? 'row-overdue' : undefined)}
             onOpen={(r) => r.unpaid > 0 && can('voucher.post') && payRow(r)}
             rowMenu={(r) => [{ label: 'Nộp thuế kỳ này', icon: <Landmark size={14} />, onClick: () => payRow(r), disabled: r.unpaid <= 0 || !can('voucher.post') }]}
             storageKey="tax/payments" exportName={`Tinh hinh nop thue ${data?.as_of ?? ''}`} emptyText={onlyOpen ? 'Không còn kỳ nào nợ thuế' : 'Chưa có số thuế phải nộp'} />
-        </div>
+        </div>}
         {data && <div className="muted small fs-note">{data.note}</div>}
       </div>
       {late && data && <LateDialog summary={data.summary} asOf={data.as_of} onClose={() => setLate(false)} onDone={() => { setLate(false); load(); }} />}
@@ -147,9 +154,10 @@ export function TaxPaymentScreen() {
   );
 }
 
-function PayDialog({ init, summary, onClose, onDone }: { init: { kind: Kind; amount: number; desc: string }; summary: Sum[]; onClose: () => void; onDone: () => void }) {
+function PayDialog({ init, summary, onClose, onDone }: { init: { kind: Kind; amount: number; desc: string; period?: string | null }; summary: Sum[]; onClose: () => void; onDone: () => void }) {
   const { cashOpts, bankOpts } = useCashOptions();
   const [kind, setKind] = useState<Kind>(init.kind);
+  const [period, setPeriod] = useState(init.period ?? '');
   const [amount, setAmount] = useState<number | null>(init.amount > 0 ? init.amount : null);
   const [cash, setCash] = useState<string | null>('1121');
   const [bankId, setBankId] = useState<number | null>(null);
@@ -164,7 +172,8 @@ function PayDialog({ init, summary, onClose, onDone }: { init: { kind: Kind; amo
     if (!amount || amount <= 0) return setErr('Chưa nhập số tiền.');
     setBusy(true);
     try {
-      const r = await post<{ voucher_no: string }>('/tax/payments', { kind, amount, date, cash_account: cash, bank_account_id: isBank ? bankId : null, description: desc.trim() || null });
+      const r = await post<{ voucher_no: string }>('/tax/payments', { kind, amount, date, cash_account: cash, bank_account_id: isBank ? bankId : null, description: desc.trim() || null,
+        period_type: period ? period[0] : null, period_end: period ? period.slice(2) : null });
       toast(`Đã lập ${r.voucher_no} — ${fmtMoney(amount)}.`);
       onDone();
     } catch (e) {
@@ -178,9 +187,10 @@ function PayDialog({ init, summary, onClose, onDone }: { init: { kind: Kind; amo
       footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">Nợ {s?.account} / Có {cash ?? ''} · {isBank ? 'giấy báo nợ' : 'phiếu chi'} ghi sổ ngay</span>}
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={go}>Lập và ghi sổ</button></>}>
       <div className="form-grid">
-        <label className="fld"><span>Loại thuế</span><select className="inp" value={kind} onChange={(e) => { const k = e.target.value as Kind; setKind(k); setAmount(summary.find((x) => x.kind === k)?.unpaid || null); setDesc(''); }}>
-          {summary.filter((x) => x.used || x.kind === kind || x.kind === 'other').map((x) => <option key={x.kind} value={x.kind}>{x.kind_name} (TK {x.account})</option>)}
+        <label className="fld"><span>Loại thuế</span><select className="inp" value={kind} onChange={(e) => { const k = e.target.value as Kind; setKind(k); setAmount(summary.find((x) => x.kind === k)?.unpaid || null); setDesc(''); setPeriod(''); }}>
+          {summary.filter((x) => x.used || x.kind === kind || x.kind === 'other' || x.kind.startsWith('contractor_')).map((x) => <option key={x.kind} value={x.kind}>{x.kind_name} (TK {x.account})</option>)}
         </select></label>
+        <label className="fld span2"><span>Kỳ tính thuế</span><TaxPeriodSelect kind={kind} value={period} onChange={(k, p) => { setPeriod(k); if (p && p.unpaid > 0) setAmount(p.unpaid); }} /></label>
         <label className="fld"><span>Số tiền</span><MoneyInput value={amount} onChange={setAmount} /></label>
         <label className="fld"><span>Ngày nộp</span><DateInput value={date} onChange={setDate} /></label>
         <label className="fld"><span>TK tiền</span><Combo value={cash} options={cashOpts} showValue dropdownWidth={320} onChange={(v) => { setCash(v); setBankId(null); }} /></label>
@@ -188,7 +198,7 @@ function PayDialog({ init, summary, onClose, onDone }: { init: { kind: Kind; amo
           : <span className="span2" />}
         <label className="fld span3"><span>Diễn giải</span><input className="inp" value={desc} placeholder={`Nộp ${s ? lower(s.kind_name) : 'thuế'}`} onChange={(e) => setDesc(e.target.value)} /></label>
       </div>
-      {s && <p className="muted small">{s.kind_name}: còn nợ {fmtMoney(s.unpaid)}{s.overdue > 0 ? `, trong đó quá hạn ${fmtMoney(s.overdue)}` : ''}. Tiền nộp được trừ vào kỳ có hạn nộp sớm nhất trước.</p>}
+      {s && <p className="muted small">{s.kind_name}: còn nợ {fmtMoney(s.unpaid)}{s.overdue > 0 ? `, trong đó quá hạn ${fmtMoney(s.overdue)}` : ''}. Ghi kỳ thì tiền nộp trừ đúng kỳ đó; không ghi thì trừ vào kỳ có hạn nộp sớm nhất trước.</p>}
     </Dialog>
   );
 }

@@ -720,7 +720,9 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             case "vat-offset":
             {
                 var bal = (await Balances(conn, tx, companyId, end, exclude)).ToDictionary(b => b.Account, b => b.NetDebit);
-                var output = -bal.GetValueOrDefault("33311");
+                // Thuế GTGT nộp thay nhà thầu nước ngoài cùng TK 33311 nhưng phải nộp riêng: phần chưa nộp không bù trừ với thuế đầu vào của đơn vị (243).
+                var contractor = await TaxAllocations.ContractorVatOutstandingAsync(conn, tx, companyId, end);
+                var output = -bal.GetValueOrDefault("33311") - contractor;
                 lines = [];
                 var remaining = Math.Max(0, output);
                 foreach (var acc in new[] { "1331", "1332" })
@@ -731,14 +733,9 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                     remaining -= x;
                 }
                 var inputLeft = Math.Max(0, bal.GetValueOrDefault("1331")) + Math.Max(0, bal.GetValueOrDefault("1332")) - lines.Sum(l => l.Amount);
-                // Thuế GTGT nộp thay nhà thầu nước ngoài cùng TK 33311 nhưng phải nộp riêng, không bù trừ với thuế đầu vào của đơn vị.
-                var contractor = await conn.ExecuteScalarAsync<decimal>("""
-                    select coalesce(sum(credit - debit), 0) from ledger_entries
-                    where company_id = @companyId and account = '33311' and voucher_type = 'NT' and posting_date between @start::date and @end::date
-                    """, new { companyId, start = new DateTime(y, m, 1), end }, tx);
-                if (contractor != 0 && lines.Count > 0)
-                    notes.Add($"Lưu ý: TK 33311 trong tháng có {FinancialReports.Fmt(contractor)} thuế GTGT nộp thay nhà thầu nước ngoài — khoản này phải nộp riêng, không được bù trừ với thuế đầu vào. Ghi sổ chứng từ nộp khoản này trước khi chạy, rồi xem lại số khấu trừ.");
-                notes.Add(remaining > 0 ? $"Thuế GTGT còn phải nộp: {FinancialReports.Fmt(remaining)}." : $"Thuế GTGT đầu vào còn được khấu trừ chuyển kỳ sau: {FinancialReports.Fmt(inputLeft)}.");
+                if (contractor != 0)
+                    notes.Add($"TK 33311 còn {FinancialReports.Fmt(contractor)} thuế GTGT nộp thay nhà thầu nước ngoài chưa nộp — để riêng, không bù trừ với thuế đầu vào. Nếu đã nộp, ghi loại thuế cho chứng từ nộp ở màn Nộp thuế rồi xem lại.");
+                notes.Add(remaining > 0 ? $"Thuế GTGT của đơn vị còn phải nộp: {FinancialReports.Fmt(remaining)}." : $"Thuế GTGT đầu vào còn được khấu trừ chuyển kỳ sau: {FinancialReports.Fmt(inputLeft)}.");
                 break;
             }
             case "closing":

@@ -9,15 +9,40 @@ public static class TaxDebtRules
 {
     public const decimal LateRatePerDay = 0.0003m;
 
-    public sealed record Obligation(string Period, DateTime PeriodEnd, DateTime Due, decimal Amount);
+    /// <param name="Key">Khoá kỳ (<see cref="PeriodKey"/>) để ghép với tiền nộp đã ghi kỳ.</param>
+    public sealed record Obligation(string Period, DateTime PeriodEnd, DateTime Due, decimal Amount, string? Key = null);
 
     /// <summary>Tiền nộp (dương) hoặc được hoàn (âm) vào một ngày.</summary>
-    public sealed record Payment(DateTime Date, decimal Amount);
+    /// <param name="Key">Kỳ người nộp đã ghi trên chứng từ (243); trống = trừ vào kỳ có hạn nộp sớm nhất trước.</param>
+    public sealed record Payment(DateTime Date, decimal Amount, string? Key = null);
 
     public sealed record Settled(string Period, DateTime PeriodEnd, DateTime Due, decimal Amount, decimal Paid, decimal PaidLate, DateTime? LastPaid,
-        int LateDays, decimal Interest, decimal Unpaid, int OverdueDays, decimal AccruingInterest);
+        int LateDays, decimal Interest, decimal Unpaid, int OverdueDays, decimal AccruingInterest, string? Key = null);
 
     public sealed record Result(List<Settled> Rows, decimal Advance);
+
+    /// <summary>Khoá kỳ tính thuế: M tháng, Q quý, Y quyết toán năm, D từng lần phát sinh, O số dư đầu kỳ + ngày cuối kỳ.</summary>
+    public static string PeriodKey(char type, DateTime end) => $"{type}:{end:yyyy-MM-dd}";
+
+    public static string PeriodLabel(char type, DateTime end) => type switch
+    {
+        'M' => $"Tháng {end.Month:00}/{end.Year}",
+        'Q' => $"Quý {(end.Month + 2) / 3}/{end.Year}",
+        'Y' => $"Quyết toán năm {end.Year}",
+        'O' => "Số dư đầu kỳ",
+        _ => $"Phát sinh {end:dd'/'MM'/'yyyy}",
+    };
+
+    /// <summary>
+    /// Hạn nộp thuế nhà thầu nước ngoài do bên Việt Nam khấu trừ, nộp thay (chưa lùi ngày nghỉ): khai từng lần phát sinh — ngày thứ 10 kể từ ngày sau ngày phát
+    /// sinh; đăng ký khai theo tháng — ngày 20 tháng sau (Luật Quản lý thuế 108/2025/QH15, Nghị định 252/2026/NĐ-CP).
+    /// </summary>
+    public static (char Type, DateTime End, DateTime Due) ContractorPeriod(DateTime d, bool monthly)
+    {
+        if (!monthly) return ('D', d.Date, d.Date.AddDays(10));
+        var next = new DateTime(d.Year, d.Month, 1).AddMonths(1);
+        return ('M', next.AddDays(-1), next.AddDays(19));
+    }
 
     /// <summary>Số ngày chậm nộp khi nộp vào ngày paidOn cho hạn due (từ due + 1 đến paidOn − 1).</summary>
     public static int DaysLate(DateTime due, DateTime paidOn) => Math.Max(0, (paidOn.Date - due.Date).Days - 1);
@@ -70,26 +95,39 @@ public static class TaxDebtRules
         var interest = new decimal[n];
         var lateDays = new int[n];
         var last = new DateTime?[n];
-        var i = 0;
         decimal advance = 0;
+        decimal Take(int i, decimal left, DateTime on)
+        {
+            var take = Math.Min(obs[i].Amount - paid[i], left);
+            if (take <= 0) return 0;
+            paid[i] += take;
+            if (last[i] is not DateTime l || on.Date > l) last[i] = on.Date;
+            var d = DaysLate(obs[i].Due, on);
+            if (d > 0)
+            {
+                late[i] += take;
+                interest[i] += Interest(take, d);
+                lateDays[i] = Math.Max(lateDays[i], d);
+            }
+            return take;
+        }
+        // Tiền nộp đã ghi kỳ trừ đúng kỳ đó trước; nộp thừa của kỳ chuyển sang kỳ có hạn sớm nhất còn nợ. Ghi cho kỳ chưa có số phải nộp → giữ là nộp trước.
+        var rest = new List<Payment>();
         foreach (var p in pays.Where(p => p.Amount > 0))
         {
+            if (p.Key is null) { rest.Add(p); continue; }
             var left = p.Amount;
-            while (left > 0 && i < n)
-            {
-                var take = Math.Min(obs[i].Amount - paid[i], left);
-                paid[i] += take;
-                left -= take;
-                last[i] = p.Date.Date;
-                var d = DaysLate(obs[i].Due, p.Date);
-                if (d > 0)
-                {
-                    late[i] += take;
-                    interest[i] += Interest(take, d);
-                    lateDays[i] = Math.Max(lateDays[i], d);
-                }
-                if (paid[i] >= obs[i].Amount) i++;
-            }
+            var found = false;
+            for (var i = 0; i < n && left > 0; i++)
+                if (obs[i].Key == p.Key) { found = true; left -= Take(i, left, p.Date); }
+            if (left <= 0) continue;
+            if (found) rest.Add(p with { Amount = left });
+            else advance += left;
+        }
+        foreach (var p in rest)
+        {
+            var left = p.Amount;
+            for (var i = 0; i < n && left > 0; i++) left -= Take(i, left, p.Date);
             advance += left;
         }
 
@@ -97,7 +135,7 @@ public static class TaxDebtRules
         {
             var unpaid = o.Amount - paid[k];
             var overdue = unpaid > 0 && asOf.Date > o.Due.Date ? (asOf.Date - o.Due.Date).Days : 0;
-            return new Settled(o.Period, o.PeriodEnd, o.Due, o.Amount, paid[k], late[k], last[k], lateDays[k], interest[k], unpaid, overdue, Interest(unpaid, overdue));
+            return new Settled(o.Period, o.PeriodEnd, o.Due, o.Amount, paid[k], late[k], last[k], lateDays[k], interest[k], unpaid, overdue, Interest(unpaid, overdue), o.Key);
         }).ToList();
         return new Result(rows, advance);
     }

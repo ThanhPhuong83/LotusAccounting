@@ -27,6 +27,8 @@ public static class LegalParams
         new("vat.reduction", "vat", "Giảm thuế suất GTGT", $"{VatReductionRules.StandardRate.ToString("0.##", Vi)}% → {VatReductionRules.ReducedRate.ToString("0.##", Vi)}%, đến hết {D(VatReductionRules.PolicyEnd)}",
             "Bảng kê giảm thuế GTGT, gợi ý thuế suất", null, VatReductionRules.PolicyEnd),
         new("tax.late_rate", "tax", "Tỷ lệ tính tiền chậm nộp thuế", (TaxDebtRules.LateRatePerDay * 100).ToString("0.###", Vi) + "%/ngày", "Theo dõi nộp thuế (tiền chậm nộp ước tính)", null),
+        new("tax.contractor_due", "tax", "Hạn khai, nộp thuế nhà thầu nước ngoài", "Ngày thứ 10 (từng lần phát sinh) / ngày 20 tháng sau (theo tháng)",
+            "Theo dõi nộp thuế (thuế nhà thầu)", "Luật 108/2025/QH15, Nghị định 252/2026/NĐ-CP"),
         new("einvoice.xml_version", "einvoice", "Phiên bản định dạng XML hoá đơn điện tử", EInvoiceRules.FormatVersion, "Lập / phát hành hoá đơn điện tử", "QĐ 1233/QĐ-CT"),
         new("einvoice.nd254_from", "einvoice", "Ngày hoá đơn chuyển sang loại theo Nghị định 254/2026/NĐ-CP", D(EInvoiceRules.Nd254From), "Hoá đơn điện tử (loại hoá đơn liên quan)",
             "Nghị định 254/2026/NĐ-CP"),

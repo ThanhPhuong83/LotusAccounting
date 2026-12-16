@@ -491,6 +491,7 @@ Lập bản nháp hồ sơ quyết toán thuế TNDN năm: Tờ khai 03/TNDN, ph
 - I: phần tạm nộp thiếu so với tỷ lệ tối thiểu; lớn hơn 0 là thiếu.
 
 # Phần mềm tự kiểm tra
+- Có tiền nộp TK 3334 chưa ghi kỳ; có tạm nộp quý nộp sau hạn quý 4 (không tính vào E).
 - A1 khác lợi nhuận trên PL 03-1A; số chuyển lỗ khai lớn hơn số trừ được.
 - Tạm nộp bốn quý thấp hơn tỷ lệ tối thiểu.
 - TK 8211 đã ghi khác số quyết toán.
@@ -498,7 +499,7 @@ Lập bản nháp hồ sơ quyết toán thuế TNDN năm: Tờ khai 03/TNDN, ph
 - Mỗi năm chỉ lập một bút toán chênh lệch; muốn lập lại phải xoá phiếu cũ.
 
 # Lưu ý
-! E gom mọi lần nộp TK 3334 trong khoảng ngày trên, gồm cả tiền nộp quyết toán năm trước và thuế TNDN nộp thay nhà thầu. Có các khoản này thì phải tự loại ra khi khai chính thức.
+! Chứng từ đã ghi kỳ ở [[tax/payments]]: E chỉ lấy tiền tạm nộp các quý của năm quyết toán, không lấy tiền nộp quyết toán năm trước và thuế nhà thầu. Chứng từ chưa ghi kỳ vẫn tính theo ngày nộp và có cảnh báo: ghi đủ kỳ trước khi khai chính thức.
 - Các chỉ tiêu phần mềm chưa theo dõi hiện bằng 0, ví dụ B3, B5, B9, B10, C9, C11, C15. Có phát sinh thì nhập tay khi khai chính thức.
 - Ghi nhận lỗ năm nay ghi đè số lỗ đã khai của cùng năm.
 
@@ -666,9 +667,9 @@ Ghi nhận thuế nhà thầu nước ngoài (thuế GTGT và TNDN nộp thay) c
 
 # Lưu ý
 ! Tỷ lệ theo ngành nghề là giá trị gợi ý sẵn trong phần mềm. Kiểm tra với hợp đồng và quy định đang áp dụng trước khi lưu.
-! Thuế GTGT nộp thay không nằm trong thuế đầu ra của [[tax/vat-return]], nhưng cùng ghi TK 33311. Trước khi chạy khấu trừ ở [[tax/period-end]], xem dòng Lưu ý ở Xem trước và ghi sổ chứng từ nộp khoản này trước.
+! Thuế GTGT nộp thay không nằm trong thuế đầu ra của [[tax/vat-return]], nhưng cùng ghi TK 33311. Bước khấu trừ ở [[tax/period-end]] để riêng phần chưa nộp, không bù trừ với thuế đầu vào.
 - Bút toán đã ghi chi phí và phải trả nhà thầu; không lập thêm hoá đơn mua cho cùng giá trị.
-- Màn [[tax/payments]] gộp thuế nhà thầu vào dòng thuế GTGT, TNDN của đơn vị; tự theo dõi hạn nộp riêng.
+- Theo dõi hạn và nộp ở [[tax/payments]], loại Thuế GTGT / TNDN nhà thầu nước ngoài. Khi nộp phải chọn đúng loại này, nếu không tiền nộp bị tính cho thuế của đơn vị.
 - Xoá khoản sẽ xoá luôn chứng từ. Kỳ đã khoá sổ thì không xoá được.
 - Nút Tờ khai 01/NTNN in bản nháp PDF, gộp theo nhà thầu, hợp đồng, ngành nghề, tỷ lệ.
 
@@ -686,12 +687,17 @@ Theo dõi từng loại thuế phải nộp theo kỳ: phát sinh, đã nộp, c
 
 # Xem thuế phải nộp
 1. Chọn Tính đến ngày, bấm Xem.
-2. Bấm các nút lọc theo loại thuế. Bỏ tích Chỉ kỳ còn nợ / có tiền chậm nộp để xem cả kỳ đã nộp đủ.
+2. Chọn Theo kỳ, bấm các nút lọc theo loại thuế. Thuế GTGT, TNDN nộp thay nhà thầu có dòng riêng. Bỏ tích Chỉ kỳ còn nợ / có tiền chậm nộp để xem cả kỳ đã nộp đủ.
 
 # Nộp thuế
 1. Nhấp đúp một dòng, hoặc bấm Nộp thuế.
-2. Kiểm tra Loại thuế, Số tiền, Ngày nộp, TK tiền (mặc định 1121), Tài khoản ngân hàng, Diễn giải.
+2. Kiểm tra Loại thuế, Kỳ tính thuế, Số tiền, Ngày nộp, TK tiền (mặc định 1121), Tài khoản ngân hàng, Diễn giải.
 3. Lưu. Phần mềm lập và ghi sổ ngay giấy báo nợ Nợ 333 / Có 112, hoặc phiếu chi Nợ 333 / Có 111.
+
+# Ghi loại thuế, kỳ cho chứng từ đã lập
+1. Bấm Chứng từ nộp thuế, chọn khoảng ngày, bấm Xem chứng từ. Danh sách gồm cả phiếu chi, giấy báo nợ lập ở màn khác có Nợ TK 333.
+2. Nhấp đúp chứng từ, chọn Loại thuế, Kỳ tính thuế, Số tiền. Một lần nộp cho nhiều loại hoặc nhiều kỳ thì bấm Thêm dòng.
+3. Bấm Lưu. Sổ cái không đổi nên làm được cả với kỳ đã khoá sổ; số trên [[tax/cit-annual]] và bước khấu trừ GTGT sẽ tính lại theo.
 
 # Ghi nhận tiền chậm nộp
 1. Bấm Ghi nhận tiền chậm nộp, nhập số tiền theo thông báo, ngày.
@@ -699,19 +705,21 @@ Theo dõi từng loại thuế phải nộp theo kỳ: phát sinh, đã nộp, c
 
 # Các ô / cột chính
 - Phải nộp: Có TK 333 trừ phần giảm không phải trả tiền (ví dụ khấu trừ).
-- Đã nộp: Nợ TK 333 đối ứng tài khoản tiền; trừ vào kỳ có hạn sớm trước.
-- Hạn nộp: tháng là ngày 20 tháng sau; quý của thuế GTGT, TNCN là cuối tháng đầu quý sau; TNDN tạm nộp là ngày 30 tháng đầu quý sau; quyết toán năm là 31/03. Trùng ngày nghỉ thì lùi sang ngày làm việc kế tiếp.
+- Đã nộp: Nợ TK 333 đối ứng tài khoản tiền. Có ghi kỳ thì trừ đúng kỳ, phần thừa chuyển sang kỳ còn nợ có hạn sớm nhất; không ghi thì trừ vào kỳ có hạn sớm trước.
+- Hạn nộp: tháng là ngày 20 tháng sau; quý của thuế GTGT, TNCN là cuối tháng đầu quý sau; TNDN tạm nộp là ngày 30 tháng đầu quý sau; quyết toán năm là 31/03; thuế nhà thầu là ngày thứ 10 sau ngày phát sinh, hoặc ngày 20 tháng sau nếu đã đăng ký khai theo tháng (chọn ở [[sys/settings]]). Trùng ngày nghỉ thì lùi sang ngày làm việc kế tiếp.
 - Tiền chậm nộp: ước tính theo mức 0,03%/ngày ghi trong phần mềm, xem ở [[sys/legal-params]].
 - Tình trạng: Đã nộp đủ, Đã nộp, có chậm, Kỳ chưa kết thúc, Chưa đến hạn, Quá hạn.
 
 # Phần mềm tự kiểm tra
 - Kỳ chưa chạy khấu trừ thuế GTGT: cảnh báo số phải nộp có thể cao hơn thực tế.
 - Chọn TK 112 thì phải chọn tài khoản ngân hàng.
+- Số ghi theo loại thuế, kỳ không vượt số nộp trên chứng từ; sửa chứng từ giảm số tiền dưới số đã ghi thì bị chặn.
+- Thuế nhà thầu còn nợ mà có tiền nộp cùng tài khoản chưa ghi loại thuế: hiện cảnh báo.
 
 # Lưu ý
 ! Màn này chỉ ghi sổ. Việc chuyển tiền vào ngân sách thực hiện với ngân hàng hoặc hệ thống của cơ quan thuế.
 ! Tiền chậm nộp là số ước tính. Ghi sổ theo số của cơ quan thuế; khoản này được gợi ý là chi phí không được trừ ở [[tax/cit]].
-- Thuế nhà thầu nước ngoài dùng chung TK 33311, 3334 nên gộp vào dòng thuế GTGT, TNDN, theo hạn của dòng đó.
+! Thuế nhà thầu dùng chung TK 33311, 3334 với thuế của đơn vị. Tiền nộp chưa ghi loại thuế luôn tính là thuế của đơn vị.
 - Nộp thuế GTGT của kỳ trước trước khi chạy khấu trừ tháng sau, vì bước khấu trừ dùng dư luỹ kế TK 33311.
 
 # Liên quan
@@ -745,7 +753,7 @@ Lịch hạn nộp tờ khai và tiền thuế trong năm: thuế GTGT, TNCN, t�
 # Lưu ý
 ! Lịch xếp theo năm của hạn nộp: hạn của kỳ tháng 12, quý 4 năm trước (rơi vào tháng 1) nằm ở lịch năm nay; hạn tháng 1 năm sau không hiện ở lịch năm nay.
 ! Chưa khai ngày nghỉ lễ thì hạn chỉ lùi theo thứ bảy, chủ nhật.
-- Lịch không có hạn của thuế nhà thầu nước ngoài, thuế nhập khẩu và lệ phí khác; tự theo dõi.
+- Lịch không có hạn của thuế nhà thầu nước ngoài (xem ở [[tax/payments]]), thuế nhập khẩu và lệ phí khác; tự theo dõi.
 - Hạn theo cách tính của phần mềm. Khi có thông báo gia hạn của cơ quan thuế, làm theo thông báo.
 
 # Liên quan
@@ -768,7 +776,7 @@ Chạy bút toán khấu trừ thuế GTGT cuối tháng: lấy thuế đầu v�
 5. Sửa chứng từ sau đó thì bấm Chạy lại. Muốn bỏ kết quả thì bấm nút thùng rác.
 
 # Cách tính và bút toán
-- Số khấu trừ là số nhỏ hơn giữa dư Có TK 33311 và dư Nợ TK 133 tại ngày cuối tháng, gồm cả số dư đầu kỳ.
+- Số khấu trừ là số nhỏ hơn giữa dư Có TK 33311 (trừ thuế GTGT nhà thầu chưa nộp) và dư Nợ TK 133 tại ngày cuối tháng, gồm cả số dư đầu kỳ.
 - Bút toán: Nợ 33311 / Có 1331; hết 1331 thì lấy tiếp 1332.
 - Thuế GTGT hàng nhập khẩu phải nộp (TK 33312) không được bù trừ ở bước này.
 
@@ -777,7 +785,7 @@ Chạy bút toán khấu trừ thuế GTGT cuối tháng: lấy thuế đầu v�
 - Tháng đã khoá sổ thì chỉ xem, không chạy, không huỷ.
 
 # Lưu ý
-! Có thuế nhà thầu nước ngoài ([[tax/contractor]]) thì TK 33311 gồm cả thuế GTGT nộp thay. Bước này bù trừ trên toàn bộ dư TK 33311, nên có khoản này trong tháng thì Xem trước hiện dòng Lưu ý kèm số tiền. Ghi sổ chứng từ nộp khoản đó trước khi chạy.
+! Thuế GTGT nộp thay nhà thầu ([[tax/contractor]]) chưa nộp còn trên TK 33311 được để riêng, không bù trừ với thuế đầu vào; Xem trước ghi rõ số tiền. Đã nộp mà vẫn hiện thì ghi loại thuế cho chứng từ nộp ở [[tax/payments]], mục Chứng từ nộp thuế.
 ! Chạy lần lượt từng tháng, kể cả khi kê khai theo quý. Sửa tháng trước thì chạy lại các tháng sau.
 - Chạy trước khi khoá sổ. Bút toán này không ảnh hưởng lãi lỗ.
 - So số còn phải nộp với chỉ tiêu [40], số chuyển kỳ sau với [43] của [[tax/vat-return]]; lệch thì tìm nguyên nhân trước khi nộp.

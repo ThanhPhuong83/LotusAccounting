@@ -8,7 +8,9 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record LateInterestInput(string Kind, decimal Amount, DateTime Date, string? Description);
 
-public sealed record TaxPayInput(string Kind, decimal Amount, DateTime Date, string? CashAccount, int? BankAccountId, string? Description);
+/// <param name="PeriodType">Kỳ tính thuế của số nộp (243): M / Q / Y / D / O cùng <paramref name="PeriodEnd"/>; trống = trừ kỳ có hạn sớm trước.</param>
+public sealed record TaxPayInput(string Kind, decimal Amount, DateTime Date, string? CashAccount, int? BankAccountId, string? Description,
+    string? PeriodType = null, DateTime? PeriodEnd = null);
 
 /// <summary>
 /// Theo dõi nộp thuế GTGT, GTGT hàng nhập khẩu, xuất nhập khẩu, TTĐB, TNDN, TNCN, bảo vệ môi trường, phí: số phải nộp từng kỳ lấy từ sổ (phát sinh Có TK 333x trừ phát sinh Nợ không phải tiền), số đã nộp là
@@ -19,9 +21,13 @@ public static class TaxPaymentEndpoints
     /// <param name="Immediate">Phải nộp ngay khi phát sinh (thuế khâu nhập khẩu, tiền chậm nộp, phí…): mỗi ngày ghi nhận là một khoản, hạn = chính ngày đó,
     /// không ước tính chậm nộp (số chính thức theo thông báo của hải quan / cơ quan thuế).</param>
     /// <param name="Monthly">Luôn khai theo tháng (TTĐB, bảo vệ môi trường, tài nguyên) dù thuế GTGT khai theo quý.</param>
+    /// <param name="Contractor">Thuế nộp thay nhà thầu nước ngoài: số phải nộp lấy từ chứng từ NT trên cùng TK với thuế của đơn vị, số đã nộp theo loại thuế ghi trên
+    /// chứng từ nộp (243).</param>
     /// <param name="ImmediateTypes">Loại chứng từ có phần thuế phải nộp ngay (hoá đơn mua hàng nhập khẩu: TTĐB, bảo vệ môi trường khâu nhập khẩu).</param>
     internal sealed record TaxKind(string Code, string Name, string Prefix, string PayAccount, bool Immediate = false, bool Monthly = false,
-        string[]? ImmediateTypes = null);
+        string[]? ImmediateTypes = null, bool Contractor = false);
+
+    internal const string ContractorVat = "contractor_vat", ContractorCit = "contractor_cit";
 
     internal static readonly TaxKind[] Kinds =
     [
@@ -34,7 +40,25 @@ public static class TaxPaymentEndpoints
         new("env", "Thuế bảo vệ môi trường, thuế khác", "3338", "3338", Monthly: true, ImmediateTypes: ["MH"]),
         new("resource", "Thuế tài nguyên", "3336", "3336", Monthly: true),
         new("other", "Phí, lệ phí, tiền chậm nộp", "3339", "3339", true),
+        new(ContractorVat, "Thuế GTGT nhà thầu nước ngoài", "33311", "33311", Contractor: true),
+        new(ContractorCit, "Thuế TNDN nhà thầu nước ngoài", "3334", "3334", Contractor: true),
     ];
+
+    internal static TaxKind KindOf(string? code) => Kinds.FirstOrDefault(x => x.Code == code) ?? throw new ErpException("Loại thuế không hợp lệ.");
+
+    /// <summary>Kỳ tính thuế chứa ngày d của một loại thuế khai theo kỳ, kèm khoá kỳ.</summary>
+    internal static (string Key, string Label, DateTime End, DateTime Due) PeriodFor(TaxKind k, DateTime d, CompanySettings s, HashSet<DateTime> off)
+    {
+        if (k.Contractor)
+        {
+            var c = ContractorPeriod(d, s.ContractorTaxPeriod == "M");
+            return (PeriodKey(c.Type, c.End), PeriodLabel(c.Type, c.End), c.End, TaxExtraEndpoints.NextWorkingDay(c.Due, off));
+        }
+        var quarterly = s.VatPeriod == "Q" && !k.Monthly;
+        var cit = k.Code == "cit";
+        var p = PeriodOf(d, quarterly, cit, off);
+        return (PeriodKey(quarterly || cit ? 'Q' : 'M', p.End), p.Label, p.End, p.Due);
+    }
 
     /// <summary>Kỳ "phải nộp ngay" (theo ngày phát sinh) — không ước tính chậm nộp, không báo quá hạn.</summary>
     private const string DayPrefix = "Ngày ";
@@ -62,13 +86,17 @@ public static class TaxPaymentEndpoints
         var off = s.Holidays.Select(d => d.Date).ToHashSet();
         var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId });
         var list = new List<KindStatus>();
+        var allocations = await TaxAllocations.LoadAsync(conn, null, companyId, asOf);
         foreach (var k in Kinds)
         {
             var quarterly = s.VatPeriod == "Q" && !k.Monthly;
             var cit = k.Code == "cit";
-            var opening = await conn.ExecuteScalarAsync<decimal>(
+            // Số dư đầu kỳ coi là thuế của đơn vị.
+            var opening = k.Contractor ? 0 : await conn.ExecuteScalarAsync<decimal>(
                 "select coalesce(sum(credit - debit), 0) from opening_balances where company_id = @companyId and account like @p",
                 new { companyId, p = k.Prefix + "%" });
+            // Thuế nhà thầu cùng TK (33311, 3334): số phải nộp = chứng từ NT, số đã nộp = tiền nộp đã ghi loại thuế nhà thầu.
+            var shared = Kinds.Any(x => x.Contractor && x.Prefix == k.Prefix);
             // Nộp thuế = Nợ 333x đối ứng tiền; mọi phát sinh khác (kể cả Có 333x đối ứng tiền như bán lẻ thu tiền ngay) là nghĩa vụ của kỳ.
             // Settle: bút toán chênh lệch quyết toán TNDN (lập ở màn 03/TNDN) — kỳ riêng "Quyết toán năm", hạn ngày cuối tháng thứ 3 năm sau.
             var moves = (await conn.QueryAsync<(DateTime Date, bool Now, bool Settle, decimal Due, decimal Paid)>("""
@@ -77,21 +105,23 @@ public static class TaxPaymentEndpoints
                        sum(credit) - coalesce(sum(debit) filter (where coalesce(contra_account, '') not like '11%'), 0),
                        coalesce(sum(debit) filter (where contra_account like '11%'), 0)
                 from ledger_entries where company_id = @companyId and account like @p and posting_date <= @asOf::date
+                  and (@nt::boolean is null or (voucher_type = 'NT') = @nt)
                 group by 1, 2, 3
-                """, new { companyId, p = k.Prefix + "%", asOf = asOf.Date, now = k.ImmediateTypes ?? [] })).ToList();
+                """, new { companyId, p = k.Prefix + "%", asOf = asOf.Date, now = k.ImmediateTypes ?? [], nt = shared ? k.Contractor : (bool?)null })).ToList();
+            var own = allocations.Where(a => a.Kind == k.Code).ToList();
             var obligations = new List<Obligation>();
             if (opening != 0)
             {
                 var prev = PeriodOf(start.AddDays(-1), quarterly, cit, off);
-                obligations.Add(new Obligation("Số dư đầu kỳ", start.AddDays(-1), prev.Due, opening));
+                obligations.Add(new Obligation("Số dư đầu kỳ", start.AddDays(-1), prev.Due, opening, PeriodKey('O', start.AddDays(-1))));
             }
             obligations.AddRange(moves.Where(m => m.Due != 0 && (k.Immediate || m.Now))
                 .GroupBy(m => m.Date)
-                .Select(g => new Obligation($"{DayPrefix}{g.Key:dd'/'MM'/'yyyy}", g.Key, g.Key, g.Sum(m => m.Due)))
+                .Select(g => new Obligation($"{DayPrefix}{g.Key:dd'/'MM'/'yyyy}", g.Key, g.Key, g.Sum(m => m.Due), PeriodKey('D', g.Key)))
                 .Where(o => o.Amount != 0));
             var periodic = moves.Where(m => m.Due != 0 && !(k.Immediate || m.Now || m.Settle))
-                .GroupBy(m => PeriodOf(m.Date, quarterly, cit, off))
-                .Select(g => new Obligation(g.Key.Label, g.Key.End, g.Key.Due, g.Sum(m => m.Due)))
+                .GroupBy(m => PeriodFor(k, m.Date, s, off))
+                .Select(g => new Obligation(g.Key.Label, g.Key.End, g.Key.Due, g.Sum(m => m.Due), g.Key.Key))
                 .Where(o => o.Amount != 0).ToList();
             foreach (var g in moves.Where(m => m.Due != 0 && m.Settle && !k.Immediate).GroupBy(m => m.Date.Year))
             {
@@ -102,13 +132,29 @@ public static class TaxPaymentEndpoints
                 var shortfall = cit ? CitPrepayShortfall(periodic.Where(o => o.PeriodEnd.Year == g.Key).Sum(o => o.Amount), amount, s.CitPrepayMinPercent) : 0;
                 if (shortfall > 0)
                     obligations.Add(new Obligation($"Quyết toán năm {g.Key} — tạm nộp thiếu (dưới {s.CitPrepayMinPercent:0.##}%)", end,
-                        TaxExtraEndpoints.NextWorkingDay(CitQ4Due(g.Key), off), shortfall));
+                        TaxExtraEndpoints.NextWorkingDay(CitQ4Due(g.Key), off), shortfall, PeriodKey('Y', end)));
                 if (amount - shortfall != 0)
-                    obligations.Add(new Obligation($"Quyết toán năm {g.Key}", end, TaxExtraEndpoints.NextWorkingDay(CitSettlementDue(g.Key), off), amount - shortfall));
+                    obligations.Add(new Obligation($"Quyết toán năm {g.Key}", end, TaxExtraEndpoints.NextWorkingDay(CitSettlementDue(g.Key), off), amount - shortfall, PeriodKey('Y', end)));
             }
             obligations.AddRange(periodic);
-            var payments = moves.Where(m => m.Paid != 0).Select(m => new Payment(m.Date, m.Paid));
-            var ledger = opening + moves.Sum(m => m.Due - m.Paid);
+            // Tiền nộp: phần đã ghi kỳ trừ đúng kỳ (ghi kiểu kỳ khác kiểu đang khai — đổi tháng ↔ quý — thì coi như chưa ghi kỳ); phần chưa ghi loại thuế là của đơn vị.
+            var type = k.Contractor ? (s.ContractorTaxPeriod == "M" ? "M" : "D") : quarterly || cit ? "Q" : "M";
+            string? KeyOf(TaxAllocations.Allocation a) => a.PeriodType is null || (a.PeriodType is "M" or "Q" && a.PeriodType != type)
+                || (k.Contractor && a.PeriodType != type) ? null : a.Key;
+            var payments = own.Select(a => new Payment(a.Date, a.Amount, KeyOf(a))).ToList();
+            decimal paidTotal = own.Sum(a => a.Amount);
+            if (!k.Contractor)
+            {
+                // Số nộp theo ngày trên sổ − mọi phần đã ghi loại thuế của TK này trong ngày.
+                var tagged = allocations.Where(a => KindOf(a.Kind).Prefix == k.Prefix).GroupBy(a => a.Date.Date).ToDictionary(g => g.Key, g => g.Sum(a => a.Amount));
+                foreach (var g in moves.Where(m => m.Paid != 0).GroupBy(m => m.Date.Date))
+                {
+                    var rest = g.Sum(m => m.Paid) - tagged.GetValueOrDefault(g.Key);
+                    if (rest != 0) payments.Add(new Payment(g.Key, rest));
+                    paidTotal += rest;
+                }
+            }
+            var ledger = opening + moves.Sum(m => m.Due) - paidTotal;
             var settled = Settle(obligations, payments, asOf);
             // Khoản phải nộp ngay (thuế khâu nhập khẩu, tiền chậm nộp, phí): nộp theo tờ khai / thông báo, không ước tính chậm nộp, không báo quá hạn
             // (hiện "chưa nộp").
@@ -125,6 +171,7 @@ public static class TaxPaymentEndpoints
     public static void Map(RouteGroupBuilder api)
     {
         var t = api.MapGroup("/tax").RequireAuthorization().CompanyScope();
+        TaxAllocations.Map(t);
 
         t.MapGet("/payment-status", async (HttpContext ctx, Db db, DateTime? asOf) =>
         {
@@ -137,7 +184,7 @@ public static class TaxPaymentEndpoints
                 r.Unpaid <= 0 ? (r.PaidLate > 0 ? "late_paid" : "paid") : r.PeriodEnd > d ? "open" : r.OverdueDays > 0 ? "overdue" : "due";
             var rows = all.SelectMany(k => k.Result.Rows.Select(r => new
             {
-                kind = k.Kind.Code, kind_name = k.Kind.Name, period = r.Period, period_end = r.PeriodEnd, due = r.Due, amount = r.Amount, paid = r.Paid,
+                kind = k.Kind.Code, kind_name = k.Kind.Name, period_key = r.Key, period = r.Period, period_end = r.PeriodEnd, due = r.Due, amount = r.Amount, paid = r.Paid,
                 paid_late = r.PaidLate, last_paid = r.LastPaid, late_days = r.LateDays, interest = r.Interest, unpaid = r.Unpaid, overdue_days = r.OverdueDays,
                 accruing = r.AccruingInterest, status = Status(r, date), immediate = r.Period.StartsWith(DayPrefix, StringComparison.Ordinal),
             })).OrderBy(r => r.due).ThenBy(r => r.kind).ToList();
@@ -154,6 +201,20 @@ public static class TaxPaymentEndpoints
             }).ToList();
 
             var warnings = new List<string>();
+            // Thuế nhà thầu còn nợ mà có tiền nộp chưa ghi loại thuế trên cùng TK: có thể đã nộp nhưng đang trừ vào thuế của đơn vị.
+            var tags = await TaxAllocations.LoadAsync(conn, null, companyId, date);
+            foreach (var k in all.Where(x => x.Kind.Contractor && x.Result.Rows.Any(r => r.Unpaid > 0)))
+            {
+                var paid = await conn.ExecuteScalarAsync<decimal>($"""
+                    select coalesce(sum(l.amount_vnd), 0) from voucher_lines l join vouchers v on v.id = l.voucher_id
+                    where v.company_id = @companyId and v.status = 'posted' and v.posting_date <= @date::date and {TaxAllocations.NotReversed}
+                      and l.debit_account like @p and l.credit_account like '11%'
+                    """, new { companyId, date, p = k.Kind.Prefix + "%" });
+                var untagged = paid - tags.Where(a => KindOf(a.Kind).Prefix == k.Kind.Prefix).Sum(a => a.Amount);
+                if (untagged > 0)
+                    warnings.Add($"{k.Kind.Name} còn {DebtSettlementEndpoints.Vnd(k.Result.Rows.Sum(r => r.Unpaid))} chưa nộp, trong khi có {DebtSettlementEndpoints.Vnd(untagged)} tiền nộp TK {k.Kind.Prefix} "
+                        + "chưa ghi loại thuế (đang tính là thuế của đơn vị) — nếu đã nộp thay nhà thầu thì ghi loại thuế, kỳ ở Chứng từ nộp thuế.");
+            }
             foreach (var r in rows.Where(r => r.status == "overdue"))
                 warnings.Add($"{r.kind_name} {r.period.ToLowerInvariant()} quá hạn {r.overdue_days} ngày (hạn {r.due:dd'/'MM'/'yyyy}), còn nợ {DebtSettlementEndpoints.Vnd(r.unpaid)} — "
                     + $"tiền chậm nộp tạm tính {DebtSettlementEndpoints.Vnd(r.accruing)}.");
@@ -180,6 +241,7 @@ public static class TaxPaymentEndpoints
                 note = "Tiền chậm nộp là số ước tính (0,03%/ngày trên số nộp chậm, từ ngày tiếp theo hạn nộp đến ngày liền kề trước ngày nộp) — số chính thức theo "
                     + "thông báo của cơ quan thuế. TNDN theo số ghi nhận từng quý, hạn ngày 30 tháng đầu quý sau; bút toán chênh lệch quyết toán năm (lập ở màn Quyết toán 03/TNDN) "
                     + "hạn ngày cuối tháng thứ 3 năm sau — riêng phần làm tổng tạm nộp 4 quý thấp hơn tỷ lệ tối thiểu (Hệ thống › Tuỳ chọn, mặc định 80%) hạn như tạm nộp quý 4. "
+                    + (s.ContractorTaxPeriod == "M" ? "Thuế nhà thầu nước ngoài khai theo tháng, hạn ngày 20 tháng sau. " : "Thuế nhà thầu nước ngoài khai từng lần phát sinh, hạn ngày thứ 10. ")
                     + "Thuế khâu nhập khẩu (GTGT, xuất nhập khẩu, TTĐB, bảo vệ môi trường của hàng nhập khẩu) phải nộp ngay theo tờ khai — không ước tính chậm nộp.",
             });
         }).RequirePerm(Perm.ReportView);
@@ -219,6 +281,7 @@ public static class TaxPaymentEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput(type, null, i.Date.Date, null, null, null, null, null,
                 desc, "VND", 1, bank ? i.BankAccountId : null, cash, 0, true, [new VoucherLineInput(k.PayAccount, cash, i.Amount, desc, null, null)]));
+            await TaxAllocations.SaveAsync(conn, tx, companyId, ctx.UserId(), vid, [new TaxAllocationInput(k.Code, i.PeriodType, i.PeriodEnd?.Date, i.Amount)]);
             var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
             await tx.CommitAsync();
             return Results.Ok(new { id = vid, voucher_no = no, voucher_type = type });
