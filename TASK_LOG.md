@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 16/12/2026 — Số dư đầu kỳ chi tiết theo vụ việc, mã thống kê, khoản mục phí (migration 245)
+- Người dùng yêu cầu: không suy diễn, làm theo đúng thực tế nghiệp vụ và cách các phần mềm kế toán / ERP phổ biến đang làm. Đã tra trước khi làm: chi tiết số dư theo công trình, mã thống kê, khoản mục là không bắt buộc.
+- `opening_balances` thêm `job_id`, `stat_code_id`, `expense_item_id`; số dư TK = tổng các dòng. Nhập tay, sửa theo dòng, Excel (3 cột mới), xuất dữ liệu.
+- Tổng hợp phát sinh theo vụ việc / mã thống kê, sổ S36 / S44 / S45 lọc vụ việc, báo cáo quản trị tự thiết kế, tính giá thành (154 theo vụ việc khi chưa khai chi phí dở dang đầu kỳ), theo dõi dự án đều có số đầu kỳ.
+- Điều chuyển vị trí kho khi kỳ đã khoá sổ: giữ như hiện tại (không chặn) — chuyển ngăn trong cùng kho không đổi tồn kho, không có bút toán, nên không thuộc khoá kỳ kế toán.
+- Kiểm thử: tests/live/t300.py; 49 kịch bản có dùng số dư đầu kỳ 0 BAD; dotnet test 1619/1619, tsc, guides-check.
+
 ## 16/12/2026 — Tờ khai 01/GTGT: phân bổ thuế đầu vào, điều chỉnh kỳ trước (migration 244)
 - Đánh dấu mục đích sử dụng của hoá đơn ở bảng kê (`vat_uses`): mua vào dùng chung / dùng cho hàng không chịu thuế / không đủ điều kiện; bán ra không phải kê khai thuế ([32a]). Không đánh dấu thì số như cũ.
 - [25] = [24] − phần không được khấu trừ; thuế dùng chung theo tỷ lệ doanh thu của kỳ khai, tử số gồm doanh thu không phải kê khai từ 20/06/2026 (NĐ 144/2026 sửa NĐ 181/2025). Bút toán Nợ TK người dùng chọn / Có 133

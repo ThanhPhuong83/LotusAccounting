@@ -10,8 +10,11 @@ import { can, currentCompany } from '../lib/session';
 
 type Row = {
   id: number; account: string; account_name: string | null; partner_id: number | null; partner_code: string | null;
-  partner_name: string | null; debit: number; credit: number; debit_fc: number; credit_fc: number; currency: string;
+  partner_name: string | null; job_id: number | null; job_code: string | null; job_name: string | null; stat_code_id: number | null; stat_code: string | null;
+  expense_item_id: number | null; expense_item_code: string | null; debit: number; credit: number; debit_fc: number; credit_fc: number; currency: string;
 };
+
+type Dim = { id: number; code: string; name: string };
 
 export function OpeningBalanceScreen() {
   const [rows, setRows] = useState<Row[]>([]);
@@ -43,7 +46,10 @@ export function OpeningBalanceScreen() {
       { key: 'account', title: 'Tài khoản', width: 100 },
       { key: 'account_name', title: 'Tên tài khoản', width: 300 },
       { key: 'partner_code', title: 'Mã đối tượng', width: 120 },
-      { key: 'partner_name', title: 'Tên đối tượng', width: 280 },
+      { key: 'partner_name', title: 'Tên đối tượng', width: 240 },
+      { key: 'job_code', title: 'Vụ việc', width: 120, value: (r) => (r.job_code ? `${r.job_code} - ${r.job_name}` : '') },
+      { key: 'stat_code', title: 'Mã thống kê', width: 110 },
+      { key: 'expense_item_code', title: 'Khoản mục phí', width: 110 },
       { key: 'debit', title: 'Dư Nợ', type: 'money', width: 150, total: true },
       { key: 'credit', title: 'Dư Có', type: 'money', width: 150, total: true },
       { key: 'currency', title: 'Loại tiền', width: 80, align: 'center' },
@@ -89,6 +95,17 @@ function OpeningForm({ row, onClose, onSaved }: { row: Row | null; onClose: () =
   const accounts = useCatalog('accounts');
   const partners = useCatalog('partners');
   const currencies = useCatalog('currencies');
+  const jobs = useCatalog('jobs');
+  const [stats, setStats] = useState<Dim[]>([]);
+  const [expenseItems, setExpenseItems] = useState<Dim[]>([]);
+  useEffect(() => {
+    get<Dim[]>('/stat-codes').then(setStats, () => setStats([]));
+    get<Dim[]>('/expense-items').then(setExpenseItems, () => setExpenseItems([]));
+  }, []);
+  const [job, setJob] = useState<number | null>(row?.job_id ?? null);
+  const [stat, setStat] = useState<number | null>(row?.stat_code_id ?? null);
+  const [item, setItem] = useState<number | null>(row?.expense_item_id ?? null);
+  const opts = (list: Dim[]) => list.map((x) => ({ value: String(x.id), code: x.code, label: x.name }));
   // Số dư ngoại tệ / vàng (TK 1112, 1122, 1113, 1123, công nợ ngoại tệ…): giữ loại tiền và nguyên tệ — trước đây form luôn gửi VND, sửa dòng ngoại tệ làm mất nguyên tệ.
   const [currency, setCurrency] = useState<string>(row?.currency ?? 'VND');
   const [fc, setFc] = useState<number | null>(row && row.currency !== 'VND' ? row.debit_fc || row.credit_fc : null);
@@ -118,6 +135,7 @@ function OpeningForm({ row, onClose, onSaved }: { row: Row | null; onClose: () =
       await post('/opening-balances', {
         account, partner_id: partner, debit: side === 'D' ? amount ?? 0 : 0, credit: side === 'C' ? amount ?? 0 : 0,
         debit_fc: foreign && side === 'D' ? fc ?? 0 : 0, credit_fc: foreign && side === 'C' ? fc ?? 0 : 0, currency,
+        job_id: job, stat_code_id: stat, expense_item_id: item, id: row?.id ?? null,
       });
       toast('Đã lưu số dư.');
       onSaved();
@@ -135,6 +153,15 @@ function OpeningForm({ row, onClose, onSaved }: { row: Row | null; onClose: () =
         </label>
         <label className="fld span2"><span>Đối tượng{acc?.track_partner && <i className="req">*</i>}</span>
           <Combo value={partner ? String(partner) : null} options={partnerOpts} onChange={(v) => setPartner(v ? Number(v) : null)} disabled={!!row} allowClear dropdownWidth={420} />
+        </label>
+        <label className="fld span2" data-testid="ob-job"><span>Vụ việc, công trình (chi tiết, không bắt buộc)</span>
+          <Combo value={job ? String(job) : null} options={opts(jobs)} onChange={(v) => setJob(v ? Number(v) : null)} allowClear dropdownWidth={420} />
+        </label>
+        <label className="fld"><span>Mã thống kê</span>
+          <Combo value={stat ? String(stat) : null} options={opts(stats)} onChange={(v) => setStat(v ? Number(v) : null)} allowClear dropdownWidth={360} />
+        </label>
+        <label className="fld"><span>Khoản mục phí</span>
+          <Combo value={item ? String(item) : null} options={opts(expenseItems)} onChange={(v) => setItem(v ? Number(v) : null)} allowClear dropdownWidth={360} />
         </label>
         <label className="fld"><span>Bên</span>
           <select className="inp" value={side} onChange={(e) => setSide(e.target.value as 'D' | 'C')}>

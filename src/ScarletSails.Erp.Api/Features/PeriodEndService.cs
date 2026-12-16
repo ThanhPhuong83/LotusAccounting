@@ -530,7 +530,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
     {
         var rows = (await conn.QueryAsync<(string Account, int? JobId, decimal Amount)>("""
             select account, job_id, sum(d) from (
-                select account, null::int as job_id, debit - credit as d from opening_balances
+                select account, job_id, debit - credit as d from opening_balances
                 where company_id = @companyId and (account like '154%' or account like '621%' or account like '622%' or account like '623%' or account like '627%')
                   -- Có khai báo dở dang đầu kỳ theo đối tượng (128) thì dùng số đó thay số dư đầu kỳ TK 154.
                   and not (account like '154%' and exists(select 1 from wip_openings w where w.company_id = @companyId))

@@ -84,9 +84,9 @@ public static class GeneralExtraEndpoints
             var (ob, le) = by switch
             {
                 "partner" => ("partner_id::text", "partner_id::text"),
-                "job" => ("null::text", "job_id::text"),
+                "job" => ("job_id::text", "job_id::text"),
                 "loan" => ("null::text", "loan_id::text"),
-                "stat" => ("null::text", "stat_code_id::text"),
+                "stat" => ("stat_code_id::text", "stat_code_id::text"),
                 _ => ("account", "account"),
             };
             await using var conn = await db.OpenAsync();

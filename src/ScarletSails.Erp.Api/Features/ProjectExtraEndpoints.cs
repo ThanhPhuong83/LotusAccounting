@@ -123,6 +123,10 @@ public static class ProjectExtraEndpoints
                     where company_id = @companyId and job_id is not null and account ~ '^(154|62)' and posting_date <= @d::date
                     union all
                     select job_id, material + labor + machine + overhead from wip_openings where company_id = @companyId and job_id is not null
+                    union all
+                    -- Số dư đầu kỳ 154 ghi theo vụ việc (245) — chỉ khi chưa khai dở dang đầu kỳ theo đối tượng (128), như tính giá thành.
+                    select job_id, debit - credit from opening_balances where company_id = @companyId and job_id is not null and account like '154%'
+                      and not exists(select 1 from wip_openings w where w.company_id = @companyId)
                 ) x group by job_id
                 """, new { companyId, d })).ToDictionary(x => x.JobId, x => x.Wip);
             return Results.Ok(jobs.Select(j =>
@@ -174,6 +178,8 @@ public static class ProjectExtraEndpoints
             select coalesce((select sum(debit - credit) from ledger_entries
                              where company_id = @companyId and job_id = @id and account like '154%' and posting_date <= @d::date), 0)
                  + coalesce((select sum(material + labor + machine + overhead) from wip_openings where company_id = @companyId and job_id = @id), 0)
+                 + coalesce((select sum(debit - credit) from opening_balances where company_id = @companyId and job_id = @id and account like '154%'
+                              and not exists(select 1 from wip_openings w where w.company_id = @companyId)), 0)
             """, new { companyId, id, d });
         var recognized = moves.Where(IsCogs).Sum(x => x.D - x.C);
         var estimate = (await EstimatesAsync(conn, companyId, id)).Sum(x => x.Amount);

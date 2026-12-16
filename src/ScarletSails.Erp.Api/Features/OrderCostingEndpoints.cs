@@ -159,6 +159,9 @@ public static class OrderCostingEndpoints
             select job_id from (
                 select job_id, material + labor + machine + overhead as v from wip_openings where company_id = @companyId and job_id is not null
                 union all
+                select job_id, debit - credit from opening_balances where company_id = @companyId and job_id is not null and account like '154%'
+                  and not exists(select 1 from wip_openings w where w.company_id = @companyId)
+                union all
                 select job_id, debit - credit from ledger_entries
                 where company_id = @companyId and job_id is not null and account ~ '^(154|62)' and posting_date < @from::date
             ) x group by job_id having sum(v) <> 0

@@ -101,8 +101,8 @@ public static class CostBookEndpoints
 
             var opening = (await conn.QueryAsync<(string Account, int? ItemId, decimal Net)>("""
                 select account, item, sum(d) from (
-                    select account, null::int as item, debit - credit as d from opening_balances
-                    where company_id = @companyId and account like @p and @jobId::int is null and (@partnerId::int is null or partner_id = @partnerId)
+                    select account, expense_item_id as item, debit - credit as d from opening_balances
+                    where company_id = @companyId and account like @p and (@jobId::int is null or job_id = @jobId) and (@partnerId::int is null or partner_id = @partnerId)
                     union all
                     select account, expense_item_id, debit - credit from ledger_entries
                     where company_id = @companyId and account like @p and posting_date < @from::date and (@jobId::int is null or job_id = @jobId)

@@ -79,11 +79,13 @@ public static class ImportEndpoints
             new("gl_account", "TK kế toán", true, "1121, 1122…"), new("currency", "Loại tiền", Hint: "trống = VND"), new("is_active", "Đang dùng"),
         ], "Mã"),
         new("opening-balances", "Số dư đầu kỳ tài khoản",
-            "Số dư tại ngày bắt đầu dùng phần mềm. TK theo dõi đối tượng (131, 331, 141…) nhập từng dòng theo mã đối tượng. Ghép theo TK + đối tượng.",
+            "Số dư tại ngày bắt đầu dùng phần mềm. TK theo dõi đối tượng (131, 331, 141…) nhập từng dòng theo mã đối tượng. Chi tiết theo vụ việc, mã thống kê, khoản mục phí không bắt buộc. "
+            + "Ghép theo TK + đối tượng + vụ việc + mã thống kê + khoản mục phí.",
         [
             new("account", "Tài khoản", true, "TK chi tiết, vd 1111, 1121, 131, 3331"), new("partner_code", "Mã đối tượng", Hint: "bắt buộc với TK theo dõi đối tượng"),
             new("debit", "Dư Nợ"), new("credit", "Dư Có"), new("currency", "Loại tiền", Hint: "trống = VND"),
             new("debit_fc", "Dư Nợ nguyên tệ"), new("credit_fc", "Dư Có nguyên tệ"),
+            new("job_code", "Mã vụ việc"), new("stat_code", "Mã thống kê"), new("expense_item_code", "Mã khoản mục phí"),
         ], "Tài khoản / đối tượng", true),
         new("item-openings", "Tồn kho đầu kỳ",
             "Số lượng và giá trị tồn tại ngày bắt đầu dùng phần mềm, theo mặt hàng × kho (× lô nếu theo dõi lô). Ghép theo mã hàng + mã kho + số lô.",
@@ -695,6 +697,9 @@ public static class ImportEndpoints
         var partners = (await conn.QueryAsync<(string Code, int Id)>("select code, id from partners where company_id = @companyId", new { companyId }, tx))
             .ToDictionary(p => p.Code, p => p.Id, StringComparer.OrdinalIgnoreCase);
         var currencies = (await conn.QueryAsync<(string Code, string Kind)>("select trim(code), kind from currencies", transaction: tx)).ToDictionary(c => c.Code, c => c.Kind);
+        async Task<Dictionary<string, int>> Codes(string table) => (await conn.QueryAsync<(string Code, int Id)>($"select code, id from {table} where company_id = @companyId", new { companyId }, tx))
+            .ToDictionary(x => x.Code, x => x.Id, StringComparer.OrdinalIgnoreCase);
+        var dims = new (string Column, string Label, Dictionary<string, int> Map)[] { ("job_code", "vụ việc", await Codes("jobs")), ("stat_code", "mã thống kê", await Codes("stat_codes")), ("expense_item_code", "khoản mục phí", await Codes("expense_items")) };
         var result = new List<ImportRowResult>();
         var seen = new Dictionary<string, int>();
         foreach (var (row, cells) in rows)
@@ -703,7 +708,7 @@ public static class ImportEndpoints
                 ? ((long)n).ToString(System.Globalization.CultureInfo.InvariantCulture) : cells.GetValueOrDefault(k)?.Text ?? "").Trim();
             var account = Text("account");
             var pcode = Text("partner_code");
-            var key = pcode.Length == 0 ? account : $"{account} / {pcode}";
+            var key = string.Join(" / ", new[] { account, pcode }.Concat(dims.Select(d => Text(d.Column) is { Length: > 0 } c ? $"{d.Label} {c}" : "")).Where(x => x.Length > 0));
             try
             {
                 if (account.Length == 0) throw new ErpException("Thiếu tài khoản.");
@@ -712,6 +717,8 @@ public static class ImportEndpoints
                 int? pid = null;
                 if (pcode.Length > 0) pid = partners.TryGetValue(pcode, out var p) ? p : throw new ErpException($"Chưa có đối tượng mã {pcode} — nhập danh mục đối tượng trước.");
                 if (acc.TrackPartner && pid is null) throw new ErpException($"TK {account} theo dõi theo đối tượng — ghi mã đối tượng.");
+                var ids = dims.Select(d => Text(d.Column) is { Length: > 0 } c ? d.Map.TryGetValue(c, out var x) ? x : throw new ErpException($"Chưa có {d.Label} mã {c} — nhập danh mục trước.") : (int?)null).ToArray();
+                var (job, stat, item) = (ids[0], ids[1], ids[2]);
                 if (seen.TryGetValue(key, out var first)) throw new ErpException($"Trùng với dòng {first} trong tệp.");
                 seen[key] = row;
                 var debit = ImportRules.Number(cells.GetValueOrDefault("debit"), "Dư Nợ") ?? 0;
@@ -728,22 +735,21 @@ public static class ImportEndpoints
                 if (currency == "VND") { dfc = 0; cfc = 0; }
                 else if ((dfc > 0) != (debit > 0) || (cfc > 0) != (credit > 0))
                     throw new ErpException("Số dư ngoại tệ: nhập cả nguyên tệ và quy đổi VND cùng bên Nợ / Có.");
-                var existed = await conn.ExecuteScalarAsync<bool>(
-                    "select exists(select 1 from opening_balances where company_id = @companyId and account = @account and coalesce(partner_id, 0) = coalesce(@pid, 0))",
-                    new { companyId, account, pid }, tx);
+                const string Same = "company_id = @companyId and account = @account and partner_id is not distinct from @pid::int and job_id is not distinct from @job::int "
+                                    + "and stat_code_id is not distinct from @stat::int and expense_item_id is not distinct from @item::int";
+                var existed = await conn.ExecuteScalarAsync<bool>($"select exists(select 1 from opening_balances where {Same})", new { companyId, account, pid, job, stat, item }, tx);
                 if (debit == 0 && credit == 0)
                 {
-                    await conn.ExecuteAsync("delete from opening_balances where company_id = @companyId and account = @account and coalesce(partner_id, 0) = coalesce(@pid, 0)",
-                        new { companyId, account, pid }, tx);
+                    await conn.ExecuteAsync($"delete from opening_balances where {Same}", new { companyId, account, pid, job, stat, item }, tx);
                     result.Add(new(row, key, existed ? "update" : "skip", existed ? "Số dư 0 — đã bỏ dòng cũ." : "Số dư 0 — bỏ qua."));
                     continue;
                 }
                 await conn.ExecuteAsync("""
-                    insert into opening_balances(company_id, account, partner_id, debit, credit, debit_fc, credit_fc, currency)
-                    values (@companyId, @account, @pid, @debit, @credit, @dfc, @cfc, @currency)
-                    on conflict (company_id, account, coalesce(partner_id, 0))
+                    insert into opening_balances(company_id, account, partner_id, debit, credit, debit_fc, credit_fc, currency, job_id, stat_code_id, expense_item_id)
+                    values (@companyId, @account, @pid, @debit, @credit, @dfc, @cfc, @currency, @job, @stat, @item)
+                    on conflict (company_id, account, coalesce(partner_id, 0), coalesce(job_id, 0), coalesce(stat_code_id, 0), coalesce(expense_item_id, 0))
                     do update set debit = excluded.debit, credit = excluded.credit, debit_fc = excluded.debit_fc, credit_fc = excluded.credit_fc, currency = excluded.currency
-                    """, new { companyId, account, pid, debit, credit, dfc, cfc, currency }, tx);
+                    """, new { companyId, account, pid, debit, credit, dfc, cfc, currency, job, stat, item }, tx);
                 result.Add(new(row, key, existed ? "update" : "create", null));
             }
             catch (ErpException e)

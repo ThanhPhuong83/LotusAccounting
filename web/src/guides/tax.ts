@@ -271,7 +271,7 @@ Tính các chỉ tiêu chính của tờ khai thuế GTGT theo phương pháp kh
 # Phân bổ, điều chỉnh
 1. Đánh dấu hoá đơn dùng chung, dùng cho hàng không chịu thuế, không đủ điều kiện ở [[tax/vat-in]]; doanh thu không phải kê khai thuế ở [[tax/vat-out]].
 2. Bấm Phân bổ, điều chỉnh (kỳ phải đúng một tháng hoặc một quý). Phần mềm tính tỷ lệ theo doanh thu của kỳ và số không được khấu trừ.
-3. Còn số phải chuyển khỏi TK 133: chọn TK Nợ (chi phí, hàng tồn kho hoặc nguyên giá tài sản), TK Có 1331 hoặc 1332, bấm Lập bút toán. Làm trước khi chạy [[tax/period-end]].
+3. Còn số phải chuyển khỏi TK 133: chọn TK Nợ (chi phí, hàng tồn kho hoặc nguyên giá tài sản), TK Có 1331 hoặc 1332, bấm Lập bút toán. Làm trước khi chạy [[tax/period-end]]. Hoá đơn từ ngưỡng phải thanh toán không dùng tiền mặt mà không có chứng từ chuyển khoản: thuế không được khấu trừ cũng không được tính vào chi phí được trừ, khai thêm ở [[tax/cit]].
 4. Tờ khai bổ sung đã nộp của kỳ trước: bấm Khai vào [37] hoặc [38] kỳ này. Số đó được bỏ khỏi [22] nên không tính hai lần.
 5. Điều chỉnh khác (kết luận của cơ quan thuế, dự án đầu tư, đề nghị hoàn): chọn chỉ tiêu, nhập số tiền, lý do, bấm Thêm.
 

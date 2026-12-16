@@ -8,7 +8,9 @@ public sealed record AccountInput(string? Code, string? Name, string? NameEn, st
 public sealed record RateInput(string Currency, DateTime RateDate, decimal Rate);
 /// <summary>Loại tiền / loại vàng tiền tệ: kind = currency | gold; vàng cần đơn vị tính (chỉ, lượng, gram…), tỷ giá là giá VNĐ cho một đơn vị.</summary>
 public sealed record CurrencyInput(string Code, string Name, int Decimals, string? Kind, string? Unit);
-public sealed record OpeningInput(string Account, int? PartnerId, decimal Debit, decimal Credit, decimal DebitFc, decimal CreditFc, string? Currency);
+/// <param name="Id">Sửa dòng có sẵn (đổi được chi tiết vụ việc / mã thống kê / khoản mục phí); trống = thêm, trùng khoá thì thay số.</param>
+public sealed record OpeningInput(string Account, int? PartnerId, decimal Debit, decimal Credit, decimal DebitFc, decimal CreditFc, string? Currency,
+    int? JobId = null, int? StatCodeId = null, int? ExpenseItemId = null, int? Id = null);
 
 public static class CatalogEndpoints
 {
@@ -320,11 +322,13 @@ public static class CatalogEndpoints
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
                 select o.id, o.account, a.name as account_name, o.partner_id, p.code as partner_code, p.name as partner_name,
-                       o.debit, o.credit, o.debit_fc, o.credit_fc, o.currency
+                       o.debit, o.credit, o.debit_fc, o.credit_fc, o.currency, o.job_id, j.code as job_code, j.name as job_name,
+                       o.stat_code_id, s.code as stat_code, o.expense_item_id, e.code as expense_item_code
                 from opening_balances o
+                left join jobs j on j.id = o.job_id left join stat_codes s on s.id = o.stat_code_id left join expense_items e on e.id = o.expense_item_id
                 left join accounts a on a.company_id = o.company_id and a.code = o.account
                 left join partners p on p.id = o.partner_id
-                where o.company_id = @companyId order by o.account, p.code
+                where o.company_id = @companyId order by o.account, p.code, j.code, s.code, e.code
                 """, new { companyId = ctx.CompanyId() }));
         }).RequirePerm(Perm.CatView);
 
@@ -344,6 +348,9 @@ public static class CatalogEndpoints
             if (input.PartnerId is int pid && !await conn.ExecuteScalarAsync<bool>(
                     "select exists(select 1 from partners where id = @pid and company_id = @companyId)", new { pid, companyId }))
                 throw new ErpException("Đối tượng không thuộc đơn vị.");
+            foreach (var (table, did, label) in new[] { ("jobs", input.JobId, "Vụ việc"), ("stat_codes", input.StatCodeId, "Mã thống kê"), ("expense_items", input.ExpenseItemId, "Khoản mục phí") })
+                if (did is int x && !await conn.ExecuteScalarAsync<bool>($"select exists(select 1 from {table} where id = @x and company_id = @companyId)", new { x, companyId }))
+                    throw new ErpException($"{label} không thuộc đơn vị.");
             var cur = string.IsNullOrWhiteSpace(input.Currency) ? "VND" : input.Currency.Trim().ToUpperInvariant();
             var curKind = await conn.ExecuteScalarAsync<string?>("select kind from currencies where code = @cur", new { cur })
                           ?? throw new ErpException($"Loại tiền {cur} không có trong danh mục.");
@@ -353,13 +360,28 @@ public static class CatalogEndpoints
             var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId });
             await VoucherService.EnsurePeriodOpen(conn, null, companyId, start);
 
-            await conn.ExecuteAsync("""
-                insert into opening_balances(company_id, account, partner_id, debit, credit, debit_fc, credit_fc, currency)
-                values (@companyId, @Account, @PartnerId, @Debit, @Credit, @DebitFc, @CreditFc, coalesce(@Currency, 'VND'))
-                on conflict (company_id, account, coalesce(partner_id, 0))
+            var prm = new { companyId, input.Id, input.Account, input.PartnerId, input.Debit, input.Credit, input.DebitFc, input.CreditFc, input.Currency, input.JobId, input.StatCodeId, input.ExpenseItemId };
+            if (input.Id is not null)
+            {
+                if (await conn.ExecuteScalarAsync<bool>("""
+                        select exists(select 1 from opening_balances where company_id = @companyId and account = @Account and id <> @Id and partner_id is not distinct from @PartnerId::int
+                          and job_id is not distinct from @JobId::int and stat_code_id is not distinct from @StatCodeId::int and expense_item_id is not distinct from @ExpenseItemId::int)
+                        """, prm))
+                    throw new ErpException("Đã có dòng số dư cùng tài khoản, đối tượng và chi tiết — sửa dòng đó.", 409);
+                if (await conn.ExecuteAsync("""
+                        update opening_balances set debit = @Debit, credit = @Credit, debit_fc = @DebitFc, credit_fc = @CreditFc, currency = coalesce(@Currency, 'VND'),
+                               job_id = @JobId, stat_code_id = @StatCodeId, expense_item_id = @ExpenseItemId
+                        where id = @Id and company_id = @companyId and account = @Account and partner_id is not distinct from @PartnerId::int
+                        """, prm) == 0)
+                    throw new ErpException("Không tìm thấy dòng số dư (hoặc đã đổi tài khoản, đối tượng).", 404);
+            }
+            else await conn.ExecuteAsync("""
+                insert into opening_balances(company_id, account, partner_id, debit, credit, debit_fc, credit_fc, currency, job_id, stat_code_id, expense_item_id)
+                values (@companyId, @Account, @PartnerId, @Debit, @Credit, @DebitFc, @CreditFc, coalesce(@Currency, 'VND'), @JobId, @StatCodeId, @ExpenseItemId)
+                on conflict (company_id, account, coalesce(partner_id, 0), coalesce(job_id, 0), coalesce(stat_code_id, 0), coalesce(expense_item_id, 0))
                 do update set debit = excluded.debit, credit = excluded.credit, debit_fc = excluded.debit_fc,
                               credit_fc = excluded.credit_fc, currency = excluded.currency
-                """, new { companyId, input.Account, input.PartnerId, input.Debit, input.Credit, input.DebitFc, input.CreditFc, input.Currency });
+                """, prm);
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "upsert", "opening_balance", input.Account, $"{input.PartnerId} {input.Debit}/{input.Credit}");
             return Results.Ok();
         }).RequirePerm(Perm.CatEdit);

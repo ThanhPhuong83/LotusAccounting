@@ -289,10 +289,11 @@ Nhập số dư các tài khoản tại ngày bắt đầu sử dụng phần m�
 1. Bấm Thêm số dư.
 2. Chọn Tài khoản (chỉ chọn được tài khoản chi tiết).
 3. Chọn Đối tượng — bắt buộc (có dấu *) với tài khoản theo dõi theo đối tượng.
-4. Chọn Bên: Dư Nợ hoặc Dư Có (mặc định theo tính chất tài khoản), ghi Số tiền (VND).
-5. Số dư ngoại tệ / vàng (vd 1122, 1112, 1113, công nợ ngoại tệ): chọn Loại tiền rồi ghi Nguyên tệ (vàng: Khối lượng) — bắt buộc khi khác VND.
-6. Bấm Lưu.
-- Sửa: chọn dòng, bấm Sửa (hoặc nhấp đúp) — đổi được bên, số tiền, loại tiền, nguyên tệ (không đổi tài khoản, đối tượng). Xoá: chọn dòng, bấm Xoá.
+4. Cần số đầu kỳ theo vụ việc, công trình, mã thống kê, khoản mục phí thì chọn ở các ô tương ứng (không bắt buộc), mỗi chi tiết một dòng.
+5. Chọn Bên: Dư Nợ hoặc Dư Có (mặc định theo tính chất tài khoản), ghi Số tiền (VND).
+6. Số dư ngoại tệ / vàng (vd 1122, 1112, 1113, công nợ ngoại tệ): chọn Loại tiền rồi ghi Nguyên tệ (vàng: Khối lượng) — bắt buộc khi khác VND.
+7. Bấm Lưu.
+- Sửa: chọn dòng, bấm Sửa (hoặc nhấp đúp) — đổi được chi tiết, bên, số tiền, loại tiền, nguyên tệ (không đổi tài khoản, đối tượng). Xoá: chọn dòng, bấm Xoá.
 
 # Các ô / cột chính
 - Nhãn Cân đối / Lệch trên thanh công cụ: tổng dư Nợ phải bằng tổng dư Có.
@@ -306,7 +307,9 @@ Nhập số dư các tài khoản tại ngày bắt đầu sử dụng phần m�
 - Tháng của ngày bắt đầu sử dụng đã khoá sổ thì không thêm / sửa / xoá được — mở khoá ở [[gl/periods]].
 
 # Lưu ý
-! Mỗi tài khoản + đối tượng chỉ một dòng: thêm lại cùng tài khoản và đối tượng sẽ thay số dư cũ.
+! Mỗi tài khoản + đối tượng + chi tiết chỉ một dòng: thêm lại đúng tổ hợp đó sẽ thay số dư cũ.
+! Số dư của tài khoản là tổng các dòng. Đã có dòng tổng mà thêm dòng chi tiết thì số dư bị cộng hai lần: sửa giảm dòng tổng hoặc xoá đi.
+- Chi phí dở dang đầu kỳ TK 154 theo đối tượng tính giá thành khai ở [[costing/wip-openings]]; đã khai ở đó thì tính giá thành không dùng số dư 154 ở màn này.
 - Nhiều dòng cùng lúc (cả ngoại tệ, vàng): nhập bằng Excel ở [[sys/import]].
 - Công nợ chi tiết theo hoá đơn: [[ar/opening-invoices]], [[ap/opening-invoices]]. Tồn kho: [[inventory/opening]]. Tài sản: [[assets/opening]].
 - Đối chiếu số dư với tồn kho, tài sản: [[sys/import]].
@@ -432,7 +435,7 @@ Tổng hợp phát sinh theo vụ việc: với một tài khoản (gồm các t
 - Phải nhập tài khoản; Đến ngày không trước Từ ngày; khoảng ngày tối đa 10 năm.
 
 # Lưu ý
-! Số dư ban đầu nhập ở [[gl/opening]] không ghi vụ việc nên luôn nằm ở dòng (không vụ việc); số dư đầu kỳ của từng vụ việc chỉ gồm phát sinh trước Từ ngày.
+! Số dư ban đầu nhập ở [[gl/opening]] có chọn vụ việc thì vào đúng vụ việc đó; chưa chọn thì nằm ở dòng (không vụ việc).
 - Với tài khoản doanh thu, chi phí, đọc cột phát sinh đúng bên (doanh thu: Phát sinh Có; chi phí: Phát sinh Nợ); số dư cuối kỳ của các tài khoản này thường bằng 0 sau kết chuyển.
 - Muốn xem lãi lỗ đủ các chỉ tiêu theo vụ việc: [[gl/pl-by-job]].
 
@@ -464,7 +467,7 @@ Tổng hợp phát sinh theo mã thống kê: với một tài khoản hoặc nh
 - Phải nhập tài khoản; Đến ngày không trước Từ ngày; khoảng ngày tối đa 10 năm.
 
 # Lưu ý
-! Số dư ban đầu nhập ở [[gl/opening]] không ghi mã thống kê nên nằm ở dòng (không mã thống kê).
+! Số dư ban đầu nhập ở [[gl/opening]] có chọn mã thống kê thì vào đúng mã đó; chưa chọn thì nằm ở dòng (không mã thống kê).
 - Với tài khoản chi phí, doanh thu, đọc đúng bên phát sinh (chi phí: Phát sinh Nợ; doanh thu: Phát sinh Có).
 
 # Liên quan
@@ -674,7 +677,7 @@ Sổ theo dõi chi tiết nguồn vốn kinh doanh (mẫu S44-DN): theo dõi tà
 
 # Lưu ý
 ! Muốn theo dõi vốn theo từng người góp vốn, chọn đối tượng trên dòng hạch toán vốn và nhập số dư ban đầu theo đối tượng ở [[gl/opening]].
-- Chọn Vụ việc thì số dư ban đầu không được tính (số dư ban đầu không ghi vụ việc); số dư đầu kỳ chỉ gồm phát sinh trước Từ ngày của vụ việc đó.
+- Chọn Vụ việc thì số dư đầu kỳ gồm số dư ban đầu đã ghi vụ việc đó ở [[gl/opening]] và phát sinh trước Từ ngày của vụ việc.
 - Số dư cuối kỳ khớp dư Có của tài khoản trên [[gl/trial-balance]] khi không lọc người góp vốn, vụ việc.
 
 # Liên quan

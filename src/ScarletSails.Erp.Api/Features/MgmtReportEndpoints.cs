@@ -274,7 +274,7 @@ public static class MgmtReportEndpoints
             if (_balances.ContainsKey(date)) return;
             _balances[date] = (await conn.QueryAsync<Bal>("""
                 select account as "Account", partner_id as "PartnerId", job_id as "JobId", sum(d) as "Net" from (
-                    select account, partner_id, null::int as job_id, debit - credit as d from opening_balances where company_id = @companyId
+                    select account, partner_id, job_id, debit - credit as d from opening_balances where company_id = @companyId
                     union all
                     select account, partner_id, job_id, debit - credit from ledger_entries where company_id = @companyId and posting_date <= @date::date
                 ) x group by 1, 2, 3 having sum(d) <> 0

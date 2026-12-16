@@ -261,8 +261,10 @@ public static class SystemExtraEndpoints
                            end_date::timestamp as "Kết thúc" from jobs where company_id = @companyId order by code
                     """),
                 ("So du dau ky", """
-                    select o.account as "TK", p.code as "Đối tượng", o.debit as "Dư Nợ", o.credit as "Dư Có", o.currency as "Loại tiền"
-                    from opening_balances o left join partners p on p.id = o.partner_id where o.company_id = @companyId order by o.account, p.code
+                    select o.account as "TK", p.code as "Đối tượng", o.debit as "Dư Nợ", o.credit as "Dư Có", o.currency as "Loại tiền",
+                           j.code as "Vụ việc", s.code as "Mã thống kê", e.code as "Khoản mục phí"
+                    from opening_balances o left join partners p on p.id = o.partner_id left join jobs j on j.id = o.job_id
+                    left join stat_codes s on s.id = o.stat_code_id left join expense_items e on e.id = o.expense_item_id where o.company_id = @companyId order by o.account, p.code
                     """),
                 ("Ton dau ky", """
                     select i.code as "Mặt hàng", w.code as "Kho", o.quantity as "Số lượng", o.value as "Giá trị", o.lot_no as "Số lô"

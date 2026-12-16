@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 16/12/2026 — Số dư đầu kỳ theo vụ việc, mã thống kê, khoản mục phí
+- Nhập được số dư đầu kỳ chi tiết theo vụ việc / công trình, mã thống kê, khoản mục phí (không bắt buộc), cả bằng Excel.
+- Báo cáo tổng hợp theo vụ việc, mã thống kê, sổ chi phí, giá thành có số đầu kỳ đúng từng đối tượng.
+
 ## 16/12/2026 — Tờ khai thuế GTGT: phân bổ thuế đầu vào, điều chỉnh kỳ trước
 - Đánh dấu hoá đơn mua dùng chung, dùng cho hàng không chịu thuế, không đủ điều kiện khấu trừ; phần mềm phân bổ theo doanh thu và lập bút toán chuyển phần không được khấu trừ khỏi TK 133.
 - Khai điều chỉnh [37], [38] từ tờ khai bổ sung đã nộp, không tính trùng với [22]; nhập được [39a], [40b], [42] và hai chỉ tiêu mới [32b], [34a].
