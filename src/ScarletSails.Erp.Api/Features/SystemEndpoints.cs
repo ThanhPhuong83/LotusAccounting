@@ -385,6 +385,7 @@ public static class SystemEndpoints
             await SetUserCompanies(conn, tx, id, input.CompanyIds);
             await Audit.WriteAsync(conn, tx, null, ctx.UserId(), "update", "user", id);
             await tx.CommitAsync();
+            guard.InvalidateAll();
             return Results.Ok(new { id, sod_conflicts = await SodAfterSaveAsync(conn, ctx.UserId(), id, input) });
         });
 
@@ -412,13 +413,14 @@ public static class SystemEndpoints
             return Results.Ok(new { id, sod_conflicts = await AccessControlEndpoints.PreviewAsync(conn, false, perms, null) });
         });
 
-        admin.MapPut("/roles/{id:int}", async (HttpContext ctx, Db db, int id, RoleInput input) =>
+        admin.MapPut("/roles/{id:int}", async (HttpContext ctx, Db db, SessionGuard guard, int id, RoleInput input) =>
         {
             var perms = ValidateRole(input);
             await using var conn = await db.OpenAsync();
             var n = await conn.ExecuteAsync("update roles set name = @Name, permissions = @perms where id = @id",
                 new { id, input.Name, perms });
             if (n == 0) throw new ErpException("Không tìm thấy vai trò.", 404);
+            guard.InvalidateAll();
             await Audit.WriteAsync(conn, null, null, ctx.UserId(), "update", "role", id, string.Join(",", perms));
             return Results.Ok(new { id, sod_conflicts = await AccessControlEndpoints.PreviewAsync(conn, false, perms, null) });
         });

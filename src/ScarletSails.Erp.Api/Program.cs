@@ -120,13 +120,19 @@ builder.Services
                     return;
                 }
                 var guard = c.HttpContext.RequestServices.GetRequiredService<SessionGuard>();
-                if (await guard.CheckAsync(sid, c.Request.Headers.ContainsKey(SessionGuard.BackgroundHeader)) is string reason)
+                var check = await guard.CheckAsync(sid, c.Request.Headers.ContainsKey(SessionGuard.BackgroundHeader));
+                if (check.Reason is string reason)
                 {
                     var policy = await guard.PolicyAsync();
                     c.HttpContext.Items["auth_fail"] = ScarletSails.Erp.Api.Domain.LoginRules.EndMessage(reason, policy.IdleMinutes);
                     c.Fail(reason);
                     return;
                 }
+                // Quyền lấy theo vai trò hiện hành, không theo lúc cấp token: thu quyền là mất ngay (tối đa 15 giây).
+                var claims = (System.Security.Claims.ClaimsIdentity)c.Principal!.Identity!;
+                foreach (var old in claims.FindAll(x => x.Type is "perm" or "adm").ToList()) claims.RemoveClaim(old);
+                claims.AddClaim(new("adm", check.Admin ? "1" : "0"));
+                claims.AddClaims(check.Perms.Distinct().Select(x => new System.Security.Claims.Claim("perm", x)));
                 // Giới hạn IP (188): ngoài dải được phép → kết thúc phiên (lý do 'ip', hiện trong lịch sử phiên).
                 var ipGuard = c.HttpContext.RequestServices.GetRequiredService<IpAccessGuard>();
                 var remote = c.HttpContext.Connection.RemoteIpAddress;

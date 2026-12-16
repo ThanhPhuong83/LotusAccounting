@@ -72,7 +72,7 @@ Còn có thể (248, AI qua CLI):
 - Xác thực 2 lớp còn có thể: đăng nhập SSO + 2 lớp (khi làm A4), mã qua SMS / Zalo (D2), khoá bảo mật phần cứng / passkey (WebAuthn), ~~cảnh báo email khi đăng nhập
   từ thiết bị mới~~ (xong 14/12 — 212; còn có thể: người dùng tự xem / xoá thiết bị của mình, báo qua SMS / Zalo), áp dụng 2 lớp cho khoá API tích hợp (hiện khoá API không qua đăng nhập).
 - ~~Định dạng ngày trong chuỗi máy chủ phụ thuộc culture~~ (xong 14/12 — 21 chỗ + IssueInstant SAML; quy ước ở PROJECT_MEMORY).
-- Phiên đăng nhập: quyền vẫn nằm trong token — đổi vai trò / quyền có hiệu lực khi người dùng đăng nhập lại (có thể kết thúc phiên ở màn Phiên đăng nhập).
+- ~~Phiên đăng nhập: đổi vai trò / quyền chỉ có hiệu lực khi đăng nhập lại~~ (xong 16/12 — có hiệu lực ngay).
 
 ## Việc tiếp theo (11/12/2026 — xem docs/LAM_TIEP.md)
 - [x] ERP-GUIDES (15/12, người dùng: nút "?" mỗi màn phải có mô tả chức năng chi tiết, hướng người dùng): hạ tầng + Tiền 34/34 + Tổng hợp 48/48 + Bán hàng 41 màn (gồm các màn hoá đơn điện tử mã sales/) + Mua hàng 27 màn + Tồn kho 31 + Phải thu 17 + Phải trả 13 + Thuế 21 + Giá thành 19 + Tài sản 14 + Tiền lương 11 + Dự án 9 + CRM 15 + Hoá đơn 3 + Tổng quan 5 + Báo cáo 22 + Phân tích 4 + AI 4 + Hệ thống 25 xong (240, 363 / 363 — mọi màn có hướng dẫn chuẩn; màn mới / màn đổi phải thêm / sửa hướng dẫn cùng commit, kiểm `node tests/guides-check.mjs`); trạng thái dự án đã thống nhất "Kế hoạch" (15/12).

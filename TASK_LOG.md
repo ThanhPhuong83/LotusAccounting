@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 16/12/2026 — Đổi quyền có hiệu lực ngay (không đổi CSDL)
+- `SessionGuard.CheckAsync` trả kèm quyền hiện hành (giữ 15 giây như kiểm phiên, xoá ngay khi sửa vai trò / người dùng); `Program.cs` thay claim perm, adm của token bằng quyền này.
+- Web lấy lại `/auth/me` khi mở trang.
+- Kiểm thử: t296, ui/erp-325; chạy lại 62 bài có đăng nhập, vai trò, phê duyệt. t070, t071 lệch vì admin dữ liệu thử đang có email (t014 để lại); t273 cần biến môi trường khi chạy API.
+
 ## 16/12/2026 — Tính giá thành khi phiếu nhập kho phải duyệt (không đổi CSDL)
 - `ApprovalEndpoints.AutoApproveSystemAsync`: ghi một lần duyệt loại auto cho phiếu nhập do `RunCostingAsync` lập; kết chuyển và nhập kho phải ghi cùng giao dịch nên không chờ duyệt được.
 - Muốn duyệt số lượng trước khi vào kho: bật nhập kho khi báo hoàn thành (250).

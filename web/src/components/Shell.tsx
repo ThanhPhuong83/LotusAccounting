@@ -3,7 +3,7 @@ import { Bot, Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsD
 import { BACKGROUND, errorText, get, logout, put } from '../lib/api';
 import { toast } from './ui';
 import { MODULES, REPORT_GROUP_PREFIX, REPORT_GROUP_TITLE, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, type ModuleKey, type ScreenDef } from '../screens/registry';
-import { can, getSession, setSession, currentCompany, dataScope, restricted, type DataScopeInfo } from '../lib/session';
+import { can, getSession, setSession, currentCompany, dataScope, restricted, type DataScopeInfo, type User } from '../lib/session';
 import { AppFooter } from './AppFooter';
 import { ErrorBoundary } from './ErrorBoundary';
 import { invalidate } from '../lib/catalog';
@@ -127,6 +127,14 @@ export function Shell() {
   const [repOpen, setRepOpen] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(REP_OPEN_KEY) ?? '[]'); } catch { return []; } });
   const favs = useFavs();
   const [scopeVer, setScopeVer] = useState(0);
+  // Quyền có thể đã đổi từ lúc đăng nhập: lấy lại khi mở trang để menu, nút theo quyền hiện hành (máy chủ luôn kiểm quyền hiện hành).
+  useEffect(() => {
+    get<{ user: User }>('/auth/me').then(({ user }) => {
+      const s = getSession();
+      if (s && (s.user.is_admin !== user.is_admin || [...s.user.permissions].sort().join() !== [...user.permissions].sort().join()))
+        setSession({ ...s, user: { ...s.user, is_admin: user.is_admin, permissions: user.permissions } });
+    }, () => undefined);
+  }, []);
   // Phạm vi dữ liệu của đơn vị đang làm việc: nạp khi vào / đổi đơn vị (menu chờ có phạm vi rồi mới hiện).
   useEffect(() => {
     const cid = getSession()?.companyId;

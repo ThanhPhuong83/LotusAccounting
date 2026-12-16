@@ -9,6 +9,8 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record LoginPolicyInput(bool SingleSession, int SessionHours, int IdleMinutes, int MaxFailed, int LockMinutes, int HistoryDays,
     bool NewDeviceAlert = false, int? DeviceAlertCompanyId = null);
 
+public sealed record SessionCheck(string? Reason, bool Admin, string[] Perms);
+
 /// <summary>
 /// Kiểm phiên đăng nhập ở mọi yêu cầu (181): token mang sid; phiên đã đăng xuất / bị thu hồi / hết hạn / không thao tác quá giới hạn / tài khoản ngừng
 /// hoạt động thì trả lý do. Kết quả giữ 15 giây cho mỗi sid (thu hồi trên máy chủ này xoá ngay khỏi bộ nhớ đệm); cập nhật last_seen_at tối đa mỗi phút.
@@ -20,7 +22,7 @@ public sealed class SessionGuard(Db db)
     /// <summary>Web gắn tiêu đề này cho lượt tự hỏi định kỳ (chuông thông báo…): không tính là người dùng thao tác.</summary>
     public const string BackgroundHeader = "X-Background";
 
-    private readonly ConcurrentDictionary<Guid, (DateTime At, string? Reason, bool Background)> _cache = new();
+    private readonly ConcurrentDictionary<Guid, (DateTime At, SessionCheck Result, bool Background)> _cache = new();
     private (LoginPolicy Policy, DateTime At)? _policy;
 
     public async Task<LoginPolicy> PolicyAsync(IDbConnection? conn = null)
@@ -95,12 +97,12 @@ public sealed class SessionGuard(Db db)
     public void Invalidate(Guid sid) => _cache.TryRemove(sid, out _);
     public void InvalidateAll() => _cache.Clear();
 
-    /// <summary>null = phiên dùng được; ngược lại lý do kết thúc (khoá của <see cref="LoginRules.ReasonLabels"/>).</summary>
+    /// <summary>Reason null = phiên dùng được (kèm quyền hiện hành của người dùng — đổi vai trò / quyền có hiệu lực không cần đăng nhập lại); ngược lại lý do kết thúc (khoá của <see cref="LoginRules.ReasonLabels"/>).</summary>
     /// <param name="background">Lượt tự hỏi định kỳ của trang web: vẫn kiểm phiên nhưng không gia hạn "lần thao tác cuối".</param>
-    public async Task<string?> CheckAsync(Guid sid, bool background = false)
+    public async Task<SessionCheck> CheckAsync(Guid sid, bool background = false)
     {
         var now = DateTime.UtcNow;
-        if (_cache.TryGetValue(sid, out var hit) && now - hit.At < CacheFor && (background || !hit.Background)) return hit.Reason;
+        if (_cache.TryGetValue(sid, out var hit) && now - hit.At < CacheFor && (background || !hit.Background)) return hit.Result;
         await using var conn = await db.OpenAsync();
         var policy = await PolicyAsync(conn);
         var s = await conn.QuerySingleOrDefaultAsync<LoginSessionState>("""
@@ -115,8 +117,12 @@ public sealed class SessionGuard(Db db)
                 """, new { sid });
         else if (reason is null && !background && now - s!.LastSeenAt > TouchEvery)
             await conn.ExecuteAsync("update login_sessions set last_seen_at = now() where sid = @sid", new { sid });
-        _cache[sid] = (now, reason, background);
-        return reason;
+        var (admin, perms) = reason is null
+            ? await conn.QuerySingleAsync<(bool, string[]?)>("select u.is_admin, r.permissions from login_sessions s join users u on u.id = s.user_id left join roles r on r.id = u.role_id where s.sid = @sid", new { sid })
+            : (false, null);
+        var result = new SessionCheck(reason, admin, admin ? Perm.All : perms ?? []);
+        _cache[sid] = (now, result, background);
+        return result;
     }
 
     /// <summary>Kết thúc một phiên (vd truy cập từ IP ngoài dải — 188).</summary>

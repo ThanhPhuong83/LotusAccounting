@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 16/12/2026 — Đổi quyền có hiệu lực ngay
+- Đổi vai trò, sửa quyền của vai trò hoặc bỏ quyền quản trị có hiệu lực ngay trên phiên đang mở, không phải đợi người dùng đăng nhập lại. Menu theo quyền mới khi mở lại trang.
+
 ## 16/12/2026 — Tính giá thành khi phiếu nhập kho phải duyệt
 - Đơn vị có quy trình duyệt phiếu nhập kho mà không nhập kho lúc báo hoàn thành: tính giá thành không còn bị chặn. Phiếu nhập thành phẩm ghi sổ ngay, lịch sử duyệt ghi là tự duyệt.
 
