@@ -278,6 +278,7 @@ StockEndpoints.Map(api);
 CostingExtraEndpoints.Map(api);
 AssetExtraEndpoints.Map(api);
 TaxExtraEndpoints.Map(api);
+VatAllocationEndpoints.Map(api);
 AnomalyEndpoints.Map(api);
 SystemExtraEndpoints.Map(api);
 ChangeLogEndpoints.Map(api);

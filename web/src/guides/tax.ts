@@ -60,6 +60,7 @@ Lưu các tờ khai thuế đã lập theo kỳ: 01/GTGT (khấu trừ) và 05/K
 - Trong một năm, mỗi mẫu chỉ khai theo tháng hoặc theo quý, không lẫn.
 - Kỳ đang có tờ khai chưa nộp thì không lập thêm; hãy cập nhật tờ khai đó.
 - Ngày nộp phải sau ngày cuối kỳ và không sau hôm nay.
+- Tờ khai bổ sung đã khai điều chỉnh [37], [38] ở kỳ sau thì không huỷ trạng thái đã nộp được; xoá dòng điều chỉnh ở [[tax/vat-return]] trước.
 - Tờ khai đã nộp không cập nhật, không xoá được. Huỷ trạng thái đã nộp chỉ áp dụng cho lần khai sau cùng.
 - 05/KK-TNCN: kỳ chưa có bảng lương chi tiết nhân viên thì không lập được; tháng chỉ có bảng lương theo bộ phận thì cảnh báo thiếu trong tờ khai.
 - Mã cơ quan thuế 3–5 chữ số; mã số thuế đại lý 10 số hoặc 10 số-3 số. Đơn vị chưa có mã số thuế thì không xuất được XML.
@@ -206,6 +207,7 @@ Bảng kê hoá đơn, chứng từ hàng hoá, dịch vụ bán ra trong kỳ: 
 
 # Lưu ý
 ! Dòng ghi tay chưa nhập thuế suất được tờ khai tạm cộng vào nhóm 8%, 10%, doanh số bằng 0. Mở chứng từ nhập đủ thuế suất và giá trị chưa thuế trước khi lập tờ khai.
+- Bán hàng không phải kê khai, tính nộp thuế (khác hàng không chịu thuế): nhấp chuột phải vào dòng KCT, chọn Không phải kê khai, tính nộp thuế; doanh thu chuyển từ [26] sang [32a].
 - Nhãn Không chịu thuế / ghi tay gộp chung hai loại; phân biệt ở cột Thuế suất.
 - Hàng thuế suất 8% xem chi tiết ở [[tax/vat-reduction]].
 - Tổng bảng kê phải khớp TK 33311; kiểm ở [[tax/vat-reconcile]].
@@ -226,6 +228,11 @@ Bảng kê hoá đơn, chứng từ hàng hoá, dịch vụ mua vào trong kỳ:
 2. Xem nhãn tổng theo thuế suất ở đầu bảng.
 3. Soát dòng thiếu số hoá đơn, mã số thuế, giá trị chưa thuế. Nhấp đúp để mở chứng từ.
 
+# Đánh dấu mục đích sử dụng
+1. Đơn vị có bán hàng không chịu thuế: nhấp chuột phải vào hoá đơn, chọn Dùng chung, phân bổ; Dùng cho hàng không chịu thuế; hoặc Không đủ điều kiện khấu trừ.
+2. Nhiều hoá đơn: lọc bảng, chọn mục đích ở thanh trên, bấm Đánh dấu dòng đang lọc.
+3. Xem kết quả và lập bút toán phần không được khấu trừ ở [[tax/vat-return]], nút Phân bổ, điều chỉnh. Hàng mua trả lại phải đánh dấu riêng, cùng mục đích với hoá đơn gốc. Cần quyền ghi sổ chứng từ.
+
 # Nguồn số liệu
 - Hoá đơn mua hàng và trả lại hàng mua (ghi âm), gộp theo chứng từ và thuế suất.
 - Hàng nhập khẩu: cột Ký hiệu HĐ ghi Tờ khai HQ; số và ngày lấy theo tờ khai hải quan; giá trị = trị giá tính thuế + thuế nhập khẩu + thuế tiêu thụ đặc biệt + thuế bảo vệ môi trường.
@@ -239,7 +246,7 @@ Bảng kê hoá đơn, chứng từ hàng hoá, dịch vụ mua vào trong kỳ:
 - Doanh số chưa thuế của dòng ghi tay: lấy giá trị chưa thuế nhập ở dòng thuế; chưa nhập thì bằng 0.
 
 # Lưu ý
-! Mọi thuế trên bảng kê này đều vào chỉ tiêu [25] được khấu trừ của tờ khai. Phần không đủ điều kiện khấu trừ phải điều chỉnh trên chứng từ (không ghi Nợ 133).
+! Hoá đơn không đánh dấu mục đích sử dụng thì toàn bộ thuế vào chỉ tiêu [25] được khấu trừ.
 ! Soát thêm [[tax/noncash]] và [[tax/risky-purchases]] trước khi kê khai.
 - Dòng ghi tay thiếu giá trị chưa thuế làm chỉ tiêu [23] thiếu; tờ khai có cảnh báo số chứng từ.
 
@@ -261,15 +268,25 @@ Tính các chỉ tiêu chính của tờ khai thuế GTGT theo phương pháp kh
 4. Bấm Phụ lục giảm thuế khi có hàng thuế suất 8%.
 5. Bấm Xuất XML để lấy tệp, hoặc sang [[tax/filings]] để lưu tờ khai.
 
+# Phân bổ, điều chỉnh
+1. Đánh dấu hoá đơn dùng chung, dùng cho hàng không chịu thuế, không đủ điều kiện ở [[tax/vat-in]]; doanh thu không phải kê khai thuế ở [[tax/vat-out]].
+2. Bấm Phân bổ, điều chỉnh (kỳ phải đúng một tháng hoặc một quý). Phần mềm tính tỷ lệ theo doanh thu của kỳ và số không được khấu trừ.
+3. Còn số phải chuyển khỏi TK 133: chọn TK Nợ (chi phí, hàng tồn kho hoặc nguyên giá tài sản), TK Có 1331 hoặc 1332, bấm Lập bút toán. Làm trước khi chạy [[tax/period-end]].
+4. Tờ khai bổ sung đã nộp của kỳ trước: bấm Khai vào [37] hoặc [38] kỳ này. Số đó được bỏ khỏi [22] nên không tính hai lần.
+5. Điều chỉnh khác (kết luận của cơ quan thuế, dự án đầu tư, đề nghị hoàn): chọn chỉ tiêu, nhập số tiền, lý do, bấm Thêm.
+
 # Các chỉ tiêu
 - [22]: lấy từ [43] của tờ khai kỳ liền trước đã nộp (lần khai sau cùng). Chưa có thì lấy dư Nợ TK 133 trước kỳ. Nguồn ghi ở dòng dưới tiêu đề.
 - [23], [24]: giá trị và thuế trên bảng kê mua vào. [23a], [24a]: phần hàng nhập khẩu.
-- [25]: bằng toàn bộ [24]. Phần mềm không tự loại phần không được khấu trừ.
+- [25] = [24] trừ phần không được khấu trừ, cộng điều chỉnh [25] nếu có. Thuế dùng chung được khấu trừ = thuế × (doanh thu chịu thuế + doanh thu không phải kê khai thuế) ÷ tổng ba loại doanh thu (chịu thuế, không phải kê khai, không chịu thuế). Kỳ kết thúc trước 20/06/2026 thì tử số chỉ gồm doanh thu chịu thuế.
 - [26]: bán ra không chịu thuế. [29]: thuế suất 0%. [30], [31]: 5%. [32], [33]: 8% và 10%.
-- [27] = [29] + [30] + [32]; [28] = [31] + [33]; [34] = [26] + [27]; [35] = [28].
-- [36] = [35] − [25]. Lấy [36] − [22]: dương thì vào [40a], [40]; âm thì vào [41], [43].
+- [32a]: không phải kê khai, tính nộp thuế. [32b], [34a]: chỉ tiêu của mẫu áp dụng từ kỳ tháng 7/2026, nhập ở Phân bổ, điều chỉnh.
+- [27] = [29] + [30] + [32] + [32a] − [32b]; [28] = [31] + [33]; [34] = [26] + [27] + [34a]; [35] = [28].
+- [36] = [35] − [25]. Lấy [36] − [22] + [37] − [38] − [39a]: dương thì vào [40a]; âm thì vào [41]. [40] = [40a] − [40b]; [43] = [41] − [42].
 
 # Phần mềm tự kiểm tra
+- Thuế không được khấu trừ chưa chuyển khỏi TK 133, hoặc số phân bổ đổi sau khi đã lập bút toán; kỳ chưa có doanh thu để tính tỷ lệ.
+- Tờ khai bổ sung của kỳ cũ chưa được đưa vào kỳ nào; [40b], [42] lớn hơn mức tối đa.
 - Thuế đầu ra ghi tay chưa nhập thuế suất: báo số chứng từ, tạm cộng vào [33].
 - Thuế đầu vào ghi tay chưa nhập giá trị chưa thuế: báo [23] thiếu.
 - So [28] với phát sinh TK 33311 và [25] với phát sinh TK 133, không tính bút toán khấu trừ (KT), kết chuyển (KC); riêng 33311 không tính thuế nhà thầu (NT). Chứng từ nộp thuế GTGT (Nợ 33311 / Có tiền) cũng không tính.
@@ -277,7 +294,10 @@ Tính các chỉ tiêu chính của tờ khai thuế GTGT theo phương pháp kh
 
 # Lưu ý
 ! Khi [22] lấy theo dư TK 133: phải chạy [[tax/period-end]] cho các tháng trước, nếu không [22] bị cao hơn thực tế.
-! Các chỉ tiêu [37], [38], [39a], [40b], [42] (điều chỉnh, mua dự án, đề nghị hoàn) phần mềm chưa tính, tệp XML ghi 0. Có phát sinh thì nhập tay khi khai chính thức.
+! [37] làm giảm, [38] làm tăng số thuế còn được khấu trừ. Đừng nhập tay số đã có ở dòng gợi ý từ tờ khai bổ sung.
+! Phần mềm phân bổ theo từng kỳ khai, không tự tính lại theo doanh thu cả năm. Nếu đơn vị phải điều chỉnh cuối năm thì nhập ở chỉ tiêu phù hợp, ghi rõ căn cứ.
+! [42] chỉ giảm số chuyển kỳ sau trên tờ khai; hạch toán tiền hoàn thuế lập chứng từ riêng.
+- Tệp XML chưa đối chiếu với lược đồ của mẫu mới áp dụng từ kỳ tháng 7/2026.
 - XML tải ở màn này luôn là tờ khai lần đầu và không có thông tin cơ quan thuế. Tờ khai bổ sung tải ở [[tax/filings]].
 - Tệp XML cần thử nhập vào phần mềm hỗ trợ kê khai trước khi nộp.
 

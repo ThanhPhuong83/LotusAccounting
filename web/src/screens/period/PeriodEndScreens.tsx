@@ -15,6 +15,7 @@ import { openTradeVoucher } from '../trade/tradeTypes';
 import { SerialPickDialog } from '../trade/SerialPickDialog';
 import { FxBookRecalcDialog, fetchFxBookState, type FxBookState } from '../system/FxBookRecalcDialog';
 import { ExportOnly } from '../../components/ExportOnly';
+import { VAT_USES, VatAllocationDialog, vatUseLabel, type VatAdjustment, type VatAllocation, type VatSuggestion } from '../tax/VatAllocationDialog';
 
 /** Mặc định: tháng trước (cuối kỳ thường làm sau khi hết tháng). */
 function defaultMonth() {
@@ -1038,6 +1039,8 @@ type VatRow = {
   invoice_date: string | null; partner_name: string | null; tax_code: string | null; description: string | null; vat_rate: number | null; net: number; vat: number; manual: boolean;
   /** Hàng nhập khẩu: số / ngày tờ khai hải quan, giá tính thuế GTGT khâu nhập khẩu. */
   imported?: boolean;
+  /** Mục đích sử dụng đã đánh dấu (244). */
+  use?: string | null;
 };
 type VatList = { rows: VatRow[]; groups: { vat_rate: number | null; net: number; vat: number; count: number }[]; total_net: number; total_vat: number };
 
@@ -1062,11 +1065,35 @@ export function VatListScreen({ side }: { side: 'out' | 'in' }) {
     { key: 'net', title: 'Doanh số chưa thuế', type: 'money', width: 132, total: true },
     { key: 'vat_rate', title: 'Thuế suất', width: 76, align: 'center', value: rateLabel },
     { key: 'vat', title: 'Thuế GTGT', type: 'money', width: 120, total: true },
+    { key: 'use', title: side === 'in' ? 'Mục đích sử dụng' : 'Kê khai thuế', width: 190, value: (r) => vatUseLabel(r.use) },
     { key: 'voucher_no', title: 'Số chứng từ', width: 104, render: (r) => <span className="link">{r.voucher_no}</span> },
   ], [side]);
+  const [filtered, setFiltered] = useState<VatRow[]>([]);
+  const [bulk, setBulk] = useState('');
+  const canMark = can('voucher.post');
+  /** Bán ra chỉ đánh dấu dòng không có thuế suất (không chịu thuế hoặc không phải kê khai). */
+  const markable = (r: VatRow) => side === 'in' || (r.vat_rate === null && !r.manual);
+  async function mark(rows: VatRow[], use: string | null) {
+    const list = rows.filter(markable);
+    if (!list.length) return toast(side === 'out' ? 'Chỉ đánh dấu được dòng bán ra không có thuế suất (KCT).' : 'Không có dòng nào.', 'error');
+    if (list.length > 1 && !(await confirmDialog(`${use ? `Đánh dấu "${vatUseLabel(use)}"` : 'Bỏ đánh dấu'} cho ${list.length} dòng đang lọc?`))) return;
+    try {
+      await put('/tax/vat-uses', { side, use, rows: list.map((r) => ({ voucher_id: r.voucher_id, invoice_no: r.invoice_no })) });
+      toast('Đã ghi mục đích sử dụng.');
+      run();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
 
   return (
-    <ReportFrame screenKey={'tax/vat-' + side} params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}>
+    <ReportFrame screenKey={'tax/vat-' + side} params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
+      actions={canMark ? <span className="row-inline" data-testid="vat-mark">
+        <select className="inp tb-select" value={bulk} style={{ width: 230 }} onChange={(e) => setBulk(e.target.value)}>
+          <option value="">Bỏ đánh dấu</option>{VAT_USES[side].map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
+        </select>
+        <button className="btn" disabled={!data} title="Áp cho mọi dòng đang lọc trên bảng" onClick={() => mark(filtered, bulk || null)}>Đánh dấu dòng đang lọc</button>
+      </span> : undefined}>
       <div className="split">
         <div className="report-head">
           <h2>{side === 'out' ? 'BẢNG KÊ HOÁ ĐƠN, CHỨNG TỪ HÀNG HOÁ, DỊCH VỤ BÁN RA' : 'BẢNG KÊ HOÁ ĐƠN, CHỨNG TỪ HÀNG HOÁ, DỊCH VỤ MUA VÀO'}</h2>
@@ -1088,6 +1115,9 @@ export function VatListScreen({ side }: { side: 'out' | 'in' }) {
             rowKey={(r) => `${r.voucher_id}-${r.vat_rate}-${r.manual}-${r.description}`}
             loading={loading}
             onOpen={(r) => openVoucher(r.voucher_id, r.voucher_type)}
+            onFilteredChange={setFiltered}
+            rowMenu={(r) => [...VAT_USES[side].map((u) => ({ label: u.label, onClick: () => mark([r], u.value), disabled: !canMark || !markable(r) })),
+              { label: 'Bỏ đánh dấu', onClick: () => mark([r], null), disabled: !canMark || !r.use }]}
             storageKey={'vat-' + side}
             exportName={`Bang ke ${side === 'out' ? 'ban ra' : 'mua vao'} ${params.from}_${params.to}`}
             defaultPageSize={500}
@@ -1110,28 +1140,39 @@ export const VAT_LINES: { code: string; name: string; bold?: boolean; level?: nu
   { code: '25', name: 'Tổng số thuế GTGT được khấu trừ kỳ này', level: 1 },
   { code: '', name: 'II. Hàng hoá, dịch vụ bán ra trong kỳ', bold: true },
   { code: '26', name: 'Hàng hoá, dịch vụ bán ra không chịu thuế GTGT', level: 1 },
-  { code: '27', name: 'Hàng hoá, dịch vụ bán ra chịu thuế GTGT ([27]=[29]+[30]+[32])', level: 1 },
+  { code: '27', name: 'Hàng hoá, dịch vụ bán ra chịu thuế GTGT ([27]=[29]+[30]+[32]+[32a]−[32b])', level: 1 },
   { code: '28', name: 'Thuế GTGT của hàng hoá, dịch vụ bán ra ([28]=[31]+[33])', level: 1 },
   { code: '29', name: 'Hàng hoá, dịch vụ bán ra chịu thuế suất 0%', level: 2 },
   { code: '30', name: 'Hàng hoá, dịch vụ bán ra chịu thuế suất 5% — doanh số', level: 2 },
   { code: '31', name: 'Hàng hoá, dịch vụ bán ra chịu thuế suất 5% — thuế', level: 2 },
   { code: '32', name: 'Hàng hoá, dịch vụ bán ra chịu thuế suất 8%, 10% — doanh số', level: 2 },
   { code: '33', name: 'Hàng hoá, dịch vụ bán ra chịu thuế suất 8%, 10% — thuế', level: 2 },
-  { code: '34', name: 'Tổng doanh thu hàng hoá, dịch vụ bán ra ([34]=[26]+[27])', level: 1 },
+  { code: '32a', name: 'Hàng hoá, dịch vụ không phải kê khai, tính nộp thuế GTGT', level: 2 },
+  { code: '32b', name: 'Giá trị không thuộc giá tính thuế GTGT (mẫu từ kỳ 7/2026)', level: 2 },
+  { code: '34a', name: 'Doanh thu ngoài phạm vi thuế GTGT (mẫu từ kỳ 7/2026)', level: 2 },
+  { code: '34', name: 'Tổng doanh thu hàng hoá, dịch vụ bán ra ([34]=[26]+[27]+[34a])', level: 1 },
   { code: '35', name: 'Tổng thuế GTGT của hàng hoá, dịch vụ bán ra ([35]=[28])', level: 1 },
   { code: '36', name: 'Thuế GTGT phát sinh trong kỳ ([36]=[35]−[25])', bold: true },
-  { code: '', name: 'III. Xác định nghĩa vụ thuế', bold: true },
-  { code: '40a', name: 'Thuế GTGT phải nộp của hoạt động sản xuất kinh doanh trong kỳ', level: 1 },
+  { code: '', name: 'III. Điều chỉnh số thuế còn được khấu trừ của các kỳ trước', bold: true },
+  { code: '37', name: 'Điều chỉnh giảm', level: 1 },
+  { code: '38', name: 'Điều chỉnh tăng', level: 1 },
+  { code: '39a', name: 'Thuế GTGT còn được khấu trừ của dự án đầu tư, đơn vị phụ thuộc chuyển sang', level: 1 },
+  { code: '', name: 'IV. Xác định nghĩa vụ thuế', bold: true },
+  { code: '40a', name: 'Thuế GTGT phải nộp của hoạt động sản xuất kinh doanh trong kỳ ([40a]=[36]−[22]+[37]−[38]−[39a] ≥ 0)', level: 1 },
+  { code: '40b', name: 'Thuế GTGT mua vào của dự án đầu tư bù trừ trong kỳ', level: 1 },
   { code: '40', name: 'Thuế GTGT còn phải nộp trong kỳ', level: 1, bold: true },
   { code: '41', name: 'Thuế GTGT chưa khấu trừ hết kỳ này', level: 1 },
-  { code: '43', name: 'Thuế GTGT còn được khấu trừ chuyển kỳ sau', level: 1, bold: true },
+  { code: '42', name: 'Thuế GTGT đề nghị hoàn', level: 1 },
+  { code: '43', name: 'Thuế GTGT còn được khấu trừ chuyển kỳ sau ([43]=[41]−[42])', level: 1, bold: true },
 ];
 
 export function VatReturnScreen() {
   const [params, setParams] = useState<Range>(() => takeDrill<Range>('tax/vat-return') ?? presetRange('month'));
   const { data, loading, ranAt, run } = useReport(() =>
-    get<{ values: Record<string, number>; warnings: string[]; note: string; carry_source?: string }>('/tax/vat-return', { from: params.from, to: params.to }),
+    get<{ values: Record<string, number>; warnings: string[]; note: string; carry_source?: string; allocation: VatAllocation; adjustments: VatAdjustment[]; suggestions: VatSuggestion[] }>(
+      '/tax/vat-return', { from: params.from, to: params.to }),
   );
+  const [alloc, setAlloc] = useState<{ from: string; to: string } | null>(null);
   useEffect(() => {
     run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1144,6 +1185,8 @@ export function VatReturnScreen() {
         <button className="btn" onClick={() => drillTo('tax/vat-in', { from: params.from, to: params.to })}><FileText size={14} /> Bảng kê mua vào</button>
         <button className="btn" onClick={() => drillTo('tax/vat-reduction', { from: params.from, to: params.to })} title="Hàng hoá, dịch vụ thuế suất 8% (giảm từ 10%) — gửi kèm tờ khai">
           <FileText size={14} /> Phụ lục giảm thuế</button>
+        <button className="btn" disabled={!data} data-testid="vat-alloc-open" title="Phân bổ thuế đầu vào dùng chung, bút toán phần không được khấu trừ, chỉ tiêu [37] [38] [39a] [40b] [42]"
+          onClick={() => params.from && params.to && setAlloc({ from: params.from, to: params.to })}><Calculator size={14} /> Phân bổ, điều chỉnh{data?.suggestions.length ? ` (${data.suggestions.length})` : ''}</button>
         <ExportOnly><button className="btn" disabled={!data} title="Tệp XML để nhập vào phần mềm hỗ trợ kê khai; chỉ cho đúng một tháng hoặc một quý"
           onClick={() => download(`/tax/vat-return/xml?from=${params.from}&to=${params.to}`, `01GTGT_${params.from}_${params.to}.xml`).catch((e) => toast(errorText(e), 'error'))}>
           <Download size={14} /> Xuất XML
@@ -1175,6 +1218,8 @@ export function VatReturnScreen() {
         )}
         {data && <div className="muted small fs-note">{data.note}</div>}
       </div>
+      {alloc && data && <VatAllocationDialog from={alloc.from} to={alloc.to} allocation={data.allocation} adjustments={data.adjustments} suggestions={data.suggestions}
+        onClose={() => setAlloc(null)} onChanged={run} />}
     </ReportFrame>
   );
 }

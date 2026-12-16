@@ -207,6 +207,8 @@ public static class TaxFilingEndpoints
                                   and period = @Period and version > @Version)
                     """, new { companyId, r.Form, r.PeriodKind, r.Year, r.Period, r.Version }, tx))
                 throw new ErpException("Đã có tờ khai bổ sung sau lần này — không huỷ trạng thái đã nộp.", 409);
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vat_adjustments where source_filing_id = @id)", new { id }, tx))
+                throw new ErpException("Tờ khai bổ sung này đã khai điều chỉnh [37] / [38] ở kỳ sau — xoá dòng điều chỉnh đó trước.", 409);
             await conn.ExecuteAsync("update tax_filings set status = 'draft', filed_at = null, transaction_no = null, updated_at = now() where id = @id", new { id }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "unfile", "tax_filings", id, $"{r.Form} {TaxFilingRules.Label(r.PeriodKind, r.Year, r.Period)}");
             await tx.CommitAsync();

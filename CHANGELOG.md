@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Tờ khai thuế GTGT: phân bổ thuế đầu vào, điều chỉnh kỳ trước
+- Đánh dấu hoá đơn mua dùng chung, dùng cho hàng không chịu thuế, không đủ điều kiện khấu trừ; phần mềm phân bổ theo doanh thu và lập bút toán chuyển phần không được khấu trừ khỏi TK 133.
+- Khai điều chỉnh [37], [38] từ tờ khai bổ sung đã nộp, không tính trùng với [22]; nhập được [39a], [40b], [42] và hai chỉ tiêu mới [32b], [34a].
+- Doanh thu không phải kê khai, tính nộp thuế vào [32a].
+
 ## 16/12/2026 — Nộp thuế theo loại thuế và kỳ, tách thuế nhà thầu
 - Nộp thuế: chọn kỳ tính thuế; thuế GTGT, TNDN nộp thay nhà thầu nước ngoài có dòng, hạn nộp riêng. Mục Chứng từ nộp thuế để ghi loại thuế, kỳ cho chứng từ đã lập.
 - Khấu trừ thuế GTGT cuối kỳ không còn bù trừ nhầm thuế nộp thay nhà thầu.

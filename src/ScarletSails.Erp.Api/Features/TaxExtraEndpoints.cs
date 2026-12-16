@@ -99,6 +99,8 @@ public static class TaxExtraEndpoints
                     from vouchers v join voucher_lines l on l.voucher_id = v.id
                     where v.company_id = @companyId and v.status = 'posted' and v.voucher_type not in ('KT', 'KC'{(side == "out" ? ", 'NT'" : "")})
                       and v.posting_date between @from::date and @to::date and (l.debit_account like @acc or l.credit_account like @acc)
+                      -- Phiếu chuyển thuế không được khấu trừ khỏi TK 133 (244): không phải hoá đơn mua vào.
+                      and not exists(select 1 from vat_nondeductible_vouchers n where n.voucher_id = v.id)
                     group by v.id having sum(case when {sign} else 0 end) <> 0
                     """, new { companyId, acc, from = from.Date, to = to.Date }))
                     .Select(x => side == "out" && paid.TryGetValue(x.VoucherId, out var p) ? x with { Vat = x.Vat + p } : x).Where(x => x.Vat != 0).ToList();

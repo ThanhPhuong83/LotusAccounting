@@ -28,6 +28,9 @@ public static class VatReturnXml
     public static readonly string[] Indicators =
         ["22", "23", "24", "23a", "24a", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39a", "40a", "40b", "40", "41", "42", "43"];
 
+    /// <summary>Chỉ tiêu chỉ ghi vào tệp khi có số (244): [32a], và [32b], [34a] của mẫu áp dụng từ kỳ tháng 7/2026 — chưa đối chiếu lược đồ mới.</summary>
+    private static readonly Dictionary<string, string[]> OptionalAfter = new() { ["33"] = ["32a", "32b"], ["34"] = ["34a"] };
+
     /// <summary>Kỳ khai: tháng (M, "MM/yyyy") hoặc quý (Q, "q/yyyy"); khoảng ngày khác bị từ chối.</summary>
     public static (string Kind, string Period) PeriodOf(DateTime from, DateTime to)
     {
@@ -50,7 +53,8 @@ public static class VatReturnXml
 
         var main = new XElement(ns + "CTieuTKhaiChinh",
             new XElement(ns + "ct21", "0"),
-            Indicators.Select(k => new XElement(ns + ("ct" + k), N(k))));
+            Indicators.SelectMany(k => new[] { k }.Concat(OptionalAfter.GetValueOrDefault(k, []).Where(o => values.GetValueOrDefault(o) != 0)))
+                .Select(k => new XElement(ns + ("ct" + k), N(k))));
         var doc = new XDocument(new XDeclaration("1.0", "UTF-8", null),
             new XElement(ns + "HSoThueDTu",
                 new XElement(ns + "HSoKhaiThue",

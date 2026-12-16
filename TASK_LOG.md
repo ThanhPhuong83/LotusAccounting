@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 16/12/2026 — Tờ khai 01/GTGT: phân bổ thuế đầu vào, điều chỉnh kỳ trước (migration 244)
+- Đánh dấu mục đích sử dụng của hoá đơn ở bảng kê (`vat_uses`): mua vào dùng chung / dùng cho hàng không chịu thuế / không đủ điều kiện; bán ra không phải kê khai thuế ([32a]). Không đánh dấu thì số như cũ.
+- [25] = [24] − phần không được khấu trừ; thuế dùng chung theo tỷ lệ doanh thu của kỳ khai, tử số gồm doanh thu không phải kê khai từ 20/06/2026 (NĐ 144/2026 sửa NĐ 181/2025). Bút toán Nợ TK người dùng chọn / Có 133
+  (`vat_nondeductible_vouchers`), không lên bảng kê, không báo lệch đối chiếu; khấu trừ cuối kỳ nhắc khi chưa lập.
+- Khai thêm (`vat_adjustments`): [37] giảm / [38] tăng số còn được khấu trừ, [25] ±, [39a], [40b], [42], và [32b], [34a] của mẫu TT 89/2026 (kỳ từ 7/2026). Gợi ý [37] / [38] từ tờ khai bổ sung đã nộp; phần đã khai điều chỉnh bỏ khỏi [22].
+  Cảnh báo tờ khai bổ sung của kỳ cũ chưa vào kỳ nào.
+- Căn cứ pháp lý đọc qua nguồn thứ cấp, chưa đối chiếu văn bản gốc. Chưa làm: phân bổ lại theo doanh thu cả năm (các nguồn mâu thuẫn về việc còn áp dụng từ 01/07/2025 hay không), lược đồ XML của mẫu mới.
+- Kiểm thử: tests/live/t299.py, tests/live/ui/erp-306-shot.js, VatAllocationTests; 19 kịch bản thuế liên quan 0 BAD; dotnet test 1619/1619, tsc, guides-check.
+
 ## 16/12/2026 — Loại thuế, kỳ tính thuế trên chứng từ nộp; tách thuế nhà thầu (migration 243)
 - Người dùng chốt: giữ TK 33311 / 3334, ghi thêm loại thuế + kỳ cho tiền nộp. Bảng `tax_payment_allocations` (một chứng từ nhiều loại / nhiều kỳ), ghi được cho chứng từ đã ghi sổ, kể cả kỳ khoá; không đổi sổ cái.
 - Nộp thuế: hai loại mới Thuế GTGT / TNDN nhà thầu nước ngoài (số phải nộp = chứng từ NT); chọn kỳ khi nộp; mục Chứng từ nộp thuế để ghi bổ sung; tiền đã ghi kỳ trừ đúng kỳ, chưa ghi thì của đơn vị, kỳ có hạn sớm trước; cảnh báo khi

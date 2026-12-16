@@ -733,6 +733,14 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                     remaining -= x;
                 }
                 var inputLeft = Math.Max(0, bal.GetValueOrDefault("1331")) + Math.Max(0, bal.GetValueOrDefault("1332")) - lines.Sum(l => l.Amount);
+                // Thuế không được khấu trừ của kỳ khai kết thúc tháng này (244) chưa chuyển khỏi TK 133 thì đang bị khấu trừ nhầm.
+                var quarterly = (await SystemExtraEndpoints.SettingsAsync(conn, companyId)).VatPeriod == "Q";
+                if (!quarterly || m % 3 == 0)
+                {
+                    var r = await FinancialEndpoints.VatReturnFullAsync(conn, companyId, quarterly ? new DateTime(y, m - 2, 1) : new DateTime(y, m, 1), end);
+                    if (r.Allocation.NotDeductible > r.Booked)
+                        notes.Add($"Lưu ý: còn {FinancialReports.Fmt(r.Allocation.NotDeductible - r.Booked)} thuế đầu vào không được khấu trừ chưa chuyển khỏi TK 133 — lập bút toán ở Tờ khai thuế GTGT (Phân bổ, điều chỉnh) trước khi chạy.");
+                }
                 if (contractor != 0)
                     notes.Add($"TK 33311 còn {FinancialReports.Fmt(contractor)} thuế GTGT nộp thay nhà thầu nước ngoài chưa nộp — để riêng, không bù trừ với thuế đầu vào. Nếu đã nộp, ghi loại thuế cho chứng từ nộp ở màn Nộp thuế rồi xem lại.");
                 notes.Add(remaining > 0 ? $"Thuế GTGT của đơn vị còn phải nộp: {FinancialReports.Fmt(remaining)}." : $"Thuế GTGT đầu vào còn được khấu trừ chuyển kỳ sau: {FinancialReports.Fmt(inputLeft)}.");

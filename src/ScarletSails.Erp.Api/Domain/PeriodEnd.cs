@@ -486,10 +486,12 @@ public static class PeriodEndRules
     /// <summary>
     /// Chỉ tiêu chính tờ khai thuế GTGT khấu trừ (mẫu 01/GTGT).
     /// outputs: (thuế suất — null = không chịu thuế, doanh số chưa thuế, thuế); nhiều dòng cùng thuế suất được cộng dồn.
+    /// <paramref name="extras"/> (244): thuế đầu vào không được khấu trừ, doanh thu không phải kê khai [32a], chỉ tiêu khai thêm.
     /// </summary>
     public static Dictionary<string, decimal> VatReturn(decimal carryIn, decimal purchaseNet, decimal purchaseVat,
-        IEnumerable<(decimal? Rate, decimal Net, decimal Vat)> outputs)
+        IEnumerable<(decimal? Rate, decimal Net, decimal Vat)> outputs, VatExtras? extras = null)
     {
+        var x = extras ?? VatExtras.None;
         var list = outputs.ToList();
         (decimal Net, decimal Vat) Pick(Func<decimal?, bool> f) =>
             list.Where(k => f(k.Rate)).Aggregate((Net: 0m, Vat: 0m), (s, k) => (s.Net + k.Net, s.Vat + k.Vat));
@@ -502,24 +504,33 @@ public static class PeriodEndRules
             ["22"] = carryIn,
             ["23"] = purchaseNet,
             ["24"] = purchaseVat,
-            ["25"] = purchaseVat,
+            ["25"] = purchaseVat - x.NotDeductible + x.Of("25"),
             ["26"] = free.Net,
             ["29"] = zero.Net,
             ["30"] = five.Net,
             ["31"] = five.Vat,
             ["32"] = ten.Net,
             ["33"] = ten.Vat,
+            ["32a"] = x.Undeclared,
+            ["32b"] = x.Of("32b"),
+            ["34a"] = x.Of("34a"),
+            ["37"] = x.Of("37"),
+            ["38"] = x.Of("38"),
+            ["39a"] = x.Of("39a"),
         };
-        r["27"] = r["29"] + r["30"] + r["32"];
+        r["27"] = r["29"] + r["30"] + r["32"] + r["32a"] - r["32b"];
         r["28"] = r["31"] + r["33"];
-        r["34"] = r["26"] + r["27"];
+        r["34"] = r["26"] + r["27"] + r["34a"];
         r["35"] = r["28"];
         r["36"] = r["35"] - r["25"];
-        var net = r["36"] - r["22"];
+        // [37] giảm, [38] tăng số thuế còn được khấu trừ của các kỳ trước; [39a] thuế của dự án / đơn vị phụ thuộc chuyển sang.
+        var net = r["36"] - r["22"] + r["37"] - r["38"] - r["39a"];
         r["40a"] = Math.Max(0, net);
-        r["40"] = r["40a"];
+        r["40b"] = Math.Min(x.Of("40b"), r["40a"]);
+        r["40"] = r["40a"] - r["40b"];
         r["41"] = Math.Max(0, -net);
-        r["43"] = r["41"];
+        r["42"] = Math.Min(x.Of("42"), r["41"]);
+        r["43"] = r["41"] - r["42"];
         return r;
     }
 }
