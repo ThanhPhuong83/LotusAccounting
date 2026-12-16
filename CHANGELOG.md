@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Agent soát sổ, khoá kỳ
+- Agent mới soát tháng trước và tháng này trước khi khoá sổ: mỗi mục chưa đạt kèm chứng từ gây ra và cách sửa; sửa xong việc tự đóng.
+- Nêu tài khoản doanh thu, chi phí biến động nhiều so với ba tháng trước, khoản thường xuyên mà tháng này chưa có, nhà cung cấp dịch vụ chưa gửi hoá đơn.
+- Agent không sửa số liệu, không khoá sổ.
+
 ## 16/12/2026 — Agent thu hồi công nợ
 - Agent mới xếp khách có khoản quá hạn theo mức cần nhắc và nêu lý do: số ngày quá hạn, vượt hạn mức, thất hẹn, số thư đã gửi, thói quen trả, khiếu nại đang mở.
 - Từ việc chờ: gửi thư nhắc (sửa lời nhắn, xem mẫu trước), tạo việc gọi điện, hoặc ghi lời hẹn trả. Agent không tự gửi thư.

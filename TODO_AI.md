@@ -5,7 +5,8 @@
 - [x] Agent 2 Kiểm tra, hạch toán hoá đơn mua (253). Còn có thể: kiểm chứng thư số còn hiệu lực / thu hồi (cần danh sách tổ chức chứng thực), tự nhận hoá đơn cho hàng về trước.
 - [x] Agent 3 Đối chiếu ngân hàng. Còn có thể: nhận sao kê từ hộp thư, từ kết nối ngân hàng.
 - [x] Agent 4 Thu hồi công nợ (254). Còn có thể: nhắc qua tin nhắn, gợi ý chính sách chiết khấu thanh toán.
-- [ ] Agent 5 Soát sổ, khoá kỳ.
+- [x] Agent 5 Soát sổ, khoá kỳ. Còn có thể: đề xuất bút toán trích trước chi phí, gửi tóm tắt cho kế toán trưởng qua email.
+- [ ] Sau 1–2 tháng chạy mức lập nháp: đo tỷ lệ chứng từ agent lập phải sửa rồi mới khuyên bật mức tự ghi sổ.
 
 
 ## Còn lại sau ngày 16/12/2026 (migration 242–251)

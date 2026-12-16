@@ -13,6 +13,7 @@
 ## Agent tự động (16/12/2026, 252)
 - Thêm agent: khai ở `AgentRules.All`, viết lớp `IAgent`, đăng ký `AddSingleton<IAgent, …>` ở Program.cs, phần giao diện riêng ở `AgentParts.tsx`, hướng dẫn `ai/agents`.
 - Agent chỉ dùng `AgentContext.RunAs / User`, không bao giờ tự duyệt, chuyển tiền, nộp tờ khai, khoá sổ. Việc cần người: `AgentItems.PutAsync` với khoá ổn định (không sinh trùng, việc đã bỏ qua không sống lại).
+- AI trong agent chỉ gợi ý: mã, tài khoản phải có trong danh sách đã gửi; lời viết phải qua `DebtCollectRules.NumbersKnown` (không có số lạ); người duyệt mới có hiệu lực. Số liệu không đổi thì không hỏi lại.
 - Nội dung từ bên ngoài (thư, hoá đơn) là dữ liệu không tin cậy: không tự mở đường dẫn, không đưa vào lệnh hệ thống của AI.
 
 ## Phê duyệt nhiều cấp (11/12/2026, 101)

@@ -4,6 +4,7 @@ import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components
 import { get } from '../../lib/api';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
+import { openDoc } from './agentLinks';
 import type { AgentItem } from './AgentScreen';
 
 // Phần riêng của từng agent: ô cấu hình, nội dung và nút duyệt của từng loại việc.
@@ -24,6 +25,7 @@ function useWarehouses() {
 
 export function AgentConfigFields({ code, mode, config, onChange }: { code: string; mode: string; config: Config; onChange: (c: Config) => void }) {
   if (code === 'invoice-post') return <InvoicePostConfig mode={mode} config={config} onChange={onChange} />;
+  if (code === 'close-review') return <CloseConfig config={config} onChange={onChange} />;
   if (code === 'debt-collect') return <DebtConfig config={config} onChange={onChange} />;
   if (code === 'bank-match') return <BankConfig mode={mode} config={config} onChange={onChange} />;
   return null;
@@ -63,6 +65,19 @@ function BankConfig({ mode, config, onChange }: { mode: string; config: Config; 
   );
 }
 
+function CloseConfig({ config, onChange }: { config: Config; onChange: (c: Config) => void }) {
+  const set = (p: Config) => onChange({ ...config, ...p });
+  return (
+    <>
+      <label className="fld"><span>Soát tháng này từ ngày (0: không soát)</span><input className="inp" type="number" min={0} max={31} value={(config.current_from_day as number) ?? 25} onChange={(e) => set({ current_from_day: Number(e.target.value) })} /></label>
+      <label className="fld"><span>Biến động đáng xem từ</span><MoneyInput value={(config.min_change as number) ?? 10_000_000} onChange={(v) => set({ min_change: v ?? 0 })} /></label>
+      <label className="fld"><span>và từ (% so với bình quân)</span><input className="inp" type="number" min={5} max={1000} value={(config.min_percent as number) ?? 30} onChange={(e) => set({ min_percent: Number(e.target.value) })} /></label>
+      <label className="fld fld-check span3"><input type="checkbox" checked={!!config.use_ai} onChange={(e) => set({ use_ai: e.target.checked })} />
+        Dùng AI giải thích biến động (gửi số liệu tài khoản, diễn giải chứng từ lớn nhất tới nhà cung cấp AI của đơn vị)</label>
+    </>
+  );
+}
+
 function DebtConfig({ config, onChange }: { config: Config; onChange: (c: Config) => void }) {
   const set = (p: Config) => onChange({ ...config, ...p });
   return (
@@ -85,6 +100,8 @@ export function AgentItemBody({ item, busy, onApprove }: { item: AgentItem; busy
       <div className="small">Đường dẫn trong thư (kiểm tra người gửi trước khi mở): {links.map((u) => <div key={u} className="agent-link"><a href={u} target="_blank" rel="noopener noreferrer nofollow">{u}</a></div>)}</div>
     );
   }
+  if (item.kind === 'check' || item.kind === 'bills') return <DocList docs={item.payload.docs as DocRef[] | undefined} />;
+  if (item.kind === 'change') return <Changes rows={item.payload.rows as ChangeRow[]} />;
   if (item.kind === 'debt' && item.status === 'open') return <DebtItem key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   if (item.kind === 'bank' && item.status === 'open') return <BankLines key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
   if (item.kind === 'post' && item.status === 'open') return <InvoicePost key={item.updated_at} item={item} busy={busy} onApprove={onApprove} />;
@@ -237,5 +254,36 @@ function DebtItem({ item, busy, onApprove }: { item: AgentItem; busy: boolean; o
           <button className="btn btn-sm btn-primary" disabled={busy || !date} onClick={() => onApprove({ action: 'call', date })}>Tạo việc</button>
         </div>)}
     </div>
+  );
+}
+
+type DocRef = { voucher_id: number | null; type: string | null; no: string | null; date: string | null; text: string | null; amount: number | null };
+type ChangeRow = { account: string; name: string; kind: 'up' | 'down' | 'missing'; current: number; average: number; percent: number | null; docs: DocRef[]; reason: string | null };
+
+function VoucherLink({ d }: { d: DocRef }) {
+  if (!d.voucher_id || !d.type) return <>{d.no}</>;
+  return <button type="button" className="link-btn" onClick={() => openDoc(d.type, d.voucher_id)}>{d.no}</button>;
+}
+
+/** Chứng từ gây ra mục kiểm tra chưa đạt. */
+function DocList({ docs }: { docs?: DocRef[] }) {
+  if (!docs || docs.length === 0) return null;
+  return (
+    <table className="mini-table agent-docs"><tbody>{docs.map((d, k) => (
+      <tr key={k}>{d.no !== null && <><td style={{ width: 120 }}><VoucherLink d={d} /></td><td style={{ width: 90 }}>{fmtDate(d.date)}</td></>}<td>{d.text}</td><td className="num" style={{ width: 130 }}>{fmtMoney(d.amount)}</td></tr>))}</tbody></table>
+  );
+}
+
+const KIND: Record<ChangeRow['kind'], string> = { up: 'Tăng', down: 'Giảm', missing: 'Tháng này chưa có' };
+function Changes({ rows }: { rows: ChangeRow[] }) {
+  return (
+    <table className="mini-table agent-docs">
+      <thead><tr><th style={{ width: 240 }}>Tài khoản</th><th className="num" style={{ width: 120 }}>Tháng này</th><th className="num" style={{ width: 130 }}>Bình quân 3 tháng</th><th style={{ width: 140 }}>Biến động</th><th>Chứng từ lớn nhất</th></tr></thead>
+      <tbody>{rows.map((r) => (
+        <tr key={r.account}><td>{r.account} — {r.name}</td><td className="num">{fmtMoney(r.current)}</td><td className="num">{fmtMoney(r.average)}</td>
+          <td className={r.kind === 'missing' ? 'text-warn' : undefined}>{KIND[r.kind]}{r.kind !== 'missing' && r.percent !== null ? ` ${Math.abs(r.percent)}%` : ''}</td>
+          <td>{r.reason && <div><Sparkles size={12} /> {r.reason}</div>}
+            {r.docs.map((d, k) => <div key={k} className="small">{r.kind === 'missing' && k === 0 && <span className="muted">Tháng trước: </span>}<VoucherLink d={d} /> {d.text} <span className="muted">{fmtMoney(d.amount)}</span></div>)}</td></tr>))}</tbody>
+    </table>
   );
 }

@@ -62,6 +62,12 @@ public static class DebtCollectRules
     {
         var norm = $" {BankRecon.Norm(note)} ";
         if (new[] { "phat", "kien", "toa an", "phap luat", "cuong che", "cong an", "khoi to", "giam tru", "chiet khau" }.Any(w => norm.Contains($" {w} ", StringComparison.Ordinal))) return false;
+        return NumbersKnown(note, facts);
+    }
+
+    /// <summary>Mọi số và ngày trong lời AI viết đều có trong dữ kiện.</summary>
+    public static bool NumbersKnown(string note, string facts)
+    {
         static (List<string> Dates, HashSet<string> Numbers) Read(string s)
         {
             var dates = Regex.Matches(s, @"\b\d{1,2}/\d{1,2}(/\d{4})?\b").Select(m => string.Join('/', m.Value.Split('/').Select(x => x.TrimStart('0')))).ToList();

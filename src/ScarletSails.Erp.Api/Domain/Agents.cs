@@ -11,7 +11,7 @@ public sealed record AgentInfo(string Code, string Name, string Description, str
 public static class AgentRules
 {
     public const string Suggest = "suggest", Draft = "draft", Auto = "auto";
-    public const string InvoiceFetch = "invoice-fetch", InvoicePost = "invoice-post", BankMatch = "bank-match", DebtCollect = "debt-collect";
+    public const string InvoiceFetch = "invoice-fetch", InvoicePost = "invoice-post", BankMatch = "bank-match", DebtCollect = "debt-collect", CloseReview = "close-review";
 
     public static readonly AgentInfo[] All =
     [
@@ -23,6 +23,8 @@ public static class AgentRules
             [Perm.VoucherEdit], [Suggest, Auto], 60),
         new(DebtCollect, "Thu hồi công nợ", "Xếp khách có khoản quá hạn theo mức cần nhắc, viết sẵn lời nhắn trong thư, theo dõi lời hẹn trả. Không tự gửi thư: bạn xem rồi mới gửi.",
             [Perm.ReportView], [Suggest], 1440),
+        new(CloseReview, "Soát sổ, khoá kỳ", "Soát tháng trước và tháng này trước khi khoá sổ: nêu chứng từ gây lỗi, cách sửa, tài khoản biến động bất thường, hoá đơn dịch vụ còn thiếu. Không sửa số liệu, không khoá sổ.",
+            [Perm.ReportView, Perm.VoucherView], [Suggest], 1440),
     ];
 
     public static AgentInfo Get(string? code) => All.FirstOrDefault(a => a.Code == code) ?? throw new ErpException("Không có agent này.", 404);

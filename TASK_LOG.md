@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 16/12/2026 — Agent Soát sổ, khoá kỳ (không đổi CSDL)
+- `CloseReviewRules`, `CloseReviewAgent`: dùng lại `PeriodCloseCheckEndpoints.RunAsync` và `AnomalyEndpoints.FindAsync`, thêm chứng từ gây ra và cách sửa từng mục.
+- Thêm so sánh phát sinh từng tài khoản 5xx–8xx với ba tháng trước (bỏ KC, GT), khoản tháng nào cũng có mà tháng này chưa có, nhà cung cấp dịch vụ chưa có hoá đơn tháng này.
+- Khoá việc `{yyyy-MM}:{mục}`: đạt thì tự đóng, hỏng lại thì mở lại; đã bỏ qua thì chỉ hiện lại khi số lượng tăng; khoá sổ thì đóng hết.
+- AI (tắt sẵn) giải thích biến động theo chứng từ lớn nhất; lời có con số không nằm trong dữ kiện thì bỏ (`DebtCollectRules.NumbersKnown`).
+- Kiểm thử: CloseReviewRulesTests; t311, ui/erp-317. Chạy lại t307–t310 và các bài có kiểm tra khoá sổ.
+
 ## 16/12/2026 — Agent Thu hồi công nợ (migration 254)
 - `DebtCollectRules`, `DebtCollectAgent`, bảng `debt_promises` (một lời hẹn đang chờ mỗi khách), `/debt-promises`. Chỉ TK 131. Agent không tự gửi thư.
 - Thư gửi qua `DebtReminderService.SendOneAsync` (thêm tiêu đề, lời nhắn): vẫn mẫu thư, biên bản đối chiếu, nhật ký như nhắc tay. Lời nhắn là chữ thường, đặt sau câu chào.

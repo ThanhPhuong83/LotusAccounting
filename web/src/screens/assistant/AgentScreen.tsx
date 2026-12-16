@@ -4,8 +4,7 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { confirmDialog, Dialog, Spinner, toast } from '../../components/ui';
 import { errorText, get, post, put } from '../../lib/api';
 import { fmtDateTime, fmtMoney } from '../../lib/format';
-import { openTradeVoucher } from '../trade/tradeTypes';
-import { openVoucher } from '../cash/CashScreens';
+import { openDoc } from './agentLinks';
 import { AgentMailboxes } from './AgentMailboxes';
 import { AgentConfigFields, AgentItemBody, APPROVE } from './AgentParts';
 
@@ -30,7 +29,6 @@ const RUN: Record<string, string> = { running: 'Đang chạy', ok: 'Xong', error
 const MAIL: Record<string, string> = { invoice: 'Có hoá đơn mới', duplicate: 'Hoá đơn đã có', link: 'Chỉ có đường dẫn', pdf_only: 'Chỉ có PDF', other: 'Không có hoá đơn', error: 'Lỗi' };
 const EVERY = [5, 15, 30, 60, 180, 720, 1440, 10080];
 const everyText = (m: number) => (m % 1440 === 0 ? (m === 1440 ? 'Mỗi ngày' : `Mỗi ${m / 1440} ngày`) : m % 60 === 0 ? `Mỗi ${m / 60} giờ` : `Mỗi ${m} phút`);
-const openDoc = (i: AgentItem) => (['MH', 'NK', 'XK', 'HD', 'TL', 'TM', 'CK'].includes(i.voucher_type ?? '') ? openTradeVoucher(i.voucher_type!, i.voucher_id!) : openVoucher(i.voucher_type!, i.voucher_id!));
 
 export function AgentScreen() {
   const [data, setData] = useState<List | null>(null);
@@ -220,7 +218,7 @@ function Items({ agents, onChanged }: { agents: AgentView[]; onChanged: () => vo
             <AgentItemBody item={i} busy={busy === i.id} onApprove={(input) => void approve(i, input)} />
             {errs[i.id] && <div className="text-err"><AlertTriangle size={13} /> {errs[i.id]}</div>}
             <div className="muted small">{name(i.agent)} · {fmtDateTime(i.updated_at)}{i.decided_at && ` · ${i.status === 'done' ? 'xong' : 'bỏ qua'}${i.decided_by ? ` bởi ${i.decided_by}` : ''} ${fmtDateTime(i.decided_at)}`}{i.result && ` · ${i.result}`}
-              {i.voucher_no && <> · <button type="button" className="link-btn" onClick={() => openDoc(i)}>{i.voucher_no}</button></>}</div>
+              {i.voucher_no && <> · <button type="button" className="link-btn" onClick={() => openDoc(i.voucher_type, i.voucher_id)}>{i.voucher_no}</button></>}</div>
           </div>
           {status === 'open' && (
             <div className="agent-item-acts">

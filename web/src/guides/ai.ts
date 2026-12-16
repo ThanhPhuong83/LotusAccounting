@@ -140,6 +140,12 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 2. Trong Cấu hình, đặt Nhắc khi quá hạn từ, Số quá hạn tối thiểu, Nhắc lại sau. Tick Dùng AI nếu muốn AI viết lời nhắn.
 3. Agent xếp khách theo mức cần nhắc và nêu lý do: số ngày quá hạn, vượt hạn mức nợ, thất hẹn, số thư đã gửi, thói quen trả, khiếu nại đang mở. Agent không tự gửi thư.
 
+# Agent Soát sổ, khoá kỳ
+1. Trong Cấu hình, đặt Soát tháng này từ ngày và mức Biến động đáng xem. Tháng trước luôn được soát đến khi khoá sổ ở [[gl/periods]].
+2. Mỗi mục kiểm tra trước khoá sổ chưa đạt là một việc chờ, kèm chứng từ gây ra và cách sửa. Bấm số chứng từ để mở.
+3. Xem thêm tài khoản doanh thu, chi phí biến động nhiều so với ba tháng trước, và nhà cung cấp dịch vụ tháng nào cũng có hoá đơn mà tháng này chưa thấy.
+4. Sửa xong, lượt chạy sau việc tự đóng. Agent không sửa số liệu và không khoá sổ.
+
 # Xử lý việc chờ
 1. Mở thẻ Việc chờ. Việc quan trọng nằm trên.
 2. Thư chỉ có đường dẫn: kiểm tra người gửi, mở đường dẫn, tải tệp XML, rồi tải lên [[purchase/input-invoices]].
@@ -167,6 +173,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Dòng gần trùng chứng từ đã ghi (lệch ít tiền), chuyển tiền giữa hai tài khoản của đơn vị, nộp ngân sách: không lập từ đây, hiện cách xử lý.
 - Thu hồi công nợ: chỉ xét tài khoản 131. Khách vừa được nhắc, kể cả thư nhắc tự động, thì không đề xuất lại trong số ngày đã đặt, trừ khi vừa thất hẹn.
 - Lời nhắn do AI viết mà có con số không nằm trong số liệu thì bị bỏ, dùng lời nhắn soạn sẵn.
+- Soát sổ: dùng cùng các mục kiểm tra với màn khoá sổ. Biến động chỉ so khi đã có đủ ba tháng trước. Việc đã bỏ qua hiện lại nếu số lượng tăng lên.
 - Người chịu quyền bị khoá, mất quyền hoặc không còn vào đơn vị: agent tự tắt và ghi lý do.
 
 # Lưu ý
@@ -177,7 +184,7 @@ Bật, cấu hình và theo dõi các agent: chương trình tự làm một vi�
 - Chọn Giữ nguyên thư thì hộp thư không bị thay đổi gì.
 
 # Liên quan
-- [[purchase/input-invoices]], [[purchase/xml-import]], [[cash/bank-reconcile]], [[ar/aging]], [[ar/reminders]], [[ai/admin]].`;
+- [[purchase/input-invoices]], [[purchase/xml-import]], [[cash/bank-reconcile]], [[ar/aging]], [[ar/reminders]], [[gl/periods]], [[gl/close-checklist]], [[ai/anomalies]], [[ai/admin]].`;
 
 g['ai/my-machine'] = `# Màn này dùng để làm gì
 Chạy trợ lý AI bằng tài khoản Claude hoặc ChatGPT của chính bạn, qua chương trình đặt trên máy của bạn, thay cho nhà cung cấp AI của đơn vị. Dùng cho hỏi đáp số liệu, nhận xét tài chính, hộp hướng dẫn và đọc ảnh phiếu nhập kho (cả viết tay).
