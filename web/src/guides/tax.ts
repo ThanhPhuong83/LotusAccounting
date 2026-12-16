@@ -270,7 +270,7 @@ Tính các chỉ tiêu chính của tờ khai thuế GTGT theo phương pháp kh
 
 # Phân bổ, điều chỉnh
 1. Đánh dấu hoá đơn dùng chung, dùng cho hàng không chịu thuế, không đủ điều kiện ở [[tax/vat-in]]; doanh thu không phải kê khai thuế ở [[tax/vat-out]].
-2. Bấm Phân bổ, điều chỉnh (kỳ phải đúng một tháng hoặc một quý). Phần mềm tính tỷ lệ theo doanh thu của kỳ và số không được khấu trừ.
+2. Bấm Phân bổ, điều chỉnh (kỳ phải đúng một tháng hoặc một quý). Phần mềm tính tỷ lệ theo doanh thu của kỳ và số không được khấu trừ. Kỳ không có doanh thu: ghi tỷ lệ được khấu trừ và căn cứ rồi bấm Lưu tỷ lệ.
 3. Còn số phải chuyển khỏi TK 133: chọn TK Nợ (chi phí, hàng tồn kho hoặc nguyên giá tài sản), TK Có 1331 hoặc 1332, bấm Lập bút toán. Làm trước khi chạy [[tax/period-end]]. Hoá đơn từ ngưỡng phải thanh toán không dùng tiền mặt mà không có chứng từ chuyển khoản: thuế không được khấu trừ cũng không được tính vào chi phí được trừ, khai thêm ở [[tax/cit]].
 4. Tờ khai bổ sung đã nộp của kỳ trước: bấm Khai vào [37] hoặc [38] kỳ này. Số đó được bỏ khỏi [22] nên không tính hai lần.
 5. Điều chỉnh khác (kết luận của cơ quan thuế, dự án đầu tư, đề nghị hoàn): chọn chỉ tiêu, nhập số tiền, lý do, bấm Thêm.
@@ -279,13 +279,14 @@ Tính các chỉ tiêu chính của tờ khai thuế GTGT theo phương pháp kh
 - [22]: lấy từ [43] của tờ khai kỳ liền trước đã nộp (lần khai sau cùng). Chưa có thì lấy dư Nợ TK 133 trước kỳ. Nguồn ghi ở dòng dưới tiêu đề.
 - [23], [24]: giá trị và thuế trên bảng kê mua vào. [23a], [24a]: phần hàng nhập khẩu.
 - [25] = [24] trừ phần không được khấu trừ, cộng điều chỉnh [25] nếu có. Thuế dùng chung được khấu trừ = thuế × (doanh thu chịu thuế + doanh thu không phải kê khai thuế) ÷ tổng ba loại doanh thu (chịu thuế, không phải kê khai, không chịu thuế). Kỳ kết thúc trước 20/06/2026 thì tử số chỉ gồm doanh thu chịu thuế.
+- Kỳ không có doanh thu: quy định chỉ có tỷ lệ theo doanh thu của kỳ nên phần mềm không tự chọn. Giai đoạn đầu tư vừa cho hàng chịu thuế vừa cho hàng không chịu thuế: thuế của tài sản cố định tạm khấu trừ theo tỷ lệ doanh thu của phương án sản xuất, kinh doanh, điều chỉnh lại theo doanh thu thực tế trong 3 năm kể từ năm đầu có doanh thu (khoản 2 Điều 23 Nghị định 181/2025/NĐ-CP). Trường hợp khác nên hỏi cơ quan thuế và ghi số văn bản vào căn cứ. Kỳ phát sinh doanh thu thì tỷ lệ ghi tay tự hết tác dụng.
 - [26]: bán ra không chịu thuế. [29]: thuế suất 0%. [30], [31]: 5%. [32], [33]: 8% và 10%.
 - [32a]: không phải kê khai, tính nộp thuế. [32b], [34a]: chỉ tiêu của mẫu áp dụng từ kỳ tháng 7/2026, nhập ở Phân bổ, điều chỉnh.
 - [27] = [29] + [30] + [32] + [32a] − [32b]; [28] = [31] + [33]; [34] = [26] + [27] + [34a]; [35] = [28].
 - [36] = [35] − [25]. Lấy [36] − [22] + [37] − [38] − [39a]: dương thì vào [40a]; âm thì vào [41]. [40] = [40a] − [40b]; [43] = [41] − [42].
 
 # Phần mềm tự kiểm tra
-- Thuế không được khấu trừ chưa chuyển khỏi TK 133, hoặc số phân bổ đổi sau khi đã lập bút toán; kỳ chưa có doanh thu để tính tỷ lệ.
+- Thuế không được khấu trừ chưa chuyển khỏi TK 133, hoặc số phân bổ đổi sau khi đã lập bút toán; kỳ không có doanh thu mà chưa ghi tỷ lệ phân bổ thì không lập tờ khai, không xuất XML được.
 - Tờ khai bổ sung của kỳ cũ chưa được đưa vào kỳ nào; [40b], [42] lớn hơn mức tối đa.
 - Thuế đầu ra ghi tay chưa nhập thuế suất: báo số chứng từ, tạm cộng vào [33].
 - Thuế đầu vào ghi tay chưa nhập giá trị chưa thuế: báo [23] thiếu.

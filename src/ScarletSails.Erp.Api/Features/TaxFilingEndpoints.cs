@@ -39,7 +39,9 @@ public static class TaxFilingEndpoints
         var (from, to) = TaxFilingRules.Range(kind, year, period);
         if (form == "01/GTGT")
         {
-            var (v, w, carry) = await FinancialEndpoints.VatReturnDataEx(conn, companyId, from, to);
+            var full = await FinancialEndpoints.VatReturnFullAsync(conn, companyId, from, to);
+            if (full.Allocation.Pending) throw new ErpException(VatAllocationEndpoints.PendingMessage, 409);
+            var (v, w, carry) = (full.Values, full.Warnings, full.CarrySource);
             w.Insert(0, "Ghi chú: " + carry + ".");
             return (v, w);
         }

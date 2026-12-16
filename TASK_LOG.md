@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 16/12/2026 — Thuế GTGT đầu vào dùng chung khi kỳ không có doanh thu (migration 249)
+- Đã đọc nguyên văn khoản 2 Điều 23 NĐ 181/2025 và điểm a, c sửa theo NĐ 144/2026 (bảng so sánh của Thư viện Pháp luật): chỉ có tỷ lệ theo doanh thu của kỳ; TSCĐ giai đoạn đầu tư XDCB tạm theo tỷ lệ của phương án SXKD, điều chỉnh trong 3 năm từ năm đầu có doanh thu.
+  Không thấy công văn nào cho kỳ không doanh thu. Điểm c xác nhận tử số gồm doanh thu không phải kê khai (đúng như đã làm ở 244).
+- Bảng `vat_shared_ratios` (tỷ lệ + căn cứ theo đúng kỳ khai). `VatAllocation.Pending` chặn lập tờ khai, xuất XML, lập bút toán; kỳ có doanh thu thì bỏ qua tỷ lệ ghi tay.
+- Kiểm thử: VatAllocationTests, t299 (thêm đoạn 249).
+
 ## 16/12/2026 — AI qua CLI bằng tài khoản trên máy người dùng (migration 248)
 - Người dùng yêu cầu dùng tài khoản AI trên máy qua CLI, tham khảo HRM. Lấy mô hình của HRM: mỗi người ghép máy của mình bằng mã kết nối, máy hỏi việc, chạy `claude -p` / `codex exec` tắt hết công cụ, trả kết quả.
 - Gắn ở `AiGateway` (loại `cli`, nguồn `user`) nên mọi chức năng AI dùng chung; `ResolveAsync` nhận `userId`, câu hỏi theo lịch không truyền. `Domain/AiCli.cs` đổi hội thoại dạng khối ↔ chữ, công cụ tra số liệu vẫn chạy trên máy chủ.

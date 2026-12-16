@@ -7,9 +7,12 @@ public sealed record VatExtras(decimal NotDeductible, decimal Undeclared, IReadO
     public decimal Of(string code) => Adjustments.GetValueOrDefault(code);
 }
 
-/// <param name="Ratio">Tỷ lệ phân bổ thuế dùng chung được khấu trừ (0–1); null = kỳ chưa có doanh thu.</param>
-public sealed record VatAllocation(decimal Nontaxable, decimal Shared, decimal Ineligible, decimal Numerator, decimal Denominator, decimal? Ratio, decimal SharedDeductible)
+/// <param name="Ratio">Tỷ lệ phân bổ thuế dùng chung được khấu trừ (0–1) theo doanh thu của kỳ; null = kỳ không có doanh thu.</param>
+/// <param name="Manual">Tỷ lệ kế toán ghi cho kỳ không có doanh thu (0–1), kèm căn cứ; null = chưa ghi.</param>
+public sealed record VatAllocation(decimal Nontaxable, decimal Shared, decimal Ineligible, decimal Numerator, decimal Denominator, decimal? Ratio, decimal SharedDeductible, decimal? Manual = null)
 {
+    /// <summary>Có thuế dùng chung mà kỳ không có doanh thu, chưa ghi tỷ lệ: số liệu chỉ là tạm tính (coi như khấu trừ hết), chưa chốt được tờ khai.</summary>
+    public bool Pending => Shared != 0 && Ratio is null && Manual is null;
     public decimal NotDeductible => Nontaxable + Ineligible + Shared - SharedDeductible;
 }
 
@@ -25,12 +28,14 @@ public static class VatAllocationRules
     /// <param name="taxable">Doanh thu chịu thuế (0%, 5%, 8%, 10%) của kỳ, đã trừ hàng trả lại.</param>
     /// <param name="exempt">Doanh thu không chịu thuế [26].</param>
     /// <param name="undeclared">Doanh thu không phải kê khai, tính nộp thuế [32a].</param>
-    public static VatAllocation Allocate(decimal nontaxable, decimal shared, decimal ineligible, decimal taxable, decimal exempt, decimal undeclared, DateTime periodEnd)
+    /// <param name="manual">Tỷ lệ kế toán ghi (0–1), chỉ dùng khi kỳ không có doanh thu.</param>
+    public static VatAllocation Allocate(decimal nontaxable, decimal shared, decimal ineligible, decimal taxable, decimal exempt, decimal undeclared, DateTime periodEnd, decimal? manual = null)
     {
         var num = Math.Max(0, taxable + (periodEnd.Date >= UndeclaredCountsFrom ? undeclared : 0));
         var den = taxable + exempt + undeclared;
         decimal? ratio = den > 0 ? Math.Min(1, num / den) : null;
-        // Kỳ chưa có doanh thu: chưa có căn cứ phân bổ — tạm khấu trừ toàn bộ, bên gọi cảnh báo.
-        return new VatAllocation(nontaxable, shared, ineligible, num, den, ratio, ratio is decimal r ? decimal.Round(shared * r, 0, MidpointRounding.AwayFromZero) : shared);
+        if (ratio is not null) manual = null;
+        // Kỳ không có doanh thu, chưa ghi tỷ lệ: quy định không có cách tính — để nguyên số thuế, Pending chặn chốt tờ khai.
+        return new VatAllocation(nontaxable, shared, ineligible, num, den, ratio, (ratio ?? manual) is decimal r ? decimal.Round(shared * r, 0, MidpointRounding.AwayFromZero) : shared, manual);
     }
 }

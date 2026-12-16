@@ -142,7 +142,18 @@ if step == "run":
     # ---- Dùng chung khi kỳ chưa có doanh thu
     x = tv("MH", "2026-08-05", 10000000, 10, "M5"); use("in", "shared", (x, "M5"))
     r = ret("2026-08-01", "2026-08-31")
-    check(r["allocation"]["ratio"] is None and r["allocation"]["not_deductible"] == 0 and any("chưa có doanh thu" in w for w in r["warnings"]), "kỳ chưa có doanh thu: tạm khấu trừ, cảnh báo")
+    check(r["allocation"]["ratio"] is None and r["allocation"]["not_deductible"] == 0 and r["allocation"]["pending"] and any("không có doanh thu" in w for w in r["warnings"]), "kỳ không có doanh thu: chưa chốt, cảnh báo")
+    # (249) Không tự chọn tỷ lệ: chưa ghi thì không lập tờ khai, không xuất XML; ghi tỷ lệ kèm căn cứ
+    ratio = lambda pct, basis, f="2026-08-01", t="2026-08-31", expect=200: call("PUT", "/tax/vat-shared-ratio", {"from": f, "to": t, "percent": pct, "basis": basis}, expect=expect)
+    check("Ghi tỷ lệ" in call("POST", "/tax-filings", {"form": "01/GTGT", "period_kind": "M", "year": 2026, "period": 8}, expect=409)["message"], "chưa ghi tỷ lệ → không lập được tờ khai")
+    call("GET", "/tax/vat-return/xml?from=2026-08-01&to=2026-08-31", expect=409)
+    book("2026-08-01", "2026-08-31", [("6427", "1331", 1)], expect=409)
+    ratio(60, " ", expect=400); ratio(101, "x", expect=400); ratio(60, "x", f="2026-08-02", expect=400); ratio(60, "x", *A, expect=400)
+    ratio(60, "Phương án kinh doanh 05/2026")
+    r = ret("2026-08-01", "2026-08-31")["allocation"]
+    check(not r["pending"] and r["shared_deductible"] == 600000 and r["not_deductible"] == 400000 and r["manual_basis"].startswith("Phương án"), "ghi 60% theo phương án: khấu trừ 0,6 tr, không khấu trừ 0,4 tr")
+    ratio(None, None)
+    check(ret("2026-08-01", "2026-08-31")["allocation"]["pending"], "bỏ tỷ lệ → lại chưa chốt")
     use("in", None, (x, "M5"))
 
     # ---- Tờ khai bổ sung → [37] / [38]

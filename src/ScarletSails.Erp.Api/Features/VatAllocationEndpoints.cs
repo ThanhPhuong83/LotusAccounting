@@ -11,6 +11,8 @@ public sealed record VatUseRow(long VoucherId, string? InvoiceNo);
 public sealed record VatUseInput(string Side, string? Use, List<VatUseRow>? Rows);
 public sealed record VatAdjustmentInput(DateTime From, DateTime To, string Code, decimal Amount, string? Reason, string? DocumentNo, int? SourceFilingId = null);
 public sealed record VatNondeductLine(string? DebitAccount, string? CreditAccount, decimal Amount);
+/// <param name="Percent">0–100; null = bỏ tỷ lệ đã ghi.</param>
+public sealed record VatSharedRatioInput(DateTime From, DateTime To, decimal? Percent, string? Basis);
 public sealed record VatNondeductInput(DateTime From, DateTime To, List<VatNondeductLine>? Lines);
 
 /// <summary>
@@ -112,6 +114,16 @@ public static class VatAllocationEndpoints
             where n.company_id = @companyId and v.status = 'posted' and n.period_from >= @from::date and n.period_to <= @to::date
             """, new { companyId, from, to });
 
+    internal const string PendingMessage = "Kỳ không có doanh thu nên không có tỷ lệ phân bổ thuế đầu vào dùng chung. Ghi tỷ lệ được khấu trừ và căn cứ ở Phân bổ, điều chỉnh trước khi chốt tờ khai.";
+
+    internal sealed record ManualRatio(decimal Percent, string Basis);
+
+    /// <summary>Tỷ lệ kế toán ghi cho đúng kỳ khai không có doanh thu.</summary>
+    internal static Task<ManualRatio?> ManualRatioAsync(IDbConnection conn, int companyId, DateTime from, DateTime to)
+        => conn.QuerySingleOrDefaultAsync<ManualRatio?>("""
+            select percent as "Percent", basis as "Basis" from vat_shared_ratios where company_id = @companyId and period_from = @from::date and period_to = @to::date
+            """, new { companyId, from = from.Date, to = to.Date });
+
     // ---------------------------------------------------------------- API
 
     private static readonly string[] SignedCodes = ["25"];
@@ -144,6 +156,33 @@ public static class VatAllocationEndpoints
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "vat-use", "voucher", rows.Count == 1 ? rows[0].VoucherId : null, $"{i.Side} {use ?? "bỏ đánh dấu"}: {rows.Count} hoá đơn");
             await tx.CommitAsync();
             return Results.Ok(new { count = rows.Count });
+        }).RequirePerm(Perm.VoucherPost);
+
+        // Tỷ lệ khấu trừ thuế dùng chung của kỳ không có doanh thu (249).
+        t.MapPut("/vat-shared-ratio", async (HttpContext ctx, Db db, VatSharedRatioInput i) =>
+        {
+            var (from, to) = (i.From.Date, i.To.Date);
+            VatReturnXml.PeriodOf(from, to);
+            var companyId = ctx.CompanyId();
+            var p = new { companyId, from, to, i.Percent, basis = i.Basis?.Trim(), u = ctx.UserId() };
+            var label = $"kỳ {from:dd'/'MM'/'yyyy}–{to:dd'/'MM'/'yyyy}";
+            await using var conn = await db.OpenAsync();
+            if (i.Percent is not decimal pct)
+            {
+                await conn.ExecuteAsync("delete from vat_shared_ratios where company_id = @companyId and period_from = @from::date and period_to = @to::date", p);
+                await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "delete", "vat_shared_ratios", null, $"Bỏ tỷ lệ khấu trừ thuế dùng chung {label}");
+                return Results.Ok();
+            }
+            if (pct is < 0 or > 100 || decimal.Round(pct, 2) != pct) throw new ErpException("Tỷ lệ từ 0 đến 100%, tối đa 2 số lẻ.");
+            if (string.IsNullOrEmpty(p.basis) || p.basis.Length > 500) throw new ErpException("Ghi căn cứ của tỷ lệ (tối đa 500 ký tự), ví dụ phương án sản xuất, kinh doanh hoặc văn bản của cơ quan thuế.");
+            if ((await FinancialEndpoints.VatReturnFullAsync(conn, companyId, from, to)).Allocation.Ratio is not null)
+                throw new ErpException("Kỳ này có doanh thu — tỷ lệ phân bổ tính theo doanh thu của kỳ, không ghi tay.");
+            await conn.ExecuteAsync("""
+                insert into vat_shared_ratios(company_id, period_from, period_to, percent, basis, updated_by) values (@companyId, @from::date, @to::date, @Percent, @basis, @u)
+                on conflict (company_id, period_from, period_to) do update set percent = excluded.percent, basis = excluded.basis, updated_by = excluded.updated_by, updated_at = now()
+                """, p);
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "vat_shared_ratios", null, $"Tỷ lệ khấu trừ thuế dùng chung {label}: {pct:0.##}% — {p.basis}");
+            return Results.Ok();
         }).RequirePerm(Perm.VoucherPost);
 
         t.MapPost("/vat-adjustments", async (HttpContext ctx, Db db, VatAdjustmentInput i) =>
@@ -198,6 +237,7 @@ public static class VatAllocationEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('vat-nondeductible:' || @companyId))", new { companyId }, tx);
             var r = await FinancialEndpoints.VatReturnFullAsync(conn, companyId, from, to);
+            if (r.Allocation.Pending) throw new ErpException(PendingMessage, 409);
             var left = r.Allocation.NotDeductible - r.Booked;
             if (left <= 0) throw new ErpException("Kỳ này không còn thuế không được khấu trừ cần chuyển khỏi TK 133.");
             var lines = (i.Lines ?? []).Where(l => l.Amount != 0).ToList();

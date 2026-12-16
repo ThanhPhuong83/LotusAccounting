@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Combo, MoneyInput, type ComboOption } from '../../components/inputs';
 import { confirmDialog, Dialog, toast } from '../../components/ui';
-import { del, errorText, post } from '../../lib/api';
+import { del, errorText, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtMoney } from '../../lib/format';
@@ -11,6 +11,8 @@ import { can } from '../../lib/session';
 // ================================================================ Phân bổ thuế đầu vào, khai điều chỉnh trên tờ khai 01/GTGT (244)
 
 export type VatAllocation = { nontaxable: number; shared: number; ineligible: number; numerator: number; denominator: number; ratio: number | null; shared_deductible: number;
+  /** Kỳ không có doanh thu: tỷ lệ kế toán ghi (0–1), căn cứ; pending = chưa ghi, chưa chốt được tờ khai. */
+  manual: number | null; manual_basis: string | null; pending: boolean;
   not_deductible: number; booked: number; to_book: number };
 export type VatAdjustment = { id: number; code: string; amount: number; reason: string; document_no: string | null; source_filing_id: number | null };
 export type VatSuggestion = { filing_id: number; label: string; delta: number; adjacent: boolean };
@@ -39,6 +41,8 @@ export function VatAllocationDialog({ from, to, allocation: a, adjustments, sugg
   const [amount, setAmount] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const [doc, setDoc] = useState('');
+  const [pct, setPct] = useState<number | null>(a.manual == null ? null : Math.round(a.manual * 10000) / 100);
+  const [basis, setBasis] = useState(a.manual_basis ?? '');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const accounts = useCatalog('accounts');
@@ -67,7 +71,7 @@ export function VatAllocationDialog({ from, to, allocation: a, adjustments, sugg
         <tbody>
           <tr><td>Dùng riêng cho hàng không chịu thuế — không khấu trừ</td><td className="num">{fmtMoney(a.nontaxable)}</td></tr>
           <tr><td>Không đủ điều kiện khấu trừ</td><td className="num">{fmtMoney(a.ineligible)}</td></tr>
-          <tr><td>Dùng chung, phân bổ: {a.ratio == null ? 'kỳ chưa có doanh thu, tạm khấu trừ toàn bộ'
+          <tr><td>Dùng chung, phân bổ: {a.ratio == null ? (a.manual == null ? 'kỳ không có doanh thu, chưa ghi tỷ lệ' : `kỳ không có doanh thu, tỷ lệ ghi tay ${fmtMoney(a.manual * 100, 2)}%, được khấu trừ ${fmtMoney(a.shared_deductible)}`)
             : `${fmtMoney(a.numerator)} / ${fmtMoney(a.denominator)} doanh thu = ${fmtMoney(a.ratio * 100, 2)}%, được khấu trừ ${fmtMoney(a.shared_deductible)}`}</td><td className="num">{fmtMoney(a.shared)}</td></tr>
           <tr><td><b>Tổng không được khấu trừ</b></td><td className="num"><b>{fmtMoney(a.not_deductible)}</b></td></tr>
           <tr><td>Đã chuyển khỏi TK 133</td><td className="num">{fmtMoney(a.booked)}</td></tr>
@@ -75,6 +79,17 @@ export function VatAllocationDialog({ from, to, allocation: a, adjustments, sugg
       </table>
       <div className="muted small" style={{ margin: '4px 0 8px' }}>Đánh dấu mục đích sử dụng ở <a className="link" onClick={() => drillTo('tax/vat-in', { from, to })}>Bảng kê mua vào</a>
         {' '}(hoá đơn không đánh dấu: khấu trừ toàn bộ); doanh thu không phải kê khai thuế ở <a className="link" onClick={() => drillTo('tax/vat-out', { from, to })}>Bảng kê bán ra</a>.</div>
+      {a.shared !== 0 && a.ratio == null && (
+        <div className={'check-strip ' + (a.pending ? 'warn' : 'ok')} data-testid="vat-ratio" style={{ marginBottom: 8 }}>
+          <div style={{ width: '100%' }}>Quy định chỉ có tỷ lệ theo doanh thu của kỳ. Kỳ này không có doanh thu: ghi tỷ lệ được khấu trừ và căn cứ. Giai đoạn đầu tư: lấy tỷ lệ doanh thu chịu thuế theo phương án sản xuất, kinh doanh
+            (tài sản cố định phải điều chỉnh lại trong 3 năm từ năm đầu có doanh thu). Chưa ghi thì chưa lập được tờ khai.</div>
+          <div className="row-inline" style={{ width: '100%' }}>
+            <span style={{ width: 90 }} title="Phần trăm được khấu trừ"><MoneyInput value={pct} decimals={2} onChange={setPct} /></span>%
+            <input className="inp grow" value={basis} maxLength={500} placeholder="Căn cứ, VD: Phương án kinh doanh số 05/2026 ngày 02/01/2026" onChange={(e) => setBasis(e.target.value)} data-testid="vat-ratio-basis" />
+            <button className="btn btn-sm" disabled={busy || !canEdit || pct == null || !basis.trim()} data-testid="vat-ratio-save" onClick={() => act(() => put('/tax/vat-shared-ratio', { from, to, percent: pct, basis }), 'Đã ghi tỷ lệ.')}>Lưu tỷ lệ</button>
+            {a.manual != null && <button className="btn btn-sm" disabled={busy || !canEdit} onClick={() => act(() => put('/tax/vat-shared-ratio', { from, to, percent: null, basis: null }), 'Đã bỏ tỷ lệ.')}>Bỏ</button>}
+          </div>
+        </div>)}
       {a.to_book > 0 && (
         <div data-testid="vat-book">
           <div>Còn <b>{fmtMoney(a.to_book)}</b> phải chuyển khỏi TK 133. Chọn TK nhận: chi phí, hàng tồn kho hoặc nguyên giá tài sản của hoá đơn tương ứng.</div>

@@ -3,14 +3,14 @@
 
 ## Còn lại sau ngày 16/12/2026 (migration 242–248)
 Chờ người dùng quyết định (không tự chọn):
-- [ ] Thuế GTGT đầu vào dùng chung khi kỳ không có doanh thu: đang tạm khấu trừ hết và cảnh báo — giữ hay không khấu trừ?
+- [x] Thuế GTGT đầu vào dùng chung khi kỳ không có doanh thu (249): kế toán ghi tỷ lệ + căn cứ, chưa ghi thì không lập được tờ khai. Còn: nhắc điều chỉnh trong 3 năm với TSCĐ giai đoạn đầu tư; hỏi cơ quan thuế cho kỳ không doanh thu ngoài giai đoạn đầu tư (không tìm thấy công văn).
 - [ ] Phiếu nhập thành phẩm lập khi báo hoàn thành (242) ghi sổ thẳng — có phải qua phê duyệt không?
 - [ ] Tiền nộp thuế không ghi kỳ đang trừ vào kỳ đến hạn sớm nhất — có đúng thứ tự thanh toán tiền thuế theo luật không?
 - [ ] Nhập hoá đơn mua từ Excel có mã hàng chưa khai: có làm danh sách chờ như tệp XML (246) không?
 
 Chờ tài liệu / mẫu thật:
 - [ ] Đọc ảnh phiếu (247): thử với phiếu giấy chụp thật, chữ viết tay thật (mới thử phiếu vẽ bằng máy); chỉnh bộ đọc theo mẫu người dùng gửi.
-- [ ] Mẫu 01-VT theo TT 99/2025: đối chiếu bản gốc phụ lục. Câu chữ NĐ 144/2026 sửa khoản 2 Điều 23 NĐ 181/2025; lược đồ XML tờ khai 01/GTGT mẫu TT 89/2026; toàn văn NĐ 252/2026 (hạn nộp thuế nhà thầu).
+- [ ] Mẫu 01-VT theo TT 99/2025: đối chiếu bản gốc phụ lục. lược đồ XML tờ khai 01/GTGT mẫu TT 89/2026; toàn văn NĐ 252/2026 (hạn nộp thuế nhà thầu).
 - [ ] Phân bổ lại thuế GTGT đầu vào theo doanh thu cả năm: các nguồn mâu thuẫn, chưa làm.
 
 Khi cài máy chủ thật:

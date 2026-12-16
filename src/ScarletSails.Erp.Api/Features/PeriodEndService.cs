@@ -738,6 +738,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 if (!quarterly || m % 3 == 0)
                 {
                     var r = await FinancialEndpoints.VatReturnFullAsync(conn, companyId, quarterly ? new DateTime(y, m - 2, 1) : new DateTime(y, m, 1), end);
+                    if (r.Allocation.Pending) notes.Add("Lưu ý: " + VatAllocationEndpoints.PendingMessage);
                     if (r.Allocation.NotDeductible > r.Booked)
                         notes.Add($"Lưu ý: còn {FinancialReports.Fmt(r.Allocation.NotDeductible - r.Booked)} thuế đầu vào không được khấu trừ chưa chuyển khỏi TK 133 — lập bút toán ở Tờ khai thuế GTGT (Phân bổ, điều chỉnh) trước khi chạy.");
                 }

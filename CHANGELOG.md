@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 16/12/2026 — Thuế GTGT đầu vào dùng chung khi kỳ không có doanh thu
+- Phần mềm không còn tự khấu trừ hết: kế toán ghi tỷ lệ được khấu trừ và căn cứ ở Phân bổ, điều chỉnh. Chưa ghi thì chưa lập được tờ khai, chưa xuất được XML.
+
 ## 16/12/2026 — AI bằng tài khoản của chính người dùng
 - Màn mới AI trên máy của tôi: chạy trợ lý AI bằng tài khoản Claude hoặc ChatGPT đã đăng nhập trên máy mình, qua một chương trình nhỏ. Phần mềm không nhận đăng nhập AI.
 - Dùng được cho hỏi đáp số liệu, nhận xét tài chính, hộp hướng dẫn, đọc ảnh phiếu nhập kho (cả viết tay).

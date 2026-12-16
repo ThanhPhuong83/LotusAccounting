@@ -29,6 +29,8 @@ public static class LegalParams
         new("tax.late_rate", "tax", "Tỷ lệ tính tiền chậm nộp thuế", (TaxDebtRules.LateRatePerDay * 100).ToString("0.###", Vi) + "%/ngày", "Theo dõi nộp thuế (tiền chậm nộp ước tính)", null),
         new("vat.allocation_undeclared_from", "vat", "Tử số phân bổ thuế đầu vào gồm doanh thu không phải kê khai thuế, từ ngày", D(VatAllocationRules.UndeclaredCountsFrom),
             "Tờ khai 01/GTGT (phân bổ thuế đầu vào dùng chung)", "Nghị định 144/2026/NĐ-CP"),
+        new("vat.allocation_no_revenue", "vat", "Phân bổ thuế đầu vào dùng chung khi kỳ không có doanh thu", "Kế toán ghi tỷ lệ và căn cứ",
+            "Tờ khai 01/GTGT (phân bổ thuế đầu vào dùng chung)", "Khoản 2 Điều 23 Nghị định 181/2025/NĐ-CP"),
         new("vat.form_01_from", "vat", "Mẫu 01/GTGT có chỉ tiêu [32b], [34a], áp dụng từ kỳ", D(VatAllocationRules.NewFormFrom), "Tờ khai 01/GTGT", "Thông tư 89/2026/TT-BTC"),
         new("tax.contractor_due", "tax", "Hạn khai, nộp thuế nhà thầu nước ngoài", "Ngày thứ 10 (từng lần phát sinh) / ngày 20 tháng sau (theo tháng)",
             "Theo dõi nộp thuế (thuế nhà thầu)", "Luật 108/2025/QH15, Nghị định 252/2026/NĐ-CP"),

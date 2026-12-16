@@ -58,7 +58,7 @@ public static class FinancialEndpoints
                 allocation = new
                 {
                     nontaxable = a.Nontaxable, shared = a.Shared, ineligible = a.Ineligible, numerator = a.Numerator, denominator = a.Denominator, ratio = a.Ratio,
-                    shared_deductible = a.SharedDeductible, not_deductible = a.NotDeductible, booked = r.Booked, to_book = a.NotDeductible - r.Booked,
+                    manual = a.Manual, manual_basis = a.Manual is null ? null : r.ManualBasis, pending = a.Pending, shared_deductible = a.SharedDeductible, not_deductible = a.NotDeductible, booked = r.Booked, to_book = a.NotDeductible - r.Booked,
                 },
                 adjustments = r.Adjustments.Select(x => new { id = x.Id, code = x.Code, amount = x.Amount, reason = x.Reason, document_no = x.DocumentNo, source_filing_id = x.SourceFilingId }),
                 suggestions = r.Suggestions.Select(x => new { filing_id = x.FilingId, label = x.Label, delta = x.Delta, adjacent = x.Adjacent }),
@@ -73,7 +73,9 @@ public static class FinancialEndpoints
             var companyId = ctx.CompanyId();
             VatReturnXml.PeriodOf(from, to);
             await using var conn = await db.OpenAsync();
-            var (values, _) = await VatReturnData(conn, companyId, from, to);
+            var full = await VatReturnFullAsync(conn, companyId, from, to);
+            if (full.Allocation.Pending) throw new ErpException(VatAllocationEndpoints.PendingMessage, 409);
+            var values = full.Values;
             var c = await conn.QuerySingleAsync<(string? Name, string? Address, string? TaxCode)>(
                 "select name, address, tax_code from companies where id = @companyId", new { companyId });
             var xml = VatReturnXml.Build(new VatTaxpayer(c.TaxCode ?? "", c.Name ?? "", c.Address), from, to, values, DateTime.Now);
@@ -102,7 +104,7 @@ public static class FinancialEndpoints
 
     /// <param name="Booked">Thuế không được khấu trừ của kỳ đã chuyển khỏi TK 133.</param>
     internal sealed record VatReturnFull(Dictionary<string, decimal> Values, List<string> Warnings, string CarrySource, VatAllocation Allocation, decimal Booked,
-        List<VatAllocationEndpoints.Adjustment> Adjustments, List<VatAllocationEndpoints.Suggestion> Suggestions);
+        List<VatAllocationEndpoints.Adjustment> Adjustments, List<VatAllocationEndpoints.Suggestion> Suggestions, string? ManualBasis = null);
 
     internal static async Task<VatReturnFull> VatReturnFullAsync(IDbConnection conn, int companyId, DateTime from, DateTime to)
     {
@@ -128,9 +130,10 @@ public static class FinancialEndpoints
         var outByRate = outRows.Where(x => !Undeclared(x)).Select(x => (x.Manual && x.VatRate is null ? 10m : x.VatRate, x.Net, x.Vat)).ToList();
         // Thuế đầu vào theo mục đích sử dụng; phần dùng chung phân bổ theo doanh thu của kỳ.
         var inUse = await VatAllocationEndpoints.UsesAsync(conn, companyId, "in", inRows);
+        var manual = await VatAllocationEndpoints.ManualRatioAsync(conn, companyId, from, to);
         decimal InVat(string use) => inRows.Where(x => inUse(x) == use).Sum(x => x.Vat);
         var alloc = VatAllocationRules.Allocate(InVat("nontaxable"), InVat("shared"), InVat("ineligible"),
-            outByRate.Where(x => x.Item1 is not null).Sum(x => x.Net), outByRate.Where(x => x.Item1 is null).Sum(x => x.Net), undeclared, to);
+            outByRate.Where(x => x.Item1 is not null).Sum(x => x.Net), outByRate.Where(x => x.Item1 is null).Sum(x => x.Net), undeclared, to, manual?.Percent / 100);
         var adjustments = allAdjustments.Where(a => a.From >= from.Date && a.To <= to.Date).ToList();
         var extras = new VatExtras(alloc.NotDeductible, undeclared, adjustments.GroupBy(a => a.Code).ToDictionary(g => g.Key, g => g.Sum(a => a.Amount)));
         var values = PeriodEndRules.VatReturn(carry, inRows.Sum(x => x.Net), inRows.Sum(x => x.Vat), outByRate, extras);
@@ -168,15 +171,16 @@ public static class FinancialEndpoints
                 warnings.Add($"Thuế GTGT không được khấu trừ của kỳ {FinancialReports.Fmt(alloc.NotDeductible)}, đã chuyển khỏi TK 133 {FinancialReports.Fmt(booked)} — "
                     + (alloc.NotDeductible > booked ? "bấm Phân bổ, điều chỉnh để lập bút toán trước khi khấu trừ cuối kỳ." : "số phân bổ đã đổi, xoá phiếu kế toán cũ rồi lập lại."));
         }
-        if (alloc.Shared != 0 && alloc.Ratio is null)
-            warnings.Add("Kỳ chưa có doanh thu nên chưa có tỷ lệ phân bổ: thuế đầu vào dùng chung đang tạm khấu trừ toàn bộ — kế toán xem lại trước khi khai.");
+        if (alloc.Pending) warnings.Add(VatAllocationEndpoints.PendingMessage);
+        else if (alloc.Shared != 0 && alloc.Manual is decimal mr)
+            warnings.Add($"Kỳ không có doanh thu: thuế đầu vào dùng chung tạm khấu trừ {mr * 100:0.##}% theo tỷ lệ kế toán ghi ({manual!.Basis}). Phần của tài sản cố định giai đoạn đầu tư phải điều chỉnh theo doanh thu thực tế trong 3 năm kể từ năm đầu có doanh thu.");
         foreach (var code in new[] { "40b", "42" })
             if (extras.Of(code) > values[code])
                 warnings.Add($"Số khai [{code}] {FinancialReports.Fmt(extras.Of(code))} lớn hơn mức tối đa của kỳ {FinancialReports.Fmt(values[code])} ({(code == "40b" ? "[40a]" : "[41]")}) — chỉ tính mức tối đa.");
         var suggestions = VatAllocationEndpoints.Suggestions(filed, from, allAdjustments);
         foreach (var s in suggestions.Where(s => !s.Adjacent))
             warnings.Add($"Tờ khai {s.Label} làm số thuế còn được khấu trừ {(s.Delta < 0 ? "giảm" : "tăng")} {FinancialReports.Fmt(Math.Abs(s.Delta))} nhưng chưa khai vào kỳ nào — xem ở Phân bổ, điều chỉnh.");
-        return new VatReturnFull(values, warnings, carrySource, alloc, booked, adjustments, suggestions);
+        return new VatReturnFull(values, warnings, carrySource, alloc, booked, adjustments, suggestions, manual?.Basis);
     }
 
     private static string Few(List<string> nos) => string.Join(", ", nos.Take(5)) + (nos.Count > 5 ? $" và {nos.Count - 5} chứng từ khác" : "");

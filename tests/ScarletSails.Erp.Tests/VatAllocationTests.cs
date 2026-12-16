@@ -21,7 +21,13 @@ public class VatAllocationTests
         Assert.Equal(40, a.NotDeductible);
         var none = VatAllocationRules.Allocate(0, 100, 0, 0, 0, 0, new DateTime(2026, 8, 31));
         Assert.Null(none.Ratio);
-        Assert.Equal(0, none.NotDeductible);
+        Assert.Equal((0m, true), (none.NotDeductible, none.Pending));
+        // Kỳ không có doanh thu: dùng tỷ lệ kế toán ghi; kỳ có doanh thu thì bỏ qua tỷ lệ ghi tay.
+        var plan = VatAllocationRules.Allocate(0, 100, 0, 0, 0, 0, new DateTime(2026, 8, 31), 0.6m);
+        Assert.Equal((40m, false, 0.6m), (plan.NotDeductible, plan.Pending, plan.Manual));
+        var real = VatAllocationRules.Allocate(0, 100, 0, 750, 250, 0, new DateTime(2026, 8, 31), 0.6m);
+        Assert.Equal((25m, null), (real.NotDeductible, real.Manual));
+        Assert.False(VatAllocationRules.Allocate(5, 0, 0, 0, 0, 0, new DateTime(2026, 8, 31)).Pending);
     }
 
     private static Dictionary<string, decimal> R(decimal carry, decimal input, decimal output, params (string, decimal)[] adj)
