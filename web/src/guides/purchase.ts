@@ -835,7 +835,7 @@ Hoạch định nhu cầu vật tư (MRP): so nhu cầu (đơn bán còn phải 
 # Chạy hoạch định
 1. Nhập Ngày tính (tồn kho đến hết ngày này, mặc định hôm nay) và Đến ngày (hết kỳ hoạch định, mặc định 90 ngày sau).
 2. Chọn cách gộp kỳ: Theo ngày, Gộp theo tuần (về thứ Hai) hoặc Gộp theo tháng (về ngày 01).
-3. Chọn kho tính tồn: Tồn mọi kho hoặc một kho.
+3. Chọn kho: Mọi kho hoặc một kho (xem Hoạch định riêng một kho).
 4. Tick tuỳ chọn: Tồn an toàn; Dự báo; Trừ đơn bán khỏi dự báo (đơn bán cùng mặt hàng cùng tháng được trừ vào dự báo); Tính đề nghị mua (phần chưa đặt mua của đề nghị đang mở coi là nguồn sẽ về).
 5. Bấm Chạy MRP. Kết quả hiện ngay và được lưu thành một lần chạy; ô Lần chạy liệt kê các lần trước (số lệnh dự kiến, số đã lập).
 
@@ -853,6 +853,13 @@ Hoạch định nhu cầu vật tư (MRP): so nhu cầu (đơn bán còn phải 
 - Nhà cung cấp, đơn giá mặc định: như [[purchase/reorder]] (nhà cung cấp thường mua hoặc lần mua gần nhất; giá mua gần nhất hoặc giá danh mục).
 - Tổng hợp theo mặt hàng: Cấp (cấp trong định mức), Cung ứng, Tồn kho, Tồn an toàn, Tổng nhu cầu, Nguồn đã có, Cần đặt / sản xuất thêm, Số lệnh dự kiến, Tồn dự kiến cuối kỳ.
 - Diễn biến tồn dự kiến: bấm một dòng để xem từng nhu cầu, nguồn, lệnh dự kiến theo ngày và Tồn dự kiến sau mỗi dòng (âm thì tô đỏ).
+
+# Hoạch định riêng một kho
+- Chọn một kho ở ô kho (mặc định Mọi kho). Chỉ tính: tồn của kho, đơn mua nhận về kho, đơn bán xuất ở kho, thành phẩm của lệnh sản xuất / gia công nhập kho đó, nguyên vật liệu của lệnh lấy ở kho đó.
+- Đơn, lệnh chưa ghi kho, đề nghị mua, dự báo không tính cho kho nào, chỉ tính khi chạy Mọi kho. Kết quả nêu số khoản bị bỏ ra; ghi kho trên đơn, lệnh rồi chạy lại nếu muốn tính.
+- Đơn mua lập từ lần chạy này nhận về kho đó; Kho xuất NVL, Kho nhập TP của lệnh sản xuất điền sẵn kho đó, sửa được.
+! Đề nghị mua không có ô kho: lập đề nghị mua từ lần chạy riêng một kho rồi chạy lại kho đó thì hàng vẫn bị đề xuất lần nữa. Nên lập thẳng đơn mua.
+- Kho thiếu mà kho khác còn thừa: phần mềm vẫn đề xuất mua / sản xuất. Xem chuyển kho ở agent Tồn kho, đặt hàng ([[ai/agents]]) trước khi đặt.
 
 # Phần mềm tự kiểm tra
 - Đến ngày không trước Ngày tính; kỳ hoạch định tối đa 2 năm.

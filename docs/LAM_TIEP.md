@@ -97,7 +97,7 @@ Lưu ý:
   Sửa `Resources/scarlet-ai-runner.ps1`: giữ UTF-8 có BOM, tăng `$Version` cùng `AiCli.RunnerVersion`.
 - t299 (phân bổ, điều chỉnh tờ khai 01/GTGT 244 — đơn vị T299) → ui/erp-306-shot.js <cid T299> trước clean (lập bút toán thật, chụp lại thì clean + run)
 - **t009 chạy thẳng trên công ty 01** (lập, ghi sổ, tính lại giá xuất rồi xoá) và đang không đạt vì mặt hàng mẫu đã ngừng dùng: không chạy kèm khi hồi quy hàng loạt.
-- t317 (kho nhận trên đơn mua, kho xuất trên đơn bán 258, dải đủ hàng giao theo kho — đơn vị T317; chạy `python`; `run ui` đợi Enter) → ui/erp-323-shot.js <cid T317>
+- t317 (kho nhận trên đơn mua, kho xuất trên đơn bán 258, dải đủ hàng giao theo kho, hoạch định riêng một kho — đơn vị T317; chạy `python`; `run ui` đợi Enter) → ui/erp-323-shot.js <cid T317>; `run mrp` → ui/erp-324-shot.js <cid T317>
 - t316 (tồn tối thiểu theo kho 257 — đơn vị T316; chạy `python`; `run ui` đợi Enter) → ui/erp-322-shot.js <cid T316>
 - t315 (agent tồn kho, đặt hàng — đơn vị T315; chạy `python`; ngày tính theo hôm nay; `run ui` đợi Enter) → ui/erp-321-shot.js <cid T315>
 - t314 (chuyển lỗ TNDN, LD04 — đơn vị T314; chạy `python`). ui/erp-320-shot.js <cid T308> sau `t308.py run ui` (khai hệ số đơn vị tính)

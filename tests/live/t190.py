@@ -183,7 +183,7 @@ if step in ("run", "ui"):
     wh2 = call("POST", "/warehouses", {"code": "KHO2", "name": "Kho trong", "is_active": True})["id"]
     r5 = run(warehouse_ids=[wh2])
     st["runs"].append(r5["id"]); save()
-    check(float({x["item_code"]: x for x in r5["items"]}["BAN"]["on_hand"]) == 0, "chỉ tính tồn kho đã chọn")
+    check(all(float(x["on_hand"]) == float(x["demand"]) == 0 for x in r5["items"]) and any("Chưa ghi kho" in w and "đơn bán" in w for w in r5["warnings"]), "chọn kho trống: không tính tồn kho khác, đơn chưa ghi kho; có nêu ra")
 
     # 4) Chuyển lệnh dự kiến.
     rid = r["id"]

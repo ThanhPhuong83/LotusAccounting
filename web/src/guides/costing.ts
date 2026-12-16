@@ -188,7 +188,7 @@ Tính xem từ nay đến cuối kỳ kế hoạch cần mua gì, sản xuất g
 - Quyền: xem chứng từ để xem; lập / sửa chứng từ để chạy và lập chứng từ.
 
 # Chạy hoạch định
-1. Chọn Ngày tính, Đến ngày (mặc định 90 ngày), cách gộp ngày / tuần / tháng, kho tính tồn.
+1. Chọn Ngày tính, Đến ngày (mặc định 90 ngày), cách gộp ngày / tuần / tháng, kho (Mọi kho hoặc một kho).
 2. Chọn các tuỳ chọn: Tồn an toàn (giữ lại mức tồn tối thiểu), Dự báo, Trừ đơn bán khỏi dự báo, Tính đề nghị mua.
 3. Bấm Chạy MRP. Dòng đỏ là lệnh đã trễ: đáng ra phải đặt trước ngày tính.
 4. Bấm một dòng để xem thẻ Diễn biến tồn dự kiến: vì sao thiếu, thiếu từ ngày nào.
@@ -207,6 +207,13 @@ Dòng đã lập hiện số chứng từ ở cột Đã lập và không lập 
 - Không tính vào tồn: hàng kiểm tra không đạt, lô đang thu hồi có chặn; hàng chờ kiểm tuỳ theo Tuỳ chọn đơn vị.
 - Ngày đặt = ngày cần − thời gian mua / sản xuất. Sản phẩm có quy trình công nghệ thì ngày bắt đầu tính theo năng lực ở [[costing/operations]].
 - Nhà cung cấp, giá gợi ý: nhà cung cấp thường mua của mặt hàng, không có thì lần mua gần nhất; giá mua gần nhất, không có thì giá trong danh mục.
+
+# Hoạch định riêng một kho
+- Chọn một kho ở ô kho (mặc định Mọi kho). Chỉ tính: tồn của kho, đơn mua nhận về kho, đơn bán xuất ở kho, thành phẩm của lệnh sản xuất / gia công nhập kho đó, nguyên vật liệu của lệnh lấy ở kho đó.
+- Đơn, lệnh chưa ghi kho, đề nghị mua, dự báo không tính cho kho nào, chỉ tính khi chạy Mọi kho. Kết quả nêu số khoản bị bỏ ra; ghi kho trên đơn, lệnh rồi chạy lại nếu muốn tính.
+- Đơn mua lập từ lần chạy này nhận về kho đó; Kho xuất NVL, Kho nhập TP của lệnh sản xuất điền sẵn kho đó, sửa được.
+! Đề nghị mua không có ô kho: lập đề nghị mua từ lần chạy riêng một kho rồi chạy lại kho đó thì hàng vẫn bị đề xuất lần nữa. Nên lập thẳng đơn mua.
+- Kho thiếu mà kho khác còn thừa: phần mềm vẫn đề xuất mua / sản xuất. Xem chuyển kho ở agent Tồn kho, đặt hàng ([[ai/agents]]) trước khi đặt.
 
 # Phần mềm tự kiểm tra
 - Đến ngày không trước ngày tính, tối đa 2 năm.

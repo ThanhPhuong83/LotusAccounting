@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 16/12/2026 — Hoạch định riêng một kho (không đổi CSDL)
+- `MrpEndpoints.ComputeAsync`: chọn kho thì bỏ mọi luồng hàng có `MrpFlow.Warehouse` khác kho đó hoặc trống; trước đây luồng trống kho tính vào mọi lần chạy theo kho nên một đơn bị tính nhiều lần.
+- Khoản trống kho trong kỳ được đếm vào cảnh báo của lần chạy. Đề nghị mua, dự báo chưa có ô kho.
+- Màn MRP: đổi nhãn Tồn mọi kho thành Mọi kho, ghi kho của lần chạy, điền sẵn kho cho lệnh sản xuất.
+- Kiểm thử: t317 (thêm phần hoạch định theo kho; `run mrp` dừng ở phần này), ui/erp-324. Chạy lại các bài có hoạch định, lệnh sản xuất, gia công.
+
 ## 16/12/2026 — Dải Đủ hàng giao theo từng kho (không đổi CSDL)
 - `AtpFlow.Warehouse`, `AvailabilityEndpoints.Data.Of(mặt hàng, kho)`: cùng phép tính, lọc theo kho. Tính ở kho: tồn của kho (trừ hàng khoá kiểm tra, lô thu hồi), đơn mua nhận về kho, đơn bán xuất ở kho, lệnh sản xuất và gia công theo kho thành phẩm, kho NVL (`MrpFlow.Warehouse`), chứng từ kho ngày sau.
 - Đơn mua, đơn bán, lệnh sản xuất chưa ghi kho chỉ tính ở mức cả đơn vị. Dòng không ghi kho xuất giữ kết quả như trước.

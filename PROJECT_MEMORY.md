@@ -327,7 +327,8 @@ Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công n�
 - **MRP (147)**: kết quả lưu ảnh chụp (`mrp_runs.result` JSON) — không tự cập nhật khi chứng từ đổi; lệnh dự kiến "đã lập" chỉ theo `order_id` /
   `production_order_id` (FK set null). Tồn an toàn = `items.min_stock` (tuỳ chọn khi chạy). Định mức dùng `item_boms` hiện hành (không theo thời kỳ). Còn phải giao / nhận
   của đơn chỉ tính chứng từ ĐÃ GHI SỔ (khác màn đơn hàng — tính cả nháp). Thành phẩm báo hoàn thành coi là "chưa nhập kho" nếu tháng hoàn thành sau tháng tính giá
-  thành gần nhất (chưa tính lần nào: tháng ngày tính và tháng trước). Nguồn mới của MRP (vd đơn sản xuất ngoài…) thêm ở `MrpEndpoints.ComputeAsync`.
+  thành gần nhất (chưa tính lần nào: tháng ngày tính và tháng trước). Nguồn mới của MRP (vd đơn sản xuất ngoài…) thêm ở `MrpEndpoints.ComputeAsync`,
+  điền `MrpFlow.Warehouse`: chạy theo kho chỉ giữ luồng ghi đúng kho, luồng trống kho chỉ thuộc lần chạy mọi kho và phải nêu ở cảnh báo.
 - **Thông tin hỗ trợ (136)**: `support_settings` một dòng dùng chung mọi đơn vị (không có company_id); GET công khai (trang đăng nhập), PUT chỉ `is_admin`.
   Mặc định (137, 138): 1900 6868 (8h–17h30, T2–T6), https://huongdan.scarletsails.vn. Test live lưu rồi khôi phục giá trị đang có (không ghi đè số thật).
 - **Footer / phiên bản web**: số phiên bản lấy từ `web/package.json` qua `define` của Vite (`__APP_VERSION__`, khai báo ở `src/globals.d.ts`) — tăng version trong

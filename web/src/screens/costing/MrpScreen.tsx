@@ -30,7 +30,7 @@ type MrpLine = { date: string; kind: string; source: string; demand: number; sup
 type ItemSum = { item_id: number; item_code: string; item_name: string; unit: string; make: boolean; level: number; on_hand: number; safety_stock: number;
   demand: number; supply: number; planned: number; ending: number; planned_count: number; lead_time_days: number; lines: MrpLine[] };
 type RunDetail = { id: number; run_date: string; end_date: string; bucket: Bucket; note: string | null; created_at: string; created_by_name: string | null;
-  items: ItemSum[]; warnings: string[]; orders: Planned[] };
+  items: ItemSum[]; warnings: string[]; orders: Planned[]; options: { warehouse_ids: number[] | null } };
 type Pick = { on: boolean; qty: number | null; price: number | null; supplier: number | null };
 type Filter = 'open' | 'buy' | 'make' | 'all';
 
@@ -71,6 +71,9 @@ export function MrpScreen() {
   /** keep: nạp lại cùng lần chạy (sau khi lập chứng từ) — giữ lựa chọn / số đã sửa của các dòng chưa lập. */
   function show(d: RunDetail, keep = false) {
     setRun(d);
+    // Hoạch định riêng một kho: lệnh sản xuất lập ra ghi kho đó, để lần chạy sau còn tính vào kho.
+    const one = d.options.warehouse_ids?.length === 1 && ownWh.some((w) => w.value === String(d.options.warehouse_ids![0])) ? d.options.warehouse_ids[0] : null;
+    if (!keep) setMoWh({ out: one, into: one });
     setPick((prev) => Object.fromEntries(d.orders.map((o) => [o.id, keep && prev[o.id] && !converted(o) ? prev[o.id]
       : { on: false, qty: Number(o.quantity), price: o.unit_price === null ? null : Number(o.unit_price), supplier: o.supplier_id }])));
     setSelItem((s) => (s && d.items.some((i) => i.item_id === s) ? s : d.items[0]?.item_id ?? null));
@@ -193,8 +196,8 @@ export function MrpScreen() {
         <select className="inp tb-select" aria-label="Gộp kỳ" value={p.bucket} onChange={(e) => setP({ ...p, bucket: e.target.value as Bucket })}>
           {(Object.keys(BUCKET) as Bucket[]).map((b) => <option key={b} value={b}>{BUCKET[b]}</option>)}
         </select>
-        <select className="inp tb-select" aria-label="Kho tính tồn" value={p.warehouse ?? ''} onChange={(e) => setP({ ...p, warehouse: e.target.value ? Number(e.target.value) : null })}>
-          <option value="">Tồn mọi kho</option>
+        <select className="inp tb-select" aria-label="Kho hoạch định" title="Chọn một kho: chỉ tính tồn, đơn mua, đơn bán, lệnh sản xuất ghi kho đó" value={p.warehouse ?? ''} onChange={(e) => setP({ ...p, warehouse: e.target.value ? Number(e.target.value) : null })}>
+          <option value="">Mọi kho</option>
           {warehouses.filter((w) => w.is_active).map((w) => <option key={w.id} value={w.id}>{w.code} – {w.name}</option>)}
         </select>
         <label className="tb-field" title="Tồn tối thiểu của mặt hàng là tồn an toàn"><input type="checkbox" checked={p.safety} onChange={(e) => setP({ ...p, safety: e.target.checked })} /> Tồn an toàn</label>
@@ -248,7 +251,7 @@ export function MrpScreen() {
           </div>
           {run && (
             <div className="muted small pad">
-              Lần chạy #{run.id} lúc {new Date(run.created_at).toLocaleString('vi-VN')}{run.created_by_name ? ` · ${run.created_by_name}` : ''}: tồn tại ngày {fmtDate(run.run_date)},
+              Lần chạy #{run.id} lúc {new Date(run.created_at).toLocaleString('vi-VN')}{run.created_by_name ? ` · ${run.created_by_name}` : ''}: {run.options.warehouse_ids ? <b>riêng kho {run.options.warehouse_ids.map((id) => warehouses.find((w) => w.id === id)?.code ?? id).join(', ')}</b> : 'mọi kho'}, tồn tại ngày {fmtDate(run.run_date)},
               nhu cầu đến {fmtDate(run.end_date)} ({BUCKET[run.bucket].toLowerCase()}). Nhu cầu = đơn bán còn phải giao + dự báo + NVL còn phải xuất của lệnh sản xuất;
               nguồn = tồn kho + đơn mua còn phải nhận + đề nghị mua chưa đặt + thành phẩm còn phải làm. Ngày đặt / bắt đầu = ngày cần − thời gian mua / sản xuất.
               {run.warnings.map((w) => <div key={w} className="text-err">{w}</div>)}

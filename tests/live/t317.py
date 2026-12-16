@@ -2,7 +2,7 @@ import datetime, io, json, threading, time, os, subprocess, sys, urllib.request,
 sys.stdout.reconfigure(encoding="utf-8")
 
 # Thử live (258): kho nhận trên đơn mua, kho xuất trên đơn bán — ghi theo dòng, đổi được sau khi đã lập hoá đơn, tính vào mức tồn của kho, MRP theo kho, gợi ý đặt hàng và agent ghi kho nhận, tình hình đơn mua.
-# Chạy: python tests/live/t317.py run | clean (run ui: đợi Enter — ui/erp-323-shot.js). Hoá đơn mua từ hộp hoá đơn theo kho của đơn: t308.
+# Chạy: python tests/live/t317.py run | clean (run ui: đợi Enter — ui/erp-323-shot.js; run mrp: dừng ở phần hoạch định theo kho — ui/erp-324-shot.js). Hoá đơn mua từ hộp hoá đơn theo kho của đơn: t308.
 B = "http://localhost:5190/api"
 H = {"X-Company-Id": "1"}
 SP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state317.json")
@@ -207,6 +207,24 @@ if step == "run":
     check(L(w2) == [("A", code1, 5, -7, 15), ("A", None, 7, -7, 15)], f"kho 1 đã hứa giao 25: chỉ chuyển đi được 60 − 25 − 30 = 5 ({L(w2)})")
     dem = lambda r: float(next((x["demand"] for x in r["items"] if x["item_id"] == a), 0))
     check((dem(mrp(None)), dem(mrp([w2])), dem(mrp([w1]))) == (40, 15, 25), "MRP theo kho: đơn bán xuất kho khác không tính")
+    # Lệnh sản xuất theo kho của lệnh; khoản chưa ghi kho chỉ tính khi chạy mọi kho, kết quả nêu ra
+    full = lambda wh, **k: call("POST", "/mrp/runs", {"bucket": "day", "use_safety_stock": True, "include_forecasts": True, "consume_forecasts": False, "include_requests": True, "warehouse_ids": wh, **k})
+    fig = lambda r, i: next(((float(x["demand"]), float(x["supply"])) for x in r["items"] if x["item_id"] == i), (0, 0))
+    call("PUT", f"/boms/{a}", {"lines": [{"material_id": b, "quantity": 2, "loss_rate": 0, "note": None}]})
+    mk = lambda wo, wi, q: call("POST", "/production-orders", {"code": None, "order_date": day(0), "due_date": day(3), "job_id": None, "warehouse_id": wo, "finished_warehouse_id": wi, "description": None, "lines": [{"item_id": a, "quantity": q, "note": None}]})["id"]
+    m1 = mk(w3, w2, 7); rs = [full(x) for x in (None, [w1], [w2], [w3])]
+    check([fig(x, a)[1] for x in rs] == [7, 0, 7, 0], f"thành phẩm của lệnh: chỉ kho thành phẩm ({[fig(x, a) for x in rs]})")
+    check([fig(x, b)[0] for x in rs] == [4 + 14, 0, 2 * 5, 4 + 14], f"vật tư của lệnh: chỉ kho vật tư; cửa hàng 1 chỉ có vật tư cho 5 A dự kiến làm thêm (tồn an toàn) ({[fig(x, b) for x in rs]})")
+    check(all(not any("Chưa ghi kho" in w for w in x["warnings"]) for x in rs), "mọi đơn, lệnh có kho: không cảnh báo")
+    m2 = mk(None, None, 3); n0 = po(kh, [(a, 2, None)], kind="SO")["id"]; q0 = po(n1, [(a, 6, None)])["id"]; nv = call("POST", "/partners", {"code": "NV", "name": "Nhan vien", "is_customer": False, "is_supplier": False, "is_employee": True, "is_active": True})["id"]; po(nv, [(a, 9, None)], kind="PR")
+    sql(f"insert into mrp_forecasts(company_id, item_id, need_date, quantity) values ({cid}, {a}, '{day(4)}', 5)")
+    r0, r2 = full(None), full([w2]); msg = next((w for w in r2["warnings"] if "Chưa ghi kho" in w), "")
+    check(fig(r2, a) == fig(rs[2], a) and fig(r0, a)[0] == fig(rs[0], a)[0] + 2 + 5 and fig(r0, a)[1] == 7 + 3 + 6 + 9, f"chưa ghi kho: không tính vào kho, vẫn tính khi chạy mọi kho ({fig(r2, a)}, {fig(r0, a)})")
+    check(all(t in msg for t in ("1 đơn bán", "1 đơn mua", "1 đề nghị mua", "1 mặt hàng có dự báo", "1 lệnh sản xuất chưa ghi kho vật tư", "1 lệnh sản xuất chưa ghi kho thành phẩm")) and not any("Chưa ghi kho" in w for w in r0["warnings"]), f"nêu khoản bị bỏ ra ({msg})")
+    if len(sys.argv) <= 2 or sys.argv[2] != "mrp":
+        sql(f"delete from production_orders where id in ({m1}, {m2}); delete from mrp_forecasts where company_id = {cid}; delete from orders where company_id = {cid} and id in ({n0}, {q0}) or company_id = {cid} and kind = 'PR'"); call("PUT", f"/boms/{a}", {"lines": []})
+    else:
+        print("CID", cid, "— Enter để kết thúc", flush=True); sys.stdin.readline(); sys.exit()
     ol = {l["item_code"]: l["id"] for l in call("GET", f"/orders/{s1}")["lines"]}
     tv("HD", day(0), kh, [(a, 8, 2000, {"order_line_id": ol["A"], "warehouse_id": w2})]); run(); xs = items()
     check(L(w2)[0][3:] == (-7, 7) and sum(x[2] for x in L(w2)) == 12, "giao 8: còn giữ 7 cho khách")
@@ -231,7 +249,7 @@ elif step == "clean":
     if st.get("role"): print(sql(f"delete from roles where id = {st['role']}"))
     cid = st.get("cid")
     if cid:
-        print(sql(f"delete from agent_items where company_id = {cid}; delete from stock_entries where company_id = {cid}; delete from mrp_runs where company_id = {cid}; delete from vouchers where company_id = {cid}; delete from orders where company_id = {cid}; "
+        print(sql(f"delete from agent_items where company_id = {cid}; delete from stock_entries where company_id = {cid}; delete from mrp_runs where company_id = {cid}; delete from mrp_forecasts where company_id = {cid}; delete from production_orders where company_id = {cid}; delete from vouchers where company_id = {cid}; delete from orders where company_id = {cid}; "
                   f"delete from items where company_id = {cid}; delete from partners where company_id = {cid}; delete from warehouses where company_id = {cid}; delete from audit_log where company_id = {cid}; delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"), sql("select sum(debit)||'/'||count(*) from ledger_entries"), sql("select count(*) from users"))
     if (not cid or sql(f"select count(*) from companies where id = {cid}") == "0") and os.path.exists(SP):

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 16/12/2026 — Hoạch định nhu cầu riêng một kho
+- Chọn một kho khi chạy MRP: chỉ tính tồn, đơn mua, đơn bán của kho đó, thành phẩm của lệnh sản xuất, gia công nhập kho đó và vật tư lấy ở kho đó.
+- Đơn, lệnh chưa ghi kho, đề nghị mua, dự báo chỉ tính khi chạy Mọi kho (trước đây bị tính vào mọi kho được chọn). Kết quả nêu số khoản bị bỏ ra.
+- Lập lệnh sản xuất từ lần chạy riêng một kho: kho xuất NVL, kho nhập thành phẩm điền sẵn kho đó.
+
 ## 16/12/2026 — Dải Đủ hàng giao xét theo từng kho
 - Dòng đơn đặt hàng có ghi Kho xuất được xét hai mức: cả đơn vị và riêng kho đó. Cả đơn vị đủ mà kho xuất thiếu thì dải báo cần chuyển hàng về kho; bấm vào để xem diễn biến tồn của kho.
 - Khả năng đáp ứng đơn bán có cột Kho xuất, Thiếu ở kho xuất và trạng thái Cần chuyển kho; Việc cần làm nhắc cả các dòng này.

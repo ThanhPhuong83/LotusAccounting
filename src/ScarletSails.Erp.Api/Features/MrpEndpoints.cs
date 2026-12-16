@@ -7,7 +7,7 @@ namespace ScarletSails.Erp.Api.Features;
 
 /// <param name="Date">Ngày tính (tồn kho đến hết ngày này); mặc định hôm nay.</param>
 /// <param name="To">Hết kỳ hoạch định: nhu cầu / nguồn sau ngày này bỏ qua; mặc định ngày tính + 90 ngày.</param>
-/// <param name="WarehouseIds">Kho tính tồn; trống = mọi kho.</param>
+/// <param name="WarehouseIds">Kho hoạch định: tồn, đơn, lệnh ghi các kho này; trống = mọi kho (gồm cả đơn, lệnh chưa ghi kho).</param>
 public sealed record MrpRunInput(DateTime? Date, DateTime? To, string? Bucket, bool UseSafetyStock = true, bool IncludeForecasts = true,
     bool ConsumeForecasts = true, bool IncludeRequests = true, int[]? WarehouseIds = null, string? Note = null);
 public sealed record MrpConvertLine(int Id, decimal? Quantity, int? SupplierId, decimal? UnitPrice);
@@ -302,18 +302,16 @@ public static class MrpEndpoints
     {
         var p = new { companyId, start, end, wh };
         // Đơn bán còn phải giao / đơn mua còn phải nhận (chứng từ đã ghi sổ gắn dòng đơn; dòng hoá đơn lập từ phiếu giao không tính lại).
-        var orderFlows = (await conn.QueryAsync<MrpFlow>("""
-            select x."ItemId", x."Date", x."Quantity", x."Kind", x."Source" from (
-                select ol.item_id as "ItemId", coalesce(o.delivery_date, o.order_date)::timestamp as "Date",
+        var orderFlows = (await conn.QueryAsync<(int ItemId, DateTime Date, decimal Quantity, string Kind, string Source, int? Wh)>("""
+            select x."ItemId", x."Date", x."Quantity", x."Kind", x."Source", x.warehouse_id from (
+                select ol.item_id as "ItemId", ol.warehouse_id, coalesce(o.delivery_date, o.order_date)::timestamp as "Date",
                        ol.quantity - coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
                                                where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0) as "Quantity",
                        o.kind::text as "Kind", (case o.kind when 'SO' then 'Đơn bán ' else 'Đơn mua ' end) || o.order_no || ' · ' || p.code as "Source"
                 from orders o join order_lines ol on ol.order_id = o.id join items i on i.id = ol.item_id join partners p on p.id = o.partner_id
                 where o.company_id = @companyId and o.status = 'open' and o.kind in ('SO', 'PO') and i.item_type <> 'service'
-                  -- Tính theo một số kho: bỏ đơn mua nhận về kho khác, đơn bán xuất ở kho khác.
-                  and (@wh::int[] is null or ol.warehouse_id is null or ol.warehouse_id = any(@wh))
             ) x where x."Quantity" > 0
-            """, p, tx)).ToList();
+            """, p, tx)).Select(x => new MrpFlow(x.ItemId, x.Date, x.Quantity, x.Kind, x.Source) { Warehouse = x.Wh }).ToList();
         var sales = orderFlows.Where(f => f.Kind == "SO").ToList();
         var supplies = orderFlows.Where(f => f.Kind == "PO").ToList();
         var demands = new List<MrpFlow>(sales);
@@ -344,6 +342,20 @@ public static class MrpEndpoints
                 from mrp_forecasts f where f.company_id = @companyId and f.need_date between @start::date and @end::date
                 """, p, tx)).ToList();
             demands.AddRange(i.ConsumeForecasts ? Mrp.ConsumeForecast(fc, sales) : fc);
+        }
+
+        // Hoạch định riêng một số kho: chỉ tính đơn, lệnh ghi các kho đó. Khoản chưa ghi kho (đề nghị mua, dự báo không có ô kho) chỉ thuộc lần chạy mọi kho — nêu ra để không đặt thiếu.
+        var warnings = new List<string>();
+        if (wh is not null)
+        {
+            var none = new[] { (Flows: demands, Names: new[] { ("SO", "đơn bán"), ("FC", "mặt hàng có dự báo"), ("MO", "lệnh sản xuất chưa ghi kho vật tư") }),
+                               (Flows: supplies, Names: new[] { ("PO", "đơn mua"), ("PR", "đề nghị mua"), ("MO", "lệnh sản xuất chưa ghi kho thành phẩm"), ("WIP", "mặt hàng đã báo hoàn thành chưa nhập kho") }) }
+                .SelectMany(x => x.Names.Select(n => (Name: n.Item2, Count: x.Flows.Where(f => f.Kind == n.Item1 && f.Warehouse is null && f.Date <= end)
+                    .Select(f => n.Item1 is "FC" or "WIP" ? f.ItemId.ToString() : f.Source).Distinct().Count()))).Where(x => x.Count > 0).ToList();
+            if (none.Count > 0) warnings.Add($"Chưa ghi kho nên không tính vào kho đang chọn, chỉ tính khi chạy Mọi kho: {string.Join(", ", none.Select(x => $"{x.Count} {x.Name}"))}.");
+            bool Out(MrpFlow f) => f.Warehouse is not int w || !wh.Contains(w);
+            demands.RemoveAll(Out);
+            supplies.RemoveAll(Out);
         }
 
         // Chứng từ kho ghi sổ với ngày sau ngày tính.
@@ -401,7 +413,6 @@ public static class MrpEndpoints
         // Sản xuất có quy trình công nghệ (162): ngày bắt đầu lập lịch lùi theo công đoạn / lịch năng lực thay cho số ngày sản xuất cố định.
         var release = await RoutingStore.MrpReleaseAsync(conn, tx, companyId);
         var result = Mrp.Run(start, end, bucket, items, bom, demands, supplies, release);
-        var warnings = new List<string>();
         var noBom = result.Orders.Where(o => o.Make && !rows.First(r => r.Id == o.ItemId).HasBom).Select(o => items[o.ItemId].Code).Distinct().ToList();
         if (noBom.Count > 0) warnings.Add($"Sản xuất nhưng chưa khai định mức NVL (không tính được NVL cần): {string.Join(", ", noBom)}.");
         var late = result.Orders.Count(o => o.Late);
