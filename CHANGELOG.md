@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 17/12/2026 — Công suất bình thường theo phân xưởng, từng tháng
+- Khai công suất bình thường cho từng **phân xưởng** (vụ việc chi phí chung của phân xưởng + các trung tâm công việc), bên cạnh cả đơn vị và từng nhà máy. Giờ thực tế lấy từ báo cáo công đoạn tại các trung tâm đó.
+- Khai **công suất riêng từng tháng** (Tết, nghỉ lễ, mùa vụ); nút gợi ý theo lịch làm việc của trung tâm.
+- Chi phí **máy thi công cố định (TK 623)** khai được là chi phí cố định; phần vượt mức ghi giá vốn khi tính giá thành.
+
 ## 17/12/2026 — Đo kiểm tại trạm xưởng
 - Quy trình công nghệ có cột **Đo tại trạm**: chọn kế hoạch đo, đo sản phẩm đầu, đo định kỳ mỗi bao nhiêu phút, đo khi kết thúc lượt.
 - Công nhân đo ngay trên máy tính bảng: nhập từng giá trị (ô đỏ khi ngoài yêu cầu), biết ngay đạt hay không và cảnh báo khi số đo vượt giới hạn kiểm soát. Trạm nhắc khi đến hạn đo định kỳ.

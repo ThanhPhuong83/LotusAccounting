@@ -22,6 +22,10 @@ public static class AbnormalCost
     public static decimal Idle(decimal fixedCost, decimal actual, decimal normal)
         => normal <= 0 || actual >= normal ? 0 : Share(fixedCost, normal - Math.Max(0, actual), normal);
 
+    /// <summary>Công suất bình thường của tháng: số riêng của tháng nếu có khai (286), không thì số chung.</summary>
+    public static decimal HoursFor(decimal baseHours, IReadOnlyDictionary<(int Year, int Month), decimal>? months, int year, int month)
+        => months is not null && months.TryGetValue((year, month), out var h) ? h : baseHours;
+
     /// <summary>TK chi phí thuộc danh sách khai là cố định (khai TK cha thì gồm mọi TK con).</summary>
     public static bool IsFixed(string account, IEnumerable<string> fixedAccounts) => fixedAccounts.Any(f => account.StartsWith(f, StringComparison.Ordinal));
 }

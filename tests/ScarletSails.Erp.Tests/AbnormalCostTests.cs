@@ -33,4 +33,30 @@ public class AbnormalCostTests
         Assert.True(AbnormalCost.IsFixed("62741", ["6274"]));
         Assert.False(AbnormalCost.IsFixed("6278", ["6274"]));
     }
+
+    [Fact]
+    public void Capacity_by_month()
+    {
+        var months = new Dictionary<(int, int), decimal> { [(2027, 2)] = 300m };
+        Assert.Equal(300m, AbnormalCost.HoursFor(500m, months, 2027, 2));
+        Assert.Equal(500m, AbnormalCost.HoursFor(500m, months, 2027, 3));
+        Assert.Equal(500m, AbnormalCost.HoursFor(500m, months, 2026, 2));
+        Assert.Equal(500m, AbnormalCost.HoursFor(500m, null, 2027, 2));
+        // Tháng 2 công suất thấp hơn (Tết): cùng 200 giờ thực tế thì phần không phân bổ nhỏ hơn.
+        Assert.Equal(60_000m, AbnormalCost.Idle(100_000m, 200m, AbnormalCost.HoursFor(500m, months, 2027, 3)));
+        Assert.Equal(33_333m, AbnormalCost.Idle(100_000m, 200m, AbnormalCost.HoursFor(500m, months, 2027, 2)));
+    }
+
+    [Fact]
+    public void Planned_capacity_ignores_downtime()
+    {
+        var mon = new DateTime(2027, 3, 1);   // thứ hai
+        var cal = new WorkCalendar(new WorkCenterSpec(1, "T1", 2, 8, 2, 90, "1111100", 0), [mon.AddDays(1)],
+            new Dictionary<DateTime, decimal> { [mon.AddDays(2)] = 10m }, [new Downtime(mon.AddHours(8), mon.AddHours(12))]);
+        Assert.Equal(28.8m, cal.PlannedCapacity(mon));             // 2 máy × 8 giờ × 2 ca × 90 %, không trừ 4 giờ bảo trì
+        Assert.True(cal.Capacity(mon) < 28.8m);
+        Assert.Equal(0m, cal.PlannedCapacity(mon.AddDays(1)));      // ngày lễ
+        Assert.Equal(10m, cal.PlannedCapacity(mon.AddDays(2)));     // ngày ngoại lệ
+        Assert.Equal(0m, cal.PlannedCapacity(mon.AddDays(5)));      // thứ bảy nghỉ
+    }
 }

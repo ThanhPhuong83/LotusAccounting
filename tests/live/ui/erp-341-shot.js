@@ -36,7 +36,7 @@ const E = process.env.WEB || 'http://localhost:5180';
 
     // Huỷ để tính lại: gợi ý
     await p.getByRole('button', { name: 'Huỷ để tính lại' }).click(); await p.waitForTimeout(500); await dlg().locator('.btn-danger, .btn-primary').last().click(); await p.waitForTimeout(2500);
-    say(/vượt 3 giờ/.test(await text('costing-abnormal')) && /bình thường 20/.test(await text('costing-abnormal')), 'chưa tính: thẻ nêu căn cứ giờ công, công suất');
+    say(/vượt 3 giờ/.test(await text('costing-abnormal')) && /bình thường (tháng \d+\/\d+ )?20/.test(await text('costing-abnormal')), 'chưa tính: thẻ nêu căn cứ giờ công, công suất');
     await id('ab-suggest').click(); await p.waitForTimeout(2000);
     say(/Trừ: nhân công, chi phí chung vượt mức/.test(await body()) && /6[.,]500[.,]000/.test(await text('costing-abnormal-total')), 'lấy theo gợi ý: trừ 6.500.000 khỏi giá thành'); await shot('goi-y');
     const reason = id('ab-table').locator('tbody tr').first().locator('input').last(); await reason.fill(''); await p.waitForTimeout(1200);
@@ -45,7 +45,7 @@ const E = process.env.WEB || 'http://localhost:5180';
     // Hộp công suất bình thường
     await id('ab-settings').click(); await p.waitForTimeout(1200); say(await id('cap-accounts').locator('input:checked').count() === 1 && (await id('cap-rows').locator('tbody input').first().inputValue()).startsWith('20'), 'hộp công suất: 6274 cố định, 20 giờ máy'); await shot('cong-suat');
     await id('cap-add').click(); await p.waitForTimeout(300); await id('cap-save').click(); await p.waitForTimeout(800); say(/một công suất|lớn hơn 0/.test(await text('cap-err')), 'thêm dòng trùng phạm vi, chưa có giờ: báo lỗi');
-    await id('cap-rows').locator('tbody tr').last().locator('button').click(); await id('cap-save').click(); await p.waitForTimeout(1500); say(await p.locator('.dlg').count() === 0, 'lưu lại công suất');
+    await id('cap-rows').locator('tbody tr').last().getByRole('button', { name: 'Bỏ dòng' }).click(); await id('cap-save').click(); await p.waitForTimeout(1500); say(await p.locator('.dlg').count() === 0, 'lưu lại công suất');
 
     // Tính lại
     await p.getByRole('button', { name: /Tính giá thành và nhập kho/ }).click(); await p.waitForTimeout(3500); say(/chi phí vượt mức/.test(await body()), 'tính giá thành: có chứng từ chi phí vượt mức');

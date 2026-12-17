@@ -60,11 +60,15 @@ Ví dụ: lệnh định mức 100 kg thép, mức chấp nhận 5%, thực xu�
 
 # Nhân công, chi phí chung trên mức bình thường
 1. Nhân công: khai Giờ công vượt giờ chuẩn còn coi là bình thường (%) ở [[sys/settings]]. Giờ chuẩn tính từ quy trình công nghệ và số đã báo ở [[costing/operations]]; giờ làm lại không có giờ chuẩn.
-2. Chi phí chung cố định: bấm Công suất bình thường trên thẻ, đánh dấu TK 627 cố định (khấu hao, thuê xưởng…), khai số giờ máy hoặc giờ công một tháng của cả đơn vị hoặc từng nhà máy.
-3. Thẻ nêu từng khoản 622, 627 cố định của tháng, căn cứ và số tiền gợi ý. Bấm Lấy theo gợi ý, sửa số nếu cần, ghi Lý do.
+2. Chi phí chung cố định: bấm Công suất bình thường trên thẻ, đánh dấu TK 627 cố định (khấu hao, thuê xưởng…) và TK 623 cố định nếu có máy thi công. Thêm dòng công suất, chọn Áp cho:
+   - Cả đơn vị, hoặc Nhà máy (khi bật nhiều nhà máy): giờ thực tế là mọi báo cáo công đoạn của đơn vị / nhà máy.
+   - Phân xưởng: chọn vụ việc tập hợp chi phí chung của phân xưởng (TK 627 của phân xưởng ghi vụ việc này) và các trung tâm công việc thuộc phân xưởng; giờ thực tế là báo cáo công đoạn tại các trung tâm đó. Mỗi trung tâm thuộc một phân xưởng.
+   Ghi Giờ một tháng (giờ máy hoặc giờ công). Tháng có số ngày làm khác (Tết, nghỉ lễ, mùa vụ): bấm Khai từng tháng, ghi số riêng; bấm Gợi ý theo lịch trung tâm để lấy giờ năng lực theo ngày làm việc, ngày lễ, ngày ngoại lệ đã khai ở [[costing/operations]] (chưa trừ bảo trì — nên trừ thời gian bảo trì theo kế hoạch), rồi Lấy cả năm theo gợi ý và sửa. Tháng để trống dùng số chung.
+3. Thẻ nêu từng khoản 622, 627 / 623 cố định của tháng, căn cứ (phạm vi, giờ thực tế, công suất của tháng) và số tiền gợi ý. Chi phí ghi vụ việc của phân xưởng so với phân xưởng; ghi vụ việc chung của nhà máy so với nhà máy; còn lại so với cả đơn vị. TK 623 chỉ có gợi ý khi so với phân xưởng (giờ máy thi công chưa theo dõi trong phần mềm), không thì kế toán tự ghi số tiền theo nhật trình máy. Bấm Lấy theo gợi ý, sửa số nếu cần, ghi Lý do.
 4. Để trống số tiền thì cả khoản vào giá thành. Không khai gì thì giá thành tính như trước.
 
 Ví dụ: khấu hao, thuê xưởng 100 triệu, công suất bình thường 1.000 giờ máy, tháng này chạy 800 giờ. Giá thành nhận 80 triệu, giá vốn nhận 20 triệu.
+Ví dụ theo tháng: công suất chung 1.000 giờ, tháng 2 (Tết) khai riêng 600 giờ; tháng 2 chạy 600 giờ thì không có phần ghi giá vốn.
 Ví dụ nhân công: giờ chuẩn 10, thực tế 15, mức cho phép 20% (12 giờ). Vượt 3 giờ, gợi ý 3/15 chi phí 622 của vụ việc đó.
 
 # Thu hồi phụ phẩm, phế liệu

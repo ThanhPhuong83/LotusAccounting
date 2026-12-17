@@ -49,6 +49,14 @@ public sealed class WorkCalendar
         return Math.Max(0, NormalDaily - down);
     }
 
+    /// <summary>Giờ năng lực theo kế hoạch của ngày (ngoại lệ, ngày làm việc), không trừ dừng máy — gợi ý công suất bình thường (286).</summary>
+    public decimal PlannedCapacity(DateTime d)
+    {
+        d = d.Date;
+        if (_exceptions.TryGetValue(d, out var h)) return h;
+        return IsWorkDay(d) ? NormalDaily : 0;
+    }
+
     /// <summary>Giờ máy một công đoạn dùng <paramref name="machines"/> máy làm được trong ngày (tỷ lệ năng lực ngày theo số máy).</summary>
     public decimal Rate(DateTime d, int machines) => Capacity(d) * Math.Min(Math.Max(1, machines), Spec.Units) / Spec.Units;
 

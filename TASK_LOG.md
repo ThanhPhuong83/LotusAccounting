@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 17/12/2026 — Công suất bình thường theo phân xưởng, từng tháng; TK 623 (286)
+- Căn cứ: VAS 02 đoạn 08 (chi phí sản xuất chung cố định phân bổ theo công suất bình thường của máy móc; thấp hơn thì phần không phân bổ ghi chi phí trong kỳ), TT 99/2025 (Nợ 632 / Có 627, 623 phần cố định vượt mức bình thường); TK 627 theo dõi chi tiết theo phân xưởng theo thông lệ. Hệ thống ERP phổ biến khai công suất theo trung tâm chi phí, loại hoạt động và từng kỳ, chỉ phần cố định tính theo công suất.
+- CSDL: `286_capacity_centers_months.sql` — `normal_capacities.job_id` (phân xưởng), `normal_capacity_centers`, `normal_capacity_months`; TK 623 nhận là chi phí cố định.
+- `AbnormalCostStore`: giờ thực tế theo trung tâm (công đoạn của lệnh); chi phí cố định ghi vụ việc của phân xưởng → so với phân xưởng, vụ việc chung của nhà máy → nhà máy, còn lại → cả đơn vị; công suất của tháng `AbnormalCost.HoursFor`; TK 623 chỉ gợi ý khi có phân xưởng (không có nhật trình máy thi công). `GET /costing/capacity/calendar` gợi ý giờ năng lực từng tháng theo lịch trung tâm (`WorkCalendar.PlannedCapacity`, không trừ dừng máy).
+- Web: hộp Công suất bình thường (áp cho Cả đơn vị / Nhà máy / Phân xưởng — vụ việc + trung tâm; Khai từng tháng có Gợi ý theo lịch trung tâm, Lấy cả năm theo gợi ý; TK 623); thẻ hiện công suất của tháng theo phân xưởng. Hướng dẫn costing/run.
+- Kiểm thử: AbnormalCostTests thêm 2 bài, .NET 1.942 bài; t339 (kiểm đầu vào, gợi ý theo phân xưởng / tháng riêng / cả đơn vị, 623, lịch trung tâm kể cả ngày ngoại lệ, tính giá thành Nợ 632 / Có 623, 6274, huỷ); ui/erp-349; hồi quy t331 (+ ui/erp-341, sửa kỳ vọng theo chữ mới), t336, t205, t330.
+
 ## 17/12/2026 — Đo kiểm tại trạm xưởng (285)
 - Căn cứ: hệ thống điều hành sản xuất phổ biến — thu số liệu tại công đoạn khi bắt đầu, khi kết thúc hoặc bất kỳ lúc nào, công nhân nhập trên màn trạm theo cỡ nhóm con của biểu đồ X̄-R; nhắc đo theo đầu việc, chu kỳ thời gian, thay khuôn / dao; tần suất theo kế hoạch kiểm soát, biểu đồ SPC tại trạm. Thực hành kiểm tra trong quá trình: kiểm sản phẩm đầu là bước chặn, thay khuôn / gá thì kiểm lại; bản ghi tự kiểm có giờ, giá trị đo, đạt / không, người đo.
 - CSDL: `285_station_samples.sql` — `routing_operations.sample_plan_id`, `sample_first`, `sample_minutes`, `sample_at_finish`; `qc_station_samples` (+ `_results`, `_values`; số phiếu DTyyMM-nnnn, client_id chống ghi trùng khi gửi bù); `qc_spc_signals.sample_id`.
