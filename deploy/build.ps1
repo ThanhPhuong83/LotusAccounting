@@ -34,7 +34,7 @@ Pop-Location
 Copy-Item -Recurse web/dist (Join-Path $pkg "web")
 
 New-Item -ItemType Directory -Force -Path (Join-Path $pkg "deploy") | Out-Null
-foreach ($f in "install.sh", "backup-db.sh", "restore-db.sh", "scarletsails-erp.service", "nginx-erp.conf", "erp.env.example", "README.md") {
+foreach ($f in "install.sh", "backup-db.sh", "restore-db.sh", "restore-drill.sh", "scarletsails-erp.service", "nginx-erp.conf", "erp.env.example", "README.md") {
     # Tệp chạy trên Linux: đổi xuống dòng về LF.
     $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $f)) -replace "`r`n", "`n"
     [IO.File]::WriteAllText((Join-Path $pkg "deploy/$f"), $text, (New-Object Text.UTF8Encoding $false))

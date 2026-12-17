@@ -1,5 +1,8 @@
 # TASK LOG
 
+## 17/12/2026 — Đóng gói cập nhật máy chủ
+- `deploy/build.ps1` thêm `restore-drill.sh` vào gói (install.sh cần tệp này, thiếu thì dừng). Máy chủ có cả PostgreSQL 16 và 17: kịch bản cập nhật gọi thẳng công cụ bản 17.
+
 ## 17/12/2026 — Hoạch định theo lịch công đoạn, phụ phẩm là nguồn
 - Không đổi CSDL. `MrpFlow.Due` (ngày ghi trên lệnh, `Date` là ngày xong theo lịch), `MrpOptions.Byproducts`, `MrpResult.Slips`; loại nguồn mới `BY`, `BYP`.
 - `Mrp.Run`: lệnh hẹn đúng ngày mà lịch trễ vẫn phục vụ nhu cầu, không đề xuất thêm; lệnh dự kiến sinh phụ phẩm vào ngày xong; phụ phẩm tạo vòng lặp với định mức thì bỏ. Nhắc điều chỉnh so với ngày ghi trên lệnh.
