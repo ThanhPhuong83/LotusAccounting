@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 17/12/2026 — Điều hành xưởng đợt 1 (274)
+- CSDL: `274_shopfloor.sql` — `company_settings.shopfloor`; `shopfloor_workers` (PIN băm, khoá khi sai), `shopfloor_stations` (trạm tại máy, màn hình tổng xưởng; mã trạm băm), `shopfloor_logins`, `shopfloor_runs` + `shopfloor_run_events`, `downtime_reasons`, `shopfloor_downtimes`, `shopfloor_andon`, `shopfloor_shifts` + `shopfloor_shift_centers`, `production_report_workers`.
+- `Domain/Oee.cs` (ISO 22400-2: ca qua nửa đêm, khoảng chạy bỏ tạm dừng, giờ công từng người theo thời gian có mặt); `ShopfloorStore`; `StationEndpoints` (`/station`, xác thực bằng header mã trạm, mọi thao tác có `client_id` để gửi bù không trùng); `ShopfloorEndpoints` (`/shopfloor`: bật tắt, công nhân, trạm, lý do, ca, tình hình, andon, dừng máy, OEE, phiếu công đoạn QR); `OpTicketPrint`.
+- Báo cáo công đoạn: thân endpoint tách thành `RoutingEndpoints.CreateReportAsync` dùng chung cho văn phòng và trạm. Việc cần làm: andon chờ quá 10 phút, dừng máy chưa lý do. Tắt tính năng ẩn hai màn, chặn trạm.
+- OEE: ca không có hoạt động ở trạm không tính thời gian có kế hoạch; dòng gộp có trạm chưa có ca thì khả dụng, OEE chỉ tính phần có ca; chạy dưới 1 phút không tính hiệu suất.
+- Web: màn hình tại trạm `/#/xuong` (`xuong/StationApp.tsx`, hàng đợi khi mất mạng, màn hình tổng xưởng cho TV); `ShopfloorScreen`, `OeeScreen`; nút In phiếu công đoạn ở Lệnh sản xuất; ô bật ở Phân hệ sử dụng. Hướng dẫn hai màn mới, hai màn đổi.
+- Kiểm thử: OeeTests (5), .NET 1.878 bài; t332, ui/erp-342; hồi quy t319 (sửa kỳ vọng màn ẩn mặc định), t326–t331, t162, t304; guides-check 377/377.
+
 ## 17/12/2026 — Đề xuất điều hành xưởng (MES)
 - `docs/DE_XUAT_MES.md`: chung hệ thống, giao diện xưởng riêng; ba đợt (màn hình tại máy, dừng máy, andon, OEE; sản lượng sang HRM, bảo trì, khuôn; lấy số liệu từ máy). Chờ duyệt. Chưa sửa mã.
 

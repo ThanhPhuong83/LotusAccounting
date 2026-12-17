@@ -17,6 +17,8 @@ export function ModulesScreen() {
   const plants = usePlants();
   const [toll, setToll] = useState(false);
   useEffect(() => { get<{ enabled: boolean }>('/toll-orders/settings').then((r) => setToll(r.enabled), () => undefined); }, []);
+  const [floor, setFloor] = useState(false);
+  useEffect(() => { get<{ enabled: boolean }>('/shopfloor/settings').then((r) => setFloor(r.enabled), () => undefined); }, []);
   const load = () => get<Data>('/system/modules').then((x) => { setD(x); setOn(x.modules.filter((m) => m.enabled).map((m) => m.code)); }, (e) => toast(errorText(e), 'error'));
   useEffect(() => { void load(); }, []);
   if (!d) return <Empty text="Đang tải…" />;
@@ -70,6 +72,16 @@ export function ModulesScreen() {
       await put('/toll-orders/settings', { enabled });
       setToll(enabled);
       toast(enabled ? 'Đã bật nhận gia công. Mở ở Giá thành › Nhận gia công.' : 'Đã tắt nhận gia công.');
+      window.dispatchEvent(new Event(MODULES_CHANGED));
+    } catch (e) { toast(errorText(e), 'error'); } finally { setBusy(false); }
+  }
+
+  async function shopfloor(enabled: boolean) {
+    setBusy(true);
+    try {
+      await put('/shopfloor/settings', { enabled });
+      setFloor(enabled);
+      toast(enabled ? 'Đã bật điều hành xưởng. Mở ở Giá thành › Điều hành xưởng.' : 'Đã tắt điều hành xưởng.');
       window.dispatchEvent(new Event(MODULES_CHANGED));
     } catch (e) { toast(errorText(e), 'error'); } finally { setBusy(false); }
   }
@@ -128,6 +140,10 @@ export function ModulesScreen() {
             <label className={'fld-check mod-row' + (toll ? ' is-on' : '')}>
               <input type="checkbox" checked={toll} disabled={busy} onChange={(e) => void tollOrders(e.target.checked)} data-testid="mod-toll" />
               <span><b>Nhận gia công cho khách</b><small className="muted">Khách giao vật tư, đơn vị làm và thu tiền công: sổ vật tư của khách tách khỏi tồn kho, hoá đơn tiền công, quyết toán vật tư. Chiều ngược lại, thuê ngoài gia công, đã có sẵn ở phân hệ Kho.</small></span>
+            </label>
+            <label className={'fld-check mod-row' + (floor ? ' is-on' : '')}>
+              <input type="checkbox" checked={floor} disabled={busy} onChange={(e) => void shopfloor(e.target.checked)} data-testid="mod-shopfloor" />
+              <span><b>Điều hành xưởng</b><small className="muted">Máy tính bảng tại máy: công nhân đăng nhập bằng mã và PIN, bấm bắt đầu, kết thúc, báo số, dừng máy, gọi hỗ trợ; màn hình tổng xưởng; OEE. Hệ thống ghi giờ làm và sản lượng của từng công nhân: báo cho người lao động biết trước khi dùng.</small></span>
             </label>
           </div>
         </div>

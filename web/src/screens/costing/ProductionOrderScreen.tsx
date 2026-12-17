@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileWarning, Hammer, CalendarClock, CheckCircle2, ClipboardCheck, GitBranch, ListOrdered, PackageMinus, PackagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, XCircle } from 'lucide-react';
+import { FileWarning, Hammer, CalendarClock, CheckCircle2, ClipboardCheck, GitBranch, ListOrdered, PackageMinus, PackagePlus, Pencil, Plus, QrCode, RefreshCw, RotateCcw, Trash2, XCircle } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, post, put } from '../../lib/api';
+import { del, errorText, get, openPdf, post, put } from '../../lib/api';
 import { useBinStock } from '../../lib/binStock';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
@@ -290,6 +290,8 @@ export function ProductionOrderScreen() {
           : <button className="btn" disabled={!canEdit || !sel} onClick={() => setOrderStatus('open')}><RotateCcw size={14} /> Mở lại</button>}
         <button className="btn" disabled={!canEdit || !detail || detail.status === 'cancelled' || !!detail.toll_order_id || detail.completions.length === 0} onClick={() => setRedo(true)} data-testid="po-redo" title="Lập lệnh làm lại cho hàng đã hoàn thành mà phát hiện lỗi"><Hammer size={14} /> Lệnh làm lại</button>
         {moduleOn('planning') && <button className="btn" disabled={sel?.status !== 'open'} onClick={() => sel && setPeg({ doc: sel.id, title: sel.code })} data-testid="po-peg" title="Lệnh này làm cho đơn bán nào, vật tư lấy từ đâu"><GitBranch size={14} /> Phục vụ ai</button>}
+        {moduleOn('shopfloor') && <button className="btn" disabled={!sel || sel.status === 'cancelled'} onClick={() => sel && openPdf(`/shopfloor/orders/${sel.id}/tickets.pdf`, `PhieuCongDoan-${sel.code}.pdf`).catch((e) => toast(errorText(e), 'error'))}
+          data-testid="po-tickets" title="In phiếu từng công đoạn có mã QR để công nhân quét ở trạm"><QrCode size={14} /> In phiếu công đoạn</button>}
         <button className="btn" onClick={() => void refresh()} title="Tải lại"><RefreshCw size={14} /></button>
       </div>
       <div className="split-top">

@@ -392,6 +392,18 @@ public static class TodoEndpoints
                     r.Open, null, "inventory/quality"));
         });
 
+        // Điều hành xưởng (274): gọi hỗ trợ chờ lâu, dừng máy chưa ghi lý do.
+        await Try("shopfloor", async () =>
+        {
+            if (!await ShopfloorStore.OnAsync(conn, null, companyId)) return;
+            var r = await conn.QuerySingleAsync<(int Andon, int NoReason)>("""
+                select (select count(*) from shopfloor_andon where company_id = @companyId and done_at is null and accepted_at is null and called_at < now() - interval '10 minutes')::int,
+                       (select count(*) from shopfloor_downtimes where company_id = @companyId and reason_id is null and started_at > now() - interval '30 days')::int
+                """, new { companyId });
+            if (r.Andon > 0) items.Add(new("andon-wait", "high", $"{r.Andon} lời gọi hỗ trợ ở xưởng chờ quá 10 phút", "Chưa ai nhận. Mở Điều hành xưởng, thẻ Gọi hỗ trợ.", r.Andon, null, "costing/shopfloor"));
+            if (r.NoReason > 0) items.Add(new("downtime-noreason", "warn", $"{r.NoReason} lần dừng máy chưa ghi lý do", "Không có lý do thì không biết tổn thất lớn nhất ở đâu. Ghi ở Điều hành xưởng, thẻ Dừng máy.", r.NoReason, null, "costing/shopfloor"));
+        });
+
         // Kiểm công đoạn, trước khi giao, phiếu không phù hợp (272).
         await Try("quality-checks", async () =>
         {

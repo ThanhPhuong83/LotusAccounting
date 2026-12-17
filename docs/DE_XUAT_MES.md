@@ -1,6 +1,6 @@
 # Đề xuất: Điều hành xưởng (MES)
 
-Ngày 17/12/2026. Chờ duyệt. Chưa sửa mã.
+Ngày 17/12/2026. Duyệt 17/12/2026 theo các đề nghị ở mục Cần quyết. **Đợt 1 đã làm (274)**; đợt 2, 3 chưa làm.
 
 **Hướng làm:** chung hệ thống với ERP (một máy chủ, một cơ sở dữ liệu, một bộ tài khoản), thêm một giao diện riêng cho xưởng tại địa chỉ `/xuong`, dùng trên máy tính bảng hoặc màn hình cảm ứng đặt cạnh máy. Không dựng hệ thống thứ hai có dữ liệu riêng, vì lệnh, lịch, báo cáo công đoạn, chất lượng, giá thành đã nằm trong ERP; tách ra phải đồng bộ hai chiều và dễ lệch số.
 
@@ -48,6 +48,8 @@ Ngày 17/12/2026. Chờ duyệt. Chưa sửa mã.
 Ví dụ (số minh hoạ): ca 8 giờ, nghỉ có kế hoạch 1 giờ, dừng chờ vật tư 1 giờ. Giờ chuẩn 0,05 giờ một sản phẩm, làm được 100, đạt 95. Khả dụng 6/7 = 85,7%; hiệu suất 100 × 0,05 / 6 = 83,3%; chất lượng 95%. OEE = 67,9%.
 
 Làm thử ở một chuyền trước, chạy song song với cách báo hiện nay một đến hai tuần rồi mới bỏ cách cũ.
+
+**Đã làm (274), khác đề xuất:** địa chỉ thực tế là `/#/xuong`. Dừng do hỏng máy tự gọi bảo trì và có nút mở màn Bảo trì thiết bị, chưa tự lập lệnh bảo trì (lệnh cần TK chi phí do người lập chọn). Màn hình tổng xưởng nêu sản lượng đạt trong ngày, chưa so với kế hoạch ca. Giờ chia theo thời gian có mặt, chưa có tuỳ chọn chia đều. Giờ của lượt làm sửa bằng cách xoá báo cáo công đoạn rồi báo lại ở văn phòng. Ca không ai đăng nhập, không chạy, không dừng ở trạm không tính vào thời gian có kế hoạch.
 
 ## Đợt 2. Sản lượng sang HRM, bảo trì gắn máy, khuôn
 

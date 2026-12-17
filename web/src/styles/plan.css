@@ -85,3 +85,12 @@
 .lines-table.tl-table { min-width: 0; }
 .tl-detail .nowrap { white-space: nowrap; }
 .tl-detail .icon-btn { display: inline-flex; }
+
+/* Điều hành xưởng (274): ô trạng thái từng trạm */
+.sf-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; margin-top: 10px; }
+.sf-tile { border: 1px solid var(--border); border-left: 6px solid var(--muted); border-radius: 8px; padding: 8px 10px; background: var(--panel); display: flex; flex-direction: column; gap: 3px; }
+.sf-tile-head { display: flex; gap: 6px; align-items: baseline; }
+.sf-tile-head .grow { flex: 1; }
+.sf-state { font-size: 12px; font-weight: 600; }
+.sf-run { border-left-color: #16a34a; } .sf-pause { border-left-color: #ca8a04; } .sf-down { border-left-color: #dc2626; background: color-mix(in srgb, #dc2626 6%, var(--panel)); } .sf-idle { border-left-color: #9ca3af; }
+.sf-alert { color: #dc2626; }

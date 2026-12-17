@@ -1,0 +1,286 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import '../styles/xuong.css';
+import { StationError, call, enqueue, flush, getToken, loadCache, queueSize, saveCache, setToken, uuid } from './stationApi';
+
+// ================================================================ Màn hình tại trạm ở xưởng (274): máy tính bảng cạnh máy, chữ to, nút to
+
+type Worker = { id: number; code: string; name: string; team: string | null };
+type Reason = { id: number; code: string; name: string; planned: boolean; maintenance: boolean };
+type Run = { run_key: string; status: string; started_at: string; operation_id: number; order_code: string; seq: number; operation_name: string; item_code: string; item_name: string; unit: string; paused: boolean | null };
+type Me = { id: number; code: string; name: string; kind: 'station' | 'board'; company_name: string; work_center: { code: string; name: string } | null; asset: { code: string; name: string } | null; workers: Worker[];
+  run: Run | null; downtime: { down_key: string; started_at: string; reason_id: number | null; reason_name: string | null } | null; reasons: Reason[]; defect_reasons: { id: number; code: string; name: string; repairable: boolean }[];
+  andon: { client_id: string; kind: string; called_at: string; accepted_at: string | null }[] };
+type Job = { operation_id: number; order_code: string; priority: number; due_date: string | null; seq: number; operation_name: string; item_code: string; item_name: string; unit: string; planned: number; good: number; scrap: number;
+  pending_rework: number; available: number | null; qc_required: boolean; issued: boolean };
+type Floor = { now: string; stations: { id: number; code: string; name: string; work_center_code: string; state: string; workers: Worker[]; order_code: string | null; seq: number | null; operation_name: string | null; item_code: string | null;
+  good_today: number; andon_open: number; down_reason: string | null; down_started: string | null; run_started: string | null }[];
+  andon: { id: number; kind: string; station_code: string; called_at: string; accepted_at: string | null; wait_minutes: number; note: string | null }[] };
+
+const KIND: Record<string, string> = { material: 'Vật tư', quality: 'Chất lượng', maintenance: 'Bảo trì', leader: 'Tổ trưởng' };
+const n = (v: number | null | undefined) => Number(v ?? 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+const hm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+function since(iso: string, now: number) { const m = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)} giờ ${m % 60} phút` : `${m} phút`; }
+
+export function StationApp() {
+  const [token, setTok] = useState(() => {
+    const m = /[?&]t=([^&]+)/.exec(window.location.hash);
+    if (m) { setToken(decodeURIComponent(m[1])); window.history.replaceState(null, '', '/#/xuong'); }
+    return getToken();
+  });
+  if (!token) return <Setup onDone={(t) => { setToken(t); setTok(t); }} />;
+  return <Station onReset={() => { setToken(null); setTok(null); }} />;
+}
+
+function Setup({ onDone }: { onDone: (t: string) => void }) {
+  const [t, setT] = useState('');
+  const [err, setErr] = useState('');
+  async function go() {
+    setToken(t);
+    try { await call('/me'); onDone(t); } catch (e) { setToken(null); setErr((e as Error).message); }
+  }
+  return (
+    <div className="xg xg-setup">
+      <h1>Gắn trạm</h1>
+      <p>Nhập mã trạm do quản trị cấp ở Điều hành xưởng, thẻ Trạm. Mỗi máy tính bảng gắn một lần.</p>
+      <input className="xg-input" value={t} onChange={(e) => setT(e.target.value)} placeholder="Mã trạm" data-testid="xg-token" autoFocus />
+      {err && <div className="xg-err">{err}</div>}
+      <button className="xg-btn xg-primary" disabled={!t.trim()} onClick={() => void go()} data-testid="xg-token-save">Gắn trạm</button>
+    </div>
+  );
+}
+
+function Station({ onReset }: { onReset: () => void }) {
+  const [me, setMe] = useState<Me | null>(() => loadCache<Me>('me'));
+  const [jobs, setJobs] = useState<Job[]>(() => loadCache<Job[]>('jobs') ?? []);
+  const [online, setOnline] = useState(true);
+  const [pending, setPending] = useState(queueSize());
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [dlg, setDlg] = useState<'login' | 'finish' | 'down' | 'andon' | 'scan' | null>(null);
+  const busy = useRef(false);
+
+  const say = (text: string, bad = false) => { setMsg({ text, bad }); window.setTimeout(() => setMsg(null), bad ? 8000 : 3000); };
+  const refresh = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const errs = await flush();
+      errs.forEach((e) => say(e, true));
+      setPending(queueSize());
+      if (queueSize() > 0) { setOnline(false); return; }
+      const m = await call<Me>('/me');
+      setMe(m); saveCache('me', m);
+      if (m.kind === 'station') { const j = await call<Job[]>('/jobs'); setJobs(j); saveCache('jobs', j); }
+      setOnline(true);
+    } catch (e) {
+      const err = e as StationError;
+      if (err.status === 401 || err.status === 403) { say(err.message, true); if (err.status === 401) onReset(); }
+      setOnline(false);
+    } finally { busy.current = false; }
+  }, [onReset]);
+  useEffect(() => { void refresh(); const a = window.setInterval(() => void refresh(), 15000); const b = window.setInterval(() => setNow(Date.now()), 1000); return () => { clearInterval(a); clearInterval(b); }; }, [refresh]);
+
+  /** Ghi một thao tác: đổi màn hình ngay, gửi qua hàng đợi. */
+  function act(path: string, body: unknown, label: string, local: (m: Me) => Me) {
+    enqueue(path, body, label);
+    setMe((m) => { const x = m ? local(m) : m; if (x) saveCache('me', x); return x; });
+    setPending(queueSize());
+    void refresh();
+  }
+
+  if (!me) return <div className="xg xg-setup"><h1>Đang kết nối…</h1>{!online && <p>Chưa kết nối được máy chủ. Kiểm tra mạng.</p>}<button className="xg-btn" onClick={onReset}>Gắn lại mã trạm</button></div>;
+  if (me.kind === 'board') return <Board me={me} onReset={onReset} />;
+  const run = me.run;
+  const down = me.downtime;
+  const iso = () => new Date().toISOString();
+  const start = (j: Job) => {
+    if (me.workers.length === 0) return say('Đăng nhập trước khi bắt đầu.', true);
+    const key = uuid();
+    act('/runs', { client_id: key, operation_id: j.operation_id, at: iso() }, `Bắt đầu ${j.order_code} công đoạn ${j.seq}`, (m) => ({ ...m, run: { run_key: key, status: 'running', started_at: iso(), operation_id: j.operation_id, order_code: j.order_code, seq: j.seq,
+      operation_name: j.operation_name, item_code: j.item_code, item_name: j.item_name, unit: j.unit, paused: false } }));
+  };
+  return (
+    <div className="xg">
+      <header className="xg-head">
+        <div><b>{me.name}</b> <span className="xg-muted">{me.work_center?.code}{me.asset ? ` · ${me.asset.code}` : ''} · {me.company_name}</span></div>
+        <div className="xg-workers" data-testid="xg-workers">
+          {me.workers.map((w) => <button key={w.id} className="xg-chip" title="Đăng xuất" onClick={() => void call('/logout', { worker_id: w.id }).then(refresh, (e) => say((e as Error).message, true))}>{w.name} ✕</button>)}
+          <button className="xg-btn xg-sm" onClick={() => setDlg('login')} data-testid="xg-login">+ Đăng nhập</button>
+        </div>
+        <div className="xg-right"><span className={online ? 'xg-on' : 'xg-off'} data-testid="xg-online">{online ? 'Đã kết nối' : 'Mất mạng'}</span>{pending > 0 && <span className="xg-off"> · chờ gửi {pending}</span>}
+          <span className="xg-clock">{new Date(now).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span></div>
+      </header>
+      {msg && <div className={msg.bad ? 'xg-toast xg-bad' : 'xg-toast'} data-testid="xg-msg">{msg.text}</div>}
+      <main className="xg-main">
+        {down ? (
+          <section className="xg-panel xg-down" data-testid="xg-down">
+            <h2>Máy đang dừng · {since(down.started_at, now)}</h2>
+            <p>Từ {hm(down.started_at)}. {down.reason_name ? `Lý do: ${down.reason_name}` : 'Chọn lý do rồi bấm Chạy lại.'}</p>
+            <div className="xg-grid">{me.reasons.map((r) => <button key={r.id} className={'xg-btn' + (down.reason_id === r.id ? ' xg-primary' : '')}
+              onClick={() => setMe((m) => (m && m.downtime ? { ...m, downtime: { ...m.downtime, reason_id: r.id, reason_name: r.name } } : m))}>{r.name}</button>)}</div>
+            <button className="xg-btn xg-go xg-big" disabled={!down.reason_id} data-testid="xg-up"
+              onClick={() => act(`/downtimes/${down.down_key}/end`, { client_id: uuid(), at: iso(), reason_id: down.reason_id }, 'Chạy lại máy', (m) => ({ ...m, downtime: null }))}>Chạy lại</button>
+          </section>
+        ) : run ? (
+          <section className="xg-panel" data-testid="xg-run">
+            <div className="xg-muted">Đang làm · lệnh {run.order_code}</div>
+            <h2>{run.item_code} {run.item_name}</h2>
+            <h3>Công đoạn {run.seq}: {run.operation_name}</h3>
+            <div className="xg-timer">{run.paused ? 'Tạm dừng' : since(run.started_at, now)}</div>
+            <div className="xg-row">
+              {run.paused
+                ? <button className="xg-btn xg-go xg-big" data-testid="xg-resume" onClick={() => act(`/runs/${run.run_key}/resume`, { client_id: uuid(), at: iso() }, 'Tiếp tục', (m) => ({ ...m, run: m.run && { ...m.run, paused: false, status: 'running' } }))}>Tiếp tục</button>
+                : <button className="xg-btn xg-big" data-testid="xg-pause" onClick={() => act(`/runs/${run.run_key}/pause`, { client_id: uuid(), at: iso() }, 'Tạm dừng', (m) => ({ ...m, run: m.run && { ...m.run, paused: true, status: 'paused' } }))}>Tạm dừng</button>}
+              <button className="xg-btn xg-primary xg-big" onClick={() => setDlg('finish')} data-testid="xg-finish">Kết thúc, báo số</button>
+            </div>
+          </section>
+        ) : (
+          <section data-testid="xg-jobs">
+            <div className="xg-row"><h2 style={{ margin: 0 }}>Việc của trạm</h2><span className="grow" /><button className="xg-btn" onClick={() => setDlg('scan')} data-testid="xg-scan">Quét phiếu</button></div>
+            {jobs.length === 0 && <p className="xg-muted">Không có việc. Hỏi tổ trưởng hoặc quét phiếu công đoạn.</p>}
+            <div className="xg-jobs">{jobs.map((j) => (
+              <button key={j.operation_id} className="xg-job" onClick={() => start(j)} data-testid={`xg-job-${j.seq}`}>
+                <div className="xg-job-top"><b>{j.order_code}</b>{j.priority <= 2 && <span className="xg-tag">Gấp</span>}{j.qc_required && <span className="xg-tag">Phải kiểm</span>}{!j.issued && <span className="xg-tag xg-warn">Chưa xuất vật tư</span>}</div>
+                <div className="xg-job-name">{j.item_code} · CĐ {j.seq} {j.operation_name}</div>
+                <div className="xg-muted">Đã đạt {n(j.good)} / {n(j.planned)} {j.unit}{j.available != null ? ` · sẵn sàng ${n(j.available)}` : ''}{Number(j.pending_rework) > 0 ? ` · chờ làm lại ${n(j.pending_rework)}` : ''}</div>
+              </button>))}</div>
+          </section>
+        )}
+      </main>
+      <footer className="xg-foot">
+        <button className="xg-btn xg-stop xg-big" disabled={!!down} onClick={() => setDlg('down')} data-testid="xg-stop">Dừng máy</button>
+        <button className="xg-btn xg-big" onClick={() => setDlg('andon')} data-testid="xg-andon">Gọi hỗ trợ{me.andon.length ? ` (${me.andon.length})` : ''}</button>
+      </footer>
+      {dlg === 'login' && <LoginDialog onClose={() => setDlg(null)} onDone={(name) => { setDlg(null); say(`Chào ${name}.`); void refresh(); }} />}
+      {dlg === 'finish' && run && <FinishDialog run={run} me={me} onClose={() => setDlg(null)} onDone={(b) => { setDlg(null); act(`/runs/${run.run_key}/finish`, { client_id: uuid(), at: iso(), ...b }, `Kết thúc ${run.order_code}`, (m) => ({ ...m, run: null })); say('Đã ghi số.'); }} />}
+      {dlg === 'down' && <Pick title="Dừng máy vì" items={me.reasons.map((r) => ({ key: String(r.id), label: r.name }))} extra="Chưa rõ, chọn sau" onClose={() => setDlg(null)}
+        onPick={(k) => { setDlg(null); const key = uuid(); const r = me.reasons.find((x) => String(x.id) === k);
+          act('/downtimes', { client_id: key, at: iso(), reason_id: r?.id ?? null }, 'Dừng máy', (m) => ({ ...m, downtime: { down_key: key, started_at: iso(), reason_id: r?.id ?? null, reason_name: r?.name ?? null }, run: m.run && { ...m.run, paused: true } })); }} />}
+      {dlg === 'andon' && <Pick title="Gọi hỗ trợ" items={Object.entries(KIND).map(([k, v]) => ({ key: k, label: v }))} onClose={() => setDlg(null)}
+        onPick={(k) => { setDlg(null); const id = uuid(); act('/andon', { client_id: id, kind: k, note: null }, `Gọi ${KIND[k]}`, (m) => ({ ...m, andon: [...m.andon, { client_id: id, kind: k, called_at: iso(), accepted_at: null }] })); say(`Đã gọi ${KIND[k].toLowerCase()}.`); }}
+        footer={me.andon.length > 0 ? <div className="xg-muted">Đang chờ: {me.andon.map((a) => `${KIND[a.kind]} ${since(a.called_at, now)}${a.accepted_at ? ' (đã nhận)' : ''}`).join(' · ')}</div> : null} />}
+      {dlg === 'scan' && <ScanDialog onClose={() => setDlg(null)} onCode={async (code) => {
+        try { const r = await call<{ operation_id: number }>('/scan', { code }); setDlg(null); const j = jobs.find((x) => x.operation_id === r.operation_id); if (j) start(j); else say('Công đoạn đã xong hoặc chưa đến lượt.', true); }
+        catch (e) { say((e as Error).message, true); } }} />}
+    </div>
+  );
+}
+
+function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+  return <div className="xg-modal" onClick={onClose}><div className="xg-box" onClick={(e) => e.stopPropagation()}><div className="xg-row"><h2 style={{ margin: 0 }}>{title}</h2><span className="grow" /><button className="xg-btn xg-sm" onClick={onClose}>Đóng</button></div>{children}</div></div>;
+}
+
+function Pick({ title, items, extra, onPick, onClose, footer }: { title: string; items: { key: string; label: string }[]; extra?: string; onPick: (k: string) => void; onClose: () => void; footer?: React.ReactNode }) {
+  return <Modal title={title} onClose={onClose}><div className="xg-grid" data-testid="xg-pick">{items.map((i) => <button key={i.key} className="xg-btn xg-big" onClick={() => onPick(i.key)}>{i.label}</button>)}
+    {extra && <button className="xg-btn xg-big" onClick={() => onPick('')}>{extra}</button>}</div>{footer}</Modal>;
+}
+
+function Keypad({ value, onChange, mask }: { value: string; onChange: (v: string) => void; mask?: boolean }) {
+  return (<>
+    <div className="xg-display">{mask ? '•'.repeat(value.length) : value || ' '}</div>
+    <div className="xg-keys">{['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Xoá', '0', '⌫'].map((k) => (
+      <button key={k} className="xg-btn xg-key" onClick={() => onChange(k === 'Xoá' ? '' : k === '⌫' ? value.slice(0, -1) : value + k)}>{k}</button>))}</div>
+  </>);
+}
+
+function LoginDialog({ onClose, onDone }: { onClose: () => void; onDone: (name: string) => void }) {
+  const [code, setCode] = useState('');
+  const [pin, setPin] = useState('');
+  const [err, setErr] = useState('');
+  async function go() {
+    try { const r = await call<{ name: string }>('/login', { code, pin }); onDone(r.name); } catch (e) { setErr((e as Error).message); setPin(''); }
+  }
+  return (
+    <Modal title="Đăng nhập" onClose={onClose}>
+      <input className="xg-input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Mã nhân viên (hoặc quét thẻ)" autoFocus data-testid="xg-code" />
+      <Keypad value={pin} onChange={setPin} mask />
+      {err && <div className="xg-err" data-testid="xg-login-err">{err}</div>}
+      <button className="xg-btn xg-primary xg-big" disabled={!code || pin.length < 4} onClick={() => void go()} data-testid="xg-login-ok">Vào</button>
+    </Modal>
+  );
+}
+
+function Counter({ label, value, onChange, testid }: { label: string; value: number; onChange: (v: number) => void; testid: string }) {
+  return (
+    <div className="xg-counter" data-testid={testid}>
+      <div>{label}</div>
+      <div className="xg-row"><button className="xg-btn xg-key" onClick={() => onChange(Math.max(0, value - 1))}>−</button>
+        <input className="xg-input xg-num" inputMode="decimal" value={String(value)} onChange={(e) => onChange(Math.max(0, Number(e.target.value.replace(',', '.')) || 0))} />
+        <button className="xg-btn xg-key" onClick={() => onChange(value + 1)}>+</button></div>
+    </div>
+  );
+}
+
+function FinishDialog({ run, me, onClose, onDone }: { run: Run; me: Me; onClose: () => void; onDone: (b: object) => void }) {
+  const [good, setGood] = useState(0);
+  const [scrap, setScrap] = useState(0);
+  const [rework, setRework] = useState(0);
+  const [sr, setSr] = useState<number | null>(null);
+  const [rr, setRr] = useState<number | null>(null);
+  const reasons = me.defect_reasons;
+  return (
+    <Modal title={`Kết thúc ${run.order_code} · CĐ ${run.seq}`} onClose={onClose}>
+      <div className="xg-row xg-wrap">
+        <Counter label={`Đạt (${run.unit})`} value={good} onChange={setGood} testid="xg-good" />
+        <Counter label="Hỏng" value={scrap} onChange={setScrap} testid="xg-scrap" />
+        <Counter label="Cần làm lại" value={rework} onChange={setRework} testid="xg-rework" />
+      </div>
+      {scrap > 0 && reasons.length > 0 && <><div className="xg-muted">Hỏng vì</div><div className="xg-grid">{reasons.map((r) => <button key={r.id} className={'xg-btn' + (sr === r.id ? ' xg-primary' : '')} onClick={() => setSr(r.id)}>{r.name}</button>)}</div></>}
+      {rework > 0 && reasons.some((r) => r.repairable) && <><div className="xg-muted">Làm lại vì</div><div className="xg-grid">{reasons.filter((r) => r.repairable).map((r) => <button key={r.id} className={'xg-btn' + (rr === r.id ? ' xg-primary' : '')} onClick={() => setRr(r.id)}>{r.name}</button>)}</div></>}
+      <button className="xg-btn xg-primary xg-big" disabled={good + scrap + rework <= 0} data-testid="xg-finish-ok"
+        onClick={() => onDone({ good, scrap, rework, note: null, defects: [...(scrap > 0 && sr ? [{ kind: 'scrap', reason_id: sr, quantity: scrap }] : []), ...(rework > 0 && rr ? [{ kind: 'rework', reason_id: rr, quantity: rework }] : [])] })}>Ghi số</button>
+    </Modal>
+  );
+}
+
+function ScanDialog({ onClose, onCode }: { onClose: () => void; onCode: (c: string) => void }) {
+  const [code, setCode] = useState('');
+  const video = useRef<HTMLVideoElement>(null);
+  const [cam, setCam] = useState(false);
+  useEffect(() => {
+    if (!cam) return;
+    const Detector = (window as unknown as { BarcodeDetector?: new (o: object) => { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
+    if (!Detector) return;
+    let stream: MediaStream | null = null; let stop = false;
+    const det = new Detector({ formats: ['qr_code'] });
+    void navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(async (s) => {
+      stream = s; if (video.current) { video.current.srcObject = s; await video.current.play(); }
+      while (!stop) { const r = video.current ? await det.detect(video.current).catch(() => []) : []; if (r[0]) { onCode(r[0].rawValue); return; } await new Promise((x) => setTimeout(x, 300)); }
+    }, () => setCam(false));
+    return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
+  }, [cam, onCode]);
+  const hasDetector = 'BarcodeDetector' in window;
+  return (
+    <Modal title="Quét phiếu công đoạn" onClose={onClose}>
+      <input className="xg-input" value={code} autoFocus placeholder="Bấm máy quét vào phiếu, hoặc gõ mã" onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code && onCode(code)} data-testid="xg-scan-input" />
+      {hasDetector && (cam ? <video ref={video} className="xg-video" muted playsInline /> : <button className="xg-btn xg-big" onClick={() => setCam(true)}>Quét bằng camera</button>)}
+      <button className="xg-btn xg-primary xg-big" disabled={!code} onClick={() => onCode(code)} data-testid="xg-scan-ok">Mở công đoạn</button>
+    </Modal>
+  );
+}
+
+/** Màn hình tổng xưởng cho TV: trạng thái từng máy, lời gọi đang chờ. */
+function Board({ me, onReset }: { me: Me; onReset: () => void }) {
+  const [f, setF] = useState<Floor | null>(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const load = () => call<Floor>('/floor').then(setF, (e) => { if ((e as StationError).status === 401) onReset(); });
+    void load(); const a = window.setInterval(load, 15000); const b = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => { clearInterval(a); clearInterval(b); };
+  }, [onReset]);
+  const ST: Record<string, [string, string]> = { running: ['Đang chạy', 'xg-s-run'], paused: ['Tạm dừng', 'xg-s-pause'], down: ['Máy dừng', 'xg-s-down'], idle: ['Chờ việc', 'xg-s-idle'] };
+  return (
+    <div className="xg xg-board">
+      <header className="xg-head"><b>{me.company_name} · Tình hình xưởng</b><span className="xg-clock">{new Date(now).toLocaleTimeString('vi-VN')}</span></header>
+      {f && f.andon.length > 0 && <div className="xg-andon" data-testid="xg-board-andon">{f.andon.map((a) => <span key={a.id} className={a.accepted_at ? 'xg-a-acc' : 'xg-a-new'}>{a.station_code}: {KIND[a.kind]} · {a.wait_minutes} phút{a.accepted_at ? ' · đã nhận' : ''}</span>)}</div>}
+      <div className="xg-tiles" data-testid="xg-board">{f?.stations.map((s) => (
+        <div key={s.id} className={'xg-tile ' + ST[s.state][1]}>
+          <div className="xg-row"><b>{s.code}</b><span className="grow" />{ST[s.state][0]}</div>
+          <div className="xg-muted">{s.name} · {s.work_center_code}</div>
+          {s.state === 'down' ? <div>{s.down_reason ?? 'Chưa ghi lý do'} · {s.down_started ? since(s.down_started, now) : ''}</div>
+            : s.order_code ? <div>{s.order_code} · {s.item_code} · CĐ {s.seq} {s.operation_name}</div> : <div className="xg-muted">Không có việc đang làm</div>}
+          <div className="xg-row"><span>Đạt hôm nay: <b>{n(s.good_today)}</b></span><span className="grow" /><span className="xg-muted">{s.workers.map((w) => w.name).join(', ')}</span></div>
+        </div>))}</div>
+    </div>
+  );
+}

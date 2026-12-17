@@ -88,7 +88,7 @@ if step == "run":
     check(on == ["assets"] and not m["all"] and len(m["modules"]) == 18 and not any(x["has_data"] for x in m["modules"]), f"gói Kế toán + Kho: {on}")
     sc = call("GET", "/data-scope/me")
     check("sales/orders" in sc["hidden_screens"] and "costing/" in sc["hidden_screens"] and "orders" in sc["modules_off"] and "assets" not in sc["modules_off"], "web nhận danh sách màn ẩn")
-    H["X-Company-Id"] = str(cid2); sc = call("GET", "/data-scope/me"); check(sorted(sc["hidden_screens"]) == ["costing/plants", "costing/toll-orders", "inventory/plant-transfers"] and sorted(sc["modules_off"]) == ["multi-plant", "toll"], "đơn vị dùng tất cả: chỉ ẩn màn của tính năng mặc định tắt (270, 271)"); H["X-Company-Id"] = str(cid)
+    H["X-Company-Id"] = str(cid2); sc = call("GET", "/data-scope/me"); check(sorted(sc["hidden_screens"]) == ["costing/oee", "costing/plants", "costing/shopfloor", "costing/toll-orders", "inventory/plant-transfers"] and sorted(sc["modules_off"]) == ["multi-plant", "shopfloor", "toll"], "đơn vị dùng tất cả: chỉ ẩn màn của tính năng mặc định tắt (270, 271, 274)"); H["X-Company-Id"] = str(cid)
 
     # ---- Chặn ghi; phần lõi vẫn dùng
     w = call("POST", "/warehouses", {"code": "K1", "name": "Kho 1", "address": None, "is_active": True})["id"]

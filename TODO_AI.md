@@ -25,7 +25,9 @@
 - [x] Đợt 4: nhân công, chi phí chung cố định trên mức bình thường (273).
 - [ ] Chi phí vượt mức, chưa làm: công suất bình thường theo từng trung tâm (hiện cả đơn vị hoặc nhà máy), công suất khác nhau từng tháng (hiện một số cho mọi tháng); chi phí máy thi công 623 vượt mức.
 - [ ] Nhiều nhà máy, chưa làm: khả năng đáp ứng đơn bán, báo cáo tồn kho lọc theo nhà máy (hiện lọc theo kho); in phiếu xuất kho kiêm vận chuyển nội bộ cho cả lệnh điều chuyển (in từng phiếu chuyển kho).
-- [ ] MES: [đề xuất](docs/DE_XUAT_MES.md) ba đợt, chờ duyệt.
+- [x] MES đợt 1: màn hình tại trạm, dừng máy, andon, ca, OEE (274), theo [đề xuất](docs/DE_XUAT_MES.md) duyệt 17/12.
+- [ ] MES đợt 1, chưa làm: tổ trưởng sửa giờ máy, giờ công của lượt làm kèm lý do (hiện xoá báo cáo công đoạn rồi báo lại ở văn phòng); tuỳ chọn chia giờ đều cho người cùng làm (hiện theo thời gian có mặt); TV so sản lượng ca với kế hoạch (hiện nêu đạt trong ngày); dừng do hỏng tự lập lệnh bảo trì (hiện tự gọi bảo trì và có nút mở Bảo trì thiết bị, vì lệnh bảo trì cần TK chi phí); quét thẻ nhân viên bằng camera.
+- [ ] MES đợt 2 (sản lượng, giờ từng người sang HRM; bảo trì gắn máy; khuôn) và đợt 3 (kết nối máy): chờ người dùng bảo làm.
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)
 - [x] Khung agent + agent 1 Lấy hoá đơn từ hộp thư (252). Còn: thử với Gmail, Microsoft 365 thật (cần tài khoản của người dùng); công cụ lấy hoá đơn từ cổng cơ quan thuế do người dùng bấm chạy.

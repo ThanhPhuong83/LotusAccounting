@@ -45,6 +45,8 @@ Chọn phân hệ mà đơn vị đang làm việc dùng. Đơn vị chỉ làm 
 # Tính năng thêm, mặc định tắt
 - Nhiều nhà máy: kho, máy, quy trình, hoạch định, giá thành theo từng nhà máy. Đánh dấu là bật ngay, rồi khai ở [[costing/plants]]. Muốn tắt thì gom về một nhà máy trước.
 - Nhận gia công cho khách: sổ vật tư của khách, hoá đơn tiền công, quyết toán vật tư ở [[costing/toll-orders]]. Còn đơn chưa quyết toán thì chưa tắt được.
+- Điều hành xưởng: máy tính bảng tại máy, gọi hỗ trợ, dừng máy, OEE ở [[costing/shopfloor]] và [[costing/oee]]. Còn việc đang làm hoặc máy đang dừng ở trạm thì chưa tắt được.
+! Điều hành xưởng ghi giờ làm và sản lượng của từng công nhân: báo cho người lao động biết mục đích, phạm vi trước khi dùng.
 
 # Các ô / cột chính
 - Cần bật cả …: bật phân hệ này thì phân hệ kia bật theo; tắt phân hệ kia thì phân hệ này tắt theo.

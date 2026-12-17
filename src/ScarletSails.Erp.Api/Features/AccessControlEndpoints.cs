@@ -30,9 +30,10 @@ public static class AccessControlEndpoints
             {
                 restricted = s.Restricted,
                 // Phân hệ đã tắt (262): web ẩn màn, ô nhập theo hai danh sách này.
-                modules_off = AppModules.All.Where(m => !AppModules.IsOn(ctx.Modules(), m.Code)).Select(m => m.Code).Concat(await PlantStore.OnAsync(conn, null, ctx.CompanyId()) ? [] : ["multi-plant"]).Concat(await TollStore.OnAsync(conn, null, ctx.CompanyId()) ? [] : ["toll"]),
+                modules_off = AppModules.All.Where(m => !AppModules.IsOn(ctx.Modules(), m.Code)).Select(m => m.Code).Concat(await PlantStore.OnAsync(conn, null, ctx.CompanyId()) ? [] : ["multi-plant"]).Concat(await TollStore.OnAsync(conn, null, ctx.CompanyId()) ? [] : ["toll"]).Concat(await ShopfloorStore.OnAsync(conn, null, ctx.CompanyId()) ? [] : ["shopfloor"]),
                 hidden_screens = (string[])[.. AppModules.ScreenLists(ctx.Modules()).Hidden, .. await PlantStore.OnAsync(conn, null, ctx.CompanyId()) ? Array.Empty<string>() : ["costing/plants", "inventory/plant-transfers"],
-                    .. await TollStore.OnAsync(conn, null, ctx.CompanyId()) ? Array.Empty<string>() : ["costing/toll-orders"]],
+                    .. await TollStore.OnAsync(conn, null, ctx.CompanyId()) ? Array.Empty<string>() : ["costing/toll-orders"],
+                    .. await ShopfloorStore.OnAsync(conn, null, ctx.CompanyId()) ? Array.Empty<string>() : ["costing/shopfloor", "costing/oee"]],
                 shown_screens = AppModules.ScreenLists(ctx.Modules()).Shown,
                 warehouses = s.Warehouses is null ? null : await conn.QueryAsync("select id, code, name from warehouses where id = any(@ids) order by code", new { ids = s.Warehouses }),
                 stat_codes = s.StatCodes is null ? null : await conn.QueryAsync("select id, code, name from stat_codes where id = any(@ids) order by code", new { ids = s.StatCodes }),

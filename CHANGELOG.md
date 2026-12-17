@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 17/12/2026 — Điều hành xưởng, đợt 1 (tuỳ chọn, mặc định tắt)
+- Bật ở Phân hệ sử dụng. **Màn hình tại trạm** mở trên máy tính bảng cạnh máy: công nhân đăng nhập bằng mã nhân viên và PIN, chọn việc hoặc quét phiếu công đoạn có mã QR, bấm Bắt đầu, Tạm dừng, Kết thúc rồi báo số đạt, hỏng, làm lại. Phần mềm tự lập báo cáo công đoạn với giờ máy, giờ công thật và giờ của từng người.
+- **Dừng máy** có lý do (có kế hoạch, ngoài kế hoạch); lý do hỏng máy tự gọi bảo trì. **Gọi hỗ trợ** vật tư, chất lượng, bảo trì, tổ trưởng; văn phòng nhận, xử lý xong.
+- Mất mạng vẫn bấm được, có mạng lại tự gửi bù, không ghi trùng.
+- **Màn hình tổng xưởng** cho TV: trạng thái từng máy, sản lượng đạt trong ngày, lời gọi đang chờ.
+- Màn **Điều hành xưởng**: tình hình xưởng, gọi hỗ trợ, dừng máy (sửa lý do kèm lý do sửa), trạm và mã trạm, công nhân, lý do dừng, ca làm việc.
+- Màn **Hiệu suất thiết bị (OEE)** theo trạm, trung tâm, ngày, ca; dừng máy theo lý do; thời gian chờ hỗ trợ.
+
 ## 17/12/2026 — Nhân công, chi phí chung trên mức bình thường
 - Khai **giờ công vượt giờ chuẩn còn coi là bình thường** ở Tuỳ chọn đơn vị. Tính giá thành gợi ý phần tiền 622 ứng với giờ vượt.
 - Khai **TK chi phí chung cố định** và **công suất bình thường** (giờ máy hoặc giờ công một tháng, cả đơn vị hoặc từng nhà máy). Tháng chạy dưới công suất thì gợi ý phần chi phí cố định không phân bổ.

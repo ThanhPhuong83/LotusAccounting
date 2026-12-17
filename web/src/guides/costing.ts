@@ -155,6 +155,7 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 - Phụ phẩm, phế liệu: Dự kiến cả lệnh, Dự kiến theo SL hoàn thành, Đã thu hồi (phiếu đã ghi sổ), Giá trị đã thu hồi. Chênh lệch màu đỏ là thu về ít hơn dự kiến.
 - Công đoạn, Báo cáo công đoạn: như ở [[costing/operations]], cho riêng lệnh này.
 - Phiếu kho: các phiếu xuất, nhập gắn lệnh; bấm đúp để mở.
+- Nút In phiếu công đoạn (khi bật [[costing/shopfloor|điều hành xưởng]]): in mỗi công đoạn một phiếu có mã QR để công nhân quét ở trạm, báo số ngay tại máy.
 - Nút Phục vụ ai trên thanh công cụ: lệnh này làm cho đơn bán nào, vật tư lấy từ tồn kho hay đơn mua nào, muộn mấy ngày. Cách gắn xem ở [[costing/mrp]].
 
 # Trạng thái lệnh
@@ -356,6 +357,82 @@ Ví dụ: nhận 1.050 m vải, làm 500 áo, định mức 2 m, hao hụt 3%. �
 
 # Liên quan
 - [[costing/production-orders]], [[costing/operations]], [[costing/run]], [[inventory/subcontract]].
+`;
+
+g['costing/shopfloor'] = `# Màn này dùng để làm gì
+Điều hành xưởng bằng máy tính bảng đặt cạnh máy. Công nhân bấm bắt đầu, tạm dừng, kết thúc và báo số đạt, hỏng ngay tại máy; phần mềm tự ghi báo cáo công đoạn với giờ máy, giờ công thật. Văn phòng xem tình hình từng máy, nhận lời gọi hỗ trợ, sửa lý do dừng máy, khai trạm, công nhân, lý do dừng và ca làm việc.
+
+# Trước khi bắt đầu
+- Quản trị bật Điều hành xưởng ở [[sys/modules]].
+- Lệnh sản xuất có công đoạn, mỗi công đoạn làm ở một trung tâm công việc ([[costing/operations]]). Muốn ghi được máy thì gắn máy vào trung tâm ở đó.
+- Báo cho người lao động biết hệ thống ghi giờ bắt đầu, kết thúc và sản lượng của từng người trước khi dùng.
+
+# Khai báo
+1. Thẻ Công nhân: bấm Thêm công nhân, nhập Mã nhân viên (nên trùng mã ở phần mềm nhân sự), Họ tên, Tổ, PIN 4–6 số.
+2. Thẻ Lý do dừng: khai các lý do dừng máy. Đánh dấu Dừng có kế hoạch cho họp đầu ca, bảo trì định kỳ, không có đơn. Đánh dấu Gọi bảo trì cho hỏng máy.
+3. Thẻ Ca làm việc: bấm Thêm ca, nhập giờ bắt đầu, kết thúc, phút nghỉ, chọn trung tâm áp dụng, bấm Lưu.
+4. Thẻ Trạm (quản trị): bấm Thêm trạm, chọn Loại Trạm tại máy, Trung tâm công việc, Máy. Lưu xong hộp Mã trạm hiện mã và đường dẫn gắn trạm, chỉ một lần. Mở đường dẫn đó trên máy tính bảng. Loại Màn hình tổng xưởng dùng cho TV, chỉ xem.
+
+# Ở xưởng
+1. Công nhân bấm Đăng nhập, nhập mã và PIN. Nhiều người cùng làm một máy thì cùng đăng nhập.
+2. Chọn việc trong danh sách hoặc bấm Quét phiếu (phiếu in ở [[costing/production-orders]], nút In phiếu công đoạn), máy bắt đầu tính giờ.
+3. Bấm Tạm dừng, Tiếp tục khi cần. Xong bấm Kết thúc, báo số, nhập số Đạt, Hỏng, Cần làm lại và lý do hỏng.
+4. Máy dừng thì bấm Dừng máy, chọn lý do (chưa rõ thì chọn sau); chạy lại phải có lý do. Bấm Gọi hỗ trợ để gọi Vật tư, Chất lượng, Bảo trì hoặc Tổ trưởng.
+5. Mất mạng vẫn bấm được: màn hiện số thao tác chờ gửi, có mạng lại tự gửi bù, không ghi trùng.
+
+# Các thẻ ở văn phòng
+- Tình hình xưởng: mỗi trạm một ô màu (đang chạy, tạm dừng, máy dừng, chờ việc), lệnh đang làm, đạt hôm nay, người có mặt. Tự làm tươi 15 giây.
+- Gọi hỗ trợ: chọn lời gọi, bấm Nhận rồi Đã xử lý xong. Lời gọi chờ quá 10 phút hiện ở việc cần làm.
+- Dừng máy: bấm Sửa lý do để sửa, bắt buộc ghi lý do sửa. Bấm Lập lệnh bảo trì để mở [[assets/maintenance]].
+
+# Cách tính
+- Giờ máy = thời gian từ Bắt đầu đến Kết thúc trừ lúc tạm dừng, máy dừng.
+- Giờ công = cộng giờ của từng người có mặt trong lúc máy chạy; giờ của từng người ghi riêng.
+- Ngày báo cáo là ngày kết thúc theo giờ Việt Nam.
+
+# Phần mềm tự kiểm tra
+- Sai PIN 5 lần thì khoá 5 phút; đặt lại PIN ở thẻ Công nhân để mở.
+- Trạm chỉ làm một việc một lúc, chỉ làm công đoạn của trung tâm mình. Số đạt không vượt số sẵn sàng từ công đoạn trước, như báo cáo ở văn phòng.
+- Giờ trên máy tính bảng nhanh hơn máy chủ quá 2 phút hoặc thao tác cũ hơn 3 ngày thì không ghi.
+
+# Lưu ý
+! Mã trạm như mật khẩu của máy tính bảng. Mất máy thì bấm Cấp lại mã hoặc bỏ Đang dùng của trạm.
+- Công nhân, lý do, trạm đã có số liệu không xoá được, bỏ Đang dùng thay vì xoá.
+- Còn việc đang làm hoặc máy đang dừng thì chưa tắt được tính năng.
+
+# Liên quan
+[[costing/oee]], [[costing/operations]], [[costing/defects]], [[costing/production-orders]]
+`;
+
+g['costing/oee'] = `# Màn này dùng để làm gì
+Xem hiệu suất thiết bị tổng thể (OEE) từ số liệu các trạm ở xưởng: máy chạy được bao nhiêu thời gian có kế hoạch, chạy nhanh hay chậm so với định mức, làm ra bao nhiêu hàng đạt. Kèm tổng dừng máy theo lý do và thời gian chờ hỗ trợ.
+
+# Trước khi bắt đầu
+- Đã bật và dùng [[costing/shopfloor]]: số liệu chỉ lấy từ trạm, không lấy báo cáo nhập ở văn phòng.
+- Khai ca làm việc và gắn trung tâm ở [[costing/shopfloor]], thẻ Ca làm việc.
+- Khai thời gian chạy cho 1 đơn vị ở công đoạn ([[costing/operations]]) để có thời gian chuẩn.
+
+# Các bước thực hiện
+1. Chọn Từ, đến ngày.
+2. Chọn Gộp theo Trạm, Trung tâm, Ngày hoặc Ca.
+3. Xem dòng chi tiết; bảng dưới nêu dừng máy ngoài kế hoạch theo lý do (nhiều nhất trước, có % cộng dồn) và thống kê gọi hỗ trợ.
+
+# Cách tính
+- Thời gian có kế hoạch = giờ ca trừ nghỉ giữa ca, trừ dừng có kế hoạch; chỉ ngày làm việc theo lịch của trung tâm.
+- Ca mà trạm không có ai đăng nhập, không chạy, không dừng được coi là không lên kế hoạch sản xuất ở trạm, không tính vào thời gian có kế hoạch. Có người đăng nhập mà chờ việc thì vẫn tính, làm giảm khả dụng.
+- Khả dụng = thời gian chạy / thời gian có kế hoạch.
+- Hiệu suất = thời gian chuẩn theo số làm / thời gian chạy. Thời gian chuẩn = thời gian chạy 1 đơn vị × số làm (đạt + hỏng + làm lại).
+- Chất lượng = số đạt / số làm.
+- OEE = Khả dụng × Hiệu suất × Chất lượng. Dòng tổng cộng dồn các thời gian, số lượng rồi mới chia.
+- Chạy ngoài ca (làm thêm giờ): thời gian có kế hoạch bằng thời gian chạy.
+
+# Lưu ý
+! Trung tâm chưa gắn ca thì không có thời gian có kế hoạch: màn chỉ nêu hiệu suất, chất lượng và ghi tên trung tâm đó.
+- Hiệu suất trên 100% thường do thời gian chuẩn khai thấp hơn thực tế. Lượt chạy dưới 1 phút không tính hiệu suất.
+- Dòng gộp có cả trạm có ca và trạm chưa có ca: khả dụng, OEE chỉ tính phần có ca; hiệu suất, chất lượng tính mọi lượt làm.
+
+# Liên quan
+[[costing/shopfloor]], [[costing/defects]], [[costing/operations]]
 `;
 
 g['costing/defects'] = `# Màn này dùng để làm gì

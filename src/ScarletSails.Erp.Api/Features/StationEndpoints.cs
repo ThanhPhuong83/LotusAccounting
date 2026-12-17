@@ -1,0 +1,299 @@
+using Dapper;
+using Npgsql;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record StationLoginInput(string? Code, string? Pin);
+public sealed record StationWorkerInput(int WorkerId);
+/// <param name="At">Giờ trên máy tính bảng lúc bấm (trạm gửi bù khi mất mạng); trống = bây giờ.</param>
+public sealed record StationRunInput(Guid ClientId, int OperationId, DateTimeOffset? At);
+public sealed record StationEventInput(Guid ClientId, DateTimeOffset? At);
+public sealed record StationFinishInput(Guid ClientId, DateTimeOffset? At, decimal Good, decimal Scrap, decimal Rework, List<QcCheckDefectInput>? Defects, string? Note, string? LotNo = null, DateTime? ExpiryDate = null);
+public sealed record StationDownInput(Guid ClientId, DateTimeOffset? At, int? ReasonId, string? Note);
+public sealed record StationAndonInput(Guid ClientId, string? Kind, string? Note);
+public sealed record StationScanInput(string? Code);
+
+/// <summary>
+/// Trạm ở xưởng (274): máy tính bảng xác thực bằng mã trạm (header X-Station-Token), không dùng tài khoản. Công nhân đăng nhập bằng mã nhân viên và PIN. Mọi thao tác có mã client_id
+/// để trạm gửi lại khi mất mạng mà máy chủ không ghi hai lần.
+/// </summary>
+public static class StationEndpoints
+{
+    private sealed record Station(int Id, int CompanyId, string Code, string Name, string Kind, int? WorkCenterId, int? AssetId, int CreatedBy, string CompanyName);
+
+    private static async Task<Station> AuthAsync(HttpContext ctx, NpgsqlConnection conn)
+    {
+        var token = ctx.Request.Headers["X-Station-Token"].ToString();
+        if (string.IsNullOrWhiteSpace(token)) throw new ErpException("Chưa gắn mã trạm.", 401);
+        var s = await conn.QuerySingleOrDefaultAsync<Station>("""
+            update shopfloor_stations s set last_seen = now() from companies c where c.id = s.company_id and s.token_hash = @h and s.is_active
+            returning s.id as "Id", s.company_id as "CompanyId", s.code as "Code", s.name as "Name", s.kind as "Kind", s.work_center_id as "WorkCenterId", s.asset_id as "AssetId", s.created_by as "CreatedBy", c.name as "CompanyName"
+            """, new { h = ShopfloorStore.HashToken(token) }) ?? throw new ErpException("Mã trạm không đúng hoặc trạm đã ngừng dùng.", 401);
+        if (!await ShopfloorStore.OnAsync(conn, null, s.CompanyId)) throw new ErpException("Đơn vị chưa bật điều hành xưởng.", 403);
+        return s;
+    }
+
+    /// <summary>Giờ của thao tác (UTC): không sau bây giờ quá 2 phút, không cũ quá 3 ngày.</summary>
+    private static DateTime At(DateTimeOffset? at)
+    {
+        var now = DateTime.UtcNow;
+        var t = at?.UtcDateTime ?? now;
+        if (t > now.AddMinutes(2)) throw new ErpException("Giờ trên máy tính bảng nhanh hơn giờ máy chủ. Chỉnh lại giờ máy tính bảng.");
+        if (t < now.AddDays(-3)) throw new ErpException("Thao tác đã quá 3 ngày, không ghi được. Báo tổ trưởng nhập ở văn phòng.");
+        return t > now ? now : t;
+    }
+
+    private static async Task<List<int>> WorkersAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int stationId)
+        => (await conn.QueryAsync<int>("select worker_id from shopfloor_logins where station_id = @stationId and logout_at is null", new { stationId }, tx)).ToList();
+
+    private sealed record Run(int Id, int OperationId, DateTime StartedAt, string Status);
+
+    private static async Task<Run> RunAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Station s, Guid key)
+        => await conn.QuerySingleOrDefaultAsync<Run>("""
+            select id as "Id", operation_id as "OperationId", started_at as "StartedAt", status as "Status" from shopfloor_runs where run_key = @key and station_id = @Id for update
+            """, new { key, s.Id }, tx) ?? throw new ErpException("Không tìm thấy lượt làm của trạm này.", 404);
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("/station");
+
+        g.MapGet("/me", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            return Results.Ok(new
+            {
+                id = s.Id, code = s.Code, name = s.Name, kind = s.Kind, company_name = s.CompanyName, server_time = DateTime.UtcNow,
+                work_center = await conn.QuerySingleOrDefaultAsync("select code, name from work_centers where id = @WorkCenterId", new { s.WorkCenterId }),
+                asset = await conn.QuerySingleOrDefaultAsync("select code, name from fixed_assets where id = @AssetId", new { s.AssetId }),
+                workers = await conn.QueryAsync("select k.id, k.code, k.name, k.team from shopfloor_logins l join shopfloor_workers k on k.id = l.worker_id where l.station_id = @Id and l.logout_at is null order by l.login_at", new { s.Id }),
+                run = await conn.QuerySingleOrDefaultAsync("""
+                    select r.run_key, r.status, r.started_at, r.operation_id, o.code as order_code, p.seq, p.name as operation_name, i.code as item_code, i.name as item_name, i.unit,
+                           (select max(at) filter (where kind = 'pause') > coalesce(max(at) filter (where kind = 'resume'), '-infinity') from shopfloor_run_events e where e.run_id = r.id) as paused
+                    from shopfloor_runs r join production_order_operations p on p.id = r.operation_id join production_orders o on o.id = p.order_id join production_order_lines ln on ln.id = p.line_id join items i on i.id = ln.item_id
+                    where r.station_id = @Id and r.status <> 'done'
+                    """, new { s.Id }),
+                downtime = await conn.QuerySingleOrDefaultAsync("select d.down_key, d.started_at, d.reason_id, r.name as reason_name from shopfloor_downtimes d left join downtime_reasons r on r.id = d.reason_id where d.station_id = @Id and d.ended_at is null", new { s.Id }),
+                reasons = await conn.QueryAsync("select id, code, name, planned, maintenance from downtime_reasons where company_id = @CompanyId and is_active order by planned, code", new { s.CompanyId }),
+                defect_reasons = await conn.QueryAsync("select id, code, name, repairable from defect_reasons where company_id = @CompanyId and is_active order by code", new { s.CompanyId }),
+                andon = await conn.QueryAsync("select client_id, kind, called_at, accepted_at from shopfloor_andon where station_id = @Id and done_at is null order by called_at", new { s.Id }),
+            });
+        });
+
+        g.MapPost("/login", async (HttpContext ctx, Db db, StationLoginInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            if (s.Kind != "station") throw new ErpException("Màn hình tổng xưởng không cho công nhân đăng nhập.");
+            await using var tx = await conn.BeginTransactionAsync();
+            var w = await conn.QuerySingleOrDefaultAsync<(int Id, string Name, string? Pin, int Failed, DateTime? Locked, bool Active)>(
+                "select id, name, pin_hash, failed_count, locked_until, is_active from shopfloor_workers where company_id = @CompanyId and code = @code for update", new { s.CompanyId, code = (i.Code ?? "").Trim() }, tx);
+            if (w.Id == 0 || !w.Active || w.Pin is null) throw new ErpException("Mã nhân viên hoặc PIN không đúng.", 401);
+            if (w.Locked > DateTime.UtcNow) throw new ErpException("Nhập sai PIN nhiều lần. Đợi 5 phút hoặc báo tổ trưởng.", 429);
+            if (!PasswordHasher.Verify(i.Pin ?? "", w.Pin))
+            {
+                await conn.ExecuteAsync("update shopfloor_workers set failed_count = failed_count + 1, locked_until = case when failed_count + 1 >= 5 then now() + interval '5 minutes' end where id = @Id", new { w.Id }, tx);
+                await tx.CommitAsync();
+                throw new ErpException("Mã nhân viên hoặc PIN không đúng.", 401);
+            }
+            // Một người chỉ có mặt ở một trạm: đăng nhập trạm này thì rời trạm cũ.
+            await conn.ExecuteAsync("""
+                update shopfloor_workers set failed_count = 0, locked_until = null where id = @w;
+                update shopfloor_logins set logout_at = now() where worker_id = @w and logout_at is null;
+                insert into shopfloor_logins(station_id, worker_id, login_at) values (@s, @w, now())
+                """, new { w = w.Id, s = s.Id }, tx);
+            await tx.CommitAsync();
+            return Results.Ok(new { id = w.Id, name = w.Name });
+        });
+
+        g.MapPost("/logout", async (HttpContext ctx, Db db, StationWorkerInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            await conn.ExecuteAsync("update shopfloor_logins set logout_at = now() where station_id = @Id and worker_id = @WorkerId and logout_at is null", new { s.Id, i.WorkerId });
+            return Results.Ok();
+        });
+
+        // Việc của trạm: công đoạn chưa xong của trung tâm, theo lịch đã xếp và mức ưu tiên.
+        g.MapGet("/jobs", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            return Results.Ok(await conn.QueryAsync("""
+                select p.id as operation_id, o.code as order_code, o.priority, o.due_date, p.seq, p.name as operation_name, i.code as item_code, i.name as item_name, i.unit, l.quantity as planned,
+                       coalesce(r.good, 0) as good, coalesce(r.scrap, 0) as scrap, coalesce(r.pending, 0) as pending_rework, p.start_date, p.end_date, p.qc_required,
+                       case when pv.id is null then null else greatest(0, (case when pv.qc_required then coalesce((select sum(c.accepted_qty) from qc_checks c where c.operation_id = pv.id and c.status = 'done'), 0)
+                                                                           else coalesce((select sum(x.good_qty) from production_operation_reports x where x.operation_id = pv.id), 0) end)
+                                                                     - coalesce(r.good, 0) - coalesce(r.scrap, 0) - coalesce(r.pending, 0)) end as available,
+                       exists(select 1 from vouchers v where v.production_order_id = o.id and v.voucher_type = 'XK' and v.status = 'posted') as issued
+                from production_order_operations p join production_orders o on o.id = p.order_id join production_order_lines l on l.id = p.line_id join items i on i.id = l.item_id
+                left join lateral (select x.id, x.qc_required from production_order_operations x where x.line_id = p.line_id and x.seq < p.seq order by x.seq desc limit 1) pv on true
+                left join (select operation_id, sum(good_qty) as good, sum(scrap_qty) as scrap, sum(rework_qty) - coalesce(sum(good_qty + scrap_qty) filter (where rework_for_id is not null), 0) as pending
+                           from production_operation_reports group by operation_id) r on r.operation_id = p.id
+                where o.company_id = @CompanyId and o.status = 'open' and p.work_center_id = @WorkCenterId and not p.closed and coalesce(r.good, 0) + coalesce(r.scrap, 0) + coalesce(r.pending, 0) < l.quantity
+                order by p.start_date nulls last, o.priority, o.due_date nulls last, o.code, p.seq limit 100
+                """, new { s.CompanyId, s.WorkCenterId }));
+        });
+
+        // Quét phiếu công đoạn: mã "OP:123" in trên phiếu.
+        g.MapPost("/scan", async (HttpContext ctx, Db db, StationScanInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            var code = (i.Code ?? "").Trim();
+            if (!code.StartsWith("OP:", StringComparison.OrdinalIgnoreCase) || !int.TryParse(code[3..], out var opId)) throw new ErpException("Mã quét không phải phiếu công đoạn.");
+            var op = await conn.QuerySingleOrDefaultAsync<(int Id, int Wc, string Status, string Center)>("""
+                select p.id, p.work_center_id, o.status, w.code from production_order_operations p join production_orders o on o.id = p.order_id join work_centers w on w.id = p.work_center_id where p.id = @opId and o.company_id = @CompanyId
+                """, new { opId, s.CompanyId });
+            if (op.Id == 0) throw new ErpException("Không tìm thấy công đoạn.", 404);
+            if (op.Wc != s.WorkCenterId) throw new ErpException($"Công đoạn này làm ở trung tâm {op.Center}, không phải trạm này.");
+            if (op.Status != "open") throw new ErpException("Lệnh sản xuất không còn đang thực hiện.");
+            return Results.Ok(new { operation_id = op.Id });
+        });
+
+        g.MapPost("/runs", async (HttpContext ctx, Db db, StationRunInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_runs where run_key = @ClientId)", new { i.ClientId }, tx)) return Results.Ok();
+            if ((await WorkersAsync(conn, tx, s.Id)).Count == 0) throw new ErpException("Chưa có công nhân đăng nhập ở trạm.");
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_runs where station_id = @Id and status <> 'done')", new { s.Id }, tx)) throw new ErpException("Trạm đang có việc chưa kết thúc.");
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_downtimes where station_id = @Id and ended_at is null)", new { s.Id }, tx)) throw new ErpException("Máy đang dừng. Bấm Chạy lại trước.");
+            var ok = await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from production_order_operations p join production_orders o on o.id = p.order_id where p.id = @OperationId and o.company_id = @CompanyId and o.status = 'open' and not p.closed and p.work_center_id = @WorkCenterId)
+                """, new { i.OperationId, s.CompanyId, s.WorkCenterId }, tx);
+            if (!ok) throw new ErpException("Công đoạn không thuộc trạm này, đã kết thúc hoặc lệnh không còn đang thực hiện.");
+            await conn.ExecuteAsync("insert into shopfloor_runs(company_id, run_key, station_id, operation_id, started_at) values (@CompanyId, @ClientId, @Id, @OperationId, @at)",
+                new { s.CompanyId, i.ClientId, s.Id, i.OperationId, at = At(i.At) }, tx);
+            await tx.CommitAsync();
+            return Results.Ok();
+        });
+
+        g.MapPost("/runs/{key:guid}/pause", (HttpContext ctx, Db db, Guid key, StationEventInput i) => EventAsync(ctx, db, key, i, "pause"));
+        g.MapPost("/runs/{key:guid}/resume", (HttpContext ctx, Db db, Guid key, StationEventInput i) => EventAsync(ctx, db, key, i, "resume"));
+
+        g.MapPost("/runs/{key:guid}/finish", async (HttpContext ctx, Db db, TradeService trade, ILoggerFactory logs, Guid key, StationFinishInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            var r = await RunAsync(conn, tx, s, key);
+            if (r.Status == "done") return Results.Ok();
+            var end = At(i.At);
+            if (end < r.StartedAt) throw new ErpException("Giờ kết thúc trước giờ bắt đầu.");
+            var events = (await conn.QueryAsync<(string Kind, DateTime At)>("select kind, at from shopfloor_run_events where run_id = @Id", new { r.Id }, tx)).ToList();
+            var running = Oee.Running(r.StartedAt, end, events);
+            var logins = (await conn.QueryAsync<(int Worker, string Name, DateTime From, DateTime? To)>("""
+                select l.worker_id, k.name, l.login_at, l.logout_at from shopfloor_logins l join shopfloor_workers k on k.id = l.worker_id where l.station_id = @Id and l.login_at < @end and coalesce(l.logout_at, 'infinity') > @start
+                """, new { s.Id, end, start = r.StartedAt }, tx)).ToList();
+            var labor = Oee.LaborMinutes(running, logins.Select(l => (l.Worker, new Span(l.From, l.To ?? end))));
+            var mh = decimal.Round((decimal)running.Sum(x => x.Minutes) / 60, 3);
+            var lh = decimal.Round((decimal)labor.Values.Sum() / 60, 3);
+            var names = string.Join(", ", logins.Where(l => labor.GetValueOrDefault(l.Worker) > 0).Select(l => l.Name).Distinct());
+            var day = ShopfloorStore.Vn(end).Date;
+            var rep = await RoutingEndpoints.CreateReportAsync(conn, tx, trade, s.CompanyId, s.CreatedBy, r.OperationId, new OpReportInput(day, i.Good, i.Scrap, mh, lh, names.Length > 200 ? names[..200] : names,
+                string.Join(". ", new[] { $"Trạm {s.Code}", i.Note?.Trim() }.Where(x => !string.IsNullOrEmpty(x))), i.LotNo, i.ExpiryDate, Rework: i.Rework, Defects: i.Defects, AssetId: s.AssetId));
+            var run = await conn.ExecuteScalarAsync<decimal>("select run_hours from production_order_operations where id = @OperationId", new { r.OperationId }, tx);
+            await conn.ExecuteAsync("""
+                update shopfloor_runs set status = 'done', ended_at = @end, report_id = @rid, good_qty = @good, total_qty = @total, std_hours = @std where id = @Id
+                """, new { r.Id, end, rid = rep.Id, good = i.Good, total = i.Good + i.Scrap + i.Rework, std = decimal.Round(run * (i.Good + i.Scrap + i.Rework), 5) }, tx);
+            await conn.ExecuteAsync("insert into production_report_workers(report_id, worker_id, hours) values (@rid, @w, @h)",
+                labor.Where(x => x.Value > 0).Select(x => new { rid = rep.Id, w = x.Key, h = decimal.Round((decimal)x.Value / 60, 3) }).ToList(), tx);
+            await tx.CommitAsync();
+            if (rep.Receipt?.PendingRequestId is long rq) await ApprovalEndpoints.NotifyBatchAsync(db, s.CompanyId, [rq], logs.CreateLogger("Approval"));
+            return Results.Ok(new { report_id = rep.Id, machine_hours = mh, labor_hours = lh });
+        });
+
+        g.MapPost("/downtimes", async (HttpContext ctx, Db db, StationDownInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_downtimes where down_key = @ClientId)", new { i.ClientId }, tx)) return Results.Ok();
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_downtimes where station_id = @Id and ended_at is null)", new { s.Id }, tx)) throw new ErpException("Máy đang dừng rồi.");
+            var reason = await ReasonAsync(conn, tx, s, i.ReasonId);
+            var at = At(i.At);
+            var worker = (await WorkersAsync(conn, tx, s.Id)).FirstOrDefault() is var w and > 0 ? w : (int?)null;
+            var did = await conn.ExecuteScalarAsync<int>("""
+                insert into shopfloor_downtimes(company_id, down_key, station_id, reason_id, started_at, worker_id, note) values (@CompanyId, @ClientId, @Id, @ReasonId, @at, @worker, @note) returning id
+                """, new { s.CompanyId, i.ClientId, s.Id, i.ReasonId, at, worker, note = Clean(i.Note) }, tx);
+            // Máy dừng thì lượt đang làm tạm dừng theo.
+            await conn.ExecuteAsync("""
+                insert into shopfloor_run_events(run_id, kind, at, client_id) select r.id, 'pause', greatest(@at, r.started_at), gen_random_uuid() from shopfloor_runs r where r.station_id = @Id and r.status = 'running';
+                update shopfloor_runs set status = 'paused' where station_id = @Id and status = 'running'
+                """, new { at, s.Id }, tx);
+            // Lý do thuộc bảo trì: gọi bảo trì luôn.
+            if (reason?.Maintenance == true)
+                await conn.ExecuteAsync("insert into shopfloor_andon(company_id, client_id, station_id, kind, note, worker_id, called_at, downtime_id) values (@CompanyId, gen_random_uuid(), @Id, 'maintenance', @note, @worker, @at, @did)",
+                    new { s.CompanyId, s.Id, note = $"Máy dừng: {reason.Value.Name}", worker, at, did }, tx);
+            await tx.CommitAsync();
+            return Results.Ok();
+        });
+
+        g.MapPost("/downtimes/{key:guid}/end", async (HttpContext ctx, Db db, Guid key, StationDownInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            var d = await conn.QuerySingleOrDefaultAsync<(int Id, DateTime Start, DateTime? End, int? Reason)>("select id, started_at, ended_at, reason_id from shopfloor_downtimes where down_key = @key and station_id = @Id for update", new { key, s.Id }, tx);
+            if (d.Id == 0) throw new ErpException("Không tìm thấy lần dừng máy của trạm này.", 404);
+            if (d.End is not null) return Results.Ok();
+            var reasonId = i.ReasonId ?? d.Reason;
+            if (reasonId is null) throw new ErpException("Chọn lý do dừng máy trước khi chạy lại.");
+            await ReasonAsync(conn, tx, s, reasonId);
+            var at = At(i.At);
+            await conn.ExecuteAsync("update shopfloor_downtimes set ended_at = greatest(@at, started_at), reason_id = @reasonId, note = coalesce(@note, note) where id = @Id", new { at, reasonId, note = Clean(i.Note), d.Id }, tx);
+            await tx.CommitAsync();
+            return Results.Ok();
+        });
+
+        g.MapPost("/andon", async (HttpContext ctx, Db db, StationAndonInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            if (!ShopfloorStore.AndonKinds.ContainsKey(i.Kind ?? "")) throw new ErpException("Chọn loại hỗ trợ.");
+            var worker = (await WorkersAsync(conn, null, s.Id)).FirstOrDefault() is var w and > 0 ? w : (int?)null;
+            await conn.ExecuteAsync("""
+                insert into shopfloor_andon(company_id, client_id, station_id, kind, note, worker_id, called_at) values (@CompanyId, @ClientId, @Id, @Kind, @note, @worker, now()) on conflict (client_id) do nothing
+                """, new { s.CompanyId, i.ClientId, s.Id, i.Kind, note = Clean(i.Note), worker });
+            return Results.Ok();
+        });
+
+        // Màn hình tổng xưởng (trạm loại board) và trạm đều xem được.
+        g.MapGet("/floor", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            return Results.Ok(await ShopfloorStore.FloorAsync(conn, s.CompanyId));
+        });
+    }
+
+    private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim().Length > 300 ? s.Trim()[..300] : s.Trim();
+
+    private static async Task<(string Name, bool Maintenance)?> ReasonAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Station s, int? reasonId)
+    {
+        if (reasonId is null) return null;
+        var r = await conn.QuerySingleOrDefaultAsync<(string? Name, bool Maintenance)>("select name, maintenance from downtime_reasons where id = @reasonId and company_id = @CompanyId and is_active", new { reasonId, s.CompanyId }, tx);
+        return r.Name is null ? throw new ErpException("Lý do dừng không có trong danh mục.") : (r.Name, r.Maintenance);
+    }
+
+    private static async Task<IResult> EventAsync(HttpContext ctx, Db db, Guid key, StationEventInput i, string kind)
+    {
+        await using var conn = await db.OpenAsync();
+        var s = await AuthAsync(ctx, conn);
+        await using var tx = await conn.BeginTransactionAsync();
+        var r = await RunAsync(conn, tx, s, key);
+        if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_run_events where client_id = @ClientId)", new { i.ClientId }, tx)) return Results.Ok();
+        if (r.Status == "done") throw new ErpException("Việc đã kết thúc.");
+        if ((kind == "pause") != (r.Status == "running")) return Results.Ok();
+        if (kind == "resume" && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_downtimes where station_id = @Id and ended_at is null)", new { s.Id }, tx)) throw new ErpException("Máy đang dừng. Bấm Chạy lại trước.");
+        var at = At(i.At);
+        await conn.ExecuteAsync("insert into shopfloor_run_events(run_id, kind, at, client_id) values (@rid, @kind, greatest(@at, @start), @ClientId); update shopfloor_runs set status = @st where id = @rid",
+            new { rid = r.Id, kind, at, start = r.StartedAt, i.ClientId, st = kind == "pause" ? "paused" : "running" }, tx);
+        await tx.CommitAsync();
+        return Results.Ok();
+    }
+}
