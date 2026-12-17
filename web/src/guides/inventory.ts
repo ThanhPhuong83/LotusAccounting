@@ -858,12 +858,14 @@ Kiểm tra chất lượng hàng nhập kho: ghi kết quả từng chỉ tiêu,
 # Lập kế hoạch kiểm
 1. Thẻ Kế hoạch kiểm, bấm Thêm kế hoạch kiểm.
 2. Ghi Mã, Tên; chọn Áp cho một mặt hàng hoặc một nhóm hàng; ghi Cách lấy mẫu.
+3. Kiểm theo lô lấy mẫu (TCVN 7790-1, tương đương ISO 2859-1): chọn AQL (% đơn vị không phù hợp chấp nhận được) và Mức kiểm (II thường dùng; I ít mẫu hơn, III nhiều hơn; S-1 đến S-4 khi phép thử tốn kém). Đánh dấu Chuyển đổi thường, ngặt, giảm để mức độ kiểm tự đổi theo kết quả các lô.
 3. Thêm chỉ tiêu: Định tính (người kiểm chọn đạt / không đạt) hoặc Định lượng (ghi giới hạn dưới / trên, phần mềm tự xét đạt).
 4. Bấm Lưu. Kế hoạch của mặt hàng được ưu tiên hơn kế hoạch của nhóm. Sửa kế hoạch không đổi phiếu kiểm đã lập.
 
 # Kiểm và kết luận
 1. Ghi sổ phiếu nhập: phần mềm tự lập mỗi dòng hàng phải kiểm một phiếu kiểm, hiện ở thẻ Phiếu kiểm tra, mục Chờ kiểm.
 2. Nhấp đúp phiếu. Ghi Cỡ mẫu, Người kiểm, Ngày kiểm, kết quả từng chỉ tiêu; bấm Lưu kết quả. Bấm Biên bản, tệp để đính kèm biên bản.
+   Kế hoạch có AQL: phiếu ghi sẵn chữ mã, mức độ kiểm, cỡ mẫu, số chấp nhận Ac và số loại bỏ Re theo cỡ lô. Lấy đúng số mẫu, ghi Số đơn vị không phù hợp trong mẫu: không quá Ac là lô đạt, từ Re là lô không đạt (xử lý cả lô). Cỡ mẫu không nhỏ hơn cỡ lô thì kiểm 100%.
 3. Ghi Số đạt, Số không đạt, Ngày kết luận; có hàng không đạt thì ghi Lý do không đạt (hàng theo serial: chọn đúng serial không đạt).
 4. Bấm Kết luận. Phần đạt được giải phóng.
 
@@ -880,12 +882,21 @@ Kiểm tra chất lượng hàng nhập kho: ghi kết quả từng chỉ tiêu,
 - Huỷ xử lý: bấm nút ở cuối dòng xử lý — chứng từ đã lập bị xoá, hàng khoá trở lại.
 - Huỷ kết luận: chỉ khi không còn lần xử lý nào và phần đạt chưa xuất, chưa bán.
 
+# Mức độ kiểm
+Thẻ Mức độ kiểm nêu từng dòng kiểm (kế hoạch, mặt hàng, nhà cung cấp) đang kiểm thường, ngặt, giảm hay ngừng, theo quy tắc chuyển đổi của TCVN 7790-1 mục 9 (chỉ tính lô kiểm lần đầu):
+- Kiểm thường: 2 trong 5 lô liên tiếp không đạt → kiểm ngặt.
+- Kiểm ngặt: 5 lô liên tiếp đạt → kiểm thường; cộng dồn 5 lô không đạt → ngừng kiểm.
+- Kiểm thường đủ 30 điểm chuyển đổi (lô có Ac 0 hoặc 1 đạt được 2 điểm; lô có Ac từ 2 vẫn đạt khi tính với AQL chặt hơn một bậc được 3 điểm; lô khác đưa điểm về 0): người có quyền duyệt chất lượng bấm Cho kiểm giảm, ghi căn cứ.
+- Kiểm giảm: một lô không đạt → kiểm thường. Người có quyền cũng có thể bấm Về kiểm thường.
+- Ngừng kiểm: bấm Cho kiểm lại khi nhà cung cấp đã khắc phục; bắt đầu lại bằng kiểm ngặt.
+
 # Thẻ báo cáo
 - Tồn chờ kiểm / không đạt: hàng đang khoá đến ngày chọn theo kho, giá trị theo đơn giá nhập. Tồn trên sổ kho vẫn gồm số này.
 - Tỷ lệ không đạt theo NCC: giá trị không đạt / giá trị kiểm của các phiếu kết luận trong kỳ; dùng cho [[purchase/supplier-evaluation]].
 
 # Phần mềm tự kiểm tra
 - Số đạt + số không đạt phải bằng số lượng nhập; phải ghi đủ kết quả mọi chỉ tiêu mới kết luận được.
+- Kiểm theo lô lấy mẫu: phải ghi số đơn vị không phù hợp (không quá cỡ mẫu) trước khi kết luận. Dòng kiểm đang ngừng kiểm thì không chấp nhận hàng cho đến khi người có quyền duyệt chất lượng cho kiểm lại.
 - Cỡ mẫu không lớn hơn số lượng nhập. Ngày kiểm, ngày kết luận không trước ngày nhập; ngày xử lý không trước ngày kết luận; tháng phải chưa khoá sổ.
 - Trả lại NCC và giảm giá hàng mua chỉ áp cho hàng nhập từ nhà cung cấp. Số lượng xử lý không vượt phần còn khoá ở chỗ chọn.
 - Mỗi mặt hàng hoặc nhóm chỉ một kế hoạch đang dùng, có ít nhất một chỉ tiêu.
@@ -912,7 +923,7 @@ Kiểm hàng ở giữa quá trình sản xuất và trước khi giao cho khác
 
 # Kiểm tại công đoạn
 1. Báo cáo công đoạn phải kiểm có số đạt: phiếu chờ kiểm hiện ở mục Chờ kiểm.
-2. Nhấp đúp phiếu. Ghi Cỡ mẫu, Người kiểm, kết quả từng chỉ tiêu, bấm Lưu kết quả.
+2. Nhấp đúp phiếu. Ghi Cỡ mẫu, Người kiểm, kết quả từng chỉ tiêu, bấm Lưu kết quả. Kế hoạch kiểm có AQL thì phiếu ghi sẵn cỡ mẫu, Ac, Re; ghi Số đơn vị không phù hợp trong mẫu (xem [[inventory/quality]], mục Mức độ kiểm).
 3. Ghi Hỏng, loại bỏ và Cần làm lại; số Đạt tự tính. Có phần không đạt thì ghi lý do hoặc chọn lý do hỏng.
 4. Bấm Kết luận. Công đoạn sau làm được đúng số đạt. Phần cần làm lại quay về công đoạn này, báo bằng nút Báo cáo làm lại ở [[costing/operations]].
 

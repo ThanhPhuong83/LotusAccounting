@@ -33,7 +33,7 @@ public static class QcCheckEndpoints
     private const string ListSql = """
         select c.id, c.check_no, c.kind, c.check_date, c.item_id, i.code as item_code, i.name as item_name, i.unit, c.quantity, c.status, c.order_id, o.code as order_code, p.seq, p.name as operation_name, w.code as work_center_code,
                r.worker, c.voucher_id, v.voucher_type, v.voucher_no, v.status as voucher_status, c.toll_order_id, t.order_no as toll_order_no, coalesce(pv.code, pt.code) as partner_code, coalesce(pv.name, pt.name) as partner_name,
-               c.recheck_of_id, rc.check_no as recheck_of_no, pl.code as plan_code, c.sample_qty, c.inspector, c.inspected_date, c.result_note, c.accepted_qty, c.scrap_qty, c.rework_qty, c.rejected_qty, c.reject_reason, c.decided_date,
+               c.recheck_of_id, rc.check_no as recheck_of_no, pl.code as plan_code, c.sample_qty, c.aql, c.sample_letter, c.severity, c.ac, c.re, c.full_inspection, c.defectives, c.inspector, c.inspected_date, c.result_note, c.accepted_qty, c.scrap_qty, c.rework_qty, c.rejected_qty, c.reject_reason, c.decided_date,
                du.full_name as decided_by_name, (current_date - c.check_date) as age_days,
                (select count(*) from qc_check_results x where x.check_id = c.id)::int as criteria_count, (select count(*) from qc_check_results x where x.check_id = c.id and x.passed is not null)::int as recorded_count,
                (select count(*) from qc_check_results x where x.check_id = c.id and not x.passed)::int as failed_count, (select string_agg(n.ncr_no, ', ') from ncrs n where n.qc_check_id = c.id) as ncr_no,
@@ -85,8 +85,9 @@ public static class QcCheckEndpoints
                 await conn.ExecuteAsync("update qc_check_results set measured = @measured, passed = @passed, note = @note where check_id = @id and seq = @Seq",
                     new { id, r.Seq, measured = x.Kind == "measure" ? r.Measured : null, passed = QcRules.Passed(x.Kind, x.Min, x.Max, r.Measured, r.Passed), note = Clean(r.Note) }, tx);
             }
-            await conn.ExecuteAsync("update qc_checks set sample_qty = @SampleQty, inspector = @who, inspected_date = @InspectedDate::date, result_note = @note, updated_by = @u, updated_at = now() where id = @id",
-                new { id, i.SampleQty, who = Clean(i.Inspector), i.InspectedDate, note = Clean(i.ResultNote), u = ctx.UserId() }, tx);
+            await conn.ExecuteAsync("update qc_checks set sample_qty = @SampleQty, inspector = @who, inspected_date = @InspectedDate::date, result_note = @note, defectives = @Defectives, updated_by = @u, updated_at = now() where id = @id",
+                new { id, i.SampleQty, who = Clean(i.Inspector), i.InspectedDate, note = Clean(i.ResultNote), i.Defectives, u = ctx.UserId() }, tx);
+            await QcEndpoints.CheckDefectivesAsync(conn, tx, "qc_checks", id);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "qc_checks", id, $"{c.No}: ghi kết quả kiểm");
             await tx.CommitAsync();
             return Results.Ok();
@@ -99,6 +100,7 @@ public static class QcCheckEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             var c = await LoadAsync(conn, tx, companyId, id);
             if (c.Status != "pending") throw new ErpException("Phiếu đã kết luận.", 409);
+            await QcSampling.EnsureDecisionAsync(conn, tx, "qc_checks", id, i.Accepted);
             var op = c.Kind == "op";
             var (scrap, rework) = op ? (i.Scrap, i.Rework) : (0, 0);
             var rejected = op ? scrap + rework : i.Rejected;

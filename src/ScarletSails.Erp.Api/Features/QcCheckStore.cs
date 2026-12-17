@@ -31,6 +31,7 @@ public static class QcCheckStore
                 insert into qc_check_results(check_id, seq, name, kind, unit, min_value, max_value, method)
                 select @id, seq, name, kind, unit, min_value, max_value, method from qc_plan_criteria where plan_id = @planId
                 """, new { id, planId }, tx);
+        await QcSampling.ApplyAsync(conn, tx, "qc_checks", id);
         return id;
     }
 
@@ -101,7 +102,7 @@ public static class QcCheckStore
                 if (pending is not null) await conn.ExecuteAsync("delete from qc_checks where id = @Id", new { pending.Id }, tx);
             }
             else if (pending is null) await CreateAsync(conn, tx, companyId, "delivery", date, item, left, null, voucherId: voucherId, tollOrderId: tollOrderId);
-            else if (pending.Quantity != left) await conn.ExecuteAsync("update qc_checks set quantity = @left where id = @Id", new { left, pending.Id }, tx);
+            else if (pending.Quantity != left) { await conn.ExecuteAsync("update qc_checks set quantity = @left where id = @Id", new { left, pending.Id }, tx); await QcSampling.ApplyAsync(conn, tx, "qc_checks", pending.Id); }
         }
         return have.Where(h => h.Status == "done").GroupBy(h => h.ItemId).ToDictionary(g => g.Key, g => g.Sum(h => h.Accepted));
     }

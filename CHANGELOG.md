@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 17/12/2026 — Kiểm theo lô lấy mẫu AQL
+- Kế hoạch kiểm khai AQL và mức kiểm theo TCVN 7790-1 (ISO 2859-1). Phiếu kiểm tự ghi cỡ mẫu, số chấp nhận, số loại bỏ theo cỡ lô; nhập số đơn vị không phù hợp là biết lô đạt hay không.
+- Mức độ kiểm thường, ngặt, giảm tự chuyển theo kết quả các lô của từng mặt hàng, nhà cung cấp; kiểm giảm và kiểm lại sau khi ngừng do người có quyền duyệt chất lượng quyết định.
+
 ## 17/12/2026 — Nhận gia công: số dư vật tư của khách từ Excel
 - Màn Nhận gia công nhập được số dư vật tư của khách đang giữ khi bắt đầu dùng phần mềm từ tệp Excel.
 

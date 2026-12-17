@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 17/12/2026 — Kiểm theo lô lấy mẫu AQL (281)
+- Căn cứ: TCVN 7790-1:2007 (tương đương ISO 2859-1:1999), bảng 1, 2-A, 2-B, 2-C và mục 9 quy tắc chuyển đổi; đối chiếu bảng trên ảnh trang tiêu chuẩn (bản giống hệt ISO 2859-1:1999). Cách tổ chức theo hệ thống quản lý chất lượng phổ biến: kế hoạch có phương án lấy mẫu, mức độ kiểm theo từng mặt hàng / nhà cung cấp, quyết định của người có thẩm quyền. ISO 2859-1:2026 (thêm lấy mẫu bỏ lô) chưa áp dụng.
+- CSDL: `281_qc_sampling.sql` — `qc_plans.aql`, `inspection_level`, `switching`; phương án đã áp và số không phù hợp ở `qc_inspections`, `qc_checks`; `qc_level_events`.
+- `Domain/Aql.cs` (chữ mã, phương án theo đường chéo, mũi tên, kiểm 100%, điểm chuyển đổi, `Replay`); `QcSampling` (mức độ kiểm tính lại từ lô đã kết luận và quyết định; áp phương án khi lập / đổi số lượng phiếu; bắt buộc số không phù hợp; ngừng kiểm thì không chấp nhận hàng; `/qc/levels`, `/qc/levels/decision` quyền duyệt chất lượng).
+- Web: kế hoạch kiểm có AQL, mức kiểm, chuyển đổi; phiếu kiểm khi nhập và kiểm công đoạn, giao hàng có khối phương án lấy mẫu, số không phù hợp, kết quả lô; thẻ Mức độ kiểm. Hướng dẫn inventory/quality, inventory/quality-checks.
+- Kiểm thử: AqlTests (34, ô đối chiếu bảng tiêu chuẩn), .NET 1.924 bài; t335 (chuỗi lô đi đủ thường → ngặt → ngừng → kiểm lại → thường → điểm chuyển đổi → kiểm giảm → thường), ui/erp-345; hồi quy t205, t297, t330; guides-check.
+
 ## 17/12/2026 — Nhận gia công: số dư vật tư của khách từ Excel
 - `POST /toll-orders/opening/import`: cột Số đơn, Mã vật tư, Số lượng, Số lô, Quy cách; kiểm hết các dòng trước, có lỗi thì không ghi; mỗi đơn một phiếu nhận "Số dư đầu kỳ" (dùng chung kiểm tra của phiếu nhận: vật tư phải có trong định mức của đơn). Nút Nhập số dư từ Excel ở màn Nhận gia công; hướng dẫn costing/toll-orders.
 - Kiểm thử: t329 thêm phép thử số dư từ Excel; tsc; guides-check.

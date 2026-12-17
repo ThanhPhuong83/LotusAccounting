@@ -78,6 +78,7 @@ public static class QcStore
                     where id = @id
                     """, new { args.ItemId, args.WarehouseId, args.BinId, args.Quantity, args.date, args.source, args.partnerId, id = e.Id }, tx);
                 if (e.ItemId != l.ItemId) await SnapshotPlanAsync(conn, tx, companyId, e.Id, l.ItemId);
+                else await QcSampling.ApplyAsync(conn, tx, "qc_inspections", e.Id);   // số lượng đổi: cỡ lô đổi thì phương án lấy mẫu đổi
                 continue;
             }
             var no = await NextNoAsync(conn, tx, companyId, h.Date);
@@ -101,6 +102,7 @@ public static class QcStore
             """, new { companyId, itemId }, tx);
         await conn.ExecuteAsync("delete from qc_inspection_results where inspection_id = @inspectionId", new { inspectionId }, tx);
         await conn.ExecuteAsync("update qc_inspections set plan_id = @planId where id = @inspectionId", new { planId, inspectionId }, tx);
+        await QcSampling.ApplyAsync(conn, tx, "qc_inspections", inspectionId);
         if (planId is null) return;
         await conn.ExecuteAsync("""
             insert into qc_inspection_results(inspection_id, seq, name, kind, unit, min_value, max_value, method)
