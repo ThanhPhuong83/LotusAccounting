@@ -827,6 +827,7 @@ Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công n�
   XML 2.1.1 theo QĐ 1233/QĐ-CT (Loai 1/2 = cột 8, không còn TCTBao) + Excel `/xlsx`.
 
 ## Phiên đăng nhập (181)
+- Trang đăng nhập hiển thị sáu phân khu minh hoạ trong `LoginFactory`. `ForgotPasswordDialog` dùng thông tin công khai `/api/support` để mở trình soạn email hoặc gọi hotline. Quản trị viên xử lý yêu cầu bằng chức năng đặt lại mật khẩu ở màn Người dùng.
 - Token mang claim `sid` = `login_sessions.sid`; `SessionGuard.CheckAsync` chạy ở JwtBearer OnTokenValidated (đệm 15 giây / sid, last_seen mỗi 60 giây) — thu hồi
   phiên luôn qua `SessionGuard.RevokeUserAsync` / cập nhật login_sessions rồi `Invalidate` để có hiệu lực ngay trên máy chủ này. 401 trả `{message, code:
   "session_ended"}`; web lưu message vào sessionStorage `erp.logoutReason`, màn đăng nhập hiện một lần. Thời hạn token = `login_policy.session_hours` (Jwt:Hours

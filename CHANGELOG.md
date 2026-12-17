@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 17/12/2026 — Mô hình nhà máy trên trang đăng nhập
+- Khám phá sáu phân khu nhà máy ngay trên trang đăng nhập. Trên màn hình nhỏ, form đăng nhập nằm phía trên mô hình.
+- Bấm **Quên mật khẩu?** để soạn email yêu cầu quản trị viên đặt lại mật khẩu hoặc gọi hotline theo thông tin hỗ trợ của ERP.
+
 ## 17/12/2026 — Phụ phẩm, phế liệu thu hồi, vật tư vượt mức bình thường
 - Khai phụ phẩm, phế liệu trên định mức: mặt hàng, số lượng dự kiến, giá thu hồi ước tính. Lệnh sản xuất có nút Nhập thu hồi lập sẵn phiếu nhập kho Có 154 và thẻ so dự kiến với đã thu.
 - Tính giá thành trừ giá trị thu hồi vào chi phí nguyên vật liệu của đúng vụ việc, kể cả phế liệu bán ngay không qua kho. Thẻ tính giá thành và báo cáo giá thành qua các kỳ có dòng riêng.

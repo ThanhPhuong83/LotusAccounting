@@ -192,15 +192,8 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 5px; border: 1px solid
 @media (max-width: 1500px) { .app-footer .foot-xwide, .app-footer .foot-hide-narrow { display: none; } }
 @media (max-width: 1100px) { .app-footer .foot-wide { display: none; } }
 @media print { .app-footer { display: none; } }
-.login-side { position: relative; }
-.login-foot { position: absolute; left: 56px; bottom: 24px; font-size: 12px; color: rgba(255, 255, 255, 0.6); }
-.login-foot .foot-credit { color: inherit; }
 .inp-uom { width: 100%; height: 24px; margin-top: 3px; padding: 0 4px; font-size: 12px; }
 .app-footer .foot-note { color: var(--muted); font-weight: 400; }
-.login-foot { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; right: 56px; }
-.login-foot .login-foot-item { display: inline-flex; align-items: center; gap: 5px; color: rgba(255, 255, 255, 0.85); text-decoration: none; }
-.login-foot .login-foot-item:hover { color: #fff; text-decoration: underline; }
-.login-foot .foot-note { color: rgba(255, 255, 255, 0.6); }
 .rail { width: 78px; flex: none; background: var(--top-nav); display: flex; flex-direction: column; padding: 6px 0; overflow-y: auto; }
 .rail-btn {
   display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px; margin: 1px 6px; border: 0; border-radius: 8px;
@@ -407,11 +400,6 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .palette-foot kbd { margin-right: 3px; }
 
 /* ---------- Đăng nhập ---------- */
-.login { min-height: 100%; display: grid; grid-template-columns: 1.1fr 1fr; }
-.login-side { background: linear-gradient(160deg, var(--top-nav), var(--top-nav-2) 70%, color-mix(in srgb, var(--top-nav-2) 70%, var(--brand))); color: #fff; padding: 56px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
-.login-side h1 { font-size: 28px; margin: 24px 0 0; font-weight: 600; }
-.login-side p { color: rgba(255, 255, 255, 0.75); max-width: 460px; line-height: 1.6; font-size: 14px; }
-.brand-lg .brand-text { font-size: 20px; }
 .login-card { align-self: center; justify-self: center; width: min(380px, 90vw); display: flex; flex-direction: column; gap: 14px; }
 .login-card h2 { margin: 0 0 6px; font-size: 22px; }
 .login-card .inp { height: 38px; }
@@ -454,8 +442,6 @@ tfoot .dg-total td { top: auto; bottom: 0; }
   .brand-text { display: none; }
 }
 @media (max-width: 760px) {
-  .login { grid-template-columns: 1fr; }
-  .login-side { display: none; }
   .form-grid { grid-template-columns: 1fr; }
   .fld.span2, .fld.span3 { grid-column: auto; }
 }

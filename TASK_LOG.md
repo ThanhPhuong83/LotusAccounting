@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 17/12/2026 — Trang đăng nhập nhà máy
+- Thêm phối cảnh mặt cắt WebP, sáu điểm chọn phân khu và mô tả chức năng trong `LoginFactory`. Form đăng nhập hiện có nằm bên phải trên desktop và ở phía trên mô hình trên điện thoại.
+- `ForgotPasswordDialog` lấy email và hotline từ `/api/support`, điền sẵn tên đăng nhập khi soạn thư yêu cầu đặt lại qua quản trị viên.
+- `npx tsc -b`, `npm run build` và kiểm tra trên Chrome với bố cục rộng, hẹp đều đạt. Bộ .NET trên bản mã đã commit đạt 1.815 bài.
+
 ## 17/12/2026 — Phụ phẩm, phế liệu thu hồi, vật tư vượt mức bình thường (266)
 - CSDL: `266_byproducts_excess.sql` — `bom_byproducts`, `production_order_byproducts`, `vouchers.recovery`, `company_settings.material_excess_rate`, `costing_elements.recovered`, `costing_excess`, `period_jobs.voucher3_id`.
 - Thu hồi = phiếu nhập kho có dấu `recovery` (Có 154) hoặc bút toán Có 154 đối ứng 111, 112, 131 (bán ngay); một điều kiện dùng chung `PeriodEndService.RecoverySql`. Giá thành trừ vào NVL của vụ việc; loại khỏi thành phẩm ở báo cáo NVL so định mức và giá thành theo đơn hàng.

@@ -3,10 +3,13 @@ import { ArrowLeft, Building2, Fingerprint, KeyRound, LogIn, ShieldCheck } from 
 import { ApiError, LOGOUT_REASON_KEY, errorText, get, post } from '../lib/api';
 import { setSession, type Company, type User } from '../lib/session';
 import { AppCredit, SupportLinks } from '../components/AppFooter';
+import { ForgotPasswordDialog } from '../components/ForgotPasswordDialog';
+import { LoginFactory } from '../components/LoginFactory';
 import { useSupport } from '../lib/support';
 import type { PasswordPolicy } from '../lib/password';
 import { NewPasswordFields } from '../components/NewPasswordFields';
 import { getPasskey, passkeyError, passkeySupported, type GetOptions } from '../lib/webauthn';
+import '../styles/login.css';
 
 type LoginResult = { token: string; expires: string; user: User; companies: Company[]; device_token?: string | null; recovery_codes?: string[] | null };
 /** Mật khẩu đúng nhưng phải qua lớp 2 (182). */
@@ -35,6 +38,7 @@ export function Login() {
   const support = useSupport();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [forgotPassword, setForgotPassword] = useState(false);
   const [err, setErr] = useState('');
   // Lý do phiên trước kết thúc (bị thu hồi, đăng nhập nơi khác, không thao tác…) — hiện một lần.
   const [notice] = useState(() => {
@@ -183,15 +187,6 @@ export function Login() {
 
   return (
     <div className="login">
-      <div className="login-side">
-        <div className="brand brand-lg">
-          <span className="brand-mark">S</span>
-          <span className="brand-text">Scarlet Sails <b>ERP</b></span>
-        </div>
-        <h1>Kế toán – tài chính doanh nghiệp</h1>
-        <p>Chứng từ thu chi, ngân hàng, công nợ, sổ sách và báo cáo tài chính trên một hệ thống, nhiều đơn vị.</p>
-        <div className="login-foot"><SupportLinks info={support} className="login-foot-item" showNote /><AppCredit /></div>
-      </div>
       {done ? (
         <div className="login-card" data-testid="mfa-recovery">
           <h2><ShieldCheck size={20} /> Đã bật xác thực 2 lớp</h2>
@@ -273,6 +268,7 @@ export function Login() {
           <span>Mật khẩu</span>
           <input className="inp" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
+        <button type="button" className="login-forgot" aria-haspopup="dialog" onClick={() => setForgotPassword(true)}>Quên mật khẩu?</button>
         {err && <div className="form-error">{err}</div>}
         <button className="btn btn-primary btn-block" disabled={busy || ssoBusy || !username || !password}>
           <LogIn size={16} /> {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
@@ -295,6 +291,15 @@ export function Login() {
         )}
       </form>
       )}
+      <div className="login-side">
+        <div className="brand login-brand">
+          <span className="brand-mark">S</span>
+          <span className="brand-text">Scarlet Sails <b>ERP</b></span>
+        </div>
+        <LoginFactory />
+        <div className="login-foot"><SupportLinks info={support} className="login-foot-item" showNote /><AppCredit /></div>
+      </div>
+      {forgotPassword && <ForgotPasswordDialog username={username} support={support} onClose={() => setForgotPassword(false)} />}
     </div>
   );
 }
