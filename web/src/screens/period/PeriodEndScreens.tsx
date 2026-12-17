@@ -15,6 +15,7 @@ import { openTradeVoucher } from '../trade/tradeTypes';
 import { SerialPickDialog } from '../trade/SerialPickDialog';
 import { FxBookRecalcDialog, fetchFxBookState, type FxBookState } from '../system/FxBookRecalcDialog';
 import { ExportOnly } from '../../components/ExportOnly';
+import { AbnormalCard, CapacityDialog, abnormalBody, abnormalRows, type AbnormalInfo, type AbnormalRow, type AbnormalSaved } from './AbnormalCost';
 import { VAT_USES, VatAllocationDialog, vatUseLabel, type VatAdjustment, type VatAllocation, type VatSuggestion } from '../tax/VatAllocationDialog';
 
 /** Mặc định: tháng trước (cuối kỳ thường làm sau khi hết tháng). */
@@ -316,6 +317,8 @@ type CostingPlan = {
   /** TK 632 đã ghi giá vốn của đơn nhận gia công (271). */
   toll_account?: string | null;
   recovered?: number; recovered_unassigned?: number; excess_total?: number; excess_account?: string | null; excess?: (ExcessKey & { quantity: number; amount: number; reason: string })[];
+  /** Nhân công, chi phí chung cố định trên mức bình thường (273). */
+  abnormal_total?: number; abnormal?: AbnormalSaved[];
 };
 /** Một khoản vật tư đã xuất trong tháng: lệnh, vật tư, TK chi phí, vụ việc. */
 type ExcessKey = { order_id: number | null; material_id: number; account: string; job_id: number | null };
@@ -325,6 +328,7 @@ type ExcessRow = { key: string; amount: number | null; reason: string };
 const exKey = (k: ExcessKey) => `${k.order_id ?? 0}:${k.material_id}:${k.account}:${k.job_id ?? 0}`;
 type CostingInfo = {
   year: number; month: number; wip_before: number; total_cost: number; recovered?: number;
+  abnormal?: AbnormalInfo;
   excess?: { rate: number | null; accounts: { code: string; name: string }[]; rows: ExcessSource[];
     /** Phần vượt của vật tư đã kết chuyển vào giá thành tháng trước. */
     carried: { order_code: string; item_code: string; item_name: string; unit: string; quantity: number }[] };
@@ -439,6 +443,8 @@ export function CostingScreen() {
   const [basis, setBasis] = useState('direct');
   const [pools, setPools] = useState<PoolRow[]>([emptyPool()]);
   const [exRows, setExRows] = useState<ExcessRow[]>([]);
+  const [abRows, setAbRows] = useState<AbnormalRow[]>([]);
+  const [capOpen, setCapOpen] = useState(false);
   const [exAcc, setExAcc] = useState<string | null>(null);
   const [tollAcc, setTollAcc] = useState<string | null>(null);
   const [plan, setPlan] = useState<CostingPlan | null>(null);
@@ -481,6 +487,7 @@ export function CostingScreen() {
         return [...kept, ...(r.excess?.rows ?? []).filter((x) => Number(x.suggest_amount) > 0 && !kept.some((k) => k.key === exKey(x))).map((x) => ({ key: exKey(x), amount: null, reason: '' }))];
       });
       setTollAcc((a) => d?.toll_account ?? (r.toll?.accounts.length === 1 ? r.toll.accounts[0].code : a));
+      setAbRows((cur) => (d ? abnormalRows(r.abnormal, d.abnormal ?? []) : keep ? cur.filter((x) => r.abnormal?.rows.some((s) => `${s.kind}:${s.account}:${s.job_id ?? 0}` === x.key)) : abnormalRows(r.abnormal, undefined)));
       setExAcc((a) => d?.excess_account ?? (r.excess?.accounts.length === 1 ? r.excess.accounts[0].code : keep ? a : null));
       if (d) {
         setMode(d.mode ?? 'simple');
@@ -509,6 +516,7 @@ export function CostingScreen() {
   const body = () => ({
     toll_account: tollAcc,
     excess_account: exAcc,
+    abnormal: abnormalBody(info?.abnormal, abRows),
     excess: exRows.flatMap((x) => { const s = exSource(x.key); return s && x.amount ? [{ order_id: s.order_id, material_id: s.material_id, account: s.account, job_id: s.job_id, amount: x.amount, reason: x.reason.trim() || null }] : []; }),
     year, month, mode, alloc_method: allocMethod, wip_method: wipMethod, shared_basis: basis,
     wip_closing: pools[0]?.wip_closing ?? 0, wip_quantity: pools[0]?.wip_quantity ?? 0,
@@ -736,6 +744,8 @@ export function CostingScreen() {
                 {(totals?.recovered ?? info?.recovered ?? 0) !== 0 && <tr data-testid="costing-recovered"><td>Trừ: thu hồi phụ phẩm, phế liệu</td><td className="r">−{fmtMoney(totals?.recovered ?? info?.recovered ?? 0)}</td></tr>}
                 <tr><td>Dở dang cuối kỳ</td><td className="r">{totals ? fmtMoney(totals.wip_closing) : '—'}</td></tr>
                 <tr className="b total-row"><td>Tổng giá thành sản phẩm hoàn thành</td><td className="r">{totals ? fmtMoney(totals.total) : '—'}</td></tr>
+                {!off && (totals?.abnormal_total ?? 0) > 0 && <tr data-testid="costing-abnormal-total"><td>Trừ: nhân công, chi phí chung vượt mức ghi {totals!.excess_account}</td><td className="r">−{fmtMoney(totals!.abnormal_total!)}</td></tr>}
+                {off && (done!.abnormal_total ?? 0) > 0 && <tr className="muted"><td>Nhân công, chi phí chung vượt mức đã ghi {done!.excess_account}, ngoài giá thành</td><td className="r">{fmtMoney(done!.abnormal_total!)}</td></tr>}
                 {off && (done!.excess_total ?? 0) > 0 && <tr className="muted"><td>Vật tư vượt mức đã ghi {done!.excess_account}, ngoài giá thành</td><td className="r">{fmtMoney(done!.excess_total!)}</td></tr>}
               </tbody>
             </table>
@@ -860,6 +870,11 @@ export function CostingScreen() {
             {info?.excess && (off ? exRows.length > 0 : info.excess.rows.length + info.excess.carried.length > 0) && (
               <ExcessCard info={info.excess} rows={exRows} setRows={setExRows} account={exAcc} setAccount={setExAcc} off={off} saved={done?.excess ?? []} />
             )}
+            {info?.abnormal && (off ? abRows.length > 0 : info.abnormal.rows.length > 0) && (
+              <AbnormalCard info={info.abnormal} rows={abRows} setRows={setAbRows} off={off} onSettings={() => setCapOpen(true)} />
+            )}
+            {!off && info?.abnormal && info.abnormal.rows.length === 0 && <div className="muted small" style={{ marginTop: 6 }}>Tháng này chưa có chi phí 622 hoặc 627 cố định. <button className="link-btn" onClick={() => setCapOpen(true)} data-testid="ab-settings-empty">Khai công suất bình thường</button></div>}
+            {capOpen && <CapacityDialog onClose={() => setCapOpen(false)} onDone={() => { setCapOpen(false); void load(true); }} />}
             {!off && !!info?.provisional?.count && (
               <div className="check-strip" data-testid="costing-provisional">
                 {info.provisional.count} phiếu nhập thành phẩm đã lập khi báo hoàn thành theo giá tạm tính ({fmtMoney(info.provisional.amount)} đ). Bấm Lấy SL hoàn thành từ lệnh sản xuất để đưa đủ
@@ -872,7 +887,7 @@ export function CostingScreen() {
                   <span className="check-strip ok">
                     Đã tính: <button className="link-btn" onClick={() => openVoucher(info?.run?.gt_voucher_id)}>{info?.run?.gt_voucher_no ?? '—'}</button>
                     {info?.run?.nk_voucher_no && <> · nhập kho <button className="link-btn" onClick={() => openVoucher(info.run!.nk_voucher_id, 'NK')}>{info.run.nk_voucher_no}</button></>}
-                    {info?.run?.excess_voucher_no && <> · vật tư vượt mức <button className="link-btn" onClick={() => openVoucher(info.run!.excess_voucher_id)}>{info.run.excess_voucher_no}</button></>}
+                    {info?.run?.excess_voucher_no && <> · {(done?.abnormal_total ?? 0) > 0 ? 'chi phí vượt mức' : 'vật tư vượt mức'} <button className="link-btn" onClick={() => openVoucher(info.run!.excess_voucher_id)}>{info.run.excess_voucher_no}</button></>}
                   </span>
                   <button className="btn" disabled={!canRun} onClick={undo}><Trash2 size={14} /> Huỷ để tính lại</button>
                 </>

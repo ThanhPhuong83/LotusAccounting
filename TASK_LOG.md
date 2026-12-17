@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 17/12/2026 — Nhân công, chi phí chung cố định trên mức bình thường (273)
+- CSDL: `273_abnormal_costs.sql` — `company_settings.labor_excess_rate`, `overhead_fixed_accounts`, `normal_capacities` (cả đơn vị hoặc từng nhà máy, giờ máy hoặc giờ công), `costing_abnormal`.
+- `Domain/AbnormalCost.cs` (giờ chuẩn, giờ vượt, phần chi phí, chi phí chung không phân bổ); `AbnormalCostStore` (gợi ý theo TK, vụ việc; kiểm số kế toán nhập; `/costing/capacity`).
+- Tính giá thành: `CostingInput.Abnormal`; trừ khỏi chi phí trước khi chia; ghi cùng chứng từ vật tư vượt mức (voucher3), Nợ 632 / Có 622, 627; huỷ kết quả bỏ theo. `/costing` trả `abnormal`. Lịch sử giá thành thêm cột.
+- Web: `period/AbnormalCost.tsx` (thẻ, hộp công suất bình thường), màn Tính giá thành, Tuỳ chọn đơn vị, Lịch sử giá thành; hướng dẫn costing/run, costing/history, sys/settings.
+- Kiểm thử: AbnormalCostTests (3), .NET 1.873 bài; t331, ui/erp-341; hồi quy 49 kịch bản; guides-check 375/375.
+
 ## 17/12/2026 — Chất lượng trong sản xuất (272)
 - CSDL: `272_production_quality.sql` — `defect_reasons`, `production_report_defects`; `production_operation_reports` thêm `rework_qty`, `rework_for_id`, `parent_id`, `asset_id`, `qc_check_id` (số đạt âm được khi là dòng điều chỉnh do kiểm); `qc_checks`, `qc_check_results`; `qc_plans.usage`; `qc_required`, `qc_plan_id` ở quy trình và công đoạn của lệnh; `items.qc_delivery`, `partners.qc_delivery`; `production_orders.is_rework`, `rework_of_id`; `qc_dispositions` thêm cách `rework`; `ncrs`, `ncr_actions`, `ncr_verifications`; tệp đính kèm phiếu không phù hợp.
 - `Domain/ProductionQuality.cs` thay `Routing.ProgressProblem`: tiến độ tính cả số chờ làm lại và số đã kiểm đạt của công đoạn trước; bước của phiếu không phù hợp, điều kiện đóng.

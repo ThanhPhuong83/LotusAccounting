@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 17/12/2026 — Nhân công, chi phí chung trên mức bình thường
+- Khai **giờ công vượt giờ chuẩn còn coi là bình thường** ở Tuỳ chọn đơn vị. Tính giá thành gợi ý phần tiền 622 ứng với giờ vượt.
+- Khai **TK chi phí chung cố định** và **công suất bình thường** (giờ máy hoặc giờ công một tháng, cả đơn vị hoặc từng nhà máy). Tháng chạy dưới công suất thì gợi ý phần chi phí cố định không phân bổ.
+- Kế toán xác nhận số tiền, ghi lý do; phần này ghi Nợ 632, không vào giá thành, cùng chứng từ với vật tư vượt mức.
+- Không khai thì giá thành tính như trước.
+
 ## 17/12/2026 — Chất lượng trong sản xuất
 - Danh mục **lý do hỏng**, loại sửa được và không. Báo cáo công đoạn ghi hỏng, cần làm lại theo lý do, ghi được máy.
 - **Kiểm tại công đoạn**: công đoạn đánh dấu Phải kiểm thì công đoạn sau chỉ làm được số đã kiểm đạt. Phần không đạt tách thành hỏng và làm lại.

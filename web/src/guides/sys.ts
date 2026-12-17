@@ -513,6 +513,7 @@ Các tuỳ chọn nghiệp vụ của đơn vị đang làm việc: kỳ kê kha
 - Khả năng đáp ứng đơn bán: bật kiểm tra, số ngày nhắc.
 - Kiểm tra chất lượng khi nhập: loại chứng từ cần kiểm; hàng chờ kiểm có tính là đủ hàng không.
 - Vật tư vượt định mức khi tính giá thành: nhập % vượt còn coi là bình thường. Vật tư của lệnh sản xuất vượt quá mức này thì [[costing/run]] nêu tên và gợi ý số tiền ghi thẳng giá vốn. Để trống là không gợi ý, nhập 0 là vượt thì nêu.
+- Giờ công vượt giờ chuẩn còn coi là bình thường (%): giờ công báo cáo công đoạn vượt giờ chuẩn quá mức này thì [[costing/run]] gợi ý phần tiền 622 ghi thẳng giá vốn. Để trống: không gợi ý.
 - Nhập kho thành phẩm sản xuất: tích Nhập kho ngay khi báo hoàn thành lệnh sản xuất để bán, giao được hàng ngay trong tháng theo giá tạm tính; Giá tạm tính gợi ý chọn lấy giá thành định mức ([[costing/standard-costs]]) hay giá thành tháng gần nhất trước. Không tích thì thành phẩm vào kho ngày cuối tháng ở [[costing/run]]. Nên đổi vào đầu tháng.
 - Số lô tự sinh: tiền tố, phần ngày, số chữ số.
 - Chiết khấu thương mại theo doanh số: tài khoản quyết toán, tài khoản trích trước Nợ / Có.

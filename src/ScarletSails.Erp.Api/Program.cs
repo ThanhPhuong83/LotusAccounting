@@ -290,6 +290,7 @@ QcEndpoints.Map(api);
 QcCheckEndpoints.Map(api);
 NcrEndpoints.Map(api);
 DefectEndpoints.Map(api);
+AbnormalCostStore.Map(api);
 LotEndpoints.Map(api);
 MaintenanceEndpoints.Map(api);
 SubcontractEndpoints.Map(api);

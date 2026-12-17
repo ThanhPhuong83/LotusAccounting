@@ -44,6 +44,7 @@ export type CompanySettings = {
   scan_ai?: 'off' | 'local' | 'any';
   /** % vật tư dùng vượt định mức còn coi là bình thường (266); trống = không gợi ý. Gửi -1 để bỏ khai. */
   material_excess_rate?: number | null;
+  labor_excess_rate?: number | null;
   completion_receipt?: boolean; completion_price?: 'standard' | 'last';
   /** Chiết khấu thương mại theo doanh số (157): TK ghi Nợ khoản chiết khấu cho khách; TK Nợ / Có trích trước hằng tháng (trống = không trích).
    *  Gửi chuỗi rỗng để bỏ chọn (null = giữ nguyên). */
@@ -103,7 +104,7 @@ export function CompanySettingsScreen() {
     setBusy(true);
     try {
       // Hạn mức tệp: gửi 0 = không giới hạn (máy chủ hiểu trống là giữ nguyên).
-      const r = await put<CompanySettings>('/system/settings', { ...s, holidays: holidays.filter(Boolean), attachment_quota_mb: s.attachment_quota_mb ?? 0, material_excess_rate: s.material_excess_rate ?? -1 });
+      const r = await put<CompanySettings>('/system/settings', { ...s, holidays: holidays.filter(Boolean), attachment_quota_mb: s.attachment_quota_mb ?? 0, material_excess_rate: s.material_excess_rate ?? -1, labor_excess_rate: s.labor_excess_rate ?? -1 });
       setS(r);
       setSavedMode(r.fx_rate_mode);
       setHolidays(r.holidays.map((d) => d.slice(0, 10)));
@@ -262,13 +263,18 @@ export function CompanySettingsScreen() {
               Áp dụng cho lần báo hoàn thành từ khi đổi; nên đổi vào đầu tháng.
             </span>
           </div>
-          <div className="panel-title" style={{ marginTop: 12 }}>Vật tư vượt định mức khi tính giá thành</div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Vật tư, nhân công vượt mức khi tính giá thành</div>
           <div className="form-grid">
             <label className="fld"><span>Vượt còn coi là bình thường (%)</span>
               <span data-testid="material-excess"><MoneyInput value={s.material_excess_rate ?? null} decimals={2} placeholder="Chưa khai" disabled={!canEdit} onChange={(v) => set({ material_excess_rate: v })} /></span></label>
             <span className="muted small span2">
               Vật tư xuất cho lệnh sản xuất vượt định mức quá mức này thì màn Tính giá thành nêu tên và gợi ý số tiền ghi thẳng giá vốn (632). Kế toán quyết định số cuối cùng và ghi lý do.
               Để trống: không gợi ý. Nhập 0: vượt là nêu.
+            </span>
+            <label className="fld"><span>Giờ công vượt giờ chuẩn còn coi là bình thường (%)</span>
+              <span data-testid="labor-excess"><MoneyInput value={s.labor_excess_rate ?? null} decimals={2} placeholder="Chưa khai" disabled={!canEdit} onChange={(v) => set({ labor_excess_rate: v })} /></span></label>
+            <span className="muted small span2">
+              So giờ công báo cáo công đoạn với giờ chuẩn theo quy trình công nghệ. Vượt quá mức này thì gợi ý phần tiền 622 ghi thẳng giá vốn. Khai TK chi phí chung cố định, công suất bình thường ở màn Tính giá thành.
             </span>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Nhập kho từ ảnh phiếu</div>

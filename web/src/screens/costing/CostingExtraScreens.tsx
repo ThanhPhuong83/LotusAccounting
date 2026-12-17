@@ -149,7 +149,7 @@ export function MaterialUsageScreen() {
 
 // ================================================================ Giá thành sản phẩm qua các kỳ
 
-type HistMonth = { month: number; mode: string | null; wip_before: number; c621: number; c622: number; c623: number; c627: number; total_cost: number; wip_closing: number; total: number; recovered: number; excess: number };
+type HistMonth = { month: number; mode: string | null; wip_before: number; c621: number; c622: number; c623: number; c627: number; total_cost: number; wip_closing: number; total: number; recovered: number; excess: number; abnormal?: number };
 type HistProduct = { month: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; amount: number; unit_cost: number };
 type HistPivot = { item_id: number; item_code: string; item_name: string; unit: string; quantity: number; amount: number; [m: string]: unknown };
 
@@ -191,6 +191,7 @@ export function CostHistoryScreen() {
     { key: 'c623', title: 'Máy thi công (623)', type: 'money', width: 130, total: true },
     { key: 'c627', title: 'Sản xuất chung (627)', type: 'money', width: 140, total: true },
     { key: 'excess', title: 'Vật tư vượt mức ghi 632', type: 'money', width: 150, total: true, value: (r) => Number(r.excess) || null },
+    { key: 'abnormal', title: 'Nhân công, chi phí chung vượt mức ghi 632', type: 'money', width: 170, total: true, value: (r) => Number(r.abnormal) || null },
     { key: 'recovered', title: 'Thu hồi phế liệu', type: 'money', width: 130, total: true, value: (r) => Number(r.recovered) || null },
     { key: 'wip_closing', title: 'Dở dang cuối kỳ', type: 'money', width: 130 },
     { key: 'total', title: 'Tổng giá thành', type: 'money', width: 140, total: true },

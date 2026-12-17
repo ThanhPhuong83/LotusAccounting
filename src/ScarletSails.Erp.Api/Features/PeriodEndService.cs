@@ -27,10 +27,11 @@ public sealed record CostingPool(int JobId, decimal WipClosing, decimal? WipQuan
 /// "labor-hours", "machine-hours", "hours" (622 theo giờ công, còn lại theo giờ máy).</param>
 /// <param name="Excess">Vật tư vượt mức bình thường kế toán xác nhận (266): Nợ 632 / Có 621, không tính vào giá thành.</param>
 /// <param name="TollAccount">TK 632 chi tiết ghi giá vốn gia công (271); trống = TK 632 duy nhất đang dùng.</param>
-/// <param name="ExcessAccount">TK 632 chi tiết ghi phần vượt; trống = TK 632 duy nhất đang dùng.</param>
+/// <param name="Abnormal">Nhân công, chi phí chung cố định trên mức bình thường kế toán xác nhận (273): Nợ 632 / Có 622, 627.</param>
+/// <param name="ExcessAccount">TK 632 chi tiết ghi phần vượt (vật tư, nhân công, chi phí chung); trống = TK 632 duy nhất đang dùng.</param>
 public sealed record CostingInput(int Year, int Month, decimal WipClosing, List<CostingProduct> Products,
     string? Mode = null, string? AllocMethod = null, string? WipMethod = null, decimal? WipQuantity = null,
-    string? SharedBasis = null, List<CostingPool>? Pools = null, List<CostingExcess>? Excess = null, string? ExcessAccount = null, string? TollAccount = null);
+    string? SharedBasis = null, List<CostingPool>? Pools = null, List<CostingExcess>? Excess = null, string? ExcessAccount = null, string? TollAccount = null, List<CostingAbnormal>? Abnormal = null);
 
 /// <summary>Một dòng vật tư vượt mức: khoá (lệnh sản xuất, vật tư, TK 621, vụ việc) như số đã xuất trong tháng.</summary>
 public sealed record CostingExcess(int? OrderId, int MaterialId, string Account, int? JobId, decimal Amount, string? Reason);
@@ -255,6 +256,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         var provisional = await CompletionReceipts.MonthAsync(conn, tx, companyId, y, m);
         var recovered = (await RecoveredAsync(conn, tx, companyId, y, m, exclude)).Sum(r => r.Amount);
         var excess = await ExcessInfoAsync(conn, tx, companyId, y, m);
+        var ab = await AbnormalCostStore.SuggestAsync(conn, tx, companyId, y, m, byJob.Costs);
         var toll = (await TollStore.MonthAsync(conn, tx, companyId, y, m)).ToDictionary(t => t.JobId);
         var cogs = toll.Count == 0 ? [] : await CogsAccountsAsync(conn, tx, companyId);
         await tx.RollbackAsync();
@@ -268,6 +270,13 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             year = y, month = m,
             // Thu hồi phụ phẩm, phế liệu trong tháng (266) đã ghi Có 154: cộng trả vào dở dang đầu kỳ, nêu riêng.
             wip_before = info.Wip154 + recovered, recovered, excess,
+            // Nhân công, chi phí chung cố định trên mức bình thường (273).
+            abnormal = new
+            {
+                labor_rate = ab.LaborRate, fixed_accounts = ab.Fixed, capacities = ab.Capacities,
+                rows = ab.Rows.Select(r => new { kind = r.Kind, account = r.Account, name = info.Names.GetValueOrDefault(r.Account) ?? "", job_id = r.JobId, job_code = r.JobId is int jj && jobs.TryGetValue(jj, out var jr) ? jr.Code : null,
+                    amount = r.Amount, suggest_amount = r.Suggest, basis = r.Basis }),
+            },
             // Đơn nhận gia công (271): số đã giao trong tháng, làm xong chưa giao — gợi ý dở dang cuối kỳ.
             toll = new
             {
@@ -336,9 +345,9 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         if (genLines.Count > 0)
             gtId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, SystemVoucher("GT", $"Kết chuyển chi phí sản xuất tháng {m:00}/{y}", MonthEnd(y, m), genLines));
         long? excessId = null;
-        if (plan.Excess.Count > 0)
-            excessId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, SystemVoucher("PK", $"Vật tư vượt mức bình thường không tính vào giá thành tháng {m:00}/{y}", MonthEnd(y, m),
-                plan.Excess.Select(x => new GenLine(x.DebitAccount, x.Account, x.Amount, x.Description, x.JobId)).ToList()));
+        if (plan.Excess.Count + plan.Abnormal.Count > 0)
+            excessId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, SystemVoucher("PK", $"{(plan.Abnormal.Count == 0 ? "Vật tư vượt mức bình thường" : "Chi phí trên mức bình thường")} không tính vào giá thành tháng {m:00}/{y}", MonthEnd(y, m),
+                [.. plan.Excess.Select(x => new GenLine(x.DebitAccount, x.Account, x.Amount, x.Description, x.JobId)), .. plan.Abnormal.Select(x => new GenLine(x.DebitAccount, x.Account, x.Amount, x.Description, x.JobId))]));
         if (plan.NkLines.Count > 0)
             nkId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput(
                 "NK", null, MonthEnd(y, m), null, null, null, null, null, $"Nhập kho thành phẩm hoàn thành tháng {m:00}/{y}", "154",
@@ -353,6 +362,10 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 insert into costing_excess(period_job_id, company_id, year, month, order_id, material_id, account, job_id, quantity, amount, reason)
                 values (@runId, @companyId, @y, @m, @OrderId, @MaterialId, @Account, @JobId, @Quantity, @Amount, @Reason)
                 """, new { runId, companyId, y, m, x.OrderId, x.MaterialId, x.Account, x.JobId, x.Quantity, x.Amount, x.Reason }, tx);
+        foreach (var x in plan.Abnormal)
+            await conn.ExecuteAsync("""
+                insert into costing_abnormal(period_job_id, company_id, year, month, kind, account, job_id, amount, reason) values (@runId, @companyId, @y, @m, @Kind, @Account, @JobId, @Amount, @Reason)
+                """, new { runId, companyId, y, m, x.Kind, x.Account, x.JobId, x.Amount, x.Reason }, tx);
         // Phiếu nhập thành phẩm đã gắn với lượt tính giá thành → lập phiếu kiểm (thành phẩm nhập từ sản xuất), gắn lại phiếu kiểm cũ.
         if (nkId is long nnk) await QcStore.SyncAsync(conn, tx, companyId, nnk, true);
         await QcStore.ReattachAsync(conn, tx, qcDetached, nkId);
@@ -367,7 +380,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                     """, new { runId, companyId, y, m, jobId, el = CostElements.Keys[e], open = sp.Open[e], cost = sp.Cost[e],
                         tin = e == 0 ? sp.TransferIn : 0, rec = e == 0 ? sp.Recovered : 0, close = sp.Close[e], product = sp.Product[e] }, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, "run", "period-end", gtId,
-            $"costing {m:00}/{y} {z:0}{(plan.Excess.Count > 0 ? $", vật tư vượt mức {plan.Excess.Sum(x => x.Amount):0} ghi 632" : "")}{(receipts.Count > 0 ? $", {receipts.Count} phiếu nhập khi báo hoàn thành lấy giá thực tế" : "")}");
+            $"costing {m:00}/{y} {z:0}{(plan.Excess.Count > 0 ? $", vật tư vượt mức {plan.Excess.Sum(x => x.Amount):0} ghi 632" : "")}{(plan.Abnormal.Count > 0 ? $", nhân công, chi phí chung vượt mức {plan.Abnormal.Sum(x => x.Amount):0} ghi 632" : "")}{(receipts.Count > 0 ? $", {receipts.Count} phiếu nhập khi báo hoàn thành lấy giá thực tế" : "")}");
         await tx.CommitAsync();
         // Đơn giá nhập trong tháng đổi: hàng đã bán / giao theo giá tạm tính lấy lại giá vốn. Lỗi ở bước này (đang có người tính giá…) không huỷ kết quả tính
         // giá thành — dấu "cần tính lại giá xuất kho" vẫn còn.
@@ -388,7 +401,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
 
     /// <param name="Reprice">Đơn giá thực tế cho phiếu nhập đã lập khi báo hoàn thành (242) — không nằm trong NkLines.</param>
     private sealed record CostingPlan(List<CostPoolResult> Pools, List<TradeLineInput> NkLines, object Detail, List<(int? JobId, ElementSplit Split)> Elements,
-        List<CompletionReceipts.Price> Reprice, List<ExcessLine> Excess);
+        List<CompletionReceipts.Price> Reprice, List<ExcessLine> Excess, List<AbnormalCostStore.Line> Abnormal);
 
     /// <summary>Dòng ghi Nợ 632 / Có 621 của vật tư vượt mức (266).</summary>
     private sealed record ExcessLine(int? OrderId, int MaterialId, string DebitAccount, string Account, int? JobId, decimal Quantity, decimal Amount, string Reason, string Description);
@@ -598,7 +611,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             .ToDictionary(x => x.JobId, x => (x.Labor, x.Machine));
         // Vật tư vượt mức (266) ghi 632, không vào giá thành. Chữ ký số liệu đầu vào vẫn tính trên số gốc.
         var excess = await ExcessLinesAsync(conn, tx, companyId, input, entries.Costs);
-        var net = entries.Costs.Concat(excess.Select(x => new CostEntry(x.Account, x.JobId, -x.Amount))).GroupBy(c => (c.Account, c.JobId)).Select(g => new CostEntry(g.Key.Account, g.Key.JobId, g.Sum(c => c.Amount))).ToList();
+        var abnormal = await AbnormalCostStore.LinesAsync(conn, tx, companyId, input.Abnormal, entries.Costs, input.ExcessAccount);
+        var net = entries.Costs.Concat(excess.Select(x => new CostEntry(x.Account, x.JobId, -x.Amount))).Concat(abnormal.Select(x => new CostEntry(x.Account, x.JobId, -x.Amount))).GroupBy(c => (c.Account, c.JobId)).Select(g => new CostEntry(g.Key.Account, g.Key.JobId, g.Sum(c => c.Amount))).ToList();
         var recovered = await RecoveredAsync(conn, tx, companyId, y, m, exclude);
         var pools = PeriodEndRules.CostPools(net, entries.Wip, specs, byJob, basis, steps, hours, recovered, byJob ? await PlantStore.CostScopeAsync(conn, tx, companyId) : null);
         // Khoản mục (110): dở dang đầu kỳ theo tỷ lệ dở dang cuối kỳ của lần tính giá thành gần nhất trước tháng này.
@@ -715,7 +729,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             // Thu hồi của vụ việc không tính (hoặc không ghi vụ việc) không trừ được vào giá thành nào.
             recovered_unassigned = byJob ? recovered.Where(x => x.JobId is null || !groups.Any(g => g.JobId == x.JobId)).Sum(x => x.Amount) : 0,
             toll_account = tollAccount,
-            excess_total = excess.Sum(x => x.Amount), excess_account = excess.FirstOrDefault()?.DebitAccount,
+            excess_total = excess.Sum(x => x.Amount), excess_account = excess.FirstOrDefault()?.DebitAccount ?? abnormal.FirstOrDefault()?.DebitAccount,
+            abnormal_total = abnormal.Sum(x => x.Amount), abnormal = abnormal.Select(x => new { kind = x.Kind, account = x.Account, job_id = x.JobId, amount = x.Amount, reason = x.Reason }),
             excess = excess.Select(x => new { order_id = x.OrderId, material_id = x.MaterialId, account = x.Account, job_id = x.JobId, quantity = x.Quantity, amount = x.Amount, reason = x.Reason }),
             products = allRows,
             pools = detailPools,
@@ -723,7 +738,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             cost_sig = CostEntryRules.Signature(entries.Costs, entries.Wip),
             unassigned_wip = byJob ? entries.Wip.Where(w => w.JobId is null || !groups.Any(g => g.JobId == w.JobId)).Sum(w => w.Amount) : 0,
         };
-        return new CostingPlan(pools, nk, detail, splits, reprice, excess);
+        return new CostingPlan(pools, nk, detail, splits, reprice, excess, abnormal);
     }
 
     private sealed record CostEntries2(List<CostEntry> Costs, List<CostEntry> Wip);

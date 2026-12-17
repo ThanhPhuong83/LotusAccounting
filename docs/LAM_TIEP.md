@@ -16,7 +16,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 273**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 274**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -106,6 +106,7 @@ Lưu ý:
 - t328 (nhiều nhà máy 270: hoạch định từng nhà máy, điều chuyển, giá thành riêng, phạm vi theo nhà máy — đơn vị T328; chạy `python`; ngày theo hôm nay; `run ui` đợi Enter rồi dừng) → ui/erp-338-shot.js <cid T328>
 - t329 (nhận gia công cho khách 271: sổ vật tư của khách, lệnh sản xuất, hoá đơn tiền công, giá vốn, quyết toán — đơn vị T329; chạy `python`; ngày theo hôm nay; `run ui` đợi Enter rồi dừng) → ui/erp-339-shot.js <cid T329>
 - t330 (chất lượng sản xuất 272: lý do hỏng, kiểm công đoạn, làm lại, lệnh làm lại, kiểm trước khi giao, phiếu không phù hợp — đơn vị T330; chạy `python`; ngày theo hôm nay; `run ui` đợi Enter rồi dừng) → ui/erp-340-shot.js <cid T330>
+- t331 (nhân công, chi phí chung cố định trên mức bình thường 273 — đơn vị T331; chạy `python`; ngày theo hôm nay; `run ui` đợi Enter rồi dừng) → ui/erp-341-shot.js <cid T331>
 - t321 (định mức thực tế nộp hải quan 264 — đơn vị T321; chạy `python`, cần openpyxl; `run ui` đợi Enter rồi dừng) → ui/erp-331-shot.js <cid T321>
 - t320 (quản lý định mức 263 — đơn vị T320; chạy `python`; `run ui` đợi Enter rồi dừng) → ui/erp-330-shot.js <cid T320>
 - t319 (phân hệ sử dụng 262 — đơn vị T319, T319B; chạy `python`; `run ui` đợi Enter) → ui/erp-329-shot.js <cid T319>

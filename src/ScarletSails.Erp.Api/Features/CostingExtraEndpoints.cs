@@ -185,7 +185,7 @@ public static class CostingExtraEndpoints
                 months.Add(new
                 {
                     month = run.Month, mode = root.TryGetProperty("mode", out var md) ? md.GetString() : null,
-                    wip_before = Num("wip_before"), recovered = Num("recovered"), excess = Num("excess_total"), c621 = Acc("621"), c622 = Acc("622"), c623 = Acc("623"), c627 = Acc("627"),
+                    wip_before = Num("wip_before"), recovered = Num("recovered"), excess = Num("excess_total"), abnormal = Num("abnormal_total"), c621 = Acc("621"), c622 = Acc("622"), c623 = Acc("623"), c627 = Acc("627"),
                     total_cost = Num("total_cost"), wip_closing = Num("wip_closing"), total = Num("total"),
                 });
                 if (!root.TryGetProperty("products", out var ps) || ps.ValueKind != JsonValueKind.Array) continue;

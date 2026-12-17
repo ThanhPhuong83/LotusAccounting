@@ -58,6 +58,15 @@ Tính giá thành sản phẩm của một tháng: gom chi phí 621, 622, 623, 6
 
 Ví dụ: lệnh định mức 100 kg thép, mức chấp nhận 5%, thực xuất 130 kg. Phần vượt quá 105 kg là 25 kg được gợi ý ghi 632.
 
+# Nhân công, chi phí chung trên mức bình thường
+1. Nhân công: khai Giờ công vượt giờ chuẩn còn coi là bình thường (%) ở [[sys/settings]]. Giờ chuẩn tính từ quy trình công nghệ và số đã báo ở [[costing/operations]]; giờ làm lại không có giờ chuẩn.
+2. Chi phí chung cố định: bấm Công suất bình thường trên thẻ, đánh dấu TK 627 cố định (khấu hao, thuê xưởng…), khai số giờ máy hoặc giờ công một tháng của cả đơn vị hoặc từng nhà máy.
+3. Thẻ nêu từng khoản 622, 627 cố định của tháng, căn cứ và số tiền gợi ý. Bấm Lấy theo gợi ý, sửa số nếu cần, ghi Lý do.
+4. Để trống số tiền thì cả khoản vào giá thành. Không khai gì thì giá thành tính như trước.
+
+Ví dụ: khấu hao, thuê xưởng 100 triệu, công suất bình thường 1.000 giờ máy, tháng này chạy 800 giờ. Giá thành nhận 80 triệu, giá vốn nhận 20 triệu.
+Ví dụ nhân công: giờ chuẩn 10, thực tế 15, mức cho phép 20% (12 giờ). Vượt 3 giờ, gợi ý 3/15 chi phí 622 của vụ việc đó.
+
 # Thu hồi phụ phẩm, phế liệu
 - Phiếu nhập kho đánh dấu Thu hồi phụ phẩm, phế liệu ([[costing/receipts]]), hoặc phế liệu bán ngay ghi Nợ 111, 112, 131 / Có 154: giá trị trừ vào chi phí nguyên vật liệu của đúng vụ việc.
 
@@ -75,7 +84,7 @@ Tháng có chi phí của đơn ở [[costing/toll-orders]] thì phải chọn T
 
 # Hạch toán phần mềm tự sinh
 - Chứng từ kết chuyển (GT), ngày cuối tháng: Nợ 154 / Có 621, 622, 623, 627. Phân bước có thêm bút toán 154 bước sau / 154 bước trước.
-- Vật tư vượt mức: chứng từ riêng Nợ 632 / Có 621, kèm lý do trên từng dòng. Huỷ kết quả giá thành thì chứng từ này bị xoá theo.
+- Vật tư, nhân công, chi phí chung vượt mức: một chứng từ riêng Nợ 632 / Có 621, 622, 627, kèm lý do trên từng dòng. Huỷ kết quả giá thành thì chứng từ này bị xoá theo.
 - Phiếu nhập kho (NK): Nợ TK kho thành phẩm / Có 154 theo giá thành.
 - Đơn vị bật nhập kho khi báo hoàn thành ([[sys/settings]]): dòng ghi "Đã nhập kho …" không lập phiếu mới; phần mềm thay giá tạm tính trên chính phiếu đã lập bằng giá thành thực tế, rồi tính lại giá vốn hàng đã xuất trong tháng.
 
@@ -721,6 +730,8 @@ Xem giá thành các tháng trong một năm cạnh nhau: chi phí từng khoả
 # Lưu ý
 - Huỷ và tính lại một tháng thì số của tháng đó thay bằng kết quả mới.
 - Tháng có sản lượng rất nhỏ thường có đơn giá lệch nhiều, nên nhìn cùng cột số lượng.
+
+- Cột Nhân công, chi phí chung vượt mức ghi 632: phần kế toán xác nhận ở [[costing/run]], không nằm trong giá thành.
 
 # Liên quan
 - [[costing/cost-variance]], [[costing/order-costing]].
