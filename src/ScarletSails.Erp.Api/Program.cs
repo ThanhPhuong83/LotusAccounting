@@ -350,6 +350,7 @@ ProductionOrderEndpoints.Map(api);
 MrpEndpoints.Map(api);
 MrpAdviceEndpoints.Map(api);
 ScheduleEndpoints.Map(api);
+ShiftPlanStore.Map(api);
 PlantEndpoints.Map(api);
 PlantTransferEndpoints.Map(api);
 TollEndpoints.Map(api);

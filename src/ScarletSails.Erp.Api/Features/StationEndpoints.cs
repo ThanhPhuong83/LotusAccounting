@@ -158,6 +158,7 @@ public static class StationEndpoints
             return Results.Ok(await conn.QueryAsync("""
                 select p.id as operation_id, o.code as order_code, o.priority, o.due_date, p.seq, p.name as operation_name, i.code as item_code, i.name as item_name, i.unit, l.quantity as planned,
                        coalesce(r.good, 0) as good, coalesce(r.scrap, 0) as scrap, coalesce(r.pending, 0) as pending_rework, p.start_date, p.end_date, p.qc_required,
+                       (p.planned_start_at at time zone 'Asia/Ho_Chi_Minh') as planned_start, (p.planned_end_at at time zone 'Asia/Ho_Chi_Minh') as planned_end, p.shift_spill,
                        case when pv.id is null then null else greatest(0, (case when pv.qc_required then coalesce((select sum(c.accepted_qty) from qc_checks c where c.operation_id = pv.id and c.status = 'done'), 0)
                                                                            else coalesce((select sum(x.good_qty) from production_operation_reports x where x.operation_id = pv.id), 0) end)
                                                                      - coalesce(r.good, 0) - coalesce(r.scrap, 0) - coalesce(r.pending, 0)) end as available,
@@ -167,7 +168,7 @@ public static class StationEndpoints
                 left join (select operation_id, sum(good_qty) as good, sum(scrap_qty) as scrap, sum(rework_qty) - coalesce(sum(good_qty + scrap_qty) filter (where rework_for_id is not null), 0) as pending
                            from production_operation_reports group by operation_id) r on r.operation_id = p.id
                 where o.company_id = @CompanyId and o.status = 'open' and p.work_center_id = @WorkCenterId and not p.closed and coalesce(r.good, 0) + coalesce(r.scrap, 0) + coalesce(r.pending, 0) < l.quantity
-                order by p.start_date nulls last, o.priority, o.due_date nulls last, o.code, p.seq limit 100
+                order by p.planned_start_at nulls last, p.start_date nulls last, o.priority, o.due_date nulls last, o.code, p.seq limit 100
                 """, new { s.CompanyId, s.WorkCenterId }));
         });
 

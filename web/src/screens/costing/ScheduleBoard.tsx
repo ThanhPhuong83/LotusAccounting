@@ -8,6 +8,7 @@ import { can } from '../../lib/session';
 import { PlantFilter } from '../../lib/plants';
 import { PeggingDialog, openMrpDoc } from './MrpAdvice';
 import '../../styles/plan.css';
+import { ShiftBoard } from './ShiftBoard';
 
 // ================================================================ Xếp lịch theo giờ máy còn trống, bảng lịch trung tâm × ngày (269)
 
@@ -66,6 +67,7 @@ export function BoardTab() {
   const [open, setOpen] = useState<BoardOp | null>(null);
   const [plan, setPlan] = useState(false);
   const [plant, setPlant] = useState<number | null>(null);
+  const [view, setView] = useState<'day' | 'shift'>('day');
   const canEdit = can('voucher.edit');
 
   function load() {
@@ -111,9 +113,12 @@ export function BoardTab() {
     void move(op, date, wc.id);
   }
 
+  const viewSwitch = <div className="seg" data-testid="sb-view"><button className={view === 'day' ? 'on' : ''} onClick={() => setView('day')}>Theo ngày</button><button className={view === 'shift' ? 'on' : ''} onClick={() => setView('shift')}>Theo giờ, ca</button></div>;
+  if (view === 'shift') return <><div className="toolbar">{viewSwitch}<PlantFilter value={plant} onChange={setPlant} /></div><ShiftBoard plant={plant} /></>;
   return (
     <>
       <div className="toolbar">
+        {viewSwitch}
         <button className="icon-btn" title="Lùi" aria-label="Lùi" disabled={!data || from <= iso(data.today)} onClick={() => setFrom((f) => { const n = addDays(f, -days); return n < isoToday() ? isoToday() : n; })}><ChevronLeft size={16} /></button>
         <label className="tb-field">Từ ngày <DateInput value={from} onChange={(v) => setFrom(v && v > isoToday() ? v : isoToday())} /></label>
         <button className="icon-btn" title="Tới" aria-label="Tới" onClick={() => setFrom((f) => addDays(f, days))}><ChevronRight size={16} /></button>

@@ -16,7 +16,8 @@
 - [x] Kế hoạch sản xuất tổng thể theo tuần, tháng: [đề xuất](docs/DE_XUAT_KE_HOACH_SAN_XUAT.md) đợt 1 (267).
 - [x] Đợt 2: giữ ổn định kế hoạch, nhắc điều chỉnh đơn mua, lệnh, truy nhu cầu (268).
 - [x] Đợt 3: xếp lịch theo giờ máy còn trống, bảng lịch kéo thả (269).
-- [ ] Chưa làm: xếp theo giờ, ca.
+- [x] Xếp theo giờ, ca: chia lịch ngày vào ca của trung tâm, bảng giờ, ca, trạm theo giờ dự kiến (289).
+- [ ] Giờ, ca còn: thời gian chuẩn bị phụ thuộc thứ tự (ma trận đổi khuôn / đổi màu), kéo thả trên bảng giờ, ca, xếp lại tự động khi trạm báo xong sớm / trễ, làm thêm giờ ngoài ca.
 - [x] Nhiều nhà máy (270), theo [đề xuất](docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md) đợt 1, duyệt 17/12.
 - [x] Đợt 2: nhận gia công cho khách (271, tuỳ chọn).
 - [ ] Nhận gia công, chưa làm: đưa vật tư của khách vào bảng định mức nộp hải quan (264); sản phẩm hỏng làm lại chờ đợt 3.

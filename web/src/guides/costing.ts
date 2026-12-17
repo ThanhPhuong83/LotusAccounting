@@ -248,6 +248,15 @@ Lịch lập tự động khi lưu lệnh không xét máy đã kín giờ chưa
 
 Biểu tượng hộp hàng có dấu x trên công đoạn đầu của lệnh: vật tư chưa về vào ngày bắt đầu. Bấm vào để xem thiếu gì, đơn nào, ngày nào về.
 
+# Xếp giờ, ca
+Khi đơn vị dùng [[costing/shopfloor|điều hành xưởng]] và đã gán ca cho trung tâm (thẻ Ca làm việc: giờ bắt đầu, kết thúc, giờ nghỉ), lịch theo ngày được chia tiếp thành giờ trong ca.
+1. Bảng lịch, bấm Theo giờ, ca. Mỗi hàng là một trung tâm, nền xám là ca, gạch chéo là giờ nghỉ; mỗi thanh là một đoạn giờ của công đoạn (rê chuột xem lệnh, ca, giờ cả công đoạn). Vạch đỏ là bây giờ.
+2. Phần mềm tự xếp lại giờ, ca mỗi khi lưu Xếp lịch hoặc dời công đoạn; bấm Xếp giờ, ca để xếp lại theo giờ hiện tại (ví dụ đầu ca).
+3. Cách xếp: giờ máy từng ngày của lịch ngày được đặt vào ca của ngày đó; lệnh đứng trước (theo Thứ tự xếp lịch) lấy máy trước; trung tâm có mấy máy thì chạy song song mấy công đoạn, công đoạn dùng 2 máy chạy nhanh gấp đôi; thời gian chạy tính theo hiệu suất của trung tâm; công đoạn sau không bắt đầu trước khi công đoạn trước xong; không xếp trước giờ hiện tại. Ca chỉ khai số phút nghỉ thì số phút đó chia đều cả ca.
+4. Công đoạn không vừa ca của ngày đã định (thiếu ca, chờ công đoạn trước) tô màu cam và được nêu ở dòng cảnh báo; phần dư dồn sang ngày làm việc sau. Nên xếp lịch lại hoặc thêm ca.
+5. Trạm ở xưởng xếp danh sách việc theo giờ dự kiến và ghi Dự kiến ngày giờ trên từng việc.
+- Trung tâm chưa gán ca thì công đoạn ở đó chỉ có lịch ngày (dòng nhắc trên bảng).
+
 # Tính thử trong quy trình
 - Thời gian sản xuất: nhập số lượng, ngày phải xong để biết phải bắt đầu ngày nào.
 - Giá định mức từ quy trình: nhập Cỡ lô; bấm Lưu vào giá thành định mức để ghi sang [[costing/standard-costs]] (phần nguyên vật liệu giữ theo định mức hiện hành).
@@ -388,7 +397,7 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 
 # Ở xưởng
 1. Công nhân bấm Đăng nhập, nhập mã và PIN (hoặc quét thẻ nếu đơn vị chọn quét thẻ). Nhiều người cùng làm một máy thì cùng đăng nhập.
-2. Chọn việc trong danh sách hoặc bấm Quét phiếu (phiếu in ở [[costing/production-orders]], nút In phiếu công đoạn), máy bắt đầu tính giờ.
+2. Danh sách việc xếp theo giờ dự kiến của Xếp giờ, ca ([[costing/operations]], Bảng lịch); mỗi việc ghi Dự kiến ngày giờ (màu cam nếu không vừa ca). Chọn việc trong danh sách hoặc bấm Quét phiếu (phiếu in ở [[costing/production-orders]], nút In phiếu công đoạn), máy bắt đầu tính giờ.
 3. Công đoạn cần khuôn: bấm Lắp khuôn, quét mã khuôn. Đang làm thì bấm Nạp vật tư, quét số lô trên nhãn để biết lô nào vào máy nào.
 4. Bấm Tạm dừng, Tiếp tục khi cần. Xong bấm Kết thúc, báo số, nhập số Đạt, Hỏng, Cần làm lại và lý do hỏng.
 5. Máy dừng thì bấm Dừng máy, chọn lý do (chưa rõ thì chọn sau); chạy lại phải có lý do. Bấm Gọi hỗ trợ để gọi Vật tư, Chất lượng, Bảo trì hoặc Tổ trưởng.

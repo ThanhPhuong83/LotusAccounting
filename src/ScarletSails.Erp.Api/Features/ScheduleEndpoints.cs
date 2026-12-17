@@ -79,6 +79,8 @@ public static class ScheduleEndpoints
                 }
             foreach (var id in orders)
                 await Audit.WriteAsync(conn, tx, companyId, userId, "schedule", "production_orders", id, $"{b.Data.Ops.First(o => o.OrderId == id).Code}: xếp lịch theo giờ máy còn trống");
+            // Xếp giờ, ca theo lịch ngày vừa lưu (289).
+            await ShiftPlanStore.RebuildAsync(conn, tx, companyId);
             await tx.CommitAsync();
             return Results.Ok(new { orders = orders.Count, operations = b.Results.Sum(r => r.Ops.Count(o => !o.Fixed)) });
         }).RequirePerm(Perm.VoucherEdit);
@@ -178,12 +180,28 @@ public static class ScheduleEndpoints
             if (over.Count > 0) notes.Add($"Trung tâm {cal.Spec.Code} quá tải ngày {string.Join(", ", over.Select(x => x.ToString("dd'/'MM")))}.");
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "op-dates", "production_orders", orderId,
                 $"{op.Code} công đoạn {op.Seq}: {start:dd'/'MM'/'yyyy} – {placed.End:dd'/'MM'/'yyyy}{(moved.CenterId != op.CenterId ? $", chuyển từ {d.Centers[op.CenterId].Code} sang {cal.Spec.Code}" : "")}");
+            await ShiftPlanStore.RebuildAsync(conn, tx, companyId);
             await tx.CommitAsync();
             return Results.Ok(new { start_date = start, end_date = placed.End, notes });
         }).RequirePerm(Perm.VoucherEdit);
     }
 
     // ================================================================ nạp, ghi
+
+    /// <summary>
+    /// Lịch ngày đang lưu cho xếp giờ, ca (289): công đoạn chưa xong, giờ từng ngày (đã xếp theo giờ máy còn trống, hoặc rải theo năng lực từ ngày bắt đầu đến
+    /// ngày kết thúc như bảng lịch), lịch năng lực, thứ tự xếp lệnh của đơn vị.
+    /// </summary>
+    internal static async Task<(List<OpRow> Ops, Dictionary<int, Dictionary<DateTime, decimal>> Cells, Dictionary<int, WorkCalendar> Calendars, string Order)> DayPlanAsync(
+        IDbConnection conn, IDbTransaction? tx, int companyId, DateTime today)
+    {
+        var d = await LoadAsync(conn, tx, companyId);
+        var ops = d.Ops.Where(o => o.Start is not null && o.End is not null).ToList();
+        var to = ops.Count == 0 ? today : ops.Max(o => o.End!.Value) > today ? ops.Max(o => o.End!.Value) : today;
+        var cells = ops.ToDictionary(o => o.Id, o => Routing.Allocate(Load(d, o), d.Days.GetValueOrDefault(o.Id), today, to, out _));
+        var order = await conn.ExecuteScalarAsync<string?>("select schedule_order from company_settings where company_id = @companyId", new { companyId }, tx) ?? FiniteSchedule.Orders[0];
+        return (ops, cells, d.Calendars, order);
+    }
 
     private static async Task<Data> LoadAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int? plantId = null)
     {

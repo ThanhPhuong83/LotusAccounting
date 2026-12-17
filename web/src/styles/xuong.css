@@ -68,3 +68,6 @@
 .xg-crit { margin-top: 12px; padding-top: 8px; border-top: 1px solid #e5e7eb; }
 .xg-crit .xg-num { width: 130px; }
 .xg-input.xg-out { border-color: #dc2626; color: #b91c1c; }
+/* Giờ dự kiến theo xếp giờ, ca (289) */
+.xg-plan { font-size: 15px; color: #1e3a8a; margin: 2px 0; }
+.xg-plan-late { color: #b45309; }

@@ -19,7 +19,7 @@ type Sampling = { plan_code: string; plan_name: string; first: boolean; minutes:
   samples: { sample_no: string; kind: string; at: string; passed: boolean }[] };
 const SKIND: Record<string, string> = { first: 'Sản phẩm đầu', periodic: 'Định kỳ', finish: 'Khi kết thúc', adhoc: 'Đo thêm' };
 type Job = { operation_id: number; order_code: string; priority: number; due_date: string | null; seq: number; operation_name: string; item_code: string; item_name: string; unit: string; planned: number; good: number; scrap: number;
-  pending_rework: number; available: number | null; qc_required: boolean; issued: boolean };
+  pending_rework: number; available: number | null; qc_required: boolean; issued: boolean; planned_start?: string | null; planned_end?: string | null; shift_spill?: boolean };
 type Floor = { now: string; stations: { id: number; code: string; name: string; work_center_code: string; state: string; workers: Worker[]; order_code: string | null; seq: number | null; operation_name: string | null; item_code: string | null;
   good_today: number; andon_open: number; down_reason: string | null; down_started: string | null; run_started: string | null; machine_state: string | null; machine_online: boolean | null; machine_qty_today: number | null;
     shift_code: string | null; shift_target: number | null; shift_good: number | null }[];
@@ -28,6 +28,7 @@ type Floor = { now: string; stations: { id: number; code: string; name: string; 
 const KIND: Record<string, string> = { material: 'Vật tư', quality: 'Chất lượng', maintenance: 'Bảo trì', leader: 'Tổ trưởng' };
 const n = (v: number | null | undefined) => Number(v ?? 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+const dmy = (iso: string) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; };
 function since(iso: string, now: number) { const m = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)} giờ ${m % 60} phút` : `${m} phút`; }
 
 export function StationApp() {
@@ -178,6 +179,7 @@ function Station({ onReset }: { onReset: () => void }) {
               <button key={j.operation_id} className="xg-job" onClick={() => start(j)} data-testid={`xg-job-${j.seq}`}>
                 <div className="xg-job-top"><b>{j.order_code}</b>{j.priority <= 2 && <span className="xg-tag">Gấp</span>}{j.qc_required && <span className="xg-tag">Phải kiểm</span>}{!j.issued && <span className="xg-tag xg-warn">Chưa xuất vật tư</span>}</div>
                 <div className="xg-job-name">{j.item_code} · CĐ {j.seq} {j.operation_name}</div>
+                {j.planned_start && <div className={'xg-plan' + (j.shift_spill ? ' xg-plan-late' : '')} data-testid={`xg-plan-${j.seq}`}>Dự kiến {dmy(j.planned_start)} {hm(j.planned_start)}–{j.planned_end ? `${dmy(j.planned_end) !== dmy(j.planned_start) ? `${dmy(j.planned_end)} ` : ''}${hm(j.planned_end)}` : ''}{j.shift_spill ? ' · không vừa ca' : ''}</div>}
                 <div className="xg-muted">Đã đạt {n(j.good)} / {n(j.planned)} {j.unit}{j.available != null ? ` · sẵn sàng ${n(j.available)}` : ''}{Number(j.pending_rework) > 0 ? ` · chờ làm lại ${n(j.pending_rework)}` : ''}</div>
               </button>))}</div>
           </section>

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 17/12/2026 — Xếp lịch theo giờ, ca
+- Lịch sản xuất theo ngày được chia tiếp thành **giờ trong ca** của từng trung tâm (giờ nghỉ cụ thể, ca đêm): lệnh ưu tiên lấy máy trước, trung tâm nhiều máy chạy song song, công đoạn sau chờ công đoạn trước xong.
+- Bảng lịch có chế độ **Theo giờ, ca**: khung ca, giờ nghỉ, từng đoạn công việc, vạch giờ hiện tại, cảnh báo công đoạn không vừa ca; tự xếp lại khi lưu lịch, dời công đoạn.
+- Máy tính bảng ở trạm xếp việc theo **giờ dự kiến** và ghi giờ trên từng việc.
+
 ## 17/12/2026 — Nhiều nhà máy: nguồn hàng cho đơn bán, phiếu xuất kho của lệnh điều chuyển
 - Màn Khả năng đáp ứng đơn bán có cột **Nguồn khác**: kho xuất thiếu thì xem kho, nhà máy nào khác dư hàng, phải gửi ngày nào để về kịp (tính số ngày vận chuyển), và **lập lệnh điều chuyển** ngay.
 - Lệnh điều chuyển hiện **phiếu xuất kho kiêm vận chuyển nội bộ (03/XKNB)** của từng lần xuất; bấm Lập phiếu là mở đúng phiếu, lệnh điều động và kho nhận của nhà máy nhận đã điền sẵn.
