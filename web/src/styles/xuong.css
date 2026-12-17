@@ -63,3 +63,8 @@
 .xg-m-run { background: #dcfce7; color: #166534; } .xg-m-stop { background: #fee2e2; color: #991b1b; } .xg-m-off { background: #e5e7eb; color: #4b5563; }
 .xg-explain { margin: 10px 16px 0; padding: 14px; border: 3px solid #b45309; background: #fef3c7; color: #78350f; border-radius: 10px; font-size: 20px; font-weight: 700; text-align: left; cursor: pointer; }
 .xg-m-tile { font-size: 15px; font-weight: 700; }
+/* Đo kiểm tại trạm (285) */
+.xg-sample { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #f3f4f6; font-size: 16px; }
+.xg-crit { margin-top: 12px; padding-top: 8px; border-top: 1px solid #e5e7eb; }
+.xg-crit .xg-num { width: 130px; }
+.xg-input.xg-out { border-color: #dc2626; color: #b91c1c; }

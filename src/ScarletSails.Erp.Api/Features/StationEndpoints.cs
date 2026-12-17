@@ -68,6 +68,8 @@ public static class StationEndpoints
             // Kết nối máy (277): trạng thái, số máy đếm từ lúc bắt đầu lượt làm.
             var ml = await conn.QuerySingleOrDefaultAsync<(string? State, DateTime? Data, string? Error, int Offline)?>("select last_state, last_data_at, last_error, offline_seconds from machine_links where station_id = @Id and is_active", new { s.Id });
             var runStart = await conn.ExecuteScalarAsync<DateTime?>("select started_at from shopfloor_runs where station_id = @Id and status <> 'done'", new { s.Id });
+            var cur = (await conn.QueryAsync<(int Id, int OperationId, DateTime StartedAt)>("select id, operation_id, started_at from shopfloor_runs where station_id = @Id and status <> 'done'", new { s.Id }))
+                .Cast<(int Id, int OperationId, DateTime StartedAt)?>().FirstOrDefault();
             object? machine = ml is { } m ? new { state = m.State, online = m.Data > DateTime.UtcNow.AddSeconds(-m.Offline), last_data_at = m.Data, error = m.Error,
                 qty_run = runStart is DateTime rs ? await MachineEndpoints.QtySinceAsync(conn, null, s.Id, rs) : null } : null;
             return Results.Ok(new
@@ -89,6 +91,8 @@ public static class StationEndpoints
                 andon = await conn.QueryAsync("select client_id, kind, called_at, accepted_at from shopfloor_andon where station_id = @Id and done_at is null order by called_at", new { s.Id }),
                 tools = await conn.QueryAsync(ToolsSql, new { s.Id }),
                 machine,
+                // Đo kiểm tại trạm (285): lúc đo, chỉ tiêu, đến hạn, còn chặn kết thúc không.
+                sampling = cur is { } cr ? await StationSamples.StateAsync(conn, s.Id, cr.Id, cr.OperationId, cr.StartedAt) : null,
                 unexplained = await conn.QueryAsync("""
                     select down_key, started_at, ended_at, source from shopfloor_downtimes where station_id = @Id and reason_id is null and ended_at is not null and started_at > now() - interval '2 days' order by started_at
                     """, new { s.Id }),
@@ -220,6 +224,11 @@ public static class StationEndpoints
             if (r.Status == "done") return Results.Ok();
             var end = At(i.At);
             if (end < r.StartedAt) throw new ErpException("Giờ kết thúc trước giờ bắt đầu.");
+            // Đo kiểm tại trạm (285): sản phẩm đầu phải đạt, phải đo khi kết thúc nếu công đoạn đặt như vậy.
+            var sc = await StationSamples.ConfigAsync(conn, tx, r.OperationId);
+            if (sc.PlanId is not null && StationSampling.FinishBlock(sc.First, sc.AtFinish, await StationSamples.MarksAsync(conn, tx, r.Id),
+                    await StationSamples.LastMountAsync(conn, tx, s.Id, r.StartedAt)) is { } block)
+                throw new ErpException(block, 409);
             var events = (await conn.QueryAsync<(string Kind, DateTime At)>("select kind, at from shopfloor_run_events where run_id = @Id", new { r.Id }, tx)).ToList();
             var running = Oee.Running(r.StartedAt, end, events);
             var logins = (await conn.QueryAsync<(int Worker, string Name, DateTime From, DateTime? To)>("""
@@ -249,6 +258,18 @@ public static class StationEndpoints
             await tx.CommitAsync();
             if (rep.Receipt?.PendingRequestId is long rq) await ApprovalEndpoints.NotifyBatchAsync(db, s.CompanyId, [rq], logs.CreateLogger("Approval"));
             return Results.Ok(new { report_id = rep.Id, machine_hours = mh, labor_hours = lh });
+        });
+
+        g.MapPost("/runs/{key:guid}/samples", async (HttpContext ctx, Db db, Guid key, StationSampleInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            var r = await RunAsync(conn, tx, s, key);
+            if (r.Status == "done") throw new ErpException("Lượt làm đã kết thúc.", 409);
+            var res = await StationSamples.CreateAsync(conn, tx, s.CompanyId, s.Id, r.Id, r.OperationId, r.StartedAt, At(i.At), await WorkersAsync(conn, tx, s.Id), i);
+            await tx.CommitAsync();
+            return Results.Ok(res);
         });
 
         g.MapPost("/downtimes", async (HttpContext ctx, Db db, StationDownInput i) =>

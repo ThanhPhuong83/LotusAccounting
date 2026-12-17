@@ -38,7 +38,7 @@ const q = (v: number | null | undefined) => (Number(v) ? fmtMoney(Number(v), 3) 
 const late = (d: string | null) => !!d && d.slice(0, 10) < isoToday();
 
 export function NcrScreen() {
-  const [drill] = useState(() => takeDrill<{ open?: number; prefill?: { checkId?: number; inspectionId?: number; caseId?: number; reportId?: number } }>('inventory/ncr'));
+  const [drill] = useState(() => takeDrill<{ open?: number; prefill?: { checkId?: number; inspectionId?: number; caseId?: number; reportId?: number; sampleId?: number } }>('inventory/ncr'));
   const [status, setStatus] = useState<'open' | ''>(drill?.open ? '' : 'open');
   const [rows, setRows] = useState<Ncr[]>([]);
   const [sel, setSel] = useState<number | null>(drill?.open ?? null);

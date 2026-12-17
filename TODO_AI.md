@@ -26,7 +26,8 @@
 - [x] Biểu đồ kiểm soát Shewhart: I-MR, X̄-R, X̄-s, p; 8 phép kiểm; Cp / Cpk / Pp / Ppk; chốt giới hạn (283).
 - [ ] Chất lượng, chưa làm: lấy mẫu hai lần, nhiều lần, AQL theo số khuyết tật trên 100 đơn vị (trên 10), ISO 2859-1:2026 lấy mẫu bỏ lô; hạ cấp mã theo dõi serial (đang chặn, lập lệnh lắp ráp tay).
 - [x] Điểm bất thường SPC: cảnh báo khi lưu kết quả, ghi nguyên nhân 6M, hành động, gắn phiếu không phù hợp (284).
-- [ ] SPC, chưa làm: biểu đồ c / u (số khuyết tật), biểu đồ tỷ lệ hỏng từ báo cáo công đoạn; nhập giá trị đo tại trạm xưởng; xét lại phiếu đã lưu khi chốt bộ giới hạn mới; giá trị chuẩn cho trước (giới hạn nhập tay); đối chiếu nguyên văn TCVN 9945-2 (các phép kiểm, số nhóm con khuyến nghị).
+- [x] Đo kiểm tại trạm xưởng: sản phẩm đầu, định kỳ, khi kết thúc; chặn kết thúc lượt; vào biểu đồ, điểm bất thường (285).
+- [ ] SPC, chưa làm: biểu đồ c / u (số khuyết tật), biểu đồ tỷ lệ hỏng từ báo cáo công đoạn; xét lại phiếu đã lưu khi chốt bộ giới hạn mới; giá trị chuẩn cho trước (giới hạn nhập tay); đo tại trạm theo số sản phẩm (mỗi N cái, cần bộ đếm máy) và khi thay dao ngoài khuôn; đọc thước đo điện tử qua cổng nối; đối chiếu nguyên văn TCVN 9945-2 (các phép kiểm, số nhóm con khuyến nghị).
 - [x] Đợt 4: nhân công, chi phí chung cố định trên mức bình thường (273).
 - [ ] Chi phí vượt mức, chưa làm: công suất bình thường theo từng trung tâm (hiện cả đơn vị hoặc nhà máy), công suất khác nhau từng tháng (hiện một số cho mọi tháng); chi phí máy thi công 623 vượt mức.
 - [ ] Nhiều nhà máy, chưa làm: khả năng đáp ứng đơn bán; in phiếu xuất kho kiêm vận chuyển nội bộ cho cả lệnh điều chuyển (in từng phiếu chuyển kho).

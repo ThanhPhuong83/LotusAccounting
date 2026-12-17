@@ -11,7 +11,13 @@ type Me = { id: number; code: string; name: string; kind: 'station' | 'board'; l
   run: Run | null; downtime: { down_key: string; started_at: string; reason_id: number | null; reason_name: string | null } | null; reasons: Reason[]; defect_reasons: { id: number; code: string; name: string; repairable: boolean }[];
   andon: { client_id: string; kind: string; called_at: string; accepted_at: string | null }[];
   tools: { id: number; code: string; name: string; mold_life: number | null; shots: number }[]; loads: { client_id: string; item_code: string; item_name: string; lot_no: string; issued: boolean }[];
-  machine: { state: 'run' | 'stop' | null; online: boolean; error: string | null; qty_run: number | null } | null; unexplained: { down_key: string; started_at: string; ended_at: string; source: string }[] };
+  machine: { state: 'run' | 'stop' | null; online: boolean; error: string | null; qty_run: number | null } | null; unexplained: { down_key: string; started_at: string; ended_at: string; source: string }[];
+  sampling?: Sampling | null };
+/** Đo kiểm tại trạm (285): lúc đo của công đoạn, chỉ tiêu, đến hạn, còn chặn kết thúc không. */
+type Sampling = { plan_code: string; plan_name: string; first: boolean; minutes: number | null; at_finish: boolean; first_ok: boolean; finish_done: boolean; next_due: string | null; finish_block: string | null;
+  criteria: { seq: number; name: string; kind: 'check' | 'measure'; unit: string | null; min_value: number | null; max_value: number | null; method: string | null; subgroup_size: number }[];
+  samples: { sample_no: string; kind: string; at: string; passed: boolean }[] };
+const SKIND: Record<string, string> = { first: 'Sản phẩm đầu', periodic: 'Định kỳ', finish: 'Khi kết thúc', adhoc: 'Đo thêm' };
 type Job = { operation_id: number; order_code: string; priority: number; due_date: string | null; seq: number; operation_name: string; item_code: string; item_name: string; unit: string; planned: number; good: number; scrap: number;
   pending_rework: number; available: number | null; qc_required: boolean; issued: boolean };
 type Floor = { now: string; stations: { id: number; code: string; name: string; work_center_code: string; state: string; workers: Worker[]; order_code: string | null; seq: number | null; operation_name: string | null; item_code: string | null;
@@ -59,7 +65,8 @@ function Station({ onReset }: { onReset: () => void }) {
   const [pending, setPending] = useState(queueSize());
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [now, setNow] = useState(Date.now());
-  const [dlg, setDlg] = useState<'login' | 'finish' | 'down' | 'andon' | 'scan' | 'mount' | 'load' | 'explain' | null>(null);
+  const [dlg, setDlg] = useState<'login' | 'finish' | 'down' | 'andon' | 'scan' | 'mount' | 'load' | 'explain' | 'sample' | null>(null);
+  const [sampleKind, setSampleKind] = useState<string | null>(null);
   const busy = useRef(false);
   const [lotPick, setLotPick] = useState<{ code: string; items: { item_id: number; item_code: string; item_name: string; issued: boolean }[] } | null>(null);
   async function loadLot(code: string, itemId: number) {
@@ -153,9 +160,14 @@ function Station({ onReset }: { onReset: () => void }) {
               {run.paused
                 ? <button className="xg-btn xg-go xg-big" data-testid="xg-resume" onClick={() => act(`/runs/${run.run_key}/resume`, { client_id: uuid(), at: iso() }, 'Tiếp tục', (m) => ({ ...m, run: m.run && { ...m.run, paused: false, status: 'running' } }))}>Tiếp tục</button>
                 : <button className="xg-btn xg-big" data-testid="xg-pause" onClick={() => act(`/runs/${run.run_key}/pause`, { client_id: uuid(), at: iso() }, 'Tạm dừng', (m) => ({ ...m, run: m.run && { ...m.run, paused: true, status: 'paused' } }))}>Tạm dừng</button>}
-              <button className="xg-btn xg-primary xg-big" onClick={() => setDlg('finish')} data-testid="xg-finish">Kết thúc, báo số</button>
+              <button className="xg-btn xg-primary xg-big" data-testid="xg-finish" onClick={() => {
+                const b = me.sampling?.finish_block;
+                if (b) { say(b, true); setSampleKind(me.sampling!.first && !me.sampling!.first_ok ? 'first' : 'finish'); setDlg('sample'); } else setDlg('finish');
+              }}>Kết thúc, báo số</button>
+              {me.sampling && <button className="xg-btn xg-big" onClick={() => { setSampleKind(null); setDlg('sample'); }} data-testid="xg-sample">Đo kiểm</button>}
               <button className="xg-btn xg-big" onClick={() => setDlg('load')} data-testid="xg-load">Nạp vật tư</button>
             </div>
+            {me.sampling && <SampleStrip s={me.sampling} now={now} />}
             {(me.loads ?? []).length > 0 && <div className="xg-muted" data-testid="xg-loads">Vật tư đã nạp: {me.loads.map((l) => `${l.item_code} lô ${l.lot_no}${l.issued ? '' : ' (chưa xuất cho lệnh)'}`).join(' · ')}</div>}
           </section>
         ) : (
@@ -179,6 +191,8 @@ function Station({ onReset }: { onReset: () => void }) {
         try { const r = await call<{ name: string }>('/login', { code: null, pin: null, badge: code }); setDlg(null); say(`Chào ${r.name}.`); void refresh(); } catch (e) { say((e as Error).message, true); } }} />}
       {dlg === 'login' && me.login_mode !== 'badge' && <LoginDialog onClose={() => setDlg(null)} onDone={(name) => { setDlg(null); say(`Chào ${name}.`); void refresh(); }} />}
       {dlg === 'finish' && run && <FinishDialog run={run} me={me} onClose={() => setDlg(null)} onDone={(b) => { setDlg(null); act(`/runs/${run.run_key}/finish`, { client_id: uuid(), at: iso(), ...b }, `Kết thúc ${run.order_code}`, (m) => ({ ...m, run: null })); say('Đã ghi số.'); }} />}
+      {dlg === 'sample' && run && me.sampling && <SampleDialog run={run} me={me} s={me.sampling} initial={sampleKind} now={now} onClose={() => setDlg(null)}
+        onDone={(text, bad) => { setDlg(null); say(text, bad); void refresh(); }} />}
       {dlg === 'down' && <Pick title="Dừng máy vì" items={me.reasons.map((r) => ({ key: String(r.id), label: r.name }))} extra="Chưa rõ, chọn sau" onClose={() => setDlg(null)}
         onPick={(k) => { setDlg(null); const key = uuid(); const r = me.reasons.find((x) => String(x.id) === k);
           act('/downtimes', { client_id: key, at: iso(), reason_id: r?.id ?? null }, 'Dừng máy', (m) => ({ ...m, downtime: { down_key: key, started_at: iso(), reason_id: r?.id ?? null, reason_name: r?.name ?? null }, run: m.run && { ...m.run, paused: true } })); }} />}
@@ -204,6 +218,72 @@ function Station({ onReset }: { onReset: () => void }) {
         try { const r = await call<{ operation_id: number }>('/scan', { code }); setDlg(null); const j = jobs.find((x) => x.operation_id === r.operation_id); if (j) start(j); else say('Công đoạn đã xong hoặc chưa đến lượt.', true); }
         catch (e) { say((e as Error).message, true); } }} />}
     </div>
+  );
+}
+
+/** Dải trạng thái đo của lượt đang làm: sản phẩm đầu, hạn đo định kỳ, đo khi kết thúc, các lần đo gần đây. */
+function SampleStrip({ s, now }: { s: Sampling; now: number }) {
+  const due = s.next_due ? new Date(s.next_due).getTime() : null;
+  const late = due != null && now >= due;
+  return (
+    <div className="xg-sample" data-testid="xg-sampling">
+      <b>Đo kiểm ({s.plan_code}):</b>
+      {s.first && <span className={'xg-tag' + (s.first_ok ? '' : ' xg-warn')}>Sản phẩm đầu: {s.first_ok ? 'đạt' : s.samples.some((x) => x.kind === 'first') ? 'chưa đạt — đo lại' : 'chưa đo'}</span>}
+      {s.minutes != null && due != null && <span className={'xg-tag' + (late ? ' xg-warn' : '')} data-testid="xg-due">{late ? `Đến hạn đo định kỳ (quá ${since(s.next_due!, now)})` : `Đo định kỳ lúc ${hm(s.next_due!)}`}</span>}
+      {s.at_finish && <span className={'xg-tag' + (s.finish_done ? '' : ' xg-warn')}>Đo khi kết thúc: {s.finish_done ? 'đã đo' : 'chưa đo'}</span>}
+      {s.samples.slice(0, 3).map((x) => <span key={x.sample_no} className="xg-muted">{hm(x.at)} {SKIND[x.kind]} {x.passed ? '✓' : '✗'}</span>)}
+    </div>
+  );
+}
+
+/** Nhập số đo: chọn lúc đo, người đo (khi trạm có nhiều người), từng giá trị của chỉ tiêu định lượng, đạt / không cho chỉ tiêu định tính. */
+function SampleDialog({ run, me, s, initial, now, onClose, onDone }: { run: Run; me: Me; s: Sampling; initial: string | null; now: number; onClose: () => void; onDone: (text: string, bad: boolean) => void }) {
+  const kinds = [...(s.first ? ['first'] : []), ...(s.minutes != null ? ['periodic'] : []), ...(s.at_finish ? ['finish'] : []), 'adhoc'];
+  const late = s.next_due != null && now >= new Date(s.next_due).getTime();
+  const [kind, setKind] = useState(initial ?? (s.first && !s.first_ok ? 'first' : late ? 'periodic' : s.at_finish && !s.finish_done ? 'finish' : 'adhoc'));
+  const [worker, setWorker] = useState<number | null>(me.workers.length === 1 ? me.workers[0].id : null);
+  const [vals, setVals] = useState<Record<number, string[]>>(() => Object.fromEntries(s.criteria.filter((c) => c.kind === 'measure').map((c) => [c.seq, Array.from({ length: c.subgroup_size }, () => '')])));
+  const [checks, setChecks] = useState<Record<number, boolean | null>>({});
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const num = (t: string) => (t.trim() === '' ? null : Number(t.replace(',', '.')));
+  const out = (c: Sampling['criteria'][number], v: number | null) => v != null && ((c.min_value != null && v < Number(c.min_value)) || (c.max_value != null && v > Number(c.max_value)));
+  const ready = worker != null && s.criteria.every((c) => (c.kind === 'measure' ? (vals[c.seq] ?? []).every((t) => num(t) != null && !Number.isNaN(num(t))) : checks[c.seq] != null));
+  async function save() {
+    setBusy(true); setErr('');
+    const body = { client_id: uuid(), at: new Date().toISOString(), kind, worker_id: worker, note: null,
+      results: s.criteria.map((c) => c.kind === 'measure'
+        ? (c.subgroup_size > 1 ? { seq: c.seq, measured: null, passed: null, note: null, values: vals[c.seq].map((t) => num(t)) } : { seq: c.seq, measured: num(vals[c.seq][0]), passed: null, note: null, values: null })
+        : { seq: c.seq, measured: null, passed: checks[c.seq], note: null, values: null }) };
+    try {
+      const r = await call<{ sample_no: string; passed: boolean; failed: string[]; spc_signals: { message: string }[] }>(`/runs/${run.run_key}/samples`, body);
+      const sig = r.spc_signals.length ? ` Bất thường: ${r.spc_signals.map((x) => x.message).join(' | ')} — báo tổ trưởng, kiểm tra máy.` : '';
+      onDone(r.passed ? `Phiếu đo ${r.sample_no}: đạt.${sig}` : `Phiếu đo ${r.sample_no}: KHÔNG ĐẠT (${r.failed.join(', ')}). Chỉnh máy rồi đo lại.${sig}`, !r.passed || r.spc_signals.length > 0);
+    } catch (e) {
+      const x = e as StationError;
+      if (x.status === 0) { enqueue(`/runs/${run.run_key}/samples`, body, `Phiếu đo ${SKIND[kind]}`); onDone('Mất mạng: đã giữ phiếu đo, sẽ gửi khi có mạng.', true); }
+      else setErr(x.message);
+    } finally { setBusy(false); }
+  }
+  return (
+    <Modal title={`Đo kiểm · ${run.item_code} · CĐ ${run.seq}`} onClose={onClose}>
+      <div className="xg-grid" data-testid="xg-sample-kind">{kinds.map((k) => <button key={k} className={'xg-btn' + (kind === k ? ' xg-primary' : '')} onClick={() => setKind(k)}>{SKIND[k]}</button>)}</div>
+      {me.workers.length > 1 && <><div className="xg-muted">Người đo</div><div className="xg-grid">{me.workers.map((w) => <button key={w.id} className={'xg-btn' + (worker === w.id ? ' xg-primary' : '')} onClick={() => setWorker(w.id)}>{w.name}</button>)}</div></>}
+      {s.criteria.map((c) => (
+        <div key={c.seq} className="xg-crit" data-testid={`xg-crit-${c.seq}`}>
+          <div><b>{c.name}</b> <span className="xg-muted">{c.kind === 'measure'
+            ? `${c.min_value != null ? Number(c.min_value).toLocaleString('vi-VN') : ''} – ${c.max_value != null ? Number(c.max_value).toLocaleString('vi-VN') : ''} ${c.unit ?? ''}${c.subgroup_size > 1 ? ` · đo ${c.subgroup_size} sản phẩm` : ''}`
+            : 'đạt / không đạt'}{c.method ? ` · ${c.method}` : ''}</span></div>
+          {c.kind === 'measure'
+            ? <div className="xg-row xg-wrap">{vals[c.seq].map((t, k) => <input key={k} className={'xg-input xg-num' + (out(c, num(t)) ? ' xg-out' : '')} inputMode="decimal" value={t} placeholder={c.subgroup_size > 1 ? `SP ${k + 1}` : 'Giá trị đo'}
+                onChange={(e) => setVals({ ...vals, [c.seq]: vals[c.seq].map((y, j) => (j === k ? e.target.value : y)) })} data-testid={`xg-val-${c.seq}-${k}`} />)}</div>
+            : <div className="xg-row"><button className={'xg-btn xg-big' + (checks[c.seq] === true ? ' xg-go' : '')} onClick={() => setChecks({ ...checks, [c.seq]: true })} data-testid={`xg-ok-${c.seq}`}>Đạt</button>
+                <button className={'xg-btn xg-big' + (checks[c.seq] === false ? ' xg-stop' : '')} onClick={() => setChecks({ ...checks, [c.seq]: false })} data-testid={`xg-ng-${c.seq}`}>Không đạt</button></div>}
+        </div>
+      ))}
+      {err && <div className="xg-err" data-testid="xg-sample-err">{err}</div>}
+      <button className="xg-btn xg-primary xg-big" disabled={!ready || busy} onClick={() => void save()} data-testid="xg-sample-ok">Ghi phiếu đo</button>
+    </Modal>
   );
 }
 

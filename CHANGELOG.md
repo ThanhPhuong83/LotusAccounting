@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 17/12/2026 — Đo kiểm tại trạm xưởng
+- Quy trình công nghệ có cột **Đo tại trạm**: chọn kế hoạch đo, đo sản phẩm đầu, đo định kỳ mỗi bao nhiêu phút, đo khi kết thúc lượt.
+- Công nhân đo ngay trên máy tính bảng: nhập từng giá trị (ô đỏ khi ngoài yêu cầu), biết ngay đạt hay không và cảnh báo khi số đo vượt giới hạn kiểm soát. Trạm nhắc khi đến hạn đo định kỳ.
+- Sản phẩm đầu chưa đạt, lắp khuôn mà chưa đo lại, hoặc chưa đo khi kết thúc thì chưa kết thúc lượt được.
+- Văn phòng xem phiếu đo ở Điều hành xưởng, thẻ Đo tại trạm; số đo vào Biểu đồ kiểm soát; lập phiếu không phù hợp từ phiếu đo.
+
 ## 17/12/2026 — Điểm bất thường trên biểu đồ kiểm soát
 - Đã chốt giới hạn kiểm soát thì mỗi lần lưu kết quả kiểm, phần mềm xét ngay; vi phạm thì **cảnh báo người kiểm** và ghi một điểm bất thường, hiện ở chuông thông báo và Việc cần làm.
 - Ghi **nhóm nguyên nhân** (con người, máy móc, nguyên vật liệu, phương pháp, đo lường, môi trường), nguyên nhân, hành động khắc phục, gắn phiếu không phù hợp rồi đóng; thống kê số điểm theo nhóm nguyên nhân.

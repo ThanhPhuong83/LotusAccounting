@@ -8,6 +8,7 @@ import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can, moduleOn } from '../../lib/session';
 import '../../styles/plan.css';
+import { StationSamplesTab } from '../inventory/StationSamples';
 
 // ================================================================ Điều hành xưởng (274): phần văn phòng
 
@@ -27,7 +28,7 @@ type Floor = { now: string; stations: FloorStation[]; andon: Andon[] };
 
 export const ANDON_KIND: Record<string, string> = { material: 'Vật tư', quality: 'Chất lượng', maintenance: 'Bảo trì', leader: 'Tổ trưởng' };
 const STATE: Record<FloorStation['state'], [string, string]> = { running: ['Đang chạy', 'sf-run'], paused: ['Tạm dừng', 'sf-pause'], down: ['Máy dừng', 'sf-down'], idle: ['Chờ việc', 'sf-idle'] };
-const TABS = [['floor', 'Tình hình xưởng'], ['andon', 'Gọi hỗ trợ'], ['down', 'Dừng máy'], ['stations', 'Trạm'], ['workers', 'Công nhân'], ['reasons', 'Lý do dừng'], ['shifts', 'Ca làm việc'], ['tools', 'Khuôn, chỉ số máy'], ['trace', 'Truy xuất tại máy'], ['machines', 'Kết nối máy']] as const;
+const TABS = [['floor', 'Tình hình xưởng'], ['andon', 'Gọi hỗ trợ'], ['down', 'Dừng máy'], ['stations', 'Trạm'], ['workers', 'Công nhân'], ['reasons', 'Lý do dừng'], ['shifts', 'Ca làm việc'], ['tools', 'Khuôn, chỉ số máy'], ['trace', 'Truy xuất tại máy'], ['machines', 'Kết nối máy'], ['samples', 'Đo tại trạm']] as const;
 type Tab = (typeof TABS)[number][0];
 const mins = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)) : 0);
 
@@ -59,6 +60,7 @@ export function ShopfloorScreen() {
       {tab === 'tools' && <ToolsTab />}
       {tab === 'trace' && <TraceTab />}
       {tab === 'machines' && <MachinesTab />}
+      {tab === 'samples' && <StationSamplesTab />}
     </div>
   );
 }

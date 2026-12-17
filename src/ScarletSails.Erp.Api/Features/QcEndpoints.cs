@@ -120,6 +120,7 @@ public static class QcEndpoints
         QcSampling.Map(g);
         SpcEndpoints.Map(g);
         SpcSignals.Map(g);
+        StationSamples.Map(g);
 
         g.MapGet("/plans/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {

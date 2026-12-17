@@ -208,6 +208,7 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 
 # Điều hành xưởng
 - Bật [[costing/shopfloor|điều hành xưởng]] thì quy trình có thêm cột Mã CĐ lương (trùng mã công đoạn tính lương sản phẩm ở phần mềm nhân sự), cột Khuôn (trạm phải lắp một trong các khuôn này mới bắt đầu được, báo cáo ở văn phòng phải chọn khuôn) và cột Dừng quá (giây) (ngưỡng tự ghi dừng máy riêng cho sản phẩm này; trống = ngưỡng của máy). Khai khuôn ở [[costing/shopfloor]], thẻ Khuôn, chỉ số máy.
+- Bật thêm phân hệ chất lượng thì có cột Đo tại trạm: bấm nút trong ô, chọn Kế hoạch đo tại trạm (kế hoạch kiểm Dùng khi Tại công đoạn, ở [[inventory/quality]]), đánh dấu Đo sản phẩm đầu (phải đạt mới kết thúc lượt được; lắp khuôn trong lượt thì đo lại), ghi Đo định kỳ mỗi … phút (trạm nhắc khi đến hạn), đánh dấu Đo khi kết thúc lượt (phải ghi mới kết thúc được). Chỉ chọn kế hoạch thì công nhân vẫn bấm được Đo thêm.
 
 # Kiểm tại công đoạn
 - Thẻ Quy trình công nghệ, cột Phải kiểm: chọn Có, chỉ đếm số hoặc Có kèm kế hoạch kiểm. Công đoạn cuối không đặt được.
@@ -385,8 +386,9 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 3. Công đoạn cần khuôn: bấm Lắp khuôn, quét mã khuôn. Đang làm thì bấm Nạp vật tư, quét số lô trên nhãn để biết lô nào vào máy nào.
 4. Bấm Tạm dừng, Tiếp tục khi cần. Xong bấm Kết thúc, báo số, nhập số Đạt, Hỏng, Cần làm lại và lý do hỏng.
 5. Máy dừng thì bấm Dừng máy, chọn lý do (chưa rõ thì chọn sau); chạy lại phải có lý do. Bấm Gọi hỗ trợ để gọi Vật tư, Chất lượng, Bảo trì hoặc Tổ trưởng.
-6. Máy đã kết nối: góc phải hiện máy đang chạy, đang dừng hay mất tín hiệu, và số máy đếm từ lúc bắt đầu. Máy dừng quá ngưỡng thì phần mềm tự ghi dừng máy và tạm dừng việc; máy chạy lại thì tự tiếp tục. Lần dừng máy tự ghi chưa có lý do hiện thành dòng vàng: bấm vào để chọn lý do. Khi Kết thúc, số đạt điền sẵn = số máy đếm trừ hỏng, làm lại.
-7. Mất mạng vẫn bấm được: màn hiện số thao tác chờ gửi, có mạng lại tự gửi bù, không ghi trùng.
+6. Công đoạn có kế hoạch đo tại trạm ([[costing/operations]], cột Đo tại trạm): màn đang làm hiện dải Đo kiểm — sản phẩm đầu chưa đo / chưa đạt / đạt, giờ đến hạn đo định kỳ (vàng khi quá hạn), đã đo khi kết thúc chưa. Bấm Đo kiểm, chọn lúc đo, người đo (khi có nhiều người), nhập từng giá trị (ô đỏ là ngoài yêu cầu), chọn Đạt / Không đạt cho chỉ tiêu định tính, bấm Ghi phiếu đo. Trạm báo ngay đạt hay không và điểm bất thường nếu số đo vượt giới hạn kiểm soát đã chốt ([[inventory/spc]]). Bấm Kết thúc khi chưa đo đủ thì trạm báo và mở luôn hộp đo.
+7. Máy đã kết nối: góc phải hiện máy đang chạy, đang dừng hay mất tín hiệu, và số máy đếm từ lúc bắt đầu. Máy dừng quá ngưỡng thì phần mềm tự ghi dừng máy và tạm dừng việc; máy chạy lại thì tự tiếp tục. Lần dừng máy tự ghi chưa có lý do hiện thành dòng vàng: bấm vào để chọn lý do. Khi Kết thúc, số đạt điền sẵn = số máy đếm trừ hỏng, làm lại.
+8. Mất mạng vẫn bấm được: màn hiện số thao tác chờ gửi, có mạng lại tự gửi bù, không ghi trùng.
 
 # Các thẻ ở văn phòng
 - Tình hình xưởng: mỗi trạm một ô màu (đang chạy, tạm dừng, máy dừng, chờ việc), lệnh đang làm, đạt hôm nay, người có mặt. Trung tâm có ca: dòng Ca … đạt / chỉ tiêu. Tự làm tươi 15 giây.
@@ -396,6 +398,7 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Khuôn, chỉ số máy: bấm Khai khuôn, chọn tài sản hoặc công cụ, nhập Sản phẩm mỗi lần dập, Tuổi thọ. Bấm In nhãn để in mã QR (KH:mã khuôn) dán lên khuôn, quét khi lắp. Số lần dập = số làm / sản phẩm mỗi lần dập. Phần dưới khai chỉ số máy tự lấy từ xưởng: chọn máy hoặc khuôn, Đơn vị đo (trùng đơn vị ở kế hoạch bảo trì theo chỉ số), Lấy từ giờ chạy, số sản phẩm hoặc số lần dập, Ngày mốc, Chỉ số mốc.
 - Kết nối máy (quản trị): bấm Thêm bộ thu, ghi lại mã bộ thu (chỉ hiện một lần) để bộ phận tin học cài chương trình thu số liệu ở xưởng. Bấm Gắn máy: chọn trạm, bộ thu, giao thức Modbus TCP, OPC UA hoặc MQTT, địa chỉ máy, địa chỉ bộ đếm và tín hiệu chạy (lấy từ tài liệu máy hoặc người lập trình PLC), Bộ đếm tụt xuống (Quay vòng qua giá trị lớn nhất, hoặc Chỉ cộng phần tăng khi máy reset bộ đếm), Sản phẩm mỗi lần đếm, Tự ghi dừng máy khi dừng quá bao nhiêu giây (mặc định 180), Báo mất tín hiệu sau bao nhiêu giây không có số liệu. Bảng dưới nêu trạng thái từng máy, số đếm hôm nay, lỗi bộ thu báo; chọn máy để xem số đếm theo giờ.
 - OPC UA mặc định SignAndEncrypt, Basic256Sha256. Chọn bộ thu để thấy dấu vân tay chứng thư của bộ thu (đưa người quản trị máy để máy tin cậy) và chứng thư máy chủ chờ tin cậy: đối chiếu dấu vân tay rồi bấm Tin cậy. Ô Giữ số liệu máy: số ngày giữ số đếm theo phút; để trống thì giữ hết.
+- Đo tại trạm: các phiếu đo theo ngày (lọc Chỉ phiếu không đạt); nhấp đúp xem từng giá trị, người đo; phiếu không đạt bấm Lập phiếu không phù hợp (điền sẵn lệnh, công đoạn). Số đo vào [[inventory/spc]] với nguồn Đo tại trạm.
 - Truy xuất tại máy: chọn Lô thành phẩm hoặc Lô vật tư, nhập số lô, bấm Truy xuất: ra trạm, máy, khuôn, người làm, lô vật tư đã nạp.
 
 # Cách tính
@@ -417,6 +420,7 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Mật khẩu MQTT không lưu ở ERP, chỉ ghi tên biến môi trường trên máy chạy bộ thu. Bộ thu còn máy gắn vào thì không xoá được.
 - Công nhân đã bấm Dừng máy thì phần mềm không tự ghi thêm, cũng không tự kết thúc lần dừng đó.
 - Nạp lô đang bị thu hồi thì bị chặn. Lô chưa xuất kho cho lệnh vẫn ghi, có đánh dấu để thủ kho xem lại.
+- Đo tại trạm: phải ghi đủ mọi chỉ tiêu (đủ số sản phẩm theo cỡ nhóm con), người đo phải đang đăng nhập ở trạm, giờ đo không trước giờ bắt đầu lượt. Đo sản phẩm đầu: lần đo sản phẩm đầu gần nhất phải đạt và đo sau lần lắp khuôn gần nhất trong lượt mới kết thúc được. Đo khi kết thúc chỉ cần ghi (không đạt vẫn kết thúc, báo số hỏng / làm lại). Phiếu đo không chặn số lượng của công đoạn — việc chặn số là của Phải kiểm.
 
 # Lưu ý
 ! Mã trạm như mật khẩu của máy tính bảng. Mất máy thì bấm Cấp lại mã hoặc bỏ Đang dùng của trạm.

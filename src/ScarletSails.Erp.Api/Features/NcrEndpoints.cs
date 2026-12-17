@@ -87,10 +87,17 @@ public static class NcrEndpoints
         }).RequirePerm(Perm.VoucherView);
 
         // Điền sẵn phiếu từ nơi phát hiện lỗi.
-        g.MapGet("/prefill", async (HttpContext ctx, Db db, int? checkId, int? inspectionId, int? caseId, int? reportId) =>
+        g.MapGet("/prefill", async (HttpContext ctx, Db db, int? checkId, int? inspectionId, int? caseId, int? reportId, int? sampleId) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
+            // Phiếu đo tại trạm (285).
+            if (sampleId is not null)
+                return Results.Ok(await conn.QuerySingleOrDefaultAsync("""
+                    select 'operation' as source, left(i.code || ': đo tại trạm ' || s.sample_no || case when s.passed then ' bất thường' else ' không đạt' end, 250) as title, s.item_id,
+                           s.order_id as production_order_id, s.operation_id
+                    from qc_station_samples s join items i on i.id = s.item_id where s.id = @sampleId and s.company_id = @companyId
+                    """, new { sampleId, companyId }));
             if (checkId is not null)
                 return Results.Ok(await conn.QuerySingleOrDefaultAsync("""
                     select case c.kind when 'op' then 'operation' else 'delivery' end as source, left(i.code || ': ' || coalesce(c.reject_reason, 'kiểm không đạt'), 250) as title, c.item_id, nullif(c.rejected_qty, 0) as quantity, c.order_id as production_order_id,

@@ -49,7 +49,8 @@ public static class SpcEndpoints
                 """, new { planId })).Select(c => new { c.name, c.unit, c.min_value, c.max_value, c.subgroup_size, chart = Spc.ChartFor((int)c.subgroup_size), chart_name = Spc.ChartName(Spc.ChartFor((int)c.subgroup_size)) });
             var items = await conn.QueryAsync("""
                 select i.id, i.code, i.name from items i
-                where i.id in (select item_id from qc_inspections where plan_id = @planId union select item_id from qc_checks where plan_id = @planId)
+                where i.id in (select item_id from qc_inspections where plan_id = @planId union select item_id from qc_checks where plan_id = @planId
+                               union select item_id from qc_station_samples where plan_id = @planId)
                 order by i.code
                 """, new { planId });
             var pData = await conn.ExecuteScalarAsync<bool>("""
@@ -71,7 +72,7 @@ public static class SpcEndpoints
             var (body, points) = Build(c, subs, sets, testSet);
             // Điểm bất thường đã ghi nhận lúc ghi kết quả (284): tình trạng xử lý, nguyên nhân.
             var signals = (await conn.QueryAsync<(string Key, int Id, string Status, string? CauseGroup, string? Cause, string? Action, string? NcrNo)>("""
-                select case when s.inspection_id is not null then 'I' || s.inspection_id else 'C' || s.check_id end, s.id, s.status, s.cause_group, s.cause, s.action, n.ncr_no
+                select case when s.inspection_id is not null then 'I' || s.inspection_id when s.check_id is not null then 'C' || s.check_id else 'S' || s.sample_id end, s.id, s.status, s.cause_group, s.cause, s.action, n.ncr_no
                 from qc_spc_signals s left join ncrs n on n.id = s.ncr_id where s.plan_id = @PlanId and s.criterion = @Criterion
                 """, new { c.PlanId, c.Criterion })).ToDictionary(x => x.Key);
             foreach (var pt in points)
@@ -159,6 +160,8 @@ public static class SpcEndpoints
                 select r.subgroup_size, r.min_value, r.max_value, r.unit, q.created_at from qc_inspection_results r join qc_inspections q on q.id = r.inspection_id where q.plan_id = @planId and r.name = @name and r.kind = 'measure'
                 union all
                 select r.subgroup_size, r.min_value, r.max_value, r.unit, q.created_at from qc_check_results r join qc_checks q on q.id = r.check_id where q.plan_id = @planId and r.name = @name and r.kind = 'measure'
+                union all
+                select r.subgroup_size, r.min_value, r.max_value, r.unit, q.created_at from qc_station_sample_results r join qc_station_samples q on q.id = r.sample_id where q.plan_id = @planId and r.name = @name and r.kind = 'measure'
             ) x order by x.created_at desc limit 1
             """, new { planId, name }, tx)).Cast<(int N, decimal? Min, decimal? Max, string? Unit)?>().FirstOrDefault()
             ?? throw new ErpException($"Kế hoạch không có chỉ tiêu định lượng \"{name}\".");
@@ -189,6 +192,14 @@ public static class SpcEndpoints
                      left join toll_orders t on t.id = q.toll_order_id left join partners pt on pt.id = t.partner_id
                      {(p ? "" : "join qc_check_results r on r.check_id = q.id and r.name = @Criterion and r.kind = 'measure' and r.measured is not null")}
                 where q.company_id = @companyId and q.plan_id = @PlanId {(p ? "and q.defectives is not null and q.sample_qty > 0" : "")}
+                union all
+                -- Đo tại trạm (285): chỉ chỉ tiêu định lượng.
+                select 'S' || q.id, q.id, 'sample', q.sample_no, q.sample_date::timestamp, q.at, q.item_id, i.code, null, null, 'station', o.code, w.code, w.id,
+                       r.subgroup_size, r.measured, (select array_agg(x.value order by x.idx) from qc_station_sample_values x where x.sample_id = q.id and x.seq = r.seq), null::numeric, null::int
+                from qc_station_samples q join items i on i.id = q.item_id join production_orders o on o.id = q.order_id join production_order_operations op on op.id = q.operation_id
+                     left join work_centers w on w.id = op.work_center_id
+                     join qc_station_sample_results r on r.sample_id = q.id and r.name = @Criterion and r.kind = 'measure' and r.measured is not null
+                where q.company_id = @companyId and q.plan_id = @PlanId and {(p ? "false" : "true")}
             ) s
             where (@ItemId::int is null or s.item_id = @ItemId) and (@from::date is null or s.d >= @from::date) and (@to::date is null or s.d <= @to::date)
               and (@partnerId::int is null or s.partner_id = @partnerId) and (@source::varchar is null or s.source = @source) and (@workCenterId::int is null or s.work_center_id = @workCenterId)

@@ -7,6 +7,7 @@ import { drillTo } from '../../lib/drill';
 import { fmtDate, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { TableToggle } from '../trade/TradeDashboard';
+import { StationSampleDialog } from './StationSamples';
 
 // ================================================================ Biểu đồ kiểm soát (283)
 // Nhóm con = một lần kiểm theo kế hoạch + chỉ tiêu. n = 1: I-MR; 2–10: X̄-R; 11–25: X̄-s. Tỷ lệ đơn vị không phù hợp của lô kiểm theo AQL: biểu đồ p.
@@ -19,14 +20,14 @@ type Options = {
   tests: { test: number; name: string }[];
 };
 type Point = {
-  key: string; doc: 'inspection' | 'check'; doc_id: number; no: string; date: string; item_code: string; partner_code: string | null; source: string; order_code: string | null;
+  key: string; doc: 'inspection' | 'check' | 'sample'; doc_id: number; no: string; date: string; item_code: string; partner_code: string | null; source: string; order_code: string | null;
   work_center_code: string | null; values: number[]; x: number; disp: number | null; sample: number | null; defectives: number | null;
   cl: number | null; ucl: number | null; lcl: number | null; dcl: number | null; ducl: number | null; dlcl: number | null;
   limit_id: number | null; excluded_in: number | null; tests: number[]; disp_out: boolean;
   signal?: { id: number; status: 'open' | 'closed'; cause_group: string | null; cause_group_name: string | null; cause: string | null; action: string | null; ncr_no: string | null };
 };
 type Signal = {
-  id: number; plan_id: number; plan_code: string; plan_name: string; criterion: string; item_code: string; item_name: string; doc: 'inspection' | 'check'; doc_id: number; doc_no: string;
+  id: number; plan_id: number; plan_code: string; plan_name: string; criterion: string; item_code: string; item_name: string; doc: 'inspection' | 'check' | 'sample'; doc_id: number; doc_no: string;
   subgroup_date: string; value: number; tests: number[]; test_names: string[]; disp_out: boolean; status: 'open' | 'closed'; cause_group: string | null; cause_group_name: string | null;
   cause: string | null; action: string | null; ncr_id: number | null; ncr_no: string | null; closed_at: string | null; closed_by_name: string | null; chart: string | null;
 };
@@ -44,7 +45,7 @@ type Result = {
   test_names: { test: number; name: string }[];
 };
 
-const SOURCES: Record<string, string> = { MH: 'Hoá đơn mua', NK: 'Nhập kho từ NCC', SX: 'Thành phẩm sản xuất', TL: 'Hàng bán trả lại', op: 'Kiểm công đoạn', delivery: 'Kiểm trước khi giao' };
+const SOURCES: Record<string, string> = { MH: 'Hoá đơn mua', NK: 'Nhập kho từ NCC', SX: 'Thành phẩm sản xuất', TL: 'Hàng bán trả lại', op: 'Kiểm công đoạn', delivery: 'Kiểm trước khi giao', station: 'Đo tại trạm' };
 const LOC: Record<Result['chart'], string> = { i_mr: 'Giá trị đơn lẻ (I)', xbar_r: 'Trung bình nhóm con (X̄)', xbar_s: 'Trung bình nhóm con (X̄)', p: 'Tỷ lệ không phù hợp (p)' };
 const DISP: Record<string, string> = { i_mr: 'Độ rộng di động (MR)', xbar_r: 'Độ rộng nhóm con (R)', xbar_s: 'Độ lệch chuẩn nhóm con (s)' };
 const P_KEY = '__p__';
@@ -69,6 +70,8 @@ export function SpcScreen() {
   const [sigStatus, setSigStatus] = useState<'open' | 'closed' | ''>('open');
   const [sigs, setSigs] = useState<SignalList | null>(null);
   const [sigOpen, setSigOpen] = useState<number | null>(null);
+  const [sampleOpen, setSampleOpen] = useState<number | null>(null);
+  useEffect(() => { showSample = setSampleOpen; return () => { showSample = null; }; }, []);
   const canApprove = can('qc.approve');
   const loadSigs = () => get<SignalList>('/qc/spc/signals', { status: sigStatus || undefined, planId: planId ?? undefined }).then(setSigs, (e) => toast(errorText(e), 'error'));
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -215,13 +218,17 @@ export function SpcScreen() {
         onPick={(x) => { if (x.plan_id !== planId) setPlanId(x.plan_id); setCrit(x.criterion === '' ? P_KEY : x.criterion); setTests(null); }} />
       {sigOpen != null && sigs && <SignalDialog id={sigOpen} groups={sigs.cause_groups} row={sigs.rows.find((x) => x.id === sigOpen)}
         onClose={() => setSigOpen(null)} onDone={() => { setSigOpen(null); void loadSigs(); load(); }} />}
+      {sampleOpen != null && <StationSampleDialog id={sampleOpen} onClose={() => setSampleOpen(null)} />}
       {freeze && r && planId && <FreezeDialog r={r} planId={planId} itemId={itemId} tests={tests ?? r.tests} fmtV={fmtV} testName={testName}
         onClose={() => setFreeze(false)} onDone={() => { setFreeze(false); load(); }} />}
     </div>
   );
 }
 
-function openDoc(p: Point) {
+/** Mở phiếu của nhóm con: phiếu kiểm ở màn tương ứng; phiếu đo tại trạm (285) mở hộp xem ngay trên màn này. */
+let showSample: ((id: number) => void) | null = null;
+function openDoc(p: { doc: 'inspection' | 'check' | 'sample'; doc_id: number }) {
+  if (p.doc === 'sample') { showSample?.(p.doc_id); return; }
   drillTo(p.doc === 'inspection' ? 'inventory/quality' : 'inventory/quality-checks', { open: p.doc_id });
 }
 
@@ -427,7 +434,7 @@ function SignalCard({ list, status, setStatus, planCode, onOpen, onPick }: { lis
                 <td><button type="button" className="link-btn" title="Xem biểu đồ" onClick={() => onPick(x)}>{x.plan_code}</button></td>
                 <td>{x.criterion || 'Tỷ lệ không phù hợp (p)'}</td>
                 <td>{x.item_code}</td>
-                <td><button type="button" className="link-btn" onClick={() => drillTo(x.doc === 'inspection' ? 'inventory/quality' : 'inventory/quality-checks', { open: x.doc_id })}>{x.doc_no}</button></td>
+                <td><button type="button" className="link-btn" onClick={() => openDoc(x)}>{x.doc_no}</button></td>
                 <td className="small">{[...x.tests.map((t) => `Phép ${t}`), ...(x.disp_out ? ['độ phân tán'] : [])].join(', ')}</td>
                 <td className="small">{x.cause_group_name ? `${x.cause_group_name}: ${x.cause ?? ''}` : x.cause ?? ''}{x.ncr_no ? ` · ${x.ncr_no}` : ''}</td>
                 <td><button type="button" className="link-btn" onClick={() => onOpen(x.id)} data-testid={`spc-sig-row-${x.doc_no}`}>
@@ -461,7 +468,7 @@ function SignalDialog({ id, groups, row, onClose, onDone }: { id: number; groups
   return (
     <Dialog title={`Điểm bất thường — ${row ? `${row.doc_no}, ${row.criterion || 'tỷ lệ không phù hợp'}` : ''}`} onClose={onClose} width={640}
       footer={<>
-        {canEdit && row && <button className="btn" onClick={() => drillTo('inventory/ncr', { prefill: row.doc === 'inspection' ? { inspectionId: row.doc_id } : { checkId: row.doc_id } })}>
+        {canEdit && row && <button className="btn" onClick={() => drillTo('inventory/ncr', { prefill: row.doc === 'inspection' ? { inspectionId: row.doc_id } : row.doc === 'check' ? { checkId: row.doc_id } : { sampleId: row.doc_id } })}>
           <FileWarning size={14} /> Lập phiếu không phù hợp</button>}
         <span className="grow" />
         <button className="btn" onClick={onClose}>Huỷ</button>

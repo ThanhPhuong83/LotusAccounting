@@ -960,6 +960,7 @@ Theo dõi độ ổn định của quá trình bằng biểu đồ kiểm soát 
 
 # Trước khi bắt đầu
 - Lập kế hoạch kiểm có chỉ tiêu định lượng ở [[inventory/quality]], thẻ Kế hoạch kiểm; ghi Cỡ nhóm con (số đơn vị đo mỗi lần kiểm, thường 4–5).
+- Số đo tại xưởng: chọn kế hoạch đó ở cột Đo tại trạm của quy trình công nghệ ([[costing/operations]]); công nhân đo ở trạm, phiếu đo vào biểu đồ với nguồn Đo tại trạm, bấm vào điểm để xem phiếu đo.
 - Biểu đồ p cần kế hoạch kiểm theo AQL và phiếu kiểm có ghi số đơn vị không phù hợp.
 - Quyền: xem chứng từ để xem; kết luận kiểm tra để chốt, xoá giới hạn.
 

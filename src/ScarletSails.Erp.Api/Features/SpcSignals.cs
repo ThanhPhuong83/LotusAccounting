@@ -33,18 +33,22 @@ public static class SpcSignals
     public static async Task<List<object>> EvaluateAsync(IDbConnection conn, IDbTransaction tx, int companyId, string doc, int docId)
     {
         var insp = doc == "inspection";
-        var (table, results, key) = insp ? ("qc_inspections", "qc_inspection_results", "inspection_id") : ("qc_checks", "qc_check_results", "check_id");
-        var d = await conn.QuerySingleAsync<(int? PlanId, int ItemId, DateTime Date)>($"""
-            select plan_id, item_id, coalesce(inspected_date, {(insp ? "receipt_date" : "check_date")})::timestamp from {table} where id = @docId
-            """, new { docId }, tx);
+        var (table, results, key, dateSql) = doc switch
+        {
+            "inspection" => ("qc_inspections", "qc_inspection_results", "inspection_id", "coalesce(inspected_date, receipt_date)"),
+            "check" => ("qc_checks", "qc_check_results", "check_id", "coalesce(inspected_date, check_date)"),
+            _ => ("qc_station_samples", "qc_station_sample_results", "sample_id", "sample_date"),
+        };
+        var d = await conn.QuerySingleAsync<(int? PlanId, int ItemId, DateTime Date)>($"select plan_id, item_id, {dateSql}::timestamp from {table} where id = @docId", new { docId }, tx);
         var found = new List<object>();
         if (d.PlanId is not int planId)
         {
             await conn.ExecuteAsync($"delete from qc_spc_signals where {key} = @docId", new { docId }, tx);
             return found;
         }
-        var criteria = (await conn.QueryAsync<string>($"select name from {results} where {key} = @docId and kind = 'measure'", new { docId }, tx)).Append("").ToList();
-        var pointKey = (insp ? "I" : "C") + docId;
+        var criteria = (await conn.QueryAsync<string>($"select name from {results} where {key} = @docId and kind = 'measure'", new { docId }, tx)).ToList();
+        if (doc != "sample") criteria.Add("");
+        var pointKey = doc switch { "inspection" => "I", "check" => "C", _ => "S" } + docId;
         foreach (var crit in criteria)
         {
             var scope = await SpcEndpoints.ScopeItemAsync(conn, tx, planId, crit, d.ItemId);
@@ -87,11 +91,11 @@ public static class SpcSignals
             await using var conn = await db.OpenAsync();
             var rows = await conn.QueryAsync("""
                 select s.id, s.plan_id, p.code as plan_code, p.name as plan_name, s.criterion, s.item_id, i.code as item_code, i.name as item_name,
-                       case when s.inspection_id is not null then 'inspection' else 'check' end as doc, coalesce(s.inspection_id, s.check_id) as doc_id,
-                       coalesce(q.insp_no, c.check_no) as doc_no, s.subgroup_date, s.value, s.tests, s.disp_out, s.status, s.cause_group, s.cause, s.action,
+                       case when s.inspection_id is not null then 'inspection' when s.check_id is not null then 'check' else 'sample' end as doc, coalesce(s.inspection_id, s.check_id, s.sample_id) as doc_id,
+                       coalesce(q.insp_no, c.check_no, sm.sample_no) as doc_no, s.subgroup_date, s.value, s.tests, s.disp_out, s.status, s.cause_group, s.cause, s.action,
                        s.ncr_id, n.ncr_no, s.detected_at, s.closed_at, cu.full_name as closed_by_name, l.chart
                 from qc_spc_signals s join qc_plans p on p.id = s.plan_id join items i on i.id = s.item_id
-                     left join qc_inspections q on q.id = s.inspection_id left join qc_checks c on c.id = s.check_id left join ncrs n on n.id = s.ncr_id
+                     left join qc_inspections q on q.id = s.inspection_id left join qc_checks c on c.id = s.check_id left join qc_station_samples sm on sm.id = s.sample_id left join ncrs n on n.id = s.ncr_id
                      left join users cu on cu.id = s.closed_by left join qc_spc_limits l on l.id = s.limit_id
                 where s.company_id = @companyId and (@status::varchar is null or s.status = @status) and (@planId::int is null or s.plan_id = @planId)
                 order by s.status desc, s.subgroup_date desc, s.id desc
@@ -115,7 +119,8 @@ public static class SpcSignals
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
                 select n.id, n.ncr_no, n.title, n.status from qc_spc_signals s join ncrs n on n.company_id = s.company_id
-                    and (n.qc_inspection_id = s.inspection_id or n.qc_check_id = s.check_id)
+                    and (n.qc_inspection_id = s.inspection_id or n.qc_check_id = s.check_id
+                         or n.production_order_id = (select sm.order_id from qc_station_samples sm where sm.id = s.sample_id))
                 where s.id = @id and s.company_id = @companyId and n.status <> 'cancelled' order by n.id desc
                 """, new { id, companyId = ctx.CompanyId() }));
         }).RequirePerm(Perm.VoucherView);
@@ -130,15 +135,15 @@ public static class SpcSignals
             if (i.Close && (group is null || cause is null || action is null)) throw new ErpException("Đóng điểm bất thường phải ghi nhóm nguyên nhân, nguyên nhân và hành động khắc phục.");
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var s = (await conn.QueryAsync<(int? InspectionId, int? CheckId)>(
-                "select inspection_id, check_id from qc_spc_signals where id = @id and company_id = @companyId for update", new { id, companyId }, tx))
-                .Cast<(int? InspectionId, int? CheckId)?>().FirstOrDefault()
+            var s = (await conn.QueryAsync<(int? InspectionId, int? CheckId, int? OrderId)>(
+                "select inspection_id, check_id, (select order_id from qc_station_samples where id = sample_id) from qc_spc_signals where id = @id and company_id = @companyId for update", new { id, companyId }, tx))
+                .Cast<(int? InspectionId, int? CheckId, int? OrderId)?>().FirstOrDefault()
                 ?? throw new ErpException("Không tìm thấy điểm bất thường.", 404);
             if (i.NcrId is int nid && !await conn.ExecuteScalarAsync<bool>("""
                     select exists(select 1 from ncrs where id = @nid and company_id = @companyId and status <> 'cancelled'
-                        and (qc_inspection_id = @InspectionId or qc_check_id = @CheckId))
-                    """, new { nid, companyId, s.InspectionId, s.CheckId }, tx))
-                throw new ErpException("Phiếu không phù hợp phải lập từ chính phiếu kiểm của điểm này và chưa huỷ.");
+                        and (qc_inspection_id = @InspectionId or qc_check_id = @CheckId or production_order_id = @OrderId))
+                    """, new { nid, companyId, s.InspectionId, s.CheckId, s.OrderId }, tx))
+                throw new ErpException("Phiếu không phù hợp phải lập từ chính phiếu kiểm (đo tại trạm: cùng lệnh sản xuất) của điểm này và chưa huỷ.");
             await conn.ExecuteAsync("""
                 update qc_spc_signals set cause_group = @group, cause = @cause, action = @action, ncr_id = @NcrId, updated_by = @userId, updated_at = now(),
                     status = case when @Close then 'closed' else 'open' end,
