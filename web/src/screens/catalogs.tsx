@@ -1294,7 +1294,7 @@ export const commissionRuleCatalog: CatalogSpec = {
 
 export const mrpForecastCatalog: CatalogSpec = {
   key: 'mrp-forecasts',
-  title: 'Dự báo nhu cầu, kế hoạch sản xuất',
+  title: 'Dự báo nhu cầu',
   endpoint: '/mrp-forecasts',
   history: 'mrp_forecasts',
   editPerm: 'cat.edit',

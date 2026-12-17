@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 17/12/2026 — Kế hoạch sản xuất theo tuần, tháng
+- Màn **Kế hoạch sản xuất**: phần mềm điền số đề xuất từng kỳ từ đơn bán, dự báo, tồn kho; người lập sửa số và thấy ngay tồn cuối kỳ, giờ máy cần so với giờ có.
+- Chốt kế hoạch, sửa thành bản mới có lý do, giữ bản cũ. Bắt buộc người khác duyệt là tuỳ chọn, mặc định tắt.
+- Hoạch định vật tư lấy đúng số đã chốt, cảnh báo khi nhu cầu vượt kế hoạch. Đơn vị không lập kế hoạch thì chạy như cũ.
+- Ra lệnh sản xuất từ ô kế hoạch, không ra trùng; theo dõi kế hoạch, đã ra lệnh, đã hoàn thành; xuất Excel.
+- Màn "Dự báo nhu cầu, kế hoạch sản xuất" đổi tên thành **Dự báo nhu cầu**.
+
 ## 17/12/2026 — Mô hình nhà máy trên trang đăng nhập
 - Khám phá sáu phân khu nhà máy ngay trên trang đăng nhập. Trên màn hình nhỏ, form đăng nhập nằm phía trên mô hình.
 - Bấm **Quên mật khẩu?** để soạn email yêu cầu quản trị viên đặt lại mật khẩu hoặc gọi hotline theo thông tin hỗ trợ của ERP.

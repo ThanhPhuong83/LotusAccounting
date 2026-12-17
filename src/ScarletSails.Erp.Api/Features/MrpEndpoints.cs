@@ -50,7 +50,7 @@ public static class MrpEndpoints
         string SupplyType, bool HasBom);
     private sealed record PoLine(int OrderId, string Code, DateTime OrderDate, DateTime Due, int LineId, int ItemId, decimal Quantity, decimal Completed, int? Wh, int? FinishedWh);
     private sealed record PlannedRow(int Id, int Seq, int ItemId, string ItemCode, bool Make, decimal Quantity, DateTime ReleaseDate, DateTime NeedDate,
-        int? SupplierId, decimal? UnitPrice, int? OrderId, int? ProductionOrderId, decimal? VatRate);
+        int? SupplierId, decimal? UnitPrice, int? OrderId, int? ProductionOrderId, decimal? VatRate, int? PlanId, DateTime? Period);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -131,10 +131,10 @@ public static class MrpEndpoints
             {
                 var s = supply.GetValueOrDefault(o.ItemId);
                 await conn.ExecuteAsync("""
-                    insert into mrp_planned_orders(run_id, seq, item_id, make, quantity, release_date, need_date, late, supplier_id, unit_price)
-                    values (@runId, @Seq, @ItemId, @Make, @Quantity, @ReleaseDate::date, @NeedDate::date, @Late, @sup, @price)
+                    insert into mrp_planned_orders(run_id, seq, item_id, make, quantity, release_date, need_date, late, supplier_id, unit_price, plan_id, plan_period)
+                    values (@runId, @Seq, @ItemId, @Make, @Quantity, @ReleaseDate::date, @NeedDate::date, @Late, @sup, @price, @PlanId, @Period::date)
                     """, new { runId, o.Seq, o.ItemId, o.Make, o.Quantity, o.ReleaseDate, o.NeedDate, o.Late, sup = o.Make ? null : s.SupplierId,
-                        price = o.Make ? null : s.Price }, tx);
+                        price = o.Make ? null : s.Price, o.PlanId, o.Period }, tx);
             }
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "run", "mrp_runs", runId, $"{start:dd'/'MM'/'yyyy} – {end:dd'/'MM'/'yyyy}: {result.Orders.Count} lệnh dự kiến");
             await tx.CommitAsync();
@@ -160,7 +160,8 @@ public static class MrpEndpoints
             var rows = (await conn.QueryAsync<PlannedRow>("""
                 select p.id as "Id", p.seq as "Seq", p.item_id as "ItemId", i.code as "ItemCode", p.make as "Make", p.quantity as "Quantity",
                        p.release_date::timestamp as "ReleaseDate", p.need_date::timestamp as "NeedDate", p.supplier_id as "SupplierId", p.unit_price as "UnitPrice",
-                       p.order_id as "OrderId", p.production_order_id as "ProductionOrderId", i.vat_rate as "VatRate"
+                       p.order_id as "OrderId", p.production_order_id as "ProductionOrderId", i.vat_rate as "VatRate",
+                       p.plan_id as "PlanId", p.plan_period::timestamp as "Period"
                 from mrp_planned_orders p join items i on i.id = p.item_id
                 where p.run_id = @id and p.id = any(@ids) for update of p
                 """, new { id, ids = picks.Select(p => p.Id).ToArray() }, tx)).ToDictionary(r => r.Id);
@@ -177,6 +178,9 @@ public static class MrpEndpoints
 
             if (kind == "MO")
             {
+                // Dòng lấy từ kế hoạch sản xuất chốt: từ lúc chạy đến giờ có thể đã ra lệnh ở màn kế hoạch, hoặc kế hoạch đã đổi.
+                await ProductionPlanStore.CheckAsync(conn, tx, companyId, picks.Where(p => rows[p.Id].PlanId is not null)
+                    .Select(p => (rows[p.Id].PlanId!.Value, rows[p.Id].ItemId, rows[p.Id].Period!.Value, Qty(p))).ToList());
                 foreach (var p in picks.OrderBy(p => rows[p.Id].ReleaseDate).ThenBy(p => rows[p.Id].Seq))
                 {
                     var r = rows[p.Id];
@@ -184,6 +188,7 @@ public static class MrpEndpoints
                     var (poId, code) = await ProductionOrderEndpoints.CreateInTxAsync(conn, tx, companyId, userId, new ProductionOrderInput(null, od,
                         r.NeedDate < od ? od : r.NeedDate, null, i.WarehouseId, i.FinishedWarehouseId, desc, [new ProductionLineInput(r.ItemId, Qty(p), null)]));
                     await MarkAsync(conn, tx, userId, [r.Id], null, poId);
+                    if (r.PlanId is int planId && r.Period is DateTime period) await ProductionPlanStore.LinkAsync(conn, tx, poId, planId, period);
                     created.Add(new { kind, id = poId, no = code, items = 1 });
                 }
             }
@@ -237,9 +242,8 @@ public static class MrpEndpoints
             where id = any(@ids)
             """, new { ids, orderId, productionOrderId, userId }, tx);
 
-    private sealed record ItemInfo(string Code, string Name, string Unit, bool Make, int LeadTimeDays);
+    internal sealed record ItemInfo(string Code, string Name, string Unit, bool Make, int LeadTimeDays);
 
-    /// <summary>Nạp nhu cầu, nguồn, tồn kho, định mức rồi chạy <see cref="Mrp.Run"/>.</summary>
     /// <summary>
     /// Luồng hàng của lệnh sản xuất đang thực hiện (dùng chung MRP / khả năng đáp ứng): nguồn = thành phẩm còn phải làm (ngày hoàn thành dự kiến) và thành phẩm
     /// đã báo hoàn thành chưa nhập kho (ngày tính); nhu cầu = NVL còn phải xuất (ngày lập lệnh).
@@ -288,8 +292,34 @@ public static class MrpEndpoints
         return (supplies, demands);
     }
 
+    /// <summary>Số liệu đầu vào của hoạch định: nhu cầu, nguồn, định mức, thông số mặt hàng, hàm tính ngày bắt đầu sản xuất.</summary>
+    internal sealed record Inputs(List<MrpFlow> Demands, List<MrpFlow> Supplies, List<MrpBom> Bom, Dictionary<int, MrpItem> Items, Dictionary<int, ItemInfo> Info,
+        HashSet<int> HasBom, Func<int, decimal, DateTime, DateTime?> Release, List<string> Warnings);
+
+    /// <summary>Nạp số liệu rồi chạy <see cref="Mrp.Run"/>; mặt hàng có kế hoạch sản xuất chốt (267) lấy đúng số đã chốt.</summary>
     private static async Task<(MrpResult Result, Dictionary<int, ItemInfo> Items, List<string> Warnings)> ComputeAsync(Npgsql.NpgsqlConnection conn,
         Npgsql.NpgsqlTransaction tx, int companyId, DateTime start, DateTime end, string bucket, MrpRunInput i, int[]? wh)
+    {
+        var plans = await ProductionPlanStore.ActiveAsync(conn, tx, companyId, start, end, wh);
+        var x = await InputsAsync(conn, tx, companyId, start, end, i, wh, plans.Closed.Keys);
+        var warnings = x.Warnings;
+        var result = Mrp.Run(start, end, bucket, x.Items, x.Bom, x.Demands, x.Supplies, x.Release, new MrpOptions { Plan = plans.Cells, Closed = plans.Closed });
+        warnings.AddRange(plans.Warnings);
+        warnings.AddRange(plans.Shortages(result, x.Items, start, end));
+        NoBomWarning(warnings, result, x);
+        var late = result.Orders.Count(o => o.Late);
+        if (late > 0) warnings.Add($"{late} lệnh dự kiến đã trễ (ngày cần − thời gian mua / sản xuất trước ngày tính) — cần đặt / sản xuất ngay hoặc dời ngày giao.");
+        return (result, x.Info, warnings);
+    }
+
+    internal static void NoBomWarning(List<string> warnings, MrpResult result, Inputs x)
+    {
+        var noBom = result.Orders.Where(o => o.Make && !x.HasBom.Contains(o.ItemId)).Select(o => x.Items[o.ItemId].Code).Distinct().ToList();
+        if (noBom.Count > 0) warnings.Add($"Sản xuất nhưng chưa khai định mức NVL (không tính được NVL cần): {string.Join(", ", noBom)}.");
+    }
+
+    internal static async Task<Inputs> InputsAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction? tx, int companyId, DateTime start, DateTime end,
+        MrpRunInput i, int[]? wh, IEnumerable<int> extra)
     {
         var p = new { companyId, start, end, wh };
         // Đơn bán còn phải giao / đơn mua còn phải nhận (chứng từ đã ghi sổ gắn dòng đơn; dòng hoá đơn lập từ phiếu giao không tính lại).
@@ -364,7 +394,7 @@ public static class MrpEndpoints
             select product_id, material_id, quantity, loss_rate, valid_from::timestamp, valid_to::timestamp, fixed_loss from bom_norms
             where company_id = @companyId and kind = 'production' and (valid_to is null or valid_to >= @start::date)
             """, p, tx)).Select(b => new MrpBom(b.ProductId, b.MaterialId, ProductionOrders.PerUnit(b.Quantity, b.LossRate), b.From, b.To, b.Fixed)).ToList();
-        var ids = demands.Select(d => d.ItemId).Concat(supplies.Select(s => s.ItemId)).ToHashSet();
+        var ids = demands.Select(d => d.ItemId).Concat(supplies.Select(s => s.ItemId)).Concat(extra).ToHashSet();
         if (i.UseSafetyStock)
             ids.UnionWith(await conn.QueryAsync<int>(
                 "select id from items where company_id = @companyId and is_active and item_type <> 'service' and item_min_stock(id, @wh::int[]) > 0", p, tx));
@@ -404,12 +434,8 @@ public static class MrpEndpoints
             r.LeadTimeDays, r.MinOrderQty, r.OrderMultiple, r.SupplyType == "make" || (r.SupplyType == "auto" && r.HasBom)));
         // Sản xuất có quy trình công nghệ (162): ngày bắt đầu lập lịch lùi theo công đoạn / lịch năng lực thay cho số ngày sản xuất cố định.
         var release = await RoutingStore.MrpReleaseAsync(conn, tx, companyId);
-        var result = Mrp.Run(start, end, bucket, items, bom, demands, supplies, release);
-        var noBom = result.Orders.Where(o => o.Make && !rows.First(r => r.Id == o.ItemId).HasBom).Select(o => items[o.ItemId].Code).Distinct().ToList();
-        if (noBom.Count > 0) warnings.Add($"Sản xuất nhưng chưa khai định mức NVL (không tính được NVL cần): {string.Join(", ", noBom)}.");
-        var late = result.Orders.Count(o => o.Late);
-        if (late > 0) warnings.Add($"{late} lệnh dự kiến đã trễ (ngày cần − thời gian mua / sản xuất trước ngày tính) — cần đặt / sản xuất ngay hoặc dời ngày giao.");
-        return (result, rows.ToDictionary(r => r.Id, r => new ItemInfo(r.Code, r.Name, r.Unit, items[r.Id].Make, r.LeadTimeDays)), warnings);
+        return new Inputs(demands, supplies, bom, items, rows.ToDictionary(r => r.Id, r => new ItemInfo(r.Code, r.Name, r.Unit, items[r.Id].Make, r.LeadTimeDays)),
+            rows.Where(r => r.HasBom).Select(r => r.Id).ToHashSet(), release, warnings);
     }
 
     /// <summary>Vật tư cần đặt thêm mà có vật tư thay còn tồn (265): chỉ ghi chú để người mua cân nhắc, không trừ vào số cần đặt.</summary>
@@ -459,9 +485,9 @@ public static class MrpEndpoints
             select p.id, p.seq, p.item_id, i.code as item_code, i.name as item_name, i.unit, p.make, p.quantity, p.release_date, p.need_date, p.late,
                    p.supplier_id, s.code as supplier_code, s.name as supplier_name, p.unit_price, i.lead_time_days,
                    p.order_id, o.kind as order_kind, o.order_no, o.status as order_status,
-                   p.production_order_id, po.code as production_order_code, po.status as production_order_status, p.converted_at
+                   p.production_order_id, po.code as production_order_code, po.status as production_order_status, p.converted_at, p.plan_id, p.plan_period, pp.name as plan_name
             from mrp_planned_orders p join items i on i.id = p.item_id left join partners s on s.id = p.supplier_id
-            left join orders o on o.id = p.order_id left join production_orders po on po.id = p.production_order_id
+            left join orders o on o.id = p.order_id left join production_orders po on po.id = p.production_order_id left join production_plans pp on pp.id = p.plan_id
             where p.run_id = @id order by p.make desc, p.release_date, i.code, p.seq
             """, new { id });
         using var options = JsonDocument.Parse(h.Options);

@@ -12,7 +12,8 @@
 - [ ] Nhân công, chi phí sản xuất chung vượt mức bình thường: chưa có; hoạch định vật tư chưa coi phụ phẩm là nguồn cung.
 - [x] Định mức thực tế nộp hải quan: tuỳ chọn bật theo đơn vị (264).
 - [ ] Nếu đơn vị cần trọn bộ quyết toán hải quan: mẫu 25 (nhập, xuất, tồn vật tư nhập khẩu theo loại hình), mẫu 26 (sản phẩm). Cần thêm loại hình nhập khẩu trên chứng từ kho.
-- [ ] Kế hoạch sản xuất tổng thể, xếp lịch theo năng lực: [đề xuất](docs/DE_XUAT_KE_HOACH_SAN_XUAT.md) viết 17/12, chờ duyệt.
+- [x] Kế hoạch sản xuất tổng thể theo tuần, tháng: [đề xuất](docs/DE_XUAT_KE_HOACH_SAN_XUAT.md) đợt 1 (267).
+- [ ] Đợt 2: giữ ổn định kế hoạch, nhắc điều chỉnh đơn mua, lệnh; đợt 3: xếp lịch theo năng lực thật.
 - [ ] Sau đó: nhiều nhà máy, chất lượng, phụ tùng và khuôn, nhận gia công.
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)

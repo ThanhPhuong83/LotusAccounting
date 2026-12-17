@@ -16,7 +16,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 267**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 268**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -99,6 +99,7 @@ Lưu ý:
 - **t009 chạy thẳng trên công ty 01** (lập, ghi sổ, tính lại giá xuất rồi xoá) và đang không đạt vì mặt hàng mẫu đã ngừng dùng: không chạy kèm khi hồi quy hàng loạt.
 - t322 (vật tư thay, hao cố định 265 — đơn vị T322; chạy `python`; `run ui` đợi Enter rồi dừng) → ui/erp-332-shot.js <cid T322>
 - t323 (phụ phẩm, phế liệu, vật tư vượt mức 266 — đơn vị T323; chạy `python`; `run ui` đợi Enter rồi dừng) → ui/erp-333-shot.js <cid T323>
+- t324 (kế hoạch sản xuất 267 — đơn vị T324; chạy `python`; ngày theo hôm nay, kế hoạch từ thứ Hai tuần sau; `run ui` đợi Enter rồi dừng) → ui/erp-334-shot.js <cid T324>
 - t321 (định mức thực tế nộp hải quan 264 — đơn vị T321; chạy `python`, cần openpyxl; `run ui` đợi Enter rồi dừng) → ui/erp-331-shot.js <cid T321>
 - t320 (quản lý định mức 263 — đơn vị T320; chạy `python`; `run ui` đợi Enter rồi dừng) → ui/erp-330-shot.js <cid T320>
 - t319 (phân hệ sử dụng 262 — đơn vị T319, T319B; chạy `python`; `run ui` đợi Enter) → ui/erp-329-shot.js <cid T319>

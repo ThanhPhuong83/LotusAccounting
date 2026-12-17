@@ -492,6 +492,20 @@ public static class TodoEndpoints
                 items.Add(new("bom-rejected", "warn", $"{back} định mức bị trả lại", "Xem lý do, sửa và lưu lại để gửi duyệt.", back, null, "costing/boms"));
         });
 
+        // Kế hoạch sản xuất (267): chờ duyệt, bị trả lại; kỳ đã bắt đầu mà chưa ra lệnh đủ.
+        await Try("production-plan", async () =>
+        {
+            var (wait, back) = await conn.QuerySingleAsync<(int, int)>("""
+                select (count(*) filter (where status = 'pending'))::int, (count(*) filter (where status = 'draft' and reject_note is not null))::int
+                from production_plan_versions where company_id = @companyId
+                """, new { companyId });
+            if (wait > 0) items.Add(new("plan-approve", "warn", $"{wait} kế hoạch sản xuất chờ duyệt", "Xem số sản xuất, tồn cuối kỳ, tải máy rồi duyệt hoặc trả lại.", wait, null, "costing/production-plan"));
+            if (back > 0) items.Add(new("plan-rejected", "warn", $"{back} kế hoạch sản xuất bị trả lại", "Xem lý do, sửa rồi chốt lại.", back, null, "costing/production-plan"));
+            var plans = await ProductionPlanStore.ActiveAsync(conn, null, companyId, today, today, null);
+            if (plans.Cells.Count > 0)
+                items.Add(new("plan-order", "info", $"{plans.Cells.Count} mặt hàng trong kỳ kế hoạch này chưa ra lệnh đủ", "Kỳ đã bắt đầu: ra lệnh sản xuất từ ô kế hoạch, hoặc sửa kế hoạch.", plans.Cells.Count, null, "costing/production-plan"));
+        });
+
         await Try("production-ops", async () =>
         {
             var late = await conn.QuerySingleAsync<(int Count, DateTime? Oldest)>("""

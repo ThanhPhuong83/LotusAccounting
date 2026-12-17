@@ -66,6 +66,7 @@ import { CostCardScreen, ProductionCostLedgerScreen } from './costing/CostBookSc
 import { FxLedgerScreen } from './reports/FxLedgerScreen';
 import { ProductionOrderScreen } from './costing/ProductionOrderScreen';
 import { MrpScreen } from './costing/MrpScreen';
+import { ProductionPlanScreen } from './costing/ProductionPlanScreen';
 import { OperationsScreen } from './costing/OperationsScreen';
 import { CloseChecklistScreen } from './period/CloseChecklistScreen';
 import { IntraScreen } from './period/IntraScreen';
@@ -444,8 +445,9 @@ export const SCREENS: ScreenDef[] = [
   { key: 'costing/run', title: 'Tính giá thành', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'gia thanh 154 621 622 627 do dang thanh pham', render: () => <CostingScreen /> },
   { key: 'costing/production-orders', title: 'Lệnh sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lenh san xuat ke hoach bao hoan thanh xuat nvl dinh muc', render: () => <ProductionOrderScreen /> },
   { key: 'costing/operations', title: 'Công đoạn & năng lực', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'cong doan quy trinh cong nghe routing trung tam cong viec nang luc may tai qua tai lich san xuat bao cao cong doan gio may gio cong ca lam viec', render: () => <OperationsScreen /> },
+  { key: 'costing/production-plan', title: 'Kế hoạch sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ke hoach san xuat tong the mps tuan thang chot duyet ban ke hoach nang luc tai may qua tai ra lenh ton cuoi', render: () => <ProductionPlanScreen /> },
   { key: 'costing/mrp', title: 'Hoạch định nhu cầu vật tư (MRP)', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'mrp hoach dinh nhu cau vat tu ke hoach san xuat mua nvl dinh muc nhieu cap don ban du bao lenh du kien thieu hang', render: () => <MrpScreen /> },
-  { key: 'costing/mrp-forecasts', title: 'Dự báo nhu cầu, kế hoạch sản xuất', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'du bao ban hang ke hoach san xuat chinh mps nhu cau du kien mrp', render: () => <CatalogScreen key="mrpfc" spec={mrpForecastCatalog} /> },
+  { key: 'costing/mrp-forecasts', title: 'Dự báo nhu cầu', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'du bao ban hang nhu cau du kien mrp', render: () => <CatalogScreen key="mrpfc" spec={mrpForecastCatalog} /> },
   { key: 'costing/issues', title: 'Xuất nguyên vật liệu sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'xk 621', render: () => <TradeScreen type="XK" /> },
   { key: 'costing/receipts', title: 'Nhập kho thành phẩm', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'nk 155', render: () => <TradeScreen type="NK" /> },
   { key: 'costing/material-plan', title: 'Tính NVL cần xuất theo định mức', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ke hoach san xuat dinh muc bom xuat nvl 621', render: () => <MaterialPlanScreen /> },

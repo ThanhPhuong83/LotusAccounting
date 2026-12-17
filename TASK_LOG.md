@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 17/12/2026 — Kế hoạch sản xuất tổng thể (267)
+- CSDL: `267_production_plans.sql` — `production_plans`, `production_plan_versions`, `production_plan_lines`, view `production_plan_orders`; `plan_id` + `plan_period` ở `production_order_lines`, `mrp_planned_orders`; `company_settings.plan_approval`.
+- `Mrp.Run` nhận `MrpOptions`: số kế hoạch lấy đúng, khoảng ngày không tự đề xuất (thiếu thì dời ra sau khoảng, đánh dấu trễ), gộp kỳ riêng. Không truyền thì như cũ. `MrpEndpoints.InputsAsync` nạp số liệu dùng chung cho hoạch định và bảng kế hoạch.
+- `Domain/ProductionPlans.cs`, `Features/ProductionPlanStore.cs`, `Features/ProductionPlanEndpoints.cs`; quyền `plan.approve`; Việc cần làm có ba mục kế hoạch.
+- Web: `ProductionPlanScreen.tsx`, `styles/plan.css`; MrpScreen ghi dòng lấy theo kế hoạch; hướng dẫn costing.
+- Kiểm thử: ProductionPlansTests; t324, ui/erp-334; hồi quy t147, 150, 162, 176, 209, 280, 290, 317, 319–323: đạt hết.
+
 ## 17/12/2026 — Trang đăng nhập nhà máy
 - Thêm phối cảnh mặt cắt WebP, sáu điểm chọn phân khu và mô tả chức năng trong `LoginFactory`. Form đăng nhập hiện có nằm bên phải trên desktop và ở phía trên mô hình trên điện thoại.
 - `ForgotPasswordDialog` lấy email và hotline từ `/api/support`, điền sẵn tên đăng nhập khi soạn thư yêu cầu đặt lại qua quản trị viên.

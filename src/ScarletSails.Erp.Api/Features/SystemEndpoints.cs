@@ -50,6 +50,7 @@ public static class SystemEndpoints
         [Perm.RebateEdit] = "Lập / sửa thoả thuận chiết khấu thương mại theo doanh số",
         [Perm.RebateApprove] = "Duyệt thoả thuận chiết khấu thương mại, quyết toán / huỷ quyết toán chiết khấu",
         [Perm.BomApprove] = "Duyệt định mức nguyên vật liệu, đổi bộ mặc định khi đơn vị bật duyệt định mức",
+        [Perm.PlanApprove] = "Duyệt, ngừng dùng kế hoạch sản xuất khi đơn vị bật duyệt kế hoạch sản xuất",
         [Perm.QcEdit] = "Kế hoạch kiểm, ghi kết quả kiểm tra chất lượng hàng nhập",
         [Perm.QcApprove] = "Kết luận kiểm tra chất lượng (giải phóng hàng), xử lý hàng không đạt (trả NCC, giảm giá, xuất huỷ, chuyển kho hàng lỗi)",
         [Perm.RecallEdit] = "Lập / cập nhật hồ sơ thu hồi sản phẩm (phạm vi lô, chặn lô, tiến độ liên hệ, thu hồi từng khách hàng)",

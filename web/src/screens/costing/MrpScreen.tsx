@@ -15,7 +15,7 @@ type Bucket = 'day' | 'week' | 'month';
 const BUCKET: Record<Bucket, string> = { day: 'Theo ngày', week: 'Gộp theo tuần', month: 'Gộp theo tháng' };
 const KIND: Record<string, string> = {
   OH: 'Tồn kho', SO: 'Đơn bán', FC: 'Dự báo / kế hoạch', MO: 'Lệnh sản xuất', OUT: 'Xuất kho', DEP: 'NVL cho lệnh dự kiến',
-  PO: 'Đơn mua', PR: 'Đề nghị mua', WIP: 'Đã hoàn thành chưa nhập kho', SC: 'Lệnh gia công ngoài', IN: 'Nhập kho', PLAN: 'Lệnh dự kiến',
+  PO: 'Đơn mua', PR: 'Đề nghị mua', WIP: 'Đã hoàn thành chưa nhập kho', SC: 'Lệnh gia công ngoài', IN: 'Nhập kho', PLAN: 'Lệnh dự kiến', MPS: 'Kế hoạch sản xuất đã chốt',
 };
 
 type RunRow = { id: number; run_date: string; end_date: string; bucket: Bucket; note: string | null; created_at: string; created_by_name: string | null;
@@ -24,7 +24,7 @@ type Planned = {
   id: number; seq: number; item_id: number; item_code: string; item_name: string; unit: string; make: boolean; quantity: number; release_date: string;
   need_date: string; late: boolean; supplier_id: number | null; supplier_code: string | null; supplier_name: string | null; unit_price: number | null;
   lead_time_days: number; order_id: number | null; order_kind: string | null; order_no: string | null; production_order_id: number | null;
-  production_order_code: string | null;
+  production_order_code: string | null; plan_id: number | null; plan_name: string | null;
 };
 type MrpLine = { date: string; kind: string; source: string; demand: number; supply: number; balance: number; seq: number | null; idx?: number };
 type ItemSum = { item_id: number; item_code: string; item_name: string; unit: string; make: boolean; level: number; on_hand: number; safety_stock: number;
@@ -276,7 +276,7 @@ export function MrpScreen() {
                       <input type="checkbox" aria-label={`Chọn ${o.item_code}`} disabled={done} checked={k.on && !done} onChange={(e) => set(o.id, { on: e.target.checked })} />
                     </td>
                     <td>{o.make ? <span className="badge">Sản xuất</span> : <span className="badge badge-ok">Mua</span>}</td>
-                    <td>{o.item_code}</td><td>{o.item_name}{run?.items.find((i) => i.item_id === o.item_id)?.substitutes && <div className="muted small">có vật tư thay: {run.items.find((i) => i.item_id === o.item_id)!.substitutes}</div>}</td><td>{o.unit}</td>
+                    <td>{o.item_code}</td><td>{o.item_name}{o.plan_id !== null && <div className="muted small">theo kế hoạch sản xuất {o.plan_name}</div>}{run?.items.find((i) => i.item_id === o.item_id)?.substitutes && <div className="muted small">có vật tư thay: {run.items.find((i) => i.item_id === o.item_id)!.substitutes}</div>}</td><td>{o.unit}</td>
                     <td onClick={(e) => e.stopPropagation()}>
                       {done ? <div className="num">{fmtMoney(o.quantity, 3)}</div> : <MoneyInput value={k.qty} decimals={3} onChange={(v) => set(o.id, { qty: v, on: (v ?? 0) > 0 })} />}
                     </td>

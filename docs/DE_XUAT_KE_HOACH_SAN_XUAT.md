@@ -1,6 +1,6 @@
 # Đề xuất: Kế hoạch sản xuất tổng thể và xếp lịch theo năng lực
 
-Ngày 17/12/2026. **Chờ duyệt, chưa làm.**
+Ngày 17/12/2026. Đã duyệt làm cả ba đợt. **Đợt 1 (267) xong 17/12/2026.**
 
 Phần này trả lời ba câu hỏi của nhà máy: tháng này, tuần này làm mặt hàng nào, bao nhiêu; máy và người có làm nổi không; đơn gấp chen vào thì đơn nào lùi.
 
@@ -84,7 +84,7 @@ Xếp theo ngày, chưa theo giờ và ca. Xếp chi tiết từng giờ cần s
 
 Không có văn bản pháp luật nào quy định phần này.
 
-## Cần bạn chọn
+## Đã chọn
 
-1. Làm cả ba đợt theo thứ tự trên, hay chỉ đợt 1 trước rồi dùng thử? Đề nghị: làm đợt 1 trước, vì đợt 2 và đợt 3 dựa vào kế hoạch chốt.
-2. Nhà máy đang lập kế hoạch theo tuần hay tháng? Phần mềm cho cả hai; câu trả lời chỉ để đặt mặc định.
+- Làm cả ba đợt theo thứ tự.
+- Mặc định chia kỳ theo tuần (chưa có câu trả lời của nhà máy); lần sau lấy theo kế hoạch lập gần nhất, đổi được khi lập.

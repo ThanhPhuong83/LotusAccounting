@@ -108,7 +108,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     intro: 'Khai định mức nguyên vật liệu, lập lệnh sản xuất, xuất NVL theo lệnh, báo hoàn thành; cuối kỳ tập hợp chi phí, tính giá thành và nhập kho thành phẩm theo SL hoàn thành.',
     stages: [
       { title: 'Định mức', nodes: ['costing/boms', 'costing/material-plan'] },
-      { title: 'Hoạch định', hint: 'Dự báo, đơn bán → lệnh SX / mua dự kiến', nodes: ['costing/mrp-forecasts', 'costing/mrp'] },
+      { title: 'Hoạch định', hint: 'Dự báo, đơn bán → kế hoạch sản xuất → lệnh, mua dự kiến', nodes: ['costing/mrp-forecasts', 'costing/production-plan', 'costing/mrp'] },
       { title: 'Lệnh sản xuất', hint: 'Định mức NVL, báo hoàn thành', nodes: ['costing/production-orders', 'costing/operations'] },
       { title: 'Xuất NVL', nodes: ['costing/issues'] },
       { title: 'Nhập thành phẩm', nodes: ['costing/receipts'] },

@@ -7,7 +7,7 @@ Sơ đồ công việc của phân hệ Giá thành theo đúng thứ tự làm:
 
 # Các bước của quy trình
 1. Định mức: khai nguyên vật liệu cho 1 sản phẩm ở [[costing/boms]]; tính nhanh số cần xuất ở [[costing/material-plan]].
-2. Hoạch định: nhập dự báo ở [[costing/mrp-forecasts]], chạy [[costing/mrp]] để biết cần mua gì, sản xuất gì, khi nào.
+2. Hoạch định: nhập dự báo ở [[costing/mrp-forecasts]], lập kế hoạch tuần hoặc tháng ở [[costing/production-plan]] nếu cần chốt số sản xuất, chạy [[costing/mrp]] để biết cần mua gì, sản xuất gì, khi nào.
 3. Lệnh sản xuất: lập và theo dõi ở [[costing/production-orders]]; nếu theo dõi từng công đoạn, máy móc thì dùng [[costing/operations]].
 4. Xuất NVL: phiếu xuất kho ghi Nợ 621 ở [[costing/issues]].
 5. Nhập thành phẩm: phiếu nhập kho ở [[costing/receipts]] (phần lớn do phần mềm tự lập khi tính giá thành).
@@ -228,6 +228,13 @@ Tính xem từ nay đến cuối kỳ kế hoạch cần mua gì, sản xuất g
 
 Dòng đã lập hiện số chứng từ ở cột Đã lập và không lập lại được.
 
+# Mặt hàng có kế hoạch sản xuất đã chốt
+- Trong khoảng ngày của kế hoạch ở [[costing/production-plan]], phần mềm lấy đúng số đã chốt trừ phần đã ra lệnh, không tự đề xuất số khác. Dưới tên hàng ghi "theo kế hoạch sản xuất".
+- Ngày cần là cuối kỳ kế hoạch; nguyên vật liệu phải có từ đầu kỳ.
+- Nhu cầu vượt số đã chốt: có dòng cảnh báo nêu mặt hàng, số thiếu. Phần thiếu được đề xuất vào ngày ngay sau kế hoạch và đánh dấu trễ.
+- Lập lệnh sản xuất từ dòng này được tính vào phần đã ra lệnh của kế hoạch; không lập quá phần còn lại.
+- Kế hoạch lập cho mọi kho không dùng khi hoạch định riêng một kho.
+
 # Phần mềm tính thế nào
 - Nhu cầu: đơn bán còn phải giao, dự báo, nguyên vật liệu còn phải xuất của lệnh đang thực hiện và lệnh gia công.
 - Nguồn: tồn kho, đơn mua còn phải nhận, đề nghị mua chưa đặt, thành phẩm còn phải làm, thành phẩm đã báo hoàn thành chờ tính giá thành.
@@ -256,9 +263,71 @@ Dòng đã lập hiện số chứng từ ở cột Đã lập và không lập 
 - [[purchase/orders]], [[purchase/requests]], [[sales/orders]].
 `;
 
+g['costing/production-plan'] = `
+# Màn này dùng để làm gì
+Quyết định mỗi tuần hoặc mỗi tháng sản xuất mặt hàng nào, bao nhiêu, rồi kiểm ngay tồn kho cuối kỳ và giờ máy, giờ tổ có đủ không. Kế hoạch chốt xong là căn cứ để [[costing/mrp]] tính vật tư cần mua và để ra lệnh sản xuất. Không tạo bút toán.
+
+# Trước khi bắt đầu
+- Mặt hàng có định mức ở [[costing/boms]], hoặc Cách cung ứng là Sản xuất ở [[inventory/items]]. Tồn tối thiểu, SL đặt tối thiểu, Bội số đặt cũng khai ở đó.
+- Đơn bán có ngày giao; dự báo ở [[costing/mrp-forecasts]].
+- Muốn kiểm giờ máy: khai trung tâm và quy trình ở [[costing/operations]].
+- Quyền: xem chứng từ để xem; lập / sửa chứng từ để lập, chốt, ra lệnh; Duyệt kế hoạch sản xuất để duyệt khi đơn vị bật ô Phải duyệt.
+
+# Lập kế hoạch
+1. Bấm Lập kế hoạch. Nhập tên, chọn chia theo Tuần hoặc Tháng, khoảng ngày, kho (Mọi kho hoặc một kho).
+2. Tích mặt hàng. Mặt hàng đang có nhu cầu được tích sẵn. Nên chọn thành phẩm chính và bán thành phẩm dùng máy khan hiếm.
+3. Bấm Lập kế hoạch. Phần mềm điền số đề xuất cho từng kỳ.
+4. Sửa số ở dòng Kế hoạch sản xuất. Tồn cuối và tải máy tính lại ngay.
+5. Bấm Lưu để làm tiếp sau, hoặc Chốt kế hoạch.
+
+# Các dòng trong bảng
+- Tồn đầu: kỳ đầu là tồn hôm nay, cộng trừ hàng về và nhu cầu từ nay đến đầu kế hoạch. Kỳ sau là tồn cuối kỳ trước.
+- Nhu cầu: đơn bán còn phải giao, dự báo sau khi trừ đơn bán cùng tháng, và số cần cho thành phẩm khác dùng mặt hàng này.
+- Đang làm, sắp về: lệnh sản xuất đang thực hiện, gia công ngoài, đơn mua, hàng đã báo hoàn thành chưa nhập kho.
+- Kế hoạch sản xuất: số bạn quyết định. Vạch vàng bên trái ô là số đã khác bản trước; để chuột vào ô xem số cũ.
+- Đã ra lệnh: số lệnh lập từ ô này; trong ngoặc là số đã hoàn thành.
+- Tồn cuối = tồn đầu − nhu cầu + đang làm, sắp về + phần kế hoạch chưa ra lệnh. Nền đỏ là thiếu hàng, nền vàng là dưới tồn tối thiểu.
+
+Bấm một ô rồi mở thẻ Nhu cầu, nguồn của ô để xem đơn bán, dự báo, lệnh tạo ra số đó.
+
+# Kiểm tải máy, tổ
+- Thẻ Tải máy, tổ so giờ cần với giờ có của từng trung tâm. Ô đỏ là quá tải; bấm ô để xem mặt hàng, lệnh nào dùng giờ.
+- Giờ cần của số kế hoạch tính gọn trong kỳ của nó. Lệnh đang có tính theo lịch công đoạn.
+- Quá tải thì kéo bớt số sang kỳ trước hoặc kỳ sau, hoặc thêm ca, thêm ngày làm ở [[costing/operations]].
+
+# Chốt, sửa, ngừng dùng
+- Chốt kế hoạch: dùng ngay. Đơn vị bật Phải duyệt thì nút thành Gửi duyệt, người khác duyệt mới dùng.
+- Sửa kế hoạch: nhập lý do, phần mềm chép ra bản mới để sửa. Bản đang dùng vẫn có hiệu lực đến khi bản mới được chốt. Bản cũ giữ lại ở thẻ Các bản.
+- Ngừng dùng: hoạch định vật tư không lấy số của kế hoạch nữa; lệnh đã lập giữ nguyên.
+
+# Ra lệnh sản xuất
+1. Xem bản đang dùng, tích các ô cần ra lệnh. Tích ở đầu cột để chọn cả kỳ.
+2. Bấm Ra lệnh sản xuất, sửa số nếu chỉ ra một phần, chọn kho, bấm Lập.
+- Mỗi ô một lệnh. Ngày phải xong là cuối kỳ; ngày lệnh là đầu kỳ, sớm hơn nếu thời gian làm dài hơn kỳ.
+- Huỷ lệnh thì số đó được ra lệnh lại. Kết thúc lệnh khi làm chưa đủ thì phần thiếu được ra lệnh lại.
+
+# Phần mềm tự kiểm tra
+- Một mặt hàng không nằm trong hai kế hoạch đang dùng trùng thời gian, trùng kho.
+- Không ra lệnh quá phần chưa ra lệnh của ô. Muốn làm thêm thì sửa kế hoạch.
+- Kỳ đã qua không sửa được. Khoảng ngày, cách chia kỳ, kho không đổi được sau khi lập; cần đổi thì lập kế hoạch khác.
+- Chỉ nhận thành phẩm, hàng hoá tự sản xuất. Tối đa 300 mặt hàng, 60 kỳ, 2 năm tới.
+
+# Lưu ý
+! Kế hoạch chưa chốt không ảnh hưởng gì đến hoạch định vật tư.
+- Tồn và nhu cầu luôn tính theo hôm nay: mở lại kế hoạch sau vài ngày, tồn cuối có thể đã khác lúc chốt.
+- Nhu cầu trong kỳ coi như cùng lúc. Đơn giao đầu tuần mà hàng cuối tuần mới xong thì bảng vẫn đủ: đặt số đó vào tuần trước.
+- Bản xem cho mọi kho gồm cả đơn chưa ghi kho; kế hoạch riêng một kho chỉ tính đơn, lệnh ghi kho đó và không tính dự báo.
+- Thẻ Theo dõi thực hiện so kế hoạch với đã ra lệnh, đã hoàn thành; nút Excel xuất cả bảng và giờ máy.
+
+# Liên quan
+- [[costing/mrp]], [[costing/production-orders]], [[costing/operations]].
+`;
+
 g['costing/mrp-forecasts'] = `
 # Màn này dùng để làm gì
-Nhập số lượng hàng dự kiến cần có theo ngày (dự báo bán hàng hoặc kế hoạch sản xuất) để [[costing/mrp]] tính nguyên vật liệu cần mua, lệnh cần sản xuất trước khi có đơn hàng thật.
+Nhập số lượng hàng dự kiến cần có theo ngày để [[costing/mrp]] và [[costing/production-plan]] tính số cần sản xuất, nguyên vật liệu cần mua trước khi có đơn hàng thật.
+
+! Đây là nhu cầu, không phải số sẽ sản xuất. Số sản xuất từng tuần, từng tháng nhập ở [[costing/production-plan]].
 
 # Trước khi bắt đầu
 - Mặt hàng có theo dõi kho ở [[inventory/items]] (không phải dịch vụ).

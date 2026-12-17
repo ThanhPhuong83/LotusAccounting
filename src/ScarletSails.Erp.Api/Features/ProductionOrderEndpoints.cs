@@ -181,8 +181,12 @@ public static class ProductionOrderEndpoints
                     throw new ErpException("Lệnh đã báo hoàn thành: không đổi / bỏ thành phẩm được (chỉ sửa số lượng; muốn đổi hãy xoá các lần báo hoàn thành trước).");
                 if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_operation_reports where order_id = @id)", new { id }, tx))
                     throw new ErpException("Lệnh đã có báo cáo công đoạn: không đổi / bỏ thành phẩm được (chỉ sửa số lượng; muốn đổi hãy xoá các báo cáo công đoạn trước).");
+                // Dòng lập từ kế hoạch sản xuất (267): lập lại dòng vẫn giữ gắn với ô kế hoạch.
+                var plans = (await conn.QueryAsync<(int ItemId, int PlanId, DateTime Period)>(
+                    "select item_id, plan_id, plan_period::timestamp from production_order_lines where order_id = @id and plan_id is not null", new { id }, tx)).ToList();
                 await conn.ExecuteAsync("delete from production_order_lines where order_id = @id", new { id }, tx);
                 await SaveLinesAsync(conn, tx, companyId, id, i.Lines, i.OrderDate);
+                foreach (var x in plans) await ProductionPlanStore.LinkAsync(conn, tx, id, x.PlanId, x.Period, x.ItemId);
             }
             await RoutingStore.ScheduleOrderAsync(conn, tx, companyId, id);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "production_orders", id, code);
