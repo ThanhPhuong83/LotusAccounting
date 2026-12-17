@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 17/12/2026 — Hạ cấp hàng không đạt, bồi thường hàng hỏng
+- Hàng không đạt **hạ cấp sang mã khác** cùng đơn vị tính (ví dụ loại 1 xuống loại 2): phần mềm lập lệnh lắp ráp, hàng mới giữ giá gốc.
+- **Xuất huỷ có người bồi thường**: khai người bồi thường (TK 1388 hoặc trừ lương 334), phần mềm lập phiếu kế toán kèm theo.
+- **Sản phẩm hỏng trong sản xuất có người bồi thường**: ghi ở phiếu không phù hợp, Có 154 theo lệnh; tính giá thành tự trừ khoản này.
+
 ## 17/12/2026 — Kiểm theo lô lấy mẫu AQL
 - Kế hoạch kiểm khai AQL và mức kiểm theo TCVN 7790-1 (ISO 2859-1). Phiếu kiểm tự ghi cỡ mẫu, số chấp nhận, số loại bỏ theo cỡ lô; nhập số đơn vị không phù hợp là biết lô đạt hay không.
 - Mức độ kiểm thường, ngặt, giảm tự chuyển theo kết quả các lô của từng mặt hàng, nhà cung cấp; kiểm giảm và kiểm lại sau khi ngừng do người có quyền duyệt chất lượng quyết định.

@@ -16,7 +16,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 282**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 283**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -108,6 +108,7 @@ Lưu ý:
 - t330 (chất lượng sản xuất 272: lý do hỏng, kiểm công đoạn, làm lại, lệnh làm lại, kiểm trước khi giao, phiếu không phù hợp — đơn vị T330; chạy `python`; ngày theo hôm nay; `run ui` đợi Enter rồi dừng) → ui/erp-340-shot.js <cid T330>
 - t331 (nhân công, chi phí chung cố định trên mức bình thường 273 — đơn vị T331; chạy `python`; ngày theo hôm nay; `run ui` đợi Enter rồi dừng) → ui/erp-341-shot.js <cid T331>
 - t335 (kiểm theo lô lấy mẫu AQL 281 — đơn vị T335; chạy `python`; `run ui` in `UI cid=<cid>|<số phiếu chờ kiểm>` rồi đợi Enter) → ui/erp-345-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
+- t336 (hạ cấp, bồi thường 282 — đơn vị T336; có tính giá thành tháng hiện tại; `run ui` in `UI cid=<cid>|<số phiếu kiểm>|<số phiếu không phù hợp>` rồi đợi Enter) → ui/erp-346-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t334 (kết nối máy 277–279: tự build `tools/ScarletSails.MachineGateway`, máy giả Modbus TCP cổng 15020, máy chủ MQTT giả cổng 18830, máy chủ OPC UA thật cổng 48400 và 48401 có bảo mật — cần `pip install asyncua`; chạy bộ thu thật; khoảng 4 phút — đơn vị T334; `run ui` in `UI cid=<cid>|<mã trạm cắt>|<mã TV>` rồi đợi Enter) → ui/erp-344-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t333 (điều hành xưởng đợt 2 275: kết nối HRM với máy HRM giả cổng 9572, khuôn, chỉ số máy, sản lượng công nhân, chốt, gửi HRM, truy xuất — đơn vị T333; chạy `python`, cần openpyxl; `run ui` in `UI cid=<cid>|<mã trạm>|<id ghế>` rồi đợi Enter) → ui/erp-343-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t332 (điều hành xưởng 274: trạm, PIN, gửi bù, dừng máy, andon, OEE, phiếu QR — đơn vị T332; chạy `python`; ngày theo hôm nay; `run ui` in `UI cid=<cid>|<mã trạm may>|<mã TV>` rồi đợi Enter) → ui/erp-342-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>

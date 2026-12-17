@@ -20,7 +20,7 @@ public sealed record QcLocation(int WarehouseId, int? BinId, decimal Quantity);
 public static class QcRules
 {
     public static readonly string[] Sources = ["MH", "NK", "SX", "TL"];
-    public static readonly string[] Kinds = ["return", "concession", "rework", "scrap", "transfer"];
+    public static readonly string[] Kinds = ["return", "concession", "rework", "scrap", "transfer", "downgrade"];
 
     public static string SourceName(string source) => source switch
     {
@@ -38,6 +38,7 @@ public static class QcRules
         "rework" => "Đưa vào lệnh làm lại",
         "scrap" => "Xuất huỷ",
         "transfer" => "Chuyển kho hàng lỗi",
+        "downgrade" => "Hạ cấp sang mã khác",
         _ => kind,
     };
 
@@ -47,7 +48,7 @@ public static class QcRules
     public static bool Allows(string source, string kind) => kind switch
     {
         "return" => FromSupplier(source),
-        "concession" or "rework" or "scrap" or "transfer" => true,
+        "concession" or "rework" or "scrap" or "transfer" or "downgrade" => true,
         _ => false,
     };
 
@@ -164,7 +165,7 @@ public static class QcRules
     public static void ValidateMove(string source, DateTime decidedDate, DateTime date, QcMove move, IReadOnlyList<QcLocation> locations,
         IReadOnlyDictionary<long, (int WarehouseId, int? BinId)> serialsAt, bool trackSerial, string? account, decimal amount)
     {
-        if (!Kinds.Contains(move.Kind)) throw new ErpException("Cách xử lý phải là trả nhà cung cấp, nhận có điều kiện, đưa vào lệnh làm lại, xuất huỷ hoặc chuyển kho hàng lỗi.");
+        if (!Kinds.Contains(move.Kind)) throw new ErpException("Cách xử lý phải là trả nhà cung cấp, nhận có điều kiện, đưa vào lệnh làm lại, xuất huỷ, chuyển kho hàng lỗi hoặc hạ cấp sang mã khác.");
         if (!Allows(source, move.Kind))
             throw new ErpException($"{KindName(move.Kind)} chỉ áp cho hàng mua của nhà cung cấp — phiếu này nhập từ {SourceName(source).ToLowerInvariant()}.");
         if (date.Date < decidedDate.Date) throw new ErpException($"Ngày xử lý trước ngày kết luận ({decidedDate:dd'/'MM'/'yyyy}).");

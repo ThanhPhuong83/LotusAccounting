@@ -407,11 +407,12 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
     private sealed record ExcessLine(int? OrderId, int MaterialId, string DebitAccount, string Account, int? JobId, decimal Quantity, decimal Amount, string Reason, string Description);
 
     /// <summary>
-    /// Dòng sổ cái (bí danh e) là thu hồi phụ phẩm, phế liệu (266): phiếu nhập kho đánh dấu thu hồi, hoặc bán ngay không qua kho (Nợ 111, 112, 131 / Có 154).
+    /// Dòng sổ cái (bí danh e) là thu hồi phụ phẩm, phế liệu (266): phiếu nhập kho đánh dấu thu hồi, hoặc bán ngay không qua kho (Nợ 111, 112, 131 / Có 154);
+    /// bồi thường sản phẩm hỏng không sửa chữa được (282): Nợ 1388, 334 / Có 154 — giảm chi phí sản xuất như thu hồi.
     /// </summary>
     internal const string RecoverySql = """
         (e.account like '154%' and (exists(select 1 from vouchers rv where rv.id = e.voucher_id and rv.recovery)
-         or (e.credit <> 0 and e.voucher_type not in ('GT', 'KC') and e.contra_account ~ '^(111|112|131)')))
+         or (e.credit <> 0 and e.voucher_type not in ('GT', 'KC') and e.contra_account ~ '^(111|112|131|1388|334)')))
         """;
 
     /// <summary>Thu hồi phụ phẩm, phế liệu đã ghi Có 154 trong tháng theo vụ việc (số dương).</summary>

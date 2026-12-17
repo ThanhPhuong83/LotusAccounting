@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Ban, CheckCircle2, Hammer, Paperclip, Pencil, Plus, Printer, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
+import { Ban, CheckCircle2, Coins, Hammer, Paperclip, Pencil, Plus, Printer, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { AttachmentPanel } from '../../components/Attachments';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
@@ -10,6 +10,8 @@ import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can, moduleOn } from '../../lib/session';
 import { ReworkOrderDialog, useDefectReasons } from '../costing/QualityParts';
+import { openVoucher } from '../cash/CashScreens';
+import { CompensationLines, compBody, emptyComp, type CompLine } from './QcCompensation';
 import '../../styles/plan.css';
 
 // ================================================================ Phiếu không phù hợp (272)
@@ -21,6 +23,7 @@ type Ncr = {
   reason_id: number | null; reason_name: string | null; qc_check_id: number | null; check_no: string | null; qc_inspection_id: number | null; insp_no: string | null; crm_case_id: number | null; case_code: string | null; case_subject: string | null;
   rework_order_id: number | null; rework_order_code: string | null; treatment: string | null; treatment_note: string | null; root_cause: string | null; no_action_reason: string | null; owner_id: number | null; owner_name: string | null;
   status: 'open' | 'closed' | 'cancelled'; closed_date: string | null; created_by_name: string | null; action_count: number; done_count: number; next_due: string | null; attachments: number; stage: Stage; close_problem?: string | null;
+  compensation_voucher_id: number | null; compensation_voucher_no: string | null; compensation_date: string | null; compensation_amount: number | null;
 };
 type Action = { id: number; kind: string; description: string; assignee: string; due_date: string; done_date: string | null; result: string | null };
 type Detail = { ncr: Ncr; actions: Action[]; verifications: { id: number; check_date: string; effective: boolean; note: string; checked_by_name: string | null }[] };
@@ -42,7 +45,7 @@ export function NcrScreen() {
   const [d, setD] = useState<Detail | null>(null);
   const [editing, setEditing] = useState<{ row: Ncr | null; prefill: Prefill } | null>(null);
   const [act, setAct] = useState<Action | 'new' | null>(null);
-  const [dlg, setDlg] = useState<'verify' | 'rework' | 'files' | null>(null);
+  const [dlg, setDlg] = useState<'verify' | 'rework' | 'files' | 'comp' | null>(null);
   const canEdit = can('qc.edit');
   const canApprove = can('qc.approve');
   const load = () => get<Ncr[]>('/qc/ncrs', { status: status || undefined }).then(setRows, (e) => toast(errorText(e), 'error'));
@@ -72,6 +75,8 @@ export function NcrScreen() {
         <button className="btn" disabled={!canEdit || !open || !!d?.actions.length} onClick={() => void remove()}><Trash2 size={14} /> Xoá</button>
         <span className="toolbar-sep" />
         {moduleOn('production') && <button className="btn" disabled={!can('voucher.edit') || !open || !n?.item_id || !!n.rework_order_id} onClick={() => setDlg('rework')} data-testid="nc-rework"><Hammer size={14} /> Lập lệnh làm lại</button>}
+        <button className="btn" disabled={!canApprove || !open || !n?.production_order_id || n.treatment !== 'scrap' || !!n.compensation_voucher_id} title="Sản phẩm hỏng không sửa chữa được có người bồi thường: Nợ 1388 / 334, Có 154 theo lệnh"
+          onClick={() => setDlg('comp')} data-testid="nc-comp"><Coins size={14} /> Ghi bồi thường</button>
         <button className="btn" disabled={!n} onClick={() => setDlg('files')}><Paperclip size={14} /> Ảnh, tệp ({n?.attachments ?? 0})</button>
         <button className="btn" disabled={!n} onClick={() => n && void openPdf(`/qc/ncrs/${n.id}/print.pdf`, `${n.ncr_no}.pdf`).catch((e) => toast(errorText(e), 'error'))}><Printer size={14} /> In</button>
         <span className="toolbar-sep" />
@@ -92,6 +97,10 @@ export function NcrScreen() {
               n.operation_name && <span key="op"> công đoạn {n.seq} {n.operation_name}</span>, n.check_no && <span key="ck"> phiếu kiểm {n.check_no}</span>, n.insp_no && <span key="in"> phiếu kiểm nhập {n.insp_no}</span>, n.case_code && <span key="cs"> khiếu nại {n.case_code}</span>]}
               {!n.production_order_code && !n.check_no && !n.insp_no && !n.case_code && '—'}</div></div>
             <div className="fld"><span>Xử lý hàng lỗi</span><div>{n.treatment ? TREAT[n.treatment] : <span className="text-err">Chưa chọn</span>}{n.treatment_note ? `. ${n.treatment_note}` : ''}{n.rework_order_code && <> · lệnh <button className="link-btn" onClick={() => drillTo('costing/production-orders', { open: n.rework_order_id })}>{n.rework_order_code}</button></>}</div></div>
+            {n.compensation_voucher_id && <div className="fld span3"><span>Bồi thường</span><div data-testid="nc-comp-info">
+              <button className="link-btn" onClick={() => openVoucher('PK', n.compensation_voucher_id)}>PK {n.compensation_voucher_no}</button> ngày {fmtDate(n.compensation_date)}, {fmtMoney(n.compensation_amount ?? 0)} — Có 154 theo lệnh, giảm giá thành như thu hồi
+              {canApprove && open && <button className="btn btn-sm" style={{ marginLeft: 8 }} data-testid="nc-comp-del"
+                onClick={() => void confirmDialog(`Xoá bút toán bồi thường PK ${n.compensation_voucher_no}?`, { danger: true }).then((ok) => { if (ok) void run(() => del(`/qc/ncrs/${n.id}/compensation`), 'Đã xoá bút toán bồi thường.'); })}><Trash2 size={13} /> Xoá</button>}</div></div>}
             <div className="fld span3"><span>Nguyên nhân</span><div>{n.root_cause ?? <span className="text-err">Chưa ghi</span>}</div></div>
           </div>
           <div className="row-inline" style={{ margin: '8px 0 4px' }}><b>Việc khắc phục</b>
@@ -113,6 +122,7 @@ export function NcrScreen() {
       {dlg === 'verify' && n && <VerifyDialog ncrId={n.id} onClose={() => setDlg(null)} onDone={() => { setDlg(null); void refresh(); }} />}
       {dlg === 'rework' && n?.item_id && <ReworkOrderDialog orderId={n.production_order_id} orderCode={n.production_order_code} items={[{ item_id: n.item_id, item_code: n.item_code!, item_name: n.item_name! }]} ncrId={n.id} quantity={n.quantity ? Number(n.quantity) : null}
         onClose={() => setDlg(null)} onDone={() => { setDlg(null); void refresh(); }} />}
+      {dlg === 'comp' && n && <CompDialog n={n} onClose={() => setDlg(null)} onDone={() => { setDlg(null); void refresh(); }} />}
       {dlg === 'files' && n && <Dialog title={`Ảnh, tệp của phiếu ${n.ncr_no}`} onClose={() => { setDlg(null); void refresh(); }} width={760} footer={<button className="btn" onClick={() => { setDlg(null); void refresh(); }}>Đóng</button>}><AttachmentPanel voucherId={n.id} owner="ncr" /></Dialog>}
     </div>
   );
@@ -200,6 +210,34 @@ function VerifyDialog({ ncrId, onClose, onDone }: { ncrId: number; onClose: () =
         <label className="fld"><span>Kết quả<i className="req">*</i></span><select className="inp" value={f.effective} onChange={(e) => setF({ ...f, effective: e.target.value })} data-testid="nv-result"><option value="">Chọn…</option><option value="1">Có hiệu lực, lỗi không lặp lại</option><option value="0">Chưa hiệu lực</option></select></label>
         <label className="fld span3"><span>Đã kiểm thế nào<i className="req">*</i></span><textarea className="inp" rows={2} value={f.note} maxLength={1000} onChange={(e) => setF({ ...f, note: e.target.value })} data-testid="nv-note" /></label>
       </div>
+    </Dialog>
+  );
+}
+
+/** Bồi thường sản phẩm hỏng không sửa chữa được trong sản xuất: phiếu kế toán Nợ 1388 / 334, Có 154 theo vụ việc của lệnh. */
+function CompDialog({ n, onClose, onDone }: { n: Ncr; onClose: () => void; onDone: () => void }) {
+  const [date, setDate] = useState<string | null>(isoToday());
+  const [lines, setLines] = useState<CompLine[]>([emptyComp()]);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true); setErr('');
+    try {
+      await post(`/qc/ncrs/${n.id}/compensation`, { date, lines: compBody(lines) });
+      toast('Đã ghi bồi thường.');
+      onDone();
+    } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
+  }
+  return (
+    <Dialog title={`Bồi thường sản phẩm hỏng — ${n.ncr_no}, lệnh ${n.production_order_code}`} onClose={onClose} width={760}
+      footer={<><button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={save} data-testid="nc-comp-save">Ghi bồi thường</button></>}>
+      {err && <div className="form-error" style={{ marginBottom: 8 }}>{err}</div>}
+      <div className="form-grid">
+        <label className="fld"><span>Ngày ghi sổ</span><DateInput value={date} onChange={setDate} /></label>
+        <div className="fld span2"><span>Hàng hỏng</span><div>{n.item_code ? `${n.item_code} ${n.item_name}` : '—'}{n.quantity ? `, ${Number(n.quantity)} ${n.unit ?? ''}` : ''}</div></div>
+      </div>
+      <CompensationLines value={lines} onChange={setLines} credit="154 (vụ việc của lệnh)" />
+      <div className="muted small" style={{ marginTop: 10 }}>Lập phiếu kế toán (PK) đã ghi sổ. Khi tính giá thành, khoản Có 154 này được trừ khỏi chi phí của lệnh như thu hồi.</div>
     </Dialog>
   );
 }

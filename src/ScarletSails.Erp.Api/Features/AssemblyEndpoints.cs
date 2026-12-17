@@ -203,11 +203,33 @@ public static class AssemblyEndpoints
             if (i.Post && !ctx.User.HasPerm(Perm.VoucherPost)) throw new ErpException("Bạn không có quyền ghi sổ chứng từ.", 403);
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
+            var r = await ExecuteCoreAsync(conn, tx, trade, vouchers, companyId, userId, id, i.Date, i.Post);
+            await tx.CommitAsync();
+            return Results.Ok(r);
+        }).RequirePerm(Perm.VoucherEdit);
+
+        g.MapPost("/{id:int}/undo", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var o = await Load(conn, tx, companyId, id, forUpdate: true);
+            if (o.Status != "done") throw new ErpException("Lệnh chưa thực hiện.");
+            await UndoCore(conn, tx, companyId, o);
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "undo", "assembly-order", id, o.OrderNo);
+            await tx.CommitAsync();
+            return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+    }
+
+    /// <summary>Thực hiện lệnh lắp ráp / tháo dỡ trong giao dịch của người gọi (phiếu xuất, chi phí thêm, phiếu nhập qua TK 154). Dùng chung cho màn lệnh và hạ cấp hàng không đạt.</summary>
+    internal static async Task<object> ExecuteCoreAsync(NpgsqlConnection conn, NpgsqlTransaction tx, TradeService trade, VoucherService vouchers, int companyId, int userId, int id, DateTime? dateIn, bool post)
+    {
             var o = await Load(conn, tx, companyId, id, forUpdate: true);
             if (o.Status == "done") throw new ErpException("Lệnh đã thực hiện.");
             var lines = (await Lines(conn, tx, id)).ToList();
             if (Assembly.Problem(o.ProductId, o.Quantity, lines.Select(l => (l.ItemId, l.Quantity)).ToList()) is { } p) throw new ErpException(p);
-            var date = (i.Date ?? o.OrderDate).Date;
+            var date = (dateIn ?? o.OrderDate).Date;
             var product = await conn.QuerySingleAsync<(string Code, string Name)>("select code, name from items where id = @id", new { id = o.ProductId }, tx);
             var assemble = o.Kind == "assemble";
             var label = assemble ? "lắp ráp" : "tháo dỡ";
@@ -224,7 +246,7 @@ public static class AssemblyEndpoints
                     BinId: o.BinId, Serials: o.Serials?.ToList())];
             // Người dùng lập lệnh như lập phiếu: kho bắt buộc ghi vị trí thì dòng phải có vị trí.
             var outId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("XK", null, date, date, null, null, null, null,
-                $"Xuất {(assemble ? "linh kiện " : "")}{label} {product.Code} theo lệnh {o.OrderNo}", Assembly.WipAccount, null, null, null, null, null, 0, i.Post,
+                $"Xuất {(assemble ? "linh kiện " : "")}{label} {product.Code} theo lệnh {o.OrderNo}", Assembly.WipAccount, null, null, null, null, null, 0, post,
                 outLines, "VND", 1), enforceBins: true);
             // Lô đích danh phải đang ở đúng kho xuất, serial đủ / đang ở kho (SaveInTxAsync không tự kiểm như lập tay).
             await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, outId);
@@ -240,7 +262,7 @@ public static class AssemblyEndpoints
             {
                 var desc = $"Chi phí {label} {product.Code} theo lệnh {o.OrderNo}";
                 costId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, new VoucherInput("PK", null, date, date, null, null, null, null, desc, "VND", 1,
-                    null, null, 0, i.Post, extras.Select(c => new VoucherLineInput(Assembly.WipAccount, c.Account, c.Amount, c.Description ?? desc, c.PartnerId, null)).ToList()));
+                    null, null, 0, post, extras.Select(c => new VoucherLineInput(Assembly.WipAccount, c.Account, c.Amount, c.Description ?? desc, c.PartnerId, null)).ToList()));
             }
             var extra = extras.Sum(c => c.Amount);
 
@@ -254,7 +276,7 @@ public static class AssemblyEndpoints
             }
             var (inLines, exact) = InLines(o, lines, cost + extra);
             var inId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("NK", null, date, date, null, null, null, null,
-                $"Nhập {(assemble ? "hàng " : "linh kiện ")}{label} {product.Code} theo lệnh {o.OrderNo}", Assembly.WipAccount, null, null, null, null, null, 0, i.Post,
+                $"Nhập {(assemble ? "hàng " : "linh kiện ")}{label} {product.Code} theo lệnh {o.OrderNo}", Assembly.WipAccount, null, null, null, null, null, 0, post,
                 inLines, "VND", 1), enforceBins: true);
             await SerialStore.EnsureAsync(conn, tx, companyId, inId, []);
             await conn.ExecuteAsync("""
@@ -272,32 +294,46 @@ public static class AssemblyEndpoints
                     where l.order_id = @id and l.lot_no is null and t.voucher_id = @inId and t.line_no = l.line_no and t.item_id = l.item_id
                     """, new { id, inId }, tx);
             // Phiếu nhập đã gắn với lệnh → lập phiếu kiểm tra chất lượng (thành phẩm nhập từ sản xuất) nếu mặt hàng phải kiểm (158).
-            await QcStore.SyncAsync(conn, tx, companyId, inId, i.Post);
+            await QcStore.SyncAsync(conn, tx, companyId, inId, post);
             var nos = await conn.QuerySingleAsync<(string Out, string In, string? Cost)>(
                 "select (select voucher_no from vouchers where id = @outId), (select voucher_no from vouchers where id = @inId), (select voucher_no from vouchers where id = @costId)",
                 new { outId, inId, costId }, tx);
             await Audit.WriteAsync(conn, tx, companyId, userId, "execute", "assembly-order", id, $"{o.OrderNo}: {nos.Out} + {nos.In}" + (nos.Cost is null ? "" : $" + {nos.Cost}"));
-            await tx.CommitAsync();
-            return Results.Ok(new
+            return new
             {
                 out_voucher_id = outId, out_voucher_no = nos.Out, in_voucher_id = inId, in_voucher_no = nos.In, value = cost,
                 cost_voucher_id = costId, cost_voucher_no = nos.Cost, extra_cost = extra, total = cost + extra,
                 warning = exact ? null : "Giá trị nhập lệch vài đồng so với giá trị xuất do làm tròn đơn giá — kiểm tra số dư TK 154.",
-            });
-        }).RequirePerm(Perm.VoucherEdit);
+            };
+    }
 
-        g.MapPost("/{id:int}/undo", async (HttpContext ctx, Db db, int id) =>
-        {
-            var companyId = ctx.CompanyId();
-            await using var conn = await db.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            var o = await Load(conn, tx, companyId, id, forUpdate: true);
-            if (o.Status != "done") throw new ErpException("Lệnh chưa thực hiện.");
-            await UndoCore(conn, tx, companyId, o);
-            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "undo", "assembly-order", id, o.OrderNo);
-            await tx.CommitAsync();
-            return Results.Ok();
-        }).RequirePerm(Perm.VoucherEdit);
+    /// <summary>Lệnh lắp ráp một linh kiện ra một mặt hàng cùng số lượng (hạ cấp hàng không đạt sang mã khác, giữ giá gốc): lập lệnh, trả id.</summary>
+    internal static async Task<int> CreateConversionAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, DateTime date, int toItemId, int fromItemId, decimal quantity,
+        int warehouseId, int? binId, long? sourceLineId, int? sourceOpeningId, string description, IReadOnlyList<string>? serials = null)
+    {
+        await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('assembly:' || @companyId))", new { companyId }, tx);
+        var prefix = "LR" + date.ToString("yyMM");
+        var last = await conn.ExecuteScalarAsync<int?>("""
+            select max(substring(order_no from length(@prefix) + 1)::int) from assembly_orders
+            where company_id = @companyId and order_no like @prefix || '%' and substring(order_no from length(@prefix) + 1) ~ '^[0-9]+$'
+            """, new { companyId, prefix }, tx) ?? 0;
+        var id = await conn.ExecuteScalarAsync<int>("""
+            insert into assembly_orders(company_id, kind, order_no, order_date, product_id, quantity, warehouse_id, description, created_by, bin_id)
+            values (@companyId, 'assemble', @no, @date::date, @toItemId, @quantity, @warehouseId, @description, @userId, @binId) returning id
+            """, new { companyId, no = $"{prefix}{last + 1:0000}", date = date.Date, toItemId, quantity, warehouseId, description = description.Length > 500 ? description[..500] : description, userId, binId }, tx);
+        await conn.ExecuteAsync("""
+            insert into assembly_order_lines(order_id, line_no, item_id, quantity, warehouse_id, source_line_id, source_opening_id, bin_id, serials)
+            values (@id, 1, @fromItemId, @quantity, @warehouseId, @sourceLineId, @sourceOpeningId, @binId, @serials)
+            """, new { id, fromItemId, quantity, warehouseId, sourceLineId, sourceOpeningId, binId, serials = serials is { Count: > 0 } ? serials.ToArray() : null }, tx);
+        return id;
+    }
+
+    /// <summary>Huỷ thực hiện và xoá lệnh (huỷ lần hạ cấp).</summary>
+    internal static async Task DeleteOrderAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int id)
+    {
+        var o = await Load(conn, tx, companyId, id, forUpdate: true);
+        if (o.Status == "done") await UndoCore(conn, tx, companyId, o);
+        await conn.ExecuteAsync("delete from assembly_orders where id = @id", new { id }, tx);
     }
 
     // ------------------------------------------------------------------

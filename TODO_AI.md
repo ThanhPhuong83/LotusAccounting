@@ -22,7 +22,8 @@
 - [ ] Nhận gia công, chưa làm: đưa vật tư của khách vào bảng định mức nộp hải quan (264); sản phẩm hỏng làm lại chờ đợt 3.
 - [x] Đợt 3: chất lượng trong sản xuất (272).
 - [x] Kiểm theo lô lấy mẫu AQL (281).
-- [ ] Chất lượng, chưa làm: lấy mẫu hai lần, nhiều lần, AQL theo số khuyết tật trên 100 đơn vị (trên 10), ISO 2859-1:2026 lấy mẫu bỏ lô; biểu đồ kiểm soát (SPC), hạ cấp sản phẩm sang mã khác; bút toán sản phẩm hỏng có người bồi thường (Nợ 1388, 334 / Có 154) còn lập bằng phiếu kế toán.
+- [x] Hạ cấp hàng không đạt sang mã khác; bồi thường hàng hỏng trong kho và sản phẩm hỏng trong sản xuất (282).
+- [ ] Chất lượng, chưa làm: lấy mẫu hai lần, nhiều lần, AQL theo số khuyết tật trên 100 đơn vị (trên 10), ISO 2859-1:2026 lấy mẫu bỏ lô; biểu đồ kiểm soát (SPC); hạ cấp mã theo dõi serial (đang chặn, lập lệnh lắp ráp tay).
 - [x] Đợt 4: nhân công, chi phí chung cố định trên mức bình thường (273).
 - [ ] Chi phí vượt mức, chưa làm: công suất bình thường theo từng trung tâm (hiện cả đơn vị hoặc nhà máy), công suất khác nhau từng tháng (hiện một số cho mọi tháng); chi phí máy thi công 623 vượt mức.
 - [ ] Nhiều nhà máy, chưa làm: khả năng đáp ứng đơn bán; in phiếu xuất kho kiêm vận chuyển nội bộ cho cả lệnh điều chuyển (in từng phiếu chuyển kho).

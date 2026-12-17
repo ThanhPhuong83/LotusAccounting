@@ -45,8 +45,10 @@ public static class NcrEndpoints
                n.production_order_id, o.code as production_order_code, n.operation_id, op.seq, op.name as operation_name, n.reason_id, r.name as reason_name, n.qc_check_id, c.check_no, n.qc_inspection_id, q.insp_no,
                n.crm_case_id, cs.code as case_code, cs.subject as case_subject, n.rework_order_id, ro.code as rework_order_code, n.treatment, n.treatment_note, n.root_cause, n.no_action_reason, n.owner_id, u.full_name as owner_name, n.status, n.closed_date,
                cu.full_name as created_by_name, (select count(*) from ncr_actions a where a.ncr_id = n.id)::int as action_count, (select count(*) from ncr_actions a where a.ncr_id = n.id and a.done_date is not null)::int as done_count,
-               (select min(a.due_date) from ncr_actions a where a.ncr_id = n.id and a.done_date is null) as next_due, (select count(*) from attachments t where t.ncr_id = n.id)::int as attachments
-        from ncrs n left join items i on i.id = n.item_id left join partners p on p.id = n.partner_id left join production_orders o on o.id = n.production_order_id left join production_order_operations op on op.id = n.operation_id
+               (select min(a.due_date) from ncr_actions a where a.ncr_id = n.id and a.done_date is null) as next_due, (select count(*) from attachments t where t.ncr_id = n.id)::int as attachments,
+               n.compensation_voucher_id, cv.voucher_no as compensation_voucher_no, cv.posting_date as compensation_date,
+               (select sum(l.amount) from voucher_lines l where l.voucher_id = n.compensation_voucher_id) as compensation_amount
+        from ncrs n left join vouchers cv on cv.id = n.compensation_voucher_id left join items i on i.id = n.item_id left join partners p on p.id = n.partner_id left join production_orders o on o.id = n.production_order_id left join production_order_operations op on op.id = n.operation_id
         left join defect_reasons r on r.id = n.reason_id left join qc_checks c on c.id = n.qc_check_id left join qc_inspections q on q.id = n.qc_inspection_id left join crm_cases cs on cs.id = n.crm_case_id
         left join production_orders ro on ro.id = n.rework_order_id left join users u on u.id = n.owner_id left join users cu on cu.id = n.created_by
         """;
@@ -116,9 +118,48 @@ public static class NcrEndpoints
         g.MapDelete("/{id:int}", (HttpContext ctx, Db db, int id) => ChangeAsync(ctx, db, id, async (conn, tx, h) =>
         {
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from ncr_actions where ncr_id = @id) or exists(select 1 from ncr_verifications where ncr_id = @id)", new { id }, tx)) throw new ErpException($"Phiếu {h.No} đã có việc khắc phục. Huỷ phiếu thay vì xoá.", 409);
+            if (await conn.ExecuteScalarAsync<bool>("select compensation_voucher_id is not null from ncrs where id = @id", new { id }, tx)) throw new ErpException($"Phiếu {h.No} đã ghi bồi thường — xoá bút toán bồi thường trước.", 409);
             await conn.ExecuteAsync("delete from ncrs where id = @id", new { id }, tx);
             return "xoá";
         })).RequirePerm(Perm.QcEdit);
+
+        // ---------------- bồi thường sản phẩm hỏng (282)
+        // Sản phẩm hỏng không sửa chữa được trong sản xuất có người bồi thường (TT 99/2025, nội dung TK 154): Nợ 1388 / 334, Có 154 theo vụ việc của lệnh.
+        // Tính giá thành coi khoản Có 154 này như thu hồi — giảm giá thành của lệnh.
+        g.MapPost("/{id:int}/compensation", (HttpContext ctx, Db db, VoucherService vouchers, int id, NcrCompensationInput i) => ChangeAsync(ctx, db, id, async (conn, tx, h) =>
+        {
+            var companyId = ctx.CompanyId();
+            var n = await conn.QuerySingleAsync<(int? OrderId, string? Treatment, long? Voucher, string? OrderCode, int? JobId, string? ItemCode)>("""
+                select n.production_order_id, n.treatment, n.compensation_voucher_id, o.code, o.job_id, i.code from ncrs n
+                left join production_orders o on o.id = n.production_order_id left join items i on i.id = n.item_id where n.id = @id
+                """, new { id }, tx);
+            if (n.Voucher is not null) throw new ErpException("Phiếu đã ghi bồi thường — xoá bút toán bồi thường cũ trước.", 409);
+            if (n.OrderId is null) throw new ErpException("Bồi thường sản phẩm hỏng ghi Có 154 theo lệnh sản xuất — gắn lệnh sản xuất vào phiếu trước.");
+            if (n.Treatment != "scrap") throw new ErpException("Chỉ sản phẩm hỏng không sửa chữa được (cách xử lý: loại bỏ) mới ghi bồi thường giảm chi phí sản xuất.");
+            var lines = (i.Lines ?? []).ToList();
+            if (lines.Count == 0) throw new ErpException("Khai ít nhất một người bồi thường.");
+            var date = i.Date.Date;
+            if (date < h.Date.Date) throw new ErpException("Ngày ghi bồi thường không trước ngày phiếu.");
+            await VoucherService.EnsurePeriodOpen(conn, tx, companyId, date);
+            await QcEndpoints.ValidateCompensationsAsync(conn, tx, companyId, lines);
+            var desc = $"Bồi thường sản phẩm hỏng — phiếu không phù hợp {h.No}, lệnh {n.OrderCode}" + (n.ItemCode is null ? "" : $", {n.ItemCode}");
+            var vid = await vouchers.SaveInTxAsync(conn, tx, companyId, ctx.UserId(), new VoucherInput("PK", null, date, date, null, null, null, null, desc, "VND", 1,
+                null, null, 0, true, lines.Select(c => new VoucherLineInput(c.Account!.Trim(), Assembly.WipAccount, c.Amount,
+                    string.IsNullOrWhiteSpace(c.Note) ? desc : c.Note.Trim(), c.PartnerId, null, CreditJobSplit: true, CreditJobId: n.JobId)).ToList()));
+            await conn.ExecuteAsync("update ncrs set compensation_voucher_id = @vid where id = @id", new { vid, id }, tx);
+            var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
+            return $"ghi bồi thường {FinancialReports.Fmt(lines.Sum(c => c.Amount))} (PK {no})";
+        })).RequirePerm(Perm.QcApprove);
+
+        g.MapDelete("/{id:int}/compensation", (HttpContext ctx, Db db, int id) => ChangeAsync(ctx, db, id, async (conn, tx, h) =>
+        {
+            var vid = await conn.ExecuteScalarAsync<long?>("select compensation_voucher_id from ncrs where id = @id", new { id }, tx)
+                      ?? throw new ErpException("Phiếu chưa ghi bồi thường.", 404);
+            var no = await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @vid", new { vid }, tx);
+            await conn.ExecuteAsync("update ncrs set compensation_voucher_id = null where id = @id", new { id }, tx);
+            await VoucherService.DeleteInTxAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), vid);
+            return $"xoá bồi thường (PK {no})";
+        })).RequirePerm(Perm.QcApprove);
 
         // ---------------- việc khắc phục
         g.MapPost("/{id:int}/actions", (HttpContext ctx, Db db, int id, NcrActionInput i) => ChangeAsync(ctx, db, id, async (conn, tx, h) =>

@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 17/12/2026 — Xử lý hàng không đạt theo chế độ kế toán: hạ cấp, bồi thường (282)
+- Căn cứ: TT 99/2025/TT-BTC (giữ nội dung TT 200 về TK 138, 154: sản phẩm hỏng không sửa chữa được có người bồi thường Nợ 1388 / 334 / Có 154; hàng tồn kho mất mát, hư hỏng có người bồi thường Nợ 1388 / 334); VAS 02 (hàng giữ giá gốc, giảm giá do dự phòng). Hạ cấp làm như chuyển mã hàng sang mã hàng giữ giá xuất của các hệ thống ERP phổ biến (yêu cầu cùng đơn vị tính).
+- CSDL: `282_qc_compensation_downgrade.sql` — `qc_dispositions` thêm cách xử lý `downgrade`, `to_item_id`, `assembly_order_id`, `compensation_voucher_id`; `ncrs.compensation_voucher_id`.
+- Hạ cấp: lệnh lắp ráp một linh kiện ra mã hạ cấp cùng số lượng, thực hiện ngay (`AssemblyEndpoints.CreateConversionAsync` / `ExecuteCoreAsync` / `DeleteOrderAsync` tách từ endpoint); huỷ xử lý huỷ thực hiện và xoá lệnh.
+- Xuất huỷ có người bồi thường: phiếu kế toán Nợ 1388* / 334* (đối tượng bắt buộc) / Có TK đã ghi khi xuất huỷ, tổng ≤ giá trị xuất; huỷ xử lý xoá cả phiếu.
+- Phiếu không phù hợp: `POST/DELETE /qc/ncrs/{id}/compensation` — phiếu gắn lệnh sản xuất, cách xử lý Loại bỏ; Nợ 1388 / 334 / Có 154 theo vụ việc của lệnh (bên Có ghi vụ việc riêng). `PeriodEndService.RecoverySql` coi Có 154 đối ứng 1388 / 334 là thu hồi → giá thành trừ khoản này.
+- Web: hộp xử lý hàng không đạt có Hạ cấp sang mã khác (chỉ mã cùng đơn vị tính) và bảng Người bồi thường (thành phần chung `QcCompensation.tsx`); phiếu không phù hợp có Ghi bồi thường. Hướng dẫn inventory/quality, inventory/ncr.
+- Kiểm thử: QcTests thêm hạ cấp, .NET 1.924 bài; t336 (hạ cấp giữ giá gốc, Nợ 154 = Có 154; bồi thường kho; huỷ xử lý; không huỷ được khi mã hạ cấp đã dùng; bồi thường SX Có 154 theo vụ việc; xem trước và chạy tính giá thành 113.000 = 120.000 − 7.000); ui/erp-346; hồi quy t205, t330, t323, t058, t072, t194, t290; guides-check 378/378.
+
 ## 17/12/2026 — Kiểm theo lô lấy mẫu AQL (281)
 - Căn cứ: TCVN 7790-1:2007 (tương đương ISO 2859-1:1999), bảng 1, 2-A, 2-B, 2-C và mục 9 quy tắc chuyển đổi; đối chiếu bảng trên ảnh trang tiêu chuẩn (bản giống hệt ISO 2859-1:1999). Cách tổ chức theo hệ thống quản lý chất lượng phổ biến: kế hoạch có phương án lấy mẫu, mức độ kiểm theo từng mặt hàng / nhà cung cấp, quyết định của người có thẩm quyền. ISO 2859-1:2026 (thêm lấy mẫu bỏ lô) chưa áp dụng.
 - CSDL: `281_qc_sampling.sql` — `qc_plans.aql`, `inspection_level`, `switching`; phương án đã áp và số không phù hợp ở `qc_inspections`, `qc_checks`; `qc_level_events`.

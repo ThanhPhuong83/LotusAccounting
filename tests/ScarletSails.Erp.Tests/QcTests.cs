@@ -97,7 +97,7 @@ public class QcTests
         Assert.False(QcRules.Allows("TL", "return"));
         Assert.False(QcRules.Allows("SX", "return"));
         foreach (var s in QcRules.Sources)
-            foreach (var k in new[] { "concession", "scrap", "transfer" })
+            foreach (var k in new[] { "concession", "scrap", "transfer", "downgrade" })
                 Assert.True(QcRules.Allows(s, k));
         Assert.False(QcRules.Allows("MH", "sell"));
     }
@@ -135,6 +135,12 @@ public class QcTests
         Assert.Throws<ErpException>(() => V("MH", new("return", 1, 1, null, null, null, [6]), serial: true, at: at));   // serial ở chỗ khác
         Assert.Throws<ErpException>(() => V("MH", new("return", 2, 1, null, null, null, [5]), serial: true, at: at));
         Assert.Throws<ErpException>(() => V("MH", new("return", 1.5m, 1, null, null, null, [5]), serial: true, at: at));
+        // Hạ cấp (282): không chọn TK, không chọn kho đến; mọi nguồn hàng.
+        V("SX", new("downgrade", 3, 1, null, null, null, []));
+        Assert.Equal("Hạ cấp sang mã khác", QcRules.KindName("downgrade"));
+        Assert.Throws<ErpException>(() => V("MH", new("downgrade", 1, 1, null, null, null, []), acc: "632"));
+        Assert.Throws<ErpException>(() => V("MH", new("downgrade", 1, 1, null, 2, null, [])));
+        Assert.Throws<ErpException>(() => V("MH", new("downgrade", 11, 1, null, null, null, [])));
     }
 
     [Fact]

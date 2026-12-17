@@ -848,7 +848,7 @@ Nhập số lượng và giá trị hàng tồn kho tại ngày bắt đầu dù
 - [[gl/opening]], [[inventory/stock-summary]], [[inventory/item-ledger]], [[inventory/lot-expiry]].`;
 
 g['inventory/quality'] = `# Màn này dùng để làm gì
-Kiểm tra chất lượng hàng nhập kho: ghi kết quả từng chỉ tiêu, kết luận số đạt / không đạt, xử lý hàng không đạt (trả nhà cung cấp, nhận có điều kiện, xuất huỷ, chuyển kho hàng lỗi). Trong lúc chờ kiểm, hàng đã vào sổ kho nhưng bị khoá: không bán, xuất, chuyển kho được. Phần không đạt khoá tiếp đến khi xử lý xong.
+Kiểm tra chất lượng hàng nhập kho: ghi kết quả từng chỉ tiêu, kết luận số đạt / không đạt, xử lý hàng không đạt (trả nhà cung cấp, nhận có điều kiện, xuất huỷ, chuyển kho hàng lỗi, hạ cấp sang mã khác). Trong lúc chờ kiểm, hàng đã vào sổ kho nhưng bị khoá: không bán, xuất, chuyển kho được. Phần không đạt khoá tiếp đến khi xử lý xong.
 
 # Trước khi bắt đầu
 - Mặt hàng tick Kiểm tra chất lượng khi nhập ở [[inventory/items]].
@@ -875,11 +875,14 @@ Kiểm tra chất lượng hàng nhập kho: ghi kết quả từng chỉ tiêu,
 3. Bấm Xử lý. Phần mềm lập và ghi sổ chứng từ tương ứng.
 - Trả lại NCC: phiếu trả lại hàng mua. Hàng từ hoá đơn mua trả theo đơn giá, chiết khấu, thuế suất của hoá đơn — Nợ 331 / Có TK kho, giảm thuế đầu vào. Hàng từ phiếu nhập kho trả theo đơn giá phiếu nhập, không thuế, TK đối ứng như phiếu nhập.
 - Nhận có điều kiện: giải phóng hàng để dùng. Ghi số tiền Giảm giá hàng mua thì lập thêm chứng từ giảm giá, giảm giá trị kho và thuế đầu vào.
-- Xuất huỷ: phiếu xuất kho Nợ TK bạn chọn / Có TK kho theo giá xuất.
+- Xuất huỷ: phiếu xuất kho Nợ TK bạn chọn / Có TK kho theo giá xuất. Có người phải bồi thường: bấm Thêm người bồi thường, chọn TK Nợ 1388 (phải thu khác) hoặc 334 (trừ vào lương), người bồi thường, số tiền. Phần mềm lập thêm phiếu kế toán Nợ 1388 / 334, Có TK đã chọn ở trên; phần không bồi thường vẫn ở TK đó.
 - Chuyển kho hàng lỗi: phiếu chuyển kho; hàng vẫn khoá ở kho đến, xử lý tiếp từ đó.
+- Hạ cấp sang mã khác: chọn Mặt hàng hạ cấp (cùng đơn vị tính, ví dụ loại 1 xuống loại 2). Phần mềm lập lệnh lắp ráp đã thực hiện ở [[inventory/assembly]]: xuất mã không đạt Nợ 154, nhập mã hạ cấp cùng số lượng Có 154 đúng bằng giá trị đã xuất. Hàng giữ giá gốc; giá bán được thấp hơn giá gốc thì lập dự phòng giảm giá hàng tồn kho.
+
+! Tổng tiền bồi thường không được lớn hơn giá trị hàng xuất huỷ. Người bồi thường chọn trong danh mục đối tượng (nhân viên là đối tượng đánh dấu nhân viên).
 
 # Huỷ kết luận, huỷ xử lý
-- Huỷ xử lý: bấm nút ở cuối dòng xử lý — chứng từ đã lập bị xoá, hàng khoá trở lại.
+- Huỷ xử lý: bấm nút ở cuối dòng xử lý — chứng từ đã lập bị xoá (kể cả phiếu bồi thường, lệnh lắp ráp của lần hạ cấp), hàng khoá trở lại. Mã hạ cấp đã xuất dùng, không đủ tồn thì không huỷ được lần hạ cấp.
 - Huỷ kết luận: chỉ khi không còn lần xử lý nào và phần đạt chưa xuất, chưa bán.
 
 # Mức độ kiểm
@@ -960,6 +963,13 @@ Ghi một lỗi sản phẩm từ lúc phát hiện đến khi khắc phục xon
 3. Chọn Xử lý hàng lỗi: làm lại, loại bỏ, chấp nhận có điều kiện, trả nhà cung cấp. Làm lại thì bấm Lập lệnh làm lại.
 4. Ghi Nguyên nhân sau khi tìm ra.
 
+# Bồi thường sản phẩm hỏng
+Sản phẩm hỏng không sửa chữa được trong sản xuất mà có người phải bồi thường (người làm hỏng, nhà cung cấp…):
+1. Phiếu phải gắn lệnh sản xuất và Xử lý hàng lỗi là Loại bỏ.
+2. Bấm Ghi bồi thường, chọn Ngày ghi sổ; mỗi người một dòng: TK Nợ 1388 hoặc 334, người bồi thường, số tiền.
+3. Bấm Ghi bồi thường. Phần mềm lập phiếu kế toán đã ghi sổ Nợ 1388 / 334, Có 154 theo vụ việc của lệnh. Khi tính giá thành ở [[costing/run]], khoản này được trừ khỏi chi phí của lệnh như thu hồi.
+4. Ghi sai: bấm Xoá ở dòng Bồi thường rồi ghi lại.
+
 # Khắc phục và đóng
 1. Bấm Thêm việc: Xử lý ngay, Khắc phục nguyên nhân hoặc Phòng ngừa; ghi người làm, hạn.
 2. Làm xong: mở việc, ghi Ngày xong và Kết quả.
@@ -970,6 +980,7 @@ Ghi một lỗi sản phẩm từ lúc phát hiện đến khi khắc phục xon
 # Phần mềm tự kiểm tra
 - Đóng phiếu phải có cách xử lý hàng lỗi, nguyên nhân, và việc khắc phục đã kiểm lại có hiệu lực (hoặc lý do không cần khắc phục).
 - Việc đã xong phải có kết quả. Việc đã xong không xoá được. Phiếu đã có việc thì không xoá, chỉ huỷ.
+- Mỗi phiếu ghi bồi thường một lần; phiếu đã ghi bồi thường thì xoá bút toán bồi thường trước khi xoá phiếu.
 - Kiểm lại chỉ khi mọi việc đã xong; ngày kiểm lại không trước ngày xong việc cuối cùng.
 
 # Lưu ý

@@ -16,7 +16,11 @@ public sealed record QcDecisionInput(decimal AcceptedQty, decimal RejectedQty, D
 /// <param name="Amount">Nhận có điều kiện: số tiền giảm giá hàng mua (trước thuế, VND) — 0 = không giảm giá.</param>
 /// <param name="InvoiceSeries">Trả lại / giảm giá: ký hiệu / số / ngày hoá đơn (điều chỉnh) của nhà cung cấp nếu đã có.</param>
 public sealed record QcDispositionInput(string? Kind, DateTime Date, decimal Quantity, int FromWarehouseId, int? FromBinId, int? ToWarehouseId, int? ToBinId,
-    string? Account, decimal? Amount, decimal? VatRate, string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, string? Reason, List<long>? Serials, ReworkOrderInput? Rework = null);
+    string? Account, decimal? Amount, decimal? VatRate, string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, string? Reason, List<long>? Serials, ReworkOrderInput? Rework = null,
+    int? ToItemId = null, List<QcCompensationInput>? Compensations = null);
+/// <summary>Người bồi thường hàng hỏng: TK 1388 (phải thu khác) hoặc 334 (trừ lương), đối tượng, số tiền.</summary>
+public sealed record QcCompensationInput(string? Account, int? PartnerId, decimal Amount, string? Note);
+public sealed record NcrCompensationInput(DateTime Date, decimal? Amount, List<QcCompensationInput>? Lines);
 
 /// <summary>
 /// Kiểm tra chất lượng khi nhập (158): kế hoạch kiểm theo mặt hàng / nhóm hàng, phiếu kiểm tra (lập tự động khi ghi sổ phiếu nhập của mặt hàng phải kiểm),
@@ -211,12 +215,15 @@ public static class QcEndpoints
             var dispositions = await conn.QueryAsync("""
                 select d.id, d.kind, d.disp_date::timestamp as disp_date, d.quantity, fw.code as from_warehouse_code, fb.code as from_bin_code,
                        tw.code as to_warehouse_code, tb.code as to_bin_code, d.account, d.amount, d.vat_rate, d.voucher_id, v.voucher_type, v.voucher_no, d.reason, d.production_order_id, (select o.code from production_orders o where o.id = d.production_order_id) as production_order_code,
-                       u.full_name as created_by, d.created_at,
+                       u.full_name as created_by, d.created_at, d.to_item_id, ti.code as to_item_code, ti.name as to_item_name,
+                       d.assembly_order_id, ao.order_no as assembly_order_no, d.compensation_voucher_id, cv.voucher_no as compensation_voucher_no,
+                       (select sum(l.amount) from voucher_lines l where l.voucher_id = d.compensation_voucher_id) as compensation_amount,
                        (select string_agg(s.serial_no, ', ' order by s.serial_no) from qc_disposition_serials ds join serials s on s.id = ds.serial_id
                         where ds.disposition_id = d.id) as serials
                 from qc_dispositions d join warehouses fw on fw.id = d.from_warehouse_id left join warehouse_bins fb on fb.id = d.from_bin_id
                 left join warehouses tw on tw.id = d.to_warehouse_id left join warehouse_bins tb on tb.id = d.to_bin_id
-                left join vouchers v on v.id = d.voucher_id left join users u on u.id = d.created_by
+                left join vouchers v on v.id = d.voucher_id left join users u on u.id = d.created_by left join items ti on ti.id = d.to_item_id
+                left join assembly_orders ao on ao.id = d.assembly_order_id left join vouchers cv on cv.id = d.compensation_voucher_id
                 where d.inspection_id = @id order by d.disp_date, d.id
                 """, new { id });
             var locations = q.Status == "done" ? QcRules.Locations(q.WarehouseId, q.BinId, q.RejectedQty ?? 0, moves.Select(m => m.Move)) : [];
@@ -335,12 +342,12 @@ public static class QcEndpoints
             return Results.Ok();
         }).RequirePerm(Perm.QcApprove);
 
-        g.MapPost("/inspections/{id:int}/dispositions", async (HttpContext ctx, Db db, TradeService trade, int id, QcDispositionInput i) =>
+        g.MapPost("/inspections/{id:int}/dispositions", async (HttpContext ctx, Db db, TradeService trade, VoucherService vouchers, int id, QcDispositionInput i) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var res = await DisposeAsync(conn, tx, trade, companyId, ctx.UserId(), id, i);
+            var res = await DisposeAsync(conn, tx, trade, vouchers, companyId, ctx.UserId(), id, i);
             await tx.CommitAsync();
             return Results.Ok(res);
         }).RequirePerm(Perm.QcApprove);
@@ -483,7 +490,7 @@ public static class QcEndpoints
     /// cùng ngày — trả lại hàng mua (TM, theo dòng hoá đơn mua; hàng nhập kho từ NCC: theo đơn giá nhập), giảm giá hàng mua (CP, nếu nhận có điều kiện
     /// kèm giảm giá), xuất huỷ (XK, Nợ TK chọn), chuyển kho hàng lỗi (CK, hàng vẫn khoá ở kho đến).
     /// </summary>
-    private static async Task<object> DisposeAsync(NpgsqlConnection conn, NpgsqlTransaction tx, TradeService trade, int companyId, int userId, int id,
+    private static async Task<object> DisposeAsync(NpgsqlConnection conn, NpgsqlTransaction tx, TradeService trade, VoucherService vouchers, int companyId, int userId, int id,
         QcDispositionInput i)
     {
         var q = await LoadAsync(conn, tx, companyId, id, forUpdate: true);
@@ -513,17 +520,38 @@ public static class QcEndpoints
         if (amount > 0 && (i.VatRate is not decimal vr0 || vr0 < 0 || vr0 > 100 || decimal.Round(vr0, 2) != vr0))
             throw new ErpException("Giảm giá hàng mua: nhập thuế suất GTGT (0–100%) của khoản giảm giá.");
         if (amount > 0 && decimal.Round(amount, 0) != amount) throw new ErpException("Số tiền giảm giá là số nguyên (VND).");
+        // Hạ cấp (282): chuyển sang mã khác cùng đơn vị tính, cùng số lượng, giá trị giữ nguyên (giá gốc).
+        if (kind == "downgrade")
+        {
+            if (i.ToItemId is not int toItem) throw new ErpException("Hạ cấp: chọn mặt hàng hạ cấp.");
+            if (toItem == q.ItemId) throw new ErpException("Mặt hàng hạ cấp phải khác mã hàng không đạt.");
+            var ti = await conn.QuerySingleOrDefaultAsync<(string Unit, string Type, bool Active, bool Serial)>(
+                "select unit, item_type, is_active, track_serial from items where id = @toItem and company_id = @companyId", new { toItem, companyId }, tx);
+            if (ti.Unit is null) throw new ErpException("Mặt hàng hạ cấp không thuộc đơn vị.");
+            if (ti.Type == "service" || !ti.Active) throw new ErpException("Mặt hàng hạ cấp phải là hàng tồn kho đang dùng.");
+            var fromUnit = await conn.ExecuteScalarAsync<string>("select unit from items where id = @ItemId", new { q.ItemId }, tx);
+            if (!string.Equals(fromUnit?.Trim(), ti.Unit.Trim(), StringComparison.OrdinalIgnoreCase))
+                throw new ErpException($"Mặt hàng hạ cấp phải cùng đơn vị tính ({fromUnit}) — hạ cấp giữ nguyên số lượng.");
+            if (ti.Serial) throw new ErpException("Mặt hàng hạ cấp theo dõi serial — lập lệnh lắp ráp để khai serial mới.");
+        }
+        else if (i.ToItemId is not null) throw new ErpException("Chỉ hạ cấp mới chọn mặt hàng hạ cấp.");
+        var comps = (i.Compensations ?? []).ToList();
+        if (comps.Count > 0)
+        {
+            if (kind != "scrap") throw new ErpException("Chỉ xuất huỷ mới khai người bồi thường.");
+            await ValidateCompensationsAsync(conn, tx, companyId, comps);
+        }
         var reason = Clean(i.Reason);
         var line = await ReceiptLineAsync(conn, tx, q);
         var specific = q.CostMethod == "specific" || q.TrackLot;   // hàng theo dõi lô (159): xuất / chuyển chỉ ra lô như đích danh
 
         var did = await conn.ExecuteScalarAsync<int>("""
             insert into qc_dispositions(company_id, inspection_id, kind, disp_date, quantity, from_warehouse_id, from_bin_id, to_warehouse_id, to_bin_id,
-                account, amount, vat_rate, reason, created_by)
-            values (@companyId, @id, @kind, @date::date, @Quantity, @FromWarehouseId, @FromBinId, @ToWarehouseId, @ToBinId, @account, @amount, @vat, @reason, @userId)
+                account, amount, vat_rate, reason, created_by, to_item_id)
+            values (@companyId, @id, @kind, @date::date, @Quantity, @FromWarehouseId, @FromBinId, @ToWarehouseId, @ToBinId, @account, @amount, @vat, @reason, @userId, @ToItemId)
             returning id
             """, new { companyId, id, kind, date, i.Quantity, i.FromWarehouseId, i.FromBinId, i.ToWarehouseId, i.ToBinId, account, amount,
-                vat = amount > 0 ? i.VatRate : null, reason, userId }, tx);
+                vat = amount > 0 ? i.VatRate : null, reason, userId, i.ToItemId }, tx);
         foreach (var s in move.Serials)
             await conn.ExecuteAsync("insert into qc_disposition_serials(disposition_id, serial_id) values (@did, @s)", new { did, s }, tx);
         var serialNos = move.Serials.Count == 0 ? null : (await conn.QueryAsync<string>(
@@ -532,6 +560,7 @@ public static class QcEndpoints
         var desc = $"{QcRules.KindName(kind)} — phiếu kiểm tra {q.InspNo} ({line.VoucherType} {line.VoucherNo})" + (reason is null ? "" : $": {reason}");
         if (desc.Length > 500) desc = desc[..500];
         long? vid = null;
+        string? extra = null;
         // Lô (đích danh / theo dõi lô) = dòng nhập (cả khi đã chuyển kho hàng lỗi — chuyển kho mang lô).
         long? lot = specific ? line.LineId : null;
         switch (kind)
@@ -577,6 +606,19 @@ public static class QcEndpoints
                     null, null, null, null, null, null, true, [tl], "VND", 1));
                 break;
             }
+            case "downgrade":
+            {
+                // Lệnh lắp ráp một linh kiện (mã không đạt) ra mã hạ cấp cùng số lượng: xuất Nợ 154 rồi nhập Có 154 đúng giá trị đã xuất.
+                var ao = await AssemblyEndpoints.CreateConversionAsync(conn, tx, companyId, userId, date, i.ToItemId!.Value, q.ItemId, i.Quantity, i.FromWarehouseId,
+                    i.FromBinId, lot, null, desc, serialNos);
+                await conn.ExecuteAsync("update qc_dispositions set assembly_order_id = @ao where id = @did", new { ao, did }, tx);
+                await AssemblyEndpoints.ExecuteCoreAsync(conn, tx, trade, vouchers, companyId, userId, ao, date, true);
+                extra = await conn.ExecuteScalarAsync<string>("""
+                    select a.order_no || ' (XK ' || o.voucher_no || ' + NK ' || n.voucher_no || ')' from assembly_orders a
+                    join vouchers o on o.id = a.out_voucher_id join vouchers n on n.id = a.in_voucher_id where a.id = @ao
+                    """, new { ao }, tx);
+                break;
+            }
             case "transfer":
             {
                 var tl = new TradeLineInput(q.ItemId, i.FromWarehouseId, i.ToWarehouseId, null, i.Quantity, null, null, null, null, null, null, null,
@@ -594,11 +636,40 @@ public static class QcEndpoints
             await TradeService.EnsureVoucherLotsAsync(conn, tx, companyId, v);
             await SerialStore.EnsureAsync(conn, tx, companyId, v, []);
         }
-        var no = vid is long v2 ? await conn.ExecuteScalarAsync<string>("select voucher_type || ' ' || voucher_no from vouchers where id = @v2", new { v2 }, tx) : null;
+        var no = vid is long v2 ? await conn.ExecuteScalarAsync<string>("select voucher_type || ' ' || voucher_no from vouchers where id = @v2", new { v2 }, tx) : extra;
+        long? compId = null;
+        if (comps.Count > 0 && vid is long xk)
+        {
+            // Bồi thường (TT 99/2025 — nội dung TK 138, 334): Nợ 1388 / 334, Có TK đã ghi Nợ khi xuất huỷ — phần không bồi thường vẫn là chi phí.
+            var cost = await conn.ExecuteScalarAsync<decimal>("select coalesce(sum(cost_amount), 0) from trade_lines where voucher_id = @xk", new { xk }, tx);
+            if (comps.Sum(c => c.Amount) > cost)
+                throw new ErpException($"Tiền bồi thường ({FinancialReports.Fmt(comps.Sum(c => c.Amount))}) lớn hơn giá trị hàng xuất huỷ ({FinancialReports.Fmt(cost)}).");
+            var cdesc = $"Bồi thường hàng hỏng — {no}, phiếu kiểm tra {q.InspNo}";
+            compId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, new VoucherInput("PK", null, date, date, null, null, null, null, cdesc, "VND", 1,
+                null, null, 0, true, comps.Select(c => new VoucherLineInput(c.Account!.Trim(), account, c.Amount, Clean(c.Note) ?? cdesc, c.PartnerId, null)).ToList()));
+            await conn.ExecuteAsync("update qc_dispositions set compensation_voucher_id = @compId where id = @did", new { compId, did }, tx);
+            no += " + PK " + await conn.ExecuteScalarAsync<string>("select voucher_no from vouchers where id = @compId", new { compId }, tx);
+        }
         await Audit.WriteAsync(conn, tx, companyId, userId, "dispose", "qc_inspection", id,
             $"{q.InspNo}: {QcRules.KindName(kind)} {FinancialReports.Fmt(i.Quantity)}" + (amount > 0 ? $", giảm giá {FinancialReports.Fmt(amount)}" : "") +
             (no is null ? "" : $" → {no}"));
-        return new { id = did, voucher_id = vid, voucher = no };
+        return new { id = did, voucher_id = vid, voucher = no, compensation_voucher_id = compId };
+    }
+
+    /// <summary>Dòng bồi thường: TK chi tiết đầu 1388 (phải thu khác) hoặc 334 (phải trả người lao động), người bồi thường, số tiền nguyên dương.</summary>
+    internal static async Task ValidateCompensationsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, List<QcCompensationInput> comps)
+    {
+        var accounts = await VoucherService.LoadAccounts(conn, tx, companyId);
+        foreach (var c in comps)
+        {
+            var a = Clean(c.Account);
+            if (a is null || !(a.StartsWith("1388") || a.StartsWith("334"))) throw new ErpException("Bồi thường: ghi Nợ TK 1388 (phải thu khác) hoặc 334 (trừ vào lương).");
+            if (!accounts.TryGetValue(a, out var acc) || !acc.IsDetail || !acc.IsActive) throw new ErpException($"TK {a} không có trong hệ thống tài khoản hoặc không phải TK chi tiết đang dùng.");
+            if (c.PartnerId is not int pid) throw new ErpException("Bồi thường: chọn người bồi thường.");
+            if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from partners where id = @pid and company_id = @companyId)", new { pid, companyId }, tx))
+                throw new ErpException("Người bồi thường không thuộc đơn vị.");
+            if (c.Amount <= 0 || decimal.Round(c.Amount, 0) != c.Amount) throw new ErpException("Tiền bồi thường là số nguyên dương (VND).");
+        }
     }
 
     /// <summary>
@@ -607,8 +678,9 @@ public static class QcEndpoints
     /// </summary>
     private static async Task UndisposeAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, int did)
     {
-        var d = await conn.QuerySingleOrDefaultAsync<(int InspectionId, string Kind, DateTime Date, decimal Quantity, long? VoucherId, int? OrderId)>("""
-            select inspection_id, kind, disp_date::timestamp, quantity, voucher_id, production_order_id from qc_dispositions where id = @did and company_id = @companyId
+        var d = await conn.QuerySingleOrDefaultAsync<(int InspectionId, string Kind, DateTime Date, decimal Quantity, long? VoucherId, int? OrderId, int? AssemblyId, long? CompId)>("""
+            select inspection_id, kind, disp_date::timestamp, quantity, voucher_id, production_order_id, assembly_order_id, compensation_voucher_id
+            from qc_dispositions where id = @did and company_id = @companyId
             """, new { did, companyId }, tx);
         if (d.Kind is null) throw new ErpException("Không tìm thấy lần xử lý.", 404);
         var q = await LoadAsync(conn, tx, companyId, d.InspectionId, forUpdate: true);
@@ -618,6 +690,9 @@ public static class QcEndpoints
         if (QcRules.Locations(q.WarehouseId, q.BinId, q.RejectedQty ?? 0, rest).Any(l => l.Quantity < 0))
             throw new ErpException("Hàng chuyển kho hàng lỗi ở lần này đã được xử lý tiếp ở kho đến — huỷ lần xử lý sau trước.", 409);
         var whs = moves.Where(m => m.Row.Id == did).SelectMany(m => new[] { m.Row.FromWarehouseId, m.Row.ToWarehouseId ?? m.Row.FromWarehouseId }).ToList();
+        // Hạ cấp: huỷ thực hiện và xoá lệnh lắp ráp (mã hạ cấp đã xuất dùng thì bị chặn vì không đủ tồn). Bồi thường: xoá phiếu kế toán.
+        if (d.AssemblyId is int ao) await AssemblyEndpoints.DeleteOrderAsync(conn, tx, companyId, ao);
+        if (d.CompId is long cv) await VoucherService.DeleteInTxAsync(conn, tx, companyId, userId, cv);
         await conn.ExecuteAsync("delete from qc_dispositions where id = @did", new { did }, tx);
         string? no = null;
         if (d.VoucherId is long vid)

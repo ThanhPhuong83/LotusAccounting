@@ -12,12 +12,13 @@ import { drillTo } from '../../lib/drill';
 import { openVoucher } from '../cash/CashScreens';
 import { ReworkSetupFields, reworkBody, type ReworkSetup } from '../costing/QualityParts';
 import { AQLS, AqlBlock, LEVELS, QcLevels, type AqlFields } from './QcAql';
+import { CompensationLines, compBody, type CompLine } from './QcCompensation';
 import '../../styles/plan.css';
 
 // ================================================================ Kiểm tra chất lượng khi nhập (158)
 
 const SOURCE: Record<string, string> = { MH: 'Hoá đơn mua', NK: 'Nhập kho từ NCC', SX: 'Thành phẩm sản xuất', TL: 'Hàng bán trả lại' };
-const KIND: Record<string, string> = { return: 'Trả lại NCC', concession: 'Nhận có điều kiện', rework: 'Đưa vào lệnh làm lại', scrap: 'Xuất huỷ', transfer: 'Chuyển kho hàng lỗi' };
+const KIND: Record<string, string> = { return: 'Trả lại NCC', concession: 'Nhận có điều kiện', rework: 'Đưa vào lệnh làm lại', scrap: 'Xuất huỷ', transfer: 'Chuyển kho hàng lỗi', downgrade: 'Hạ cấp sang mã khác' };
 const USAGE: Record<string, string> = { receipt: 'Nhập kho', operation: 'Tại công đoạn', delivery: 'Trước khi giao' };
 const qty = (v: number | null | undefined) => (v == null ? '' : Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 3 }));
 
@@ -130,7 +131,9 @@ type Detail = {
   line_serials: { id: number; serial_no: string; rejected: boolean }[];
   dispositions: { id: number; kind: string; disp_date: string; quantity: number; from_warehouse_code: string; from_bin_code: string | null; to_warehouse_code: string | null;
     to_bin_code: string | null; account: string | null; amount: number; vat_rate: number | null; voucher_id: number | null; voucher_type: string | null;
-    voucher_no: string | null; reason: string | null; created_by: string | null; serials: string | null; production_order_id: number | null; production_order_code: string | null }[];
+    voucher_no: string | null; reason: string | null; created_by: string | null; serials: string | null; production_order_id: number | null; production_order_code: string | null;
+    to_item_code: string | null; to_item_name: string | null; assembly_order_id: number | null; assembly_order_no: string | null;
+    compensation_voucher_id: number | null; compensation_voucher_no: string | null; compensation_amount: number | null }[];
   locations: { warehouse_id: number; warehouse_code: string; bin_id: number | null; bin_code: string | null; quantity: number; serials: { id: number; serial_no: string }[] }[];
   kinds: { kind: string; name: string }[];
   discount_allowed: boolean;
@@ -345,10 +348,12 @@ function InspectionDialog({ id, onClose, onChanged }: { id: number; onClose: () 
                         <td>{KIND[x.kind] ?? x.kind}{x.serials ? <div className="muted small">{x.serials}</div> : null}</td>
                         <td className="r">{qty(x.quantity)}</td>
                         <td>{x.from_warehouse_code}{x.from_bin_code ? ` / ${x.from_bin_code}` : ''}</td>
-                        <td>{x.to_warehouse_code ? `${x.to_warehouse_code}${x.to_bin_code ? ` / ${x.to_bin_code}` : ''}` : x.account ? `Nợ ${x.account}` : ''}</td>
+                        <td>{x.to_warehouse_code ? `${x.to_warehouse_code}${x.to_bin_code ? ` / ${x.to_bin_code}` : ''}` : x.to_item_code ? `→ ${x.to_item_code} ${x.to_item_name ?? ''}` : x.account ? `Nợ ${x.account}` : ''}</td>
                         <td className="r">{Number(x.amount) ? `${fmtMoney(x.amount)} (${Number(x.vat_rate)}%)` : ''}</td>
-                        <td>{x.voucher_id ? <button type="button" className="link-btn" onClick={() => openVoucher(x.voucher_type, x.voucher_id)}>{x.voucher_type} {x.voucher_no}</button> : <span className="muted">—</span>}
-                          {x.production_order_id && <div className="small">lệnh <button type="button" className="link-btn" onClick={() => drillTo('costing/production-orders', { open: x.production_order_id })}>{x.production_order_code}</button></div>}</td>
+                        <td>{x.voucher_id ? <button type="button" className="link-btn" onClick={() => openVoucher(x.voucher_type, x.voucher_id)}>{x.voucher_type} {x.voucher_no}</button> : !x.assembly_order_id && <span className="muted">—</span>}
+                          {x.production_order_id && <div className="small">lệnh <button type="button" className="link-btn" onClick={() => drillTo('costing/production-orders', { open: x.production_order_id })}>{x.production_order_code}</button></div>}
+                          {x.assembly_order_id && <div className="small">lệnh lắp ráp <button type="button" className="link-btn" onClick={() => drillTo('inventory/assembly', {})}>{x.assembly_order_no}</button></div>}
+                          {x.compensation_voucher_id && <div className="small">bồi thường <button type="button" className="link-btn" onClick={() => openVoucher('PK', x.compensation_voucher_id)}>PK {x.compensation_voucher_no}</button> {fmtMoney(x.compensation_amount ?? 0)}</div>}</td>
                         <td className="small">{x.reason ?? ''}</td>
                         <td>{canApprove && <button className="btn btn-sm" title="Huỷ xử lý" onClick={() => undispose(x.id)}><RotateCcw size={13} /></button>}</td>
                       </tr>
@@ -376,7 +381,10 @@ function DisposeDialog({ d, onClose, onDone }: { d: Detail; onClose: () => void;
   const warehouses = useCatalog('warehouses');
   const bins = useCatalog('warehouse-bins');
   const accounts = useCatalog('accounts');
+  const items = useCatalog('items');
   const [kind, setKind] = useState(d.kinds[0]?.kind ?? 'scrap');
+  const [toItem, setToItem] = useState<number | null>(null);
+  const [comps, setComps] = useState<CompLine[]>([]);
   const [loc, setLoc] = useState(0);
   const l = d.locations[loc];
   const [f, setF] = useState({
@@ -391,6 +399,10 @@ function DisposeDialog({ d, onClose, onDone }: { d: Detail; onClose: () => void;
   const accOpts = useMemo(() => accounts.filter((a) => a.is_detail && a.is_active).map((a) => ({ value: a.code, label: `${a.code} — ${a.name}`, code: a.code })), [accounts]);
   const whOpts = useMemo(() => warehouses.filter((w) => w.is_active).map((w) => ({ value: String(w.id), label: `${w.code} — ${w.name}`, code: w.code })), [warehouses]);
   const binOpts = useMemo(() => bins.filter((b) => b.is_active && b.warehouse_id === f.to_wh).map((b) => ({ value: String(b.id), label: b.code, code: b.code })), [bins, f.to_wh]);
+  // Hạ cấp: mã hàng tồn kho khác, cùng đơn vị tính (giữ số lượng).
+  const fromUnit = items.find((x) => x.id === i.item_id)?.unit;
+  const itemOpts = useMemo(() => items.filter((x) => x.is_active && x.item_type !== 'service' && x.id !== i.item_id && x.unit === fromUnit)
+    .map((x) => ({ value: String(x.id), label: `${x.code} — ${x.name}`, code: x.code })), [items, i.item_id, fromUnit]);
   async function save() {
     if (!l) return;
     setBusy(true); setErr('');
@@ -402,6 +414,7 @@ function DisposeDialog({ d, onClose, onDone }: { d: Detail; onClose: () => void;
         vat_rate: kind === 'concession' && (f.amount ?? 0) > 0 ? f.vat_rate : null,
         invoice_series: f.inv_series || null, invoice_no: f.inv_no || null, invoice_date: f.inv_date, reason: f.reason || null,
         serials: i.track_serial ? f.serials : null,
+        to_item_id: kind === 'downgrade' ? toItem : null, compensations: kind === 'scrap' ? compBody(comps) : null,
       });
       toast(r.voucher ? `Đã xử lý — lập ${r.voucher}` : 'Đã xử lý');
       onDone();
@@ -425,6 +438,8 @@ function DisposeDialog({ d, onClose, onDone }: { d: Detail; onClose: () => void;
         <label className="fld"><span>Số lượng</span><MoneyInput value={f.quantity} decimals={3} onChange={(v) => set({ quantity: v })} /></label>
         {(kind === 'scrap' || kind === 'rework') && <label className="fld span2"><span>{kind === 'rework' ? 'TK chi phí ghi Nợ (thường là 621)' : 'TK ghi Nợ (chi phí / thiệt hại)'}<i className="req">*</i></span>
           <Combo id="qc-account" value={f.account} options={accOpts} dropdownWidth={380} onChange={(v) => set({ account: v })} /></label>}
+        {kind === 'downgrade' && <label className="fld span2"><span>Mặt hàng hạ cấp (cùng đơn vị tính {fromUnit ?? ''})<i className="req">*</i></span>
+          <Combo id="qc-to-item" value={toItem ? String(toItem) : null} options={itemOpts} dropdownWidth={420} onChange={(v) => setToItem(v ? Number(v) : null)} /></label>}
         {kind === 'transfer' && <>
           <label className="fld"><span>Kho hàng lỗi đến<i className="req">*</i></span>
             <Combo id="qc-to-wh" value={f.to_wh ? String(f.to_wh) : null} options={whOpts} dropdownWidth={320} onChange={(v) => set({ to_wh: v ? Number(v) : null, to_bin: null })} /></label>
@@ -454,13 +469,15 @@ function DisposeDialog({ d, onClose, onDone }: { d: Detail; onClose: () => void;
         </div>
       )}
       {kind === 'rework' && <ReworkSetupFields itemId={i.item_id} orderId={null} value={setup} onChange={setSetup} />}
+      {kind === 'scrap' && <CompensationLines value={comps} onChange={setComps} credit={f.account ? `TK ${f.account}` : 'TK ghi Nợ ở trên'} />}
       <div className="muted small" style={{ marginTop: 10 }}>
         {kind === 'return' && (i.voucher_type === 'MH'
           ? 'Lập phiếu trả lại hàng mua (TM) theo dòng hoá đơn mua: đơn giá, chiết khấu, thuế suất như hoá đơn — Nợ 331 / Có TK kho, giảm thuế đầu vào.'
           : 'Lập phiếu trả lại hàng mua (TM) theo đơn giá phiếu nhập, không thuế, TK đối ứng như phiếu nhập.')}
         {kind === 'concession' && 'Giải phóng số lượng này để dùng / bán. Có giảm giá: lập chứng từ giảm giá hàng mua (CP) — giảm hết giá trị kho (hàng còn khoá tới ngày xử lý), giảm thuế đầu vào.'}
         {kind === 'rework' && 'Lập lệnh làm lại và phiếu xuất hàng lỗi vào lệnh, đã ghi sổ. Làm xong báo hoàn thành ở lệnh đó.'}
-        {kind === 'scrap' && 'Lập phiếu xuất kho (XK) đã ghi sổ: Nợ TK chọn / Có TK kho theo giá xuất.'}
+        {kind === 'scrap' && 'Lập phiếu xuất kho (XK) đã ghi sổ: Nợ TK chọn / Có TK kho theo giá xuất. Có người bồi thường: lập thêm phiếu kế toán (PK) Nợ 1388 / 334 / Có TK chọn, tổng không quá giá trị xuất.'}
+        {kind === 'downgrade' && 'Lập lệnh lắp ráp đã thực hiện: xuất mã không đạt (Nợ 154) và nhập mã hạ cấp cùng số lượng (Có 154) đúng bằng giá trị đã xuất — giữ giá gốc; giảm giá trị (nếu có) do lập dự phòng giảm giá hàng tồn kho.'}
         {kind === 'transfer' && 'Lập phiếu chuyển kho (CK) sang kho hàng lỗi — hàng vẫn khoá ở kho đến, xử lý tiếp từ đó.'}
         {' '}Chứng từ lập ra chỉ huỷ bằng "Huỷ xử lý".
       </div>
