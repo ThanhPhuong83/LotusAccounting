@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 17/12/2026 — Điều hành xưởng: các việc còn lại theo cách các hệ thống đang dùng (280)
+- Tra tài liệu các hệ thống ERP, điều hành xưởng đang bán (nguồn trong chat). Kết luận: sửa giờ của lượt làm đã đúng (giờ từng người sửa có lý do; giờ máy xoá báo cáo rồi báo lại); không làm tuỳ chọn chia giờ đều (không hệ thống nào có, đều tính theo giờ vào / ra từng người); duyệt sản lượng giữ ở văn phòng.
+- CSDL: `280_shopfloor_practice.sql` — `shopfloor_shift_breaks` (giờ nghỉ có giờ cụ thể), `routing_operations.stop_seconds` (ngưỡng dừng theo sản phẩm), `shopfloor_workers.badge_no`, `company_settings.station_login` (mã + PIN hoặc quét thẻ).
+- OEE và chỉ tiêu ca trừ đúng giờ nghỉ (`Oee.Windows`/`Compute`/`BreakMinutes`, dừng có kế hoạch trùng giờ nghỉ không trừ hai lần); tự ghi dừng máy dùng ngưỡng của sản phẩm đang làm; đăng nhập trạm bằng thẻ; nhãn QR khuôn (`VoucherPrint.MoldLabels`); báo cáo văn phòng phải chọn khuôn khi công đoạn có khuôn; trạm chọn mặt hàng khi trùng số lô (`/station/runs/{key}/lots`); bộ thu đổi sang API mới của thư viện OPC UA.
+- Kiểm thử: OeeTests (7), .NET 1.890 bài; t332, t333, t334 thêm phép thử; ui/erp-342, 343, 344; hồi quy t326, t327, t328, t330, t207, t162; guides-check 378/378.
+
 ## 17/12/2026 — Kết nối máy theo cách các hệ thống đang dùng: OPC UA, số cộng dồn, cách ly, chỉ tiêu ca (278, 279)
 - Đối chiếu tài liệu của các hệ thống điều hành xưởng, bộ thu công nghiệp đang bán (nguồn trong chat) rồi sửa các chỗ đợt 3 tự quyết.
 - CSDL: `278_machine_opcua.sql` (giao thức opcua); `279_machine_data_practice.sql` — `machine_counter_samples`, `machine_links.offline_seconds`, ngưỡng dừng mặc định 180 giây, chứng thư bộ thu / chờ tin cậy / đã tin cậy, số dòng bị bỏ / cách ly ở `machine_gateways`, `company_settings.machine_retention_days`, `shopfloor_downtimes.maintenance_order_id`.

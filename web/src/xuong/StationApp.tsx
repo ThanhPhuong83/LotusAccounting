@@ -7,7 +7,7 @@ import { StationError, call, enqueue, flush, getToken, loadCache, queueSize, sav
 type Worker = { id: number; code: string; name: string; team: string | null };
 type Reason = { id: number; code: string; name: string; planned: boolean; maintenance: boolean };
 type Run = { run_key: string; status: string; started_at: string; operation_id: number; order_code: string; seq: number; operation_name: string; item_code: string; item_name: string; unit: string; paused: boolean | null };
-type Me = { id: number; code: string; name: string; kind: 'station' | 'board'; company_name: string; work_center: { code: string; name: string } | null; asset: { code: string; name: string } | null; workers: Worker[];
+type Me = { id: number; code: string; name: string; kind: 'station' | 'board'; login_mode?: 'pin' | 'badge'; company_name: string; work_center: { code: string; name: string } | null; asset: { code: string; name: string } | null; workers: Worker[];
   run: Run | null; downtime: { down_key: string; started_at: string; reason_id: number | null; reason_name: string | null } | null; reasons: Reason[]; defect_reasons: { id: number; code: string; name: string; repairable: boolean }[];
   andon: { client_id: string; kind: string; called_at: string; accepted_at: string | null }[];
   tools: { id: number; code: string; name: string; mold_life: number | null; shots: number }[]; loads: { client_id: string; item_code: string; item_name: string; lot_no: string; issued: boolean }[];
@@ -61,6 +61,14 @@ function Station({ onReset }: { onReset: () => void }) {
   const [now, setNow] = useState(Date.now());
   const [dlg, setDlg] = useState<'login' | 'finish' | 'down' | 'andon' | 'scan' | 'mount' | 'load' | 'explain' | null>(null);
   const busy = useRef(false);
+  const [lotPick, setLotPick] = useState<{ code: string; items: { item_id: number; item_code: string; item_name: string; issued: boolean }[] } | null>(null);
+  async function loadLot(code: string, itemId: number) {
+    if (!me?.run) return;
+    try {
+      const r = await call<{ item_code: string; issued: boolean }>(`/runs/${me.run.run_key}/loads`, { client_id: uuid(), code, item_id: itemId, quantity: null, at: new Date().toISOString() });
+      say(r.issued ? `Đã ghi ${r.item_code} lô ${code}.` : `Đã ghi ${r.item_code} lô ${code}. Lô này chưa xuất kho cho lệnh, báo thủ kho.`, !r.issued); void refresh();
+    } catch (e) { say((e as Error).message, true); }
+  }
 
   const say = (text: string, bad = false) => { setMsg({ text, bad }); window.setTimeout(() => setMsg(null), bad ? 8000 : 3000); };
   const refresh = useCallback(async () => {
@@ -167,7 +175,9 @@ function Station({ onReset }: { onReset: () => void }) {
         <button className="xg-btn xg-stop xg-big" disabled={!!down} onClick={() => setDlg('down')} data-testid="xg-stop">Dừng máy</button>
         <button className="xg-btn xg-big" onClick={() => setDlg('andon')} data-testid="xg-andon">Gọi hỗ trợ{me.andon.length ? ` (${me.andon.length})` : ''}</button>
       </footer>
-      {dlg === 'login' && <LoginDialog onClose={() => setDlg(null)} onDone={(name) => { setDlg(null); say(`Chào ${name}.`); void refresh(); }} />}
+      {dlg === 'login' && me.login_mode === 'badge' && <ScanDialog title="Quét thẻ nhân viên" hint="Đưa thẻ vào máy đọc, hoặc quét mã trên thẻ" ok="Vào" onClose={() => setDlg(null)} onCode={async (code) => {
+        try { const r = await call<{ name: string }>('/login', { code: null, pin: null, badge: code }); setDlg(null); say(`Chào ${r.name}.`); void refresh(); } catch (e) { say((e as Error).message, true); } }} />}
+      {dlg === 'login' && me.login_mode !== 'badge' && <LoginDialog onClose={() => setDlg(null)} onDone={(name) => { setDlg(null); say(`Chào ${name}.`); void refresh(); }} />}
       {dlg === 'finish' && run && <FinishDialog run={run} me={me} onClose={() => setDlg(null)} onDone={(b) => { setDlg(null); act(`/runs/${run.run_key}/finish`, { client_id: uuid(), at: iso(), ...b }, `Kết thúc ${run.order_code}`, (m) => ({ ...m, run: null })); say('Đã ghi số.'); }} />}
       {dlg === 'down' && <Pick title="Dừng máy vì" items={me.reasons.map((r) => ({ key: String(r.id), label: r.name }))} extra="Chưa rõ, chọn sau" onClose={() => setDlg(null)}
         onPick={(k) => { setDlg(null); const key = uuid(); const r = me.reasons.find((x) => String(x.id) === k);
@@ -181,9 +191,15 @@ function Station({ onReset }: { onReset: () => void }) {
         try { const r = await call<{ code: string; over_life: boolean }>('/tools/mount', { client_id: uuid(), code, at: iso() }); setDlg(null); say(r.over_life ? `Đã lắp ${r.code}. Khuôn đã quá tuổi thọ, báo tổ trưởng.` : `Đã lắp khuôn ${r.code}.`, r.over_life); void refresh(); }
         catch (e) { say((e as Error).message, true); } }} />}
       {dlg === 'load' && run && <ScanDialog title="Nạp vật tư" hint="Quét số lô trên nhãn vật tư" ok="Ghi lô" onClose={() => setDlg(null)} onCode={async (code) => {
-        try { const r = await call<{ item_code: string; issued: boolean }>(`/runs/${run.run_key}/loads`, { client_id: uuid(), code, item_id: null, quantity: null, at: iso() }); setDlg(null);
-          say(r.issued ? `Đã ghi ${r.item_code} lô ${code}.` : `Đã ghi ${r.item_code} lô ${code}. Lô này chưa xuất kho cho lệnh, báo thủ kho.`, !r.issued); void refresh(); }
-        catch (e) { say((e as Error).message, true); } }} />}
+        try {
+          const c = await call<{ item_id: number; item_code: string; item_name: string; issued: boolean }[]>(`/runs/${run.run_key}/lots?code=${encodeURIComponent(code)}`);
+          if (c.length === 0) return say(`Không tìm thấy lô ${code} của mặt hàng theo dõi lô.`, true);
+          const issued = c.filter((x) => x.issued);
+          if (issued.length !== 1 && c.length > 1) { setDlg(null); setLotPick({ code, items: c }); return; }
+          setDlg(null); await loadLot(code, (issued[0] ?? c[0]).item_id);
+        } catch (e) { say((e as Error).message, true); } }} />}
+      {lotPick && <Pick title={`Lô ${lotPick.code} của mặt hàng nào?`} items={lotPick.items.map((x) => ({ key: String(x.item_id), label: `${x.item_code} ${x.item_name}${x.issued ? ' (đã xuất cho lệnh)' : ''}` }))}
+        onClose={() => setLotPick(null)} onPick={(k) => { const p = lotPick; setLotPick(null); void loadLot(p.code, Number(k)); }} />}
       {dlg === 'scan' && <ScanDialog onClose={() => setDlg(null)} onCode={async (code) => {
         try { const r = await call<{ operation_id: number }>('/scan', { code }); setDlg(null); const j = jobs.find((x) => x.operation_id === r.operation_id); if (j) start(j); else say('Công đoạn đã xong hoặc chưa đến lượt.', true); }
         catch (e) { say((e as Error).message, true); } }} />}

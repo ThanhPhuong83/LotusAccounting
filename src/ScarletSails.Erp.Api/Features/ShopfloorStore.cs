@@ -66,26 +66,27 @@ public static class ShopfloorStore
             left join machine_links ml on ml.station_id = s.id and ml.is_active
             where s.company_id = @companyId and s.kind = 'station' and s.is_active order by w.code, s.code
             """, new { companyId, from = Utc(today) })).ToList();
-        // Chỉ tiêu ca (như bảng sản xuất của các hệ thống điều hành xưởng): thời gian có kế hoạch đã trôi trong ca — trừ phần nghỉ giữa ca (chia đều theo độ dài ca) và lần dừng
+        // Chỉ tiêu ca (như bảng sản xuất của các hệ thống điều hành xưởng): thời gian có kế hoạch đã trôi trong ca — trừ giờ nghỉ (giờ cụ thể, hoặc chia đều nếu chỉ khai số phút) và lần dừng
         // có kế hoạch — chia thời gian chuẩn một sản phẩm của công đoạn đang làm (hoặc vừa làm); thực tế = số đạt các lượt kết thúc trong ca.
         var nowVn = VnNow();
         var shifts = (await conn.QueryAsync<(int Wc, string Code, TimeSpan Start, TimeSpan End, int Break)>("""
             select c.work_center_id, sh.code, sh.start_time::interval, sh.end_time::interval, sh.break_minutes from shopfloor_shifts sh join shopfloor_shift_centers c on c.shift_id = sh.id where sh.company_id = @companyId
             """, new { companyId })).ToLookup(x => x.Wc);
+        var breaks = await BreaksAsync(conn, companyId);
         foreach (var s in stations)
         {
             var row = (IDictionary<string, object?>)s;
             row["shift_code"] = null; row["shift_target"] = null; row["shift_good"] = null;
-            if (row["work_center_id"] is int wc && Oee.Windows(nowVn.Date.AddDays(-1), nowVn.Date, shifts[wc].Select(x => (x.Code, x.Start, x.End, x.Break)), _ => true)
+            if (row["work_center_id"] is int wc && Oee.Windows(nowVn.Date.AddDays(-1), nowVn.Date, shifts[wc].Select(x => (x.Code, x.Start, x.End, x.Break)), _ => true, c => breaks[c])
                     .FirstOrDefault(w => w.Shift.Window.Start <= nowVn && nowVn < w.Shift.Window.End) is { Code: not null } cur)
             {
                 var win = cur.Shift.Window;
-                var len = (win.End - win.Start).TotalMinutes;
                 var elapsed = (nowVn - win.Start).TotalMinutes;
                 var planned = (await conn.QueryAsync<(DateTime Start, DateTime? End)>("""
                     select d.started_at, d.ended_at from shopfloor_downtimes d join downtime_reasons r on r.id = d.reason_id where d.station_id = @id and r.planned and d.started_at < @to and coalesce(d.ended_at, now()) > @from
                     """, new { id = (int)row["id"]!, from = Utc(win.Start), to = Utc(nowVn) })).Sum(d => new Span(Vn(d.Start), d.End is DateTime e ? Vn(e) : nowVn).Overlap(new Span(win.Start, nowVn)));
-                var minutes = Math.Max(0, elapsed * (1 - cur.Shift.BreakMinutes / len) - planned);
+                // Giờ nghỉ có giờ cụ thể thì trừ đúng phần đã qua; không khai giờ thì chia đều số phút nghỉ theo độ dài ca.
+                var minutes = Math.Max(0, elapsed - Oee.BreakMinutes(cur.Shift, new Span(win.Start, nowVn)) - planned);
                 row["shift_code"] = cur.Code;
                 row["shift_target"] = row["std_hours"] is decimal std && std > 0 ? Math.Floor((decimal)minutes / 60 / std) : null;
                 row["shift_good"] = await conn.ExecuteScalarAsync<decimal>("select coalesce(sum(good_qty), 0) from shopfloor_runs where station_id = @id and status = 'done' and ended_at >= @from and ended_at <= now()",
@@ -97,6 +98,12 @@ public static class ShopfloorStore
         var andon = await AndonAsync(conn, companyId, true);
         return new { now = VnNow(), stations, andon };
     }
+
+    /// <summary>Giờ nghỉ có giờ cụ thể của các ca, theo mã ca.</summary>
+    public static async Task<ILookup<string, (TimeSpan Start, TimeSpan End)>> BreaksAsync(IDbConnection conn, int companyId)
+        => (await conn.QueryAsync<(string Code, TimeSpan Start, TimeSpan End)>("""
+            select s.code, b.start_time::interval, b.end_time::interval from shopfloor_shift_breaks b join shopfloor_shifts s on s.id = b.shift_id where s.company_id = @companyId order by b.start_time
+            """, new { companyId })).ToLookup(x => x.Code, x => (x.Start, x.End));
 
     public static Task<IEnumerable<dynamic>> AndonAsync(IDbConnection conn, int companyId, bool openOnly, DateTime? from = null, DateTime? to = null)
         => conn.QueryAsync("""

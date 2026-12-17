@@ -118,7 +118,7 @@ public static class ShopfloorOutputEndpoints
             using var stream = file.OpenReadStream();
             var rows = Excel.ReadTable(stream, new Dictionary<string, string[]>
             {
-                ["code"] = ["Mã nhân viên", "Mã NV", "Mã"], ["name"] = ["Họ tên", "Họ và tên", "Tên"], ["team"] = ["Tổ", "Tổ / bộ phận", "Bộ phận"], ["pin"] = ["PIN", "Mã PIN"],
+                ["code"] = ["Mã nhân viên", "Mã NV", "Mã"], ["name"] = ["Họ tên", "Họ và tên", "Tên"], ["team"] = ["Tổ", "Tổ / bộ phận", "Bộ phận"], ["pin"] = ["PIN", "Mã PIN"], ["badge"] = ["Mã thẻ", "Số thẻ"],
             });
             var result = new List<object>();
             int created = 0, updated = 0, errors = 0, n = 1;
@@ -130,21 +130,23 @@ public static class ShopfloorOutputEndpoints
                 var name = r.GetValueOrDefault("name")?.Trim() ?? "";
                 var team = r.GetValueOrDefault("team")?.Trim();
                 var pin = r.GetValueOrDefault("pin")?.Trim();
+                var badge = r.GetValueOrDefault("badge")?.Trim() is { Length: > 0 } bd ? bd : null;
                 string? err = code.Length == 0 ? "Thiếu mã nhân viên." : code.Length > 50 ? "Mã tối đa 50 ký tự." : name.Length == 0 ? "Thiếu họ tên." : name.Length > 150 ? "Họ tên tối đa 150 ký tự."
-                    : pin is { Length: > 0 } && (pin.Length is < 4 or > 6 || !pin.All(char.IsDigit)) ? "PIN gồm 4 đến 6 chữ số." : null;
+                    : pin is { Length: > 0 } && (pin.Length is < 4 or > 6 || !pin.All(char.IsDigit)) ? "PIN gồm 4 đến 6 chữ số." : badge is { Length: > 64 } ? "Mã thẻ tối đa 64 ký tự."
+                    : badge is not null && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_workers where company_id = @companyId and badge_no = @badge and lower(code) <> lower(@code))", new { companyId, badge, code }, tx) ? $"Mã thẻ {badge} đã gán cho công nhân khác." : null;
                 if (err is not null) { errors++; result.Add(new { row = n, key = code, action = "error", message = err }); continue; }
                 var hash = string.IsNullOrEmpty(pin) ? null : PasswordHasher.Hash(pin);
                 var id = await conn.ExecuteScalarAsync<int?>("select id from shopfloor_workers where company_id = @companyId and lower(code) = lower(@code)", new { companyId, code }, tx);
                 if (id is null)
                 {
-                    await conn.ExecuteAsync("insert into shopfloor_workers(company_id, code, name, team, pin_hash) values (@companyId, @code, @name, @team, @hash)",
-                        new { companyId, code, name, team = string.IsNullOrEmpty(team) ? null : team, hash }, tx);
+                    await conn.ExecuteAsync("insert into shopfloor_workers(company_id, code, name, team, pin_hash, badge_no) values (@companyId, @code, @name, @team, @hash, @badge)",
+                        new { companyId, code, name, team = string.IsNullOrEmpty(team) ? null : team, hash, badge }, tx);
                     created++; result.Add(new { row = n, key = code, action = "created", message = (string?)null });
                 }
                 else
                 {
-                    await conn.ExecuteAsync("update shopfloor_workers set name = @name, team = coalesce(@team, team), pin_hash = coalesce(@hash, pin_hash) where id = @id",
-                        new { name, team = string.IsNullOrEmpty(team) ? null : team, hash, id }, tx);
+                    await conn.ExecuteAsync("update shopfloor_workers set name = @name, team = coalesce(@team, team), pin_hash = coalesce(@hash, pin_hash), badge_no = coalesce(@badge, badge_no) where id = @id",
+                        new { name, team = string.IsNullOrEmpty(team) ? null : team, hash, badge, id }, tx);
                     updated++; result.Add(new { row = n, key = code, action = "updated", message = (string?)null });
                 }
             }

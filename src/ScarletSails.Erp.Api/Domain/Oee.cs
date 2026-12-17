@@ -13,7 +13,8 @@ public sealed record Span(DateTime Start, DateTime End)
 public sealed record OeeRun(IReadOnlyList<Span> Running, DateTime End, decimal Total, decimal Good, double StdMinutes);
 public sealed record OeeDown(Span Span, bool Planned);
 /// <param name="Window">Một ca của một ngày; BreakMinutes trừ khỏi thời gian có kế hoạch.</param>
-public sealed record OeeShift(Span Window, int BreakMinutes);
+/// <param name="Breaks">Giờ nghỉ có giờ cụ thể (đã đổi ra ngày giờ của ca); trống = dùng số phút nghỉ.</param>
+public sealed record OeeShift(Span Window, int BreakMinutes, IReadOnlyList<Span>? Breaks = null);
 
 /// <summary>Cộng dồn: thời gian có kế hoạch (null = chưa khai ca), chạy, chuẩn, số làm, số đạt, dừng ngoài kế hoạch (phút).</summary>
 public sealed record OeeSum(double? Planned, double Run, double Std, decimal Total, decimal Good, double Unplanned)
@@ -35,25 +36,44 @@ public sealed record OeeSum(double? Planned, double Run, double Std, decimal Tot
 public static class Oee
 {
     /// <summary>Các ca của trung tâm trong khoảng ngày; ca qua nửa đêm kéo sang ngày sau. <paramref name="works"/>: ngày trung tâm làm việc.</summary>
-    public static List<(DateTime Day, string Code, OeeShift Shift)> Windows(DateTime from, DateTime to, IEnumerable<(string Code, TimeSpan Start, TimeSpan End, int Break)> shifts, Func<DateTime, bool> works)
+    /// <param name="breaks">Giờ nghỉ của từng ca (theo mã ca); giờ nghỉ nhỏ hơn giờ bắt đầu ca qua nửa đêm thuộc ngày sau.</param>
+    public static List<(DateTime Day, string Code, OeeShift Shift)> Windows(DateTime from, DateTime to, IEnumerable<(string Code, TimeSpan Start, TimeSpan End, int Break)> shifts, Func<DateTime, bool> works,
+        Func<string, IEnumerable<(TimeSpan Start, TimeSpan End)>>? breaks = null)
     {
         var list = shifts.ToList();
         var r = new List<(DateTime, string, OeeShift)>();
         for (var d = from.Date; d <= to.Date; d = d.AddDays(1))
             if (works(d))
                 foreach (var s in list)
-                    r.Add((d, s.Code, new OeeShift(new Span(d + s.Start, d + s.End + (s.End <= s.Start ? TimeSpan.FromDays(1) : TimeSpan.Zero)), s.Break)));
+                {
+                    var w = new Span(d + s.Start, d + s.End + (s.End <= s.Start ? TimeSpan.FromDays(1) : TimeSpan.Zero));
+                    var b = (breaks?.Invoke(s.Code) ?? []).Select(x =>
+                    {
+                        var start = d + x.Start + (x.Start < s.Start ? TimeSpan.FromDays(1) : TimeSpan.Zero);
+                        return new Span(start, start + (x.End > x.Start ? x.End - x.Start : x.End + TimeSpan.FromDays(1) - x.Start));
+                    }).ToList();
+                    r.Add((d, s.Code, new OeeShift(w, s.Break, b.Count > 0 ? b : null)));
+                }
         return r;
     }
+
+    /// <summary>Phút không có kế hoạch sản xuất trong <paramref name="span"/>: giờ nghỉ có giờ cụ thể, hoặc số phút nghỉ chia đều theo độ dài ca.</summary>
+    public static double BreakMinutes(OeeShift shift, Span span)
+        => shift.Breaks is { Count: > 0 } b ? b.Sum(x => x.Overlap(span)) : shift.BreakMinutes * span.Overlap(shift.Window) / Math.Max(1, shift.Window.Minutes);
 
     /// <summary>
     /// Một ca: có kế hoạch = độ dài ca − nghỉ − dừng có kế hoạch, không nhỏ hơn thời gian chạy (làm thêm giờ); số làm tính vào ca có lúc kết thúc lượt làm.
     /// <paramref name="shift"/> null: khoảng không thuộc ca nào (chạy ngoài ca), thời gian có kế hoạch lấy bằng thời gian chạy.
     /// </summary>
-    public static OeeSum Compute(Span window, int breakMinutes, bool hasShift, IReadOnlyCollection<OeeRun> runs, IReadOnlyCollection<OeeDown> downs)
+    /// <param name="breaks">Giờ nghỉ có giờ cụ thể: trừ đúng khoảng đó (dừng có kế hoạch trùng giờ nghỉ không trừ hai lần); trống thì trừ <paramref name="breakMinutes"/>.</param>
+    public static OeeSum Compute(Span window, int breakMinutes, bool hasShift, IReadOnlyCollection<OeeRun> runs, IReadOnlyCollection<OeeDown> downs, IReadOnlyList<Span>? breaks = null)
     {
         var run = runs.Sum(r => r.Running.Sum(s => s.Overlap(window)));
-        var planned = hasShift ? Math.Max(run, window.Minutes - breakMinutes - downs.Where(d => d.Planned).Sum(d => d.Span.Overlap(window))) : (double?)null;
+        var planned = hasShift
+            ? Math.Max(run, breaks is { Count: > 0 } b
+                ? window.Minutes - b.Sum(x => x.Overlap(window)) - downs.Where(d => d.Planned).Sum(d => d.Span.Overlap(window) - b.Sum(x => d.Span.Overlap(x) > 0 ? new Span(d.Span.Start > x.Start ? d.Span.Start : x.Start, d.Span.End < x.End ? d.Span.End : x.End).Overlap(window) : 0))
+                : window.Minutes - breakMinutes - downs.Where(d => d.Planned).Sum(d => d.Span.Overlap(window)))
+            : (double?)null;
         var ended = runs.Where(r => r.End > window.Start && r.End <= window.End).ToList();
         return new(planned, run, ended.Sum(r => r.StdMinutes), ended.Sum(r => r.Total), ended.Sum(r => r.Good), downs.Where(d => !d.Planned).Sum(d => d.Span.Overlap(window)));
     }

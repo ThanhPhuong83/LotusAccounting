@@ -7,10 +7,12 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record ShopfloorSettingsInput(bool Enabled);
-public sealed record WorkerInput(string? Code, string? Name, string? Team, string? Pin, bool IsActive = true);
+public sealed record WorkerInput(string? Code, string? Name, string? Team, string? Pin, bool IsActive = true, string? BadgeNo = null);
+public sealed record LoginModeInput(string? Mode);
 public sealed record StationInput(string? Code, string? Name, string? Kind, int? WorkCenterId, int? AssetId, bool IsActive = true);
 public sealed record DowntimeReasonInput(string? Code, string? Name, bool Planned, bool Maintenance, bool IsActive = true);
-public sealed record ShiftInput(string? Code, string? Name, string? Start, string? End, int BreakMinutes, List<int>? WorkCenterIds);
+public sealed record ShiftBreakInput(string? Start, string? End);
+public sealed record ShiftInput(string? Code, string? Name, string? Start, string? End, int BreakMinutes, List<int>? WorkCenterIds, List<ShiftBreakInput>? Breaks = null);
 public sealed record ShiftsInput(List<ShiftInput>? Shifts);
 public sealed record DowntimeEditInput(int? ReasonId, string? Note);
 
@@ -35,8 +37,24 @@ public static class ShopfloorEndpoints
         g.MapGet("/settings", async (HttpContext ctx, Db db) =>
         {
             await using var conn = await db.OpenAsync();
-            return Results.Ok(new { enabled = await ShopfloorStore.OnAsync(conn, null, ctx.CompanyId()) });
+            return Results.Ok(new { enabled = await ShopfloorStore.OnAsync(conn, null, ctx.CompanyId()),
+                station_login = await conn.ExecuteScalarAsync<string?>("select station_login from company_settings where company_id = @c", new { c = ctx.CompanyId() }) ?? "pin" });
         });
+
+        // Cách đăng nhập ở trạm: pin (mã nhân viên + PIN) hoặc badge (chỉ quét thẻ, mã thẻ riêng từng người).
+        g.MapPut("/login-mode", async (HttpContext ctx, Db db, LoginModeInput i) =>
+        {
+            if (i.Mode is not ("pin" or "badge")) throw new ErpException("Cách đăng nhập: pin (mã nhân viên và PIN) hoặc badge (quét thẻ).");
+            await using var conn = await db.OpenAsync();
+            if (i.Mode == "badge" && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_workers where company_id = @c and is_active and badge_no is not null)", new { c = ctx.CompanyId() }))
+                throw new ErpException("Chưa công nhân nào có mã thẻ: khai mã thẻ ở thẻ Công nhân trước.");
+            await conn.ExecuteAsync("""
+                insert into company_settings(company_id, station_login, updated_by, updated_at) values (@c, @Mode, @u, now())
+                on conflict (company_id) do update set station_login = excluded.station_login, updated_by = excluded.updated_by, updated_at = now()
+                """, new { c = ctx.CompanyId(), i.Mode, u = ctx.UserId() });
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "update", "company_settings", ctx.CompanyId(), $"Đăng nhập ở trạm: {(i.Mode == "badge" ? "quét thẻ" : "mã nhân viên và PIN")}");
+            return Results.Ok();
+        }).RequirePerm(Perm.SysAdmin);
 
         g.MapPut("/settings", async (HttpContext ctx, Db db, ShopfloorSettingsInput i) =>
         {
@@ -57,7 +75,7 @@ public static class ShopfloorEndpoints
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
-                select k.id, k.code, k.name, k.team, k.is_active, k.pin_hash is not null as has_pin, k.locked_until > now() as locked,
+                select k.id, k.code, k.name, k.team, k.is_active, k.badge_no, k.pin_hash is not null as has_pin, k.locked_until > now() as locked,
                        (select s.code from shopfloor_logins l join shopfloor_stations s on s.id = l.station_id where l.worker_id = k.id and l.logout_at is null) as station_code
                 from shopfloor_workers k where k.company_id = @c order by k.code
                 """, new { c = ctx.CompanyId() }));
@@ -122,11 +140,14 @@ public static class ShopfloorEndpoints
         g.MapGet("/shifts", async (HttpContext ctx, Db db) =>
         {
             await using var conn = await db.OpenAsync();
-            return Results.Ok(await conn.QueryAsync("""
+            var rows = (await conn.QueryAsync("""
                 select s.id, s.code, s.name, to_char(s.start_time, 'HH24:MI') as start, to_char(s.end_time, 'HH24:MI') as end, s.break_minutes,
-                       coalesce((select array_agg(c.work_center_id order by c.work_center_id) from shopfloor_shift_centers c where c.shift_id = s.id), '{}') as work_center_ids
+                       coalesce((select array_agg(c.work_center_id order by c.work_center_id) from shopfloor_shift_centers c where c.shift_id = s.id), '{}') as work_center_ids,
+                       (select coalesce(json_agg(json_build_object('start', to_char(b.start_time, 'HH24:MI'), 'end', to_char(b.end_time, 'HH24:MI')) order by b.start_time), '[]')::text from shopfloor_shift_breaks b where b.shift_id = s.id) as breaks
                 from shopfloor_shifts s where s.company_id = @c order by s.start_time
-                """, new { c = ctx.CompanyId() }));
+                """, new { c = ctx.CompanyId() })).ToList();
+            foreach (var r in rows) ((IDictionary<string, object?>)r)["breaks"] = System.Text.Json.Nodes.JsonNode.Parse((string)r.breaks);
+            return Results.Ok(rows);
         }).RequirePerm(Perm.VoucherView);
         g.MapPut("/shifts", async (HttpContext ctx, Db db, ShiftsInput i) =>
         {
@@ -138,8 +159,23 @@ public static class ShopfloorEndpoints
                 var code = Clean(s.Code, 20, "Mã ca") ?? throw new ErpException("Nhập mã ca.");
                 if (!TimeSpan.TryParse(s.Start, out var a) || !TimeSpan.TryParse(s.End, out var b) || a >= TimeSpan.FromDays(1) || b >= TimeSpan.FromDays(1)) throw new ErpException($"Ca {code}: giờ bắt đầu, kết thúc dạng 06:00.");
                 var len = (b > a ? b - a : b + TimeSpan.FromDays(1) - a).TotalMinutes;
-                if (s.BreakMinutes < 0 || s.BreakMinutes >= len) throw new ErpException($"Ca {code}: thời gian nghỉ phải nhỏ hơn độ dài ca.");
-                return (code, name: Clean(s.Name, 100, "Tên ca") ?? code, a, b, s.BreakMinutes, wcs: (s.WorkCenterIds ?? []).Distinct().ToArray());
+                // Giờ nghỉ có giờ cụ thể: nằm trong ca, không chồng nhau; số phút nghỉ = tổng các khoảng.
+                var brs = new List<(TimeSpan S, TimeSpan E, double From)>();
+                foreach (var x in s.Breaks ?? [])
+                {
+                    if (!TimeSpan.TryParse(x.Start, out var bs) || !TimeSpan.TryParse(x.End, out var be) || bs >= TimeSpan.FromDays(1) || be >= TimeSpan.FromDays(1) || bs == be) throw new ErpException($"Ca {code}: giờ nghỉ dạng 10:00 đến 10:15.");
+                    var from = (bs >= a ? bs - a : bs + TimeSpan.FromDays(1) - a).TotalMinutes;
+                    var dur = (be > bs ? be - bs : be + TimeSpan.FromDays(1) - bs).TotalMinutes;
+                    if (from + dur > len) throw new ErpException($"Ca {code}: giờ nghỉ {x.Start}–{x.End} phải nằm trong ca.");
+                    brs.Add((bs, be, from));
+                }
+                var sorted = brs.OrderBy(x => x.From).ToList();
+                for (var n = 1; n < sorted.Count; n++)
+                    if (sorted[n].From < sorted[n - 1].From + ((sorted[n - 1].E > sorted[n - 1].S ? sorted[n - 1].E - sorted[n - 1].S : sorted[n - 1].E + TimeSpan.FromDays(1) - sorted[n - 1].S).TotalMinutes))
+                        throw new ErpException($"Ca {code}: giờ nghỉ bị chồng nhau.");
+                var breakMinutes = brs.Count > 0 ? (int)Math.Round(sorted.Sum(x => (x.E > x.S ? x.E - x.S : x.E + TimeSpan.FromDays(1) - x.S).TotalMinutes)) : s.BreakMinutes;
+                if (breakMinutes < 0 || breakMinutes >= len) throw new ErpException($"Ca {code}: thời gian nghỉ phải nhỏ hơn độ dài ca.");
+                return (code, name: Clean(s.Name, 100, "Tên ca") ?? code, a, b, BreakMinutes: breakMinutes, wcs: (s.WorkCenterIds ?? []).Distinct().ToArray(), brs: sorted.Select(x => (x.S, x.E)).ToList());
             }).ToList();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
@@ -151,6 +187,7 @@ public static class ShopfloorEndpoints
                 var sid = await conn.ExecuteScalarAsync<int>("insert into shopfloor_shifts(company_id, code, name, start_time, end_time, break_minutes) values (@companyId, @code, @name, @a, @b, @BreakMinutes) returning id",
                     new { companyId, p.code, p.name, p.a, p.b, p.BreakMinutes }, tx);
                 await conn.ExecuteAsync("insert into shopfloor_shift_centers(shift_id, work_center_id) values (@sid, @w)", p.wcs.Select(w => new { sid, w }).ToList(), tx);
+                await conn.ExecuteAsync("insert into shopfloor_shift_breaks(shift_id, start_time, end_time) values (@sid, @S, @E)", p.brs.Select(x => new { sid, x.S, x.E }).ToList(), tx);
             }
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "shopfloor_shifts", companyId, $"{parsed.Count} ca làm việc");
             await tx.CommitAsync();
@@ -264,6 +301,7 @@ public static class ShopfloorEndpoints
         var shifts = (await conn.QueryAsync<(int Wc, string Code, TimeSpan Start, TimeSpan End, int Break)>("""
             select c.work_center_id, s.code, s.start_time::interval, s.end_time::interval, s.break_minutes from shopfloor_shifts s join shopfloor_shift_centers c on c.shift_id = s.id where s.company_id = @companyId
             """, new { companyId })).ToLookup(x => x.Wc);
+        var breaks = await ShopfloorStore.BreaksAsync(conn, companyId);
         var cals = await RoutingStore.CalendarsAsync(conn, null, companyId, stations.Select(s => s.Wc).Distinct());
         var runs = (await ShopfloorStore.RunsAsync(conn, companyId, from.AddDays(-1), to.AddDays(2))).ToLookup(r => r.StationId, r => r.Run);
         var downs = (await conn.QueryAsync<(int Station, DateTime Start, DateTime? End, bool? Planned, int? Reason, string? Name)>("""
@@ -280,7 +318,7 @@ public static class ShopfloorEndpoints
         {
             var myRuns = runs[s.Id].ToList();
             var myDowns = downs.Where(d => d.Station == s.Id).Select(d => new OeeDown(new Span(ShopfloorStore.Vn(d.Start), d.End is DateTime e ? ShopfloorStore.Vn(e) : now), d.Planned == true)).ToList();
-            var windows = Oee.Windows(from, to, shifts[s.Wc].Select(x => (x.Code, x.Start, x.End, x.Break)), d => cals.TryGetValue(s.Wc, out var c) && c.Capacity(d) > 0);
+            var windows = Oee.Windows(from, to, shifts[s.Wc].Select(x => (x.Code, x.Start, x.End, x.Break)), d => cals.TryGetValue(s.Wc, out var c) && c.Capacity(d) > 0, c => breaks[c]);
             string K(DateTime day, string shift) => by switch { "station" => s.Code, "center" => s.WcCode, "day" => day.ToString("yyyy-MM-dd"), _ => shift };
             string N(DateTime day, string shift) => by switch { "station" => s.Name, "center" => s.WcCode, "day" => day.ToString("dd/MM/yyyy"), _ => $"Ca {shift}" };
             if (!shifts[s.Wc].Any())
@@ -294,7 +332,7 @@ public static class ShopfloorEndpoints
             var mySpans = logins.Where(l => l.Station == s.Id).Select(l => new Span(ShopfloorStore.Vn(l.From), l.To is DateTime e ? ShopfloorStore.Vn(e) : now))
                 .Concat(myRuns.SelectMany(r => r.Running)).Concat(myDowns.Select(d => d.Span)).ToList();
             foreach (var w in windows.Where(w => w.Shift.Window.Start < now && mySpans.Any(x => x.Overlap(w.Shift.Window) > 0)))
-                cells.Add((K(w.Day, w.Code), N(w.Day, w.Code), Oee.Compute(w.Shift.Window, w.Shift.BreakMinutes, true, myRuns, myDowns)));
+                cells.Add((K(w.Day, w.Code), N(w.Day, w.Code), Oee.Compute(w.Shift.Window, w.Shift.BreakMinutes, true, myRuns, myDowns, w.Shift.Breaks)));
             // Chạy ngoài ca (làm thêm giờ): thời gian có kế hoạch bằng thời gian chạy.
             for (var d = from; d <= to; d = d.AddDays(1))
             {
@@ -347,9 +385,12 @@ public static class ShopfloorEndpoints
         await using var conn = await db.OpenAsync();
         await EnsureOnAsync(conn, companyId);
         if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_workers where company_id = @companyId and code = @code and id <> coalesce(@id, 0))", new { companyId, code, id })) throw new ErpException($"Mã nhân viên {code} đã có.", 409);
-        var row = new { id, companyId, code, name, team = Clean(i.Team, 100, "Tổ"), hash = pin is null ? null : PasswordHasher.Hash(pin), i.IsActive };
-        if (id is null) id = await conn.ExecuteScalarAsync<int>("insert into shopfloor_workers(company_id, code, name, team, pin_hash, is_active) values (@companyId, @code, @name, @team, @hash, @IsActive) returning id", row);
-        else if (await conn.ExecuteAsync("update shopfloor_workers set code = @code, name = @name, team = @team, pin_hash = coalesce(@hash, pin_hash), failed_count = case when @hash is null then failed_count else 0 end, locked_until = case when @hash is null then locked_until end, is_active = @IsActive where id = @id and company_id = @companyId", row) == 0)
+        var badge = Clean(i.BadgeNo, 64, "Mã thẻ");
+        if (badge is not null && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_workers where company_id = @companyId and badge_no = @badge and id <> coalesce(@id, 0))", new { companyId, badge, id }))
+            throw new ErpException($"Mã thẻ {badge} đã gán cho công nhân khác.", 409);
+        var row = new { id, companyId, code, name, team = Clean(i.Team, 100, "Tổ"), hash = pin is null ? null : PasswordHasher.Hash(pin), i.IsActive, badge };
+        if (id is null) id = await conn.ExecuteScalarAsync<int>("insert into shopfloor_workers(company_id, code, name, team, pin_hash, is_active, badge_no) values (@companyId, @code, @name, @team, @hash, @IsActive, @badge) returning id", row);
+        else if (await conn.ExecuteAsync("update shopfloor_workers set code = @code, name = @name, team = @team, badge_no = @badge, pin_hash = coalesce(@hash, pin_hash), failed_count = case when @hash is null then failed_count else 0 end, locked_until = case when @hash is null then locked_until end, is_active = @IsActive where id = @id and company_id = @companyId", row) == 0)
             throw new ErpException("Không tìm thấy công nhân.", 404);
         if (!i.IsActive) await conn.ExecuteAsync("update shopfloor_logins set logout_at = now() where worker_id = @id and logout_at is null", new { id });
         await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "shopfloor_workers", id, $"{code} {name}{(pin is null ? "" : ", đặt PIN")}");

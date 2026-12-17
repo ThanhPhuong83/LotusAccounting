@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, FileUp, KeyRound, Pencil, Plus, RefreshCw, Search, Trash2, Wrench } from 'lucide-react';
+import { Check, FileUp, KeyRound, Pencil, Plus, QrCode, RefreshCw, Search, Trash2, Wrench } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, type ComboOption } from '../../components/inputs';
 import { Dialog, Empty, confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, post, put, upload } from '../../lib/api';
+import { del, errorText, get, openPdf, post, put, upload } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can, moduleOn } from '../../lib/session';
@@ -11,10 +11,10 @@ import '../../styles/plan.css';
 
 // ================================================================ Điều hành xưởng (274): phần văn phòng
 
-type Worker = { id: number; code: string; name: string; team: string | null; is_active: boolean; has_pin: boolean; locked: boolean; station_code: string | null };
+type Worker = { id: number; code: string; name: string; team: string | null; is_active: boolean; badge_no: string | null; has_pin: boolean; locked: boolean; station_code: string | null };
 type Station = { id: number; code: string; name: string; kind: 'station' | 'board'; work_center_id: number | null; work_center_code: string | null; asset_id: number | null; asset_code: string | null; token_hint: string; is_active: boolean; last_seen: string | null };
 type Reason = { id: number; code: string; name: string; planned: boolean; maintenance: boolean; is_active: boolean; used: boolean };
-type Shift = { code: string; name: string; start: string; end: string; break_minutes: number; work_center_ids: number[] };
+type Shift = { code: string; name: string; start: string; end: string; break_minutes: number; work_center_ids: number[]; breaks?: { start: string; end: string }[]; breaksText?: string };
 type Center = { id: number; code: string; name: string };
 type Andon = { id: number; kind: string; note: string | null; called_at: string; accepted_at: string | null; done_at: string | null; station_code: string; station_name: string; work_center_code: string | null; worker_name: string | null;
   accepted_by_name: string | null; done_by_name: string | null; wait_minutes: number };
@@ -280,12 +280,16 @@ function StationDialog({ row, onClose, onDone }: { row: Station | null; onClose:
 
 function WorkersTab() {
   const [rows, load] = useLoad<Worker[]>('/shopfloor/workers');
+  const [st, loadSt] = useLoad<{ station_login: 'pin' | 'badge' }>('/shopfloor/settings');
+  async function mode(m: string) {
+    try { await put('/shopfloor/login-mode', { mode: m }); toast(m === 'badge' ? 'Trạm đăng nhập bằng quét thẻ.' : 'Trạm đăng nhập bằng mã nhân viên và PIN.'); void loadSt(); } catch (e) { toast(errorText(e), 'error'); }
+  }
   const [sel, setSel] = useState<Worker | null>(null);
   const [editing, setEditing] = useState<Worker | 'new' | null>(null);
   const canEdit = can('cat.edit');
   const cols = useMemo<Column<Worker>[]>(() => [
     { key: 'code', title: 'Mã nhân viên', width: 110 }, { key: 'name', title: 'Họ tên', width: 200 }, { key: 'team', title: 'Tổ', width: 120 },
-    { key: 'has_pin', title: 'Đã có PIN', width: 80, value: (r) => (r.has_pin ? '✓' : '') }, { key: 'locked', title: 'Đang khoá', width: 80, value: (r) => (r.locked ? 'khoá' : '') },
+    { key: 'badge_no', title: 'Mã thẻ', width: 110 }, { key: 'has_pin', title: 'Đã có PIN', width: 80, value: (r) => (r.has_pin ? '✓' : '') }, { key: 'locked', title: 'Đang khoá', width: 80, value: (r) => (r.locked ? 'khoá' : '') },
     { key: 'station_code', title: 'Đang ở trạm', width: 100 }, { key: 'is_active', title: 'Đang làm', width: 80, value: (r) => (r.is_active ? '✓' : '') },
   ], []);
   async function importFile(f: File) {
@@ -309,8 +313,11 @@ function WorkersTab() {
         <span className="toolbar-sep" />
         <label className={'btn' + (canEdit ? '' : ' disabled')} data-testid="sf-wk-import"><FileUp size={14} /> Nhập Excel
           <input type="file" accept=".xlsx" hidden disabled={!canEdit} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} /></label>
+        <span className="grow" />
+        <label className="tb-field">Đăng nhập ở trạm <select className="inp tb-select" value={st?.station_login ?? 'pin'} disabled={!can('sys.admin')} onChange={(e) => void mode(e.target.value)} data-testid="sf-login-mode">
+          <option value="pin">Mã nhân viên + PIN</option><option value="badge">Quét thẻ</option></select></label>
       </div>
-      <div className="muted small pad">Tệp Excel có cột Mã nhân viên, Họ tên, Tổ, PIN (PIN tuỳ chọn; xoá tệp sau khi nhập). Kéo từ phần mềm nhân sự ở Sản lượng công nhân, thẻ Kết nối HRM. Công nhân đăng nhập ở trạm bằng mã nhân viên và PIN 4–6 số. Sai PIN 5 lần thì khoá 5 phút; đặt lại PIN để mở khoá. Báo cho công nhân biết hệ thống ghi giờ bắt đầu, kết thúc và sản lượng của họ.</div>
+      <div className="muted small pad">Tệp Excel có cột Mã nhân viên, Họ tên, Tổ, PIN, Mã thẻ (PIN, mã thẻ tuỳ chọn; xoá tệp sau khi nhập). Quét thẻ: công nhân chỉ đưa thẻ vào máy đọc (hoặc quét mã trên thẻ bằng camera), không nhập PIN — thẻ phải do từng người giữ. Kéo từ phần mềm nhân sự ở Sản lượng công nhân, thẻ Kết nối HRM. Công nhân đăng nhập ở trạm bằng mã nhân viên và PIN 4–6 số. Sai PIN 5 lần thì khoá 5 phút; đặt lại PIN để mở khoá. Báo cho công nhân biết hệ thống ghi giờ bắt đầu, kết thúc và sản lượng của họ.</div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => canEdit && setEditing(r)}
         storageKey="costing/shopfloor/workers" exportName="Cong nhan" emptyText="Chưa có công nhân" />
       {editing && <WorkerDialog row={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); setSel(null); void load(); }} />}
@@ -319,10 +326,10 @@ function WorkersTab() {
 }
 
 function WorkerDialog({ row, onClose, onDone }: { row: Worker | null; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ code: row?.code ?? '', name: row?.name ?? '', team: row?.team ?? '', pin: '', is_active: row?.is_active ?? true });
+  const [f, setF] = useState({ code: row?.code ?? '', name: row?.name ?? '', team: row?.team ?? '', pin: '', is_active: row?.is_active ?? true, badge_no: row?.badge_no ?? '' });
   const [err, setErr] = useState('');
   async function save() {
-    const body = { ...f, team: f.team || null, pin: f.pin || null };
+    const body = { ...f, team: f.team || null, pin: f.pin || null, badge_no: f.badge_no.trim() || null };
     try { if (row) await put(`/shopfloor/workers/${row.id}`, body); else await post('/shopfloor/workers', body); toast('Đã lưu công nhân.'); onDone(); } catch (e) { setErr(errorText(e)); }
   }
   return (
@@ -334,6 +341,7 @@ function WorkerDialog({ row, onClose, onDone }: { row: Worker | null; onClose: (
         <label className="fld"><span>Tổ</span><input className="inp" value={f.team} maxLength={100} onChange={(e) => setF({ ...f, team: e.target.value })} /></label>
         <label className="fld"><span>{row?.has_pin ? 'PIN mới (để trống giữ PIN cũ)' : 'PIN 4–6 số'}</span><input className="inp" type="password" inputMode="numeric" autoComplete="new-password" value={f.pin} maxLength={6}
           onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, '') })} data-testid="sf-wk-pin" /></label>
+        <label className="fld"><span>Mã thẻ</span><input className="inp" value={f.badge_no} maxLength={64} onChange={(e) => setF({ ...f, badge_no: e.target.value })} data-testid="sf-wk-badge" /></label>
         <label className="fld-check"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Đang làm</label>
       </div>
       <p className="muted small">Mã nhân viên nên trùng mã ở phần mềm nhân sự để sau này chuyển sản lượng, giờ công tính lương sản phẩm.</p>
@@ -394,12 +402,13 @@ function ShiftsTab() {
   const [rows, setRows] = useState<Shift[]>([]);
   const [centers, setCenters] = useState<Center[]>([]);
   const [err, setErr] = useState('');
-  useEffect(() => { if (saved) setRows(saved); }, [saved]);
+  useEffect(() => { if (saved) setRows(saved.map((r) => ({ ...r, breaksText: (r.breaks ?? []).map((b) => `${b.start}-${b.end}`).join(', ') }))); }, [saved]);
   useEffect(() => { get<Center[]>('/work-centers').then(setCenters, () => undefined); }, []);
   const canEdit = can('cat.edit');
   const set = (i: number, p: Partial<Shift>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
   async function save() {
-    try { await put('/shopfloor/shifts', { shifts: rows }); toast('Đã lưu ca làm việc.'); setErr(''); void load(); } catch (e) { setErr(errorText(e)); }
+    const shifts = rows.map(({ breaksText, ...r }) => ({ ...r, breaks: (breaksText ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => { const [start, end] = x.split('-').map((y) => y.trim()); return { start, end }; }) }));
+    try { await put('/shopfloor/shifts', { shifts }); toast('Đã lưu ca làm việc.'); setErr(''); void load(); } catch (e) { setErr(errorText(e)); }
   }
   return (
     <div className="pad" style={{ overflow: 'auto' }}>
@@ -408,16 +417,17 @@ function ShiftsTab() {
         <button className="btn btn-primary" disabled={!canEdit} onClick={() => void save()} data-testid="sf-sh-save">Lưu</button>
         {err && <span className="form-error" data-testid="sf-sh-err">{err}</span>}
       </div>
-      <p className="muted small">Ca là thời gian có kế hoạch để tính OEE: giờ ca trừ nghỉ giữa ca, trừ dừng có kế hoạch, chỉ tính ngày làm việc theo lịch của trung tâm. Ca qua nửa đêm (22:00–06:00) tính cho ngày bắt đầu. Trung tâm không gắn ca nào thì OEE chỉ nêu hiệu suất và chất lượng.</p>
+      <p className="muted small">Ca là thời gian có kế hoạch để tính OEE: giờ ca trừ nghỉ giữa ca, trừ dừng có kế hoạch, chỉ tính ngày làm việc theo lịch của trung tâm. Ca qua nửa đêm (22:00–06:00) tính cho ngày bắt đầu. Khai giờ nghỉ cụ thể thì trừ đúng khoảng đó; chỉ khai số phút thì chia đều theo độ dài ca. Trung tâm không gắn ca nào thì OEE chỉ nêu hiệu suất và chất lượng.</p>
       <table className="lines-table" data-testid="sf-shifts">
-        <thead><tr><th>Mã</th><th>Tên ca</th><th>Bắt đầu</th><th>Kết thúc</th><th>Nghỉ (phút)</th><th>Trung tâm áp dụng</th><th /></tr></thead>
+        <thead><tr><th>Mã</th><th>Tên ca</th><th>Bắt đầu</th><th>Kết thúc</th><th>Nghỉ (phút)</th><th title="Giờ nghỉ cụ thể, ví dụ 10:00-10:15, 12:00-12:30; khai thì số phút nghỉ tính theo tổng các khoảng">Giờ nghỉ</th><th>Trung tâm áp dụng</th><th /></tr></thead>
         <tbody>{rows.map((r, i) => (
           <tr key={i}>
             <td><input className="inp" style={{ width: 70 }} value={r.code} onChange={(e) => set(i, { code: e.target.value })} /></td>
             <td><input className="inp" style={{ width: 140 }} value={r.name} onChange={(e) => set(i, { name: e.target.value })} /></td>
             <td><input className="inp" type="time" value={r.start} onChange={(e) => set(i, { start: e.target.value })} /></td>
             <td><input className="inp" type="time" value={r.end} onChange={(e) => set(i, { end: e.target.value })} /></td>
-            <td><input className="inp" style={{ width: 70 }} type="number" min={0} value={r.break_minutes} onChange={(e) => set(i, { break_minutes: Number(e.target.value) || 0 })} /></td>
+            <td><input className="inp" style={{ width: 70 }} type="number" min={0} disabled={!!r.breaksText?.trim()} value={r.break_minutes} onChange={(e) => set(i, { break_minutes: Number(e.target.value) || 0 })} /></td>
+            <td><input className="inp" style={{ width: 190 }} placeholder="10:00-10:15, 12:00-12:30" value={r.breaksText ?? ''} onChange={(e) => set(i, { breaksText: e.target.value })} data-testid={`sf-sh-breaks-${i}`} /></td>
             <td>{centers.map((c) => <label key={c.id} className="chk" style={{ marginRight: 8 }}><input type="checkbox" checked={r.work_center_ids.includes(c.id)}
               onChange={() => set(i, { work_center_ids: r.work_center_ids.includes(c.id) ? r.work_center_ids.filter((x) => x !== c.id) : [...r.work_center_ids, c.id] })} /> {c.code}</label>)}</td>
             <td><button className="btn btn-sm" disabled={!canEdit} onClick={() => setRows(rows.filter((_, j) => j !== i))}><Trash2 size={13} /></button></td>
@@ -470,6 +480,7 @@ function ToolsTab() {
         <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditMold('new')} data-testid="sf-mold-new"><Plus size={14} /> Khai khuôn</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={() => sel && setEditMold(sel)}><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={() => void removeMold()}><Trash2 size={14} /> Bỏ khai</button>
+        <button className="btn" disabled={!molds?.length} onClick={() => openPdf(`/shopfloor/tools/labels.pdf${sel ? `?ids=${sel.id}` : ''}`, 'NhanKhuon.pdf').catch((e) => toast(errorText(e), 'error'))} data-testid="sf-mold-labels" title="In nhãn mã QR dán lên khuôn (khuôn đang chọn, hoặc tất cả)"><QrCode size={14} /> In nhãn</button>
       </div>
       <div className="muted small pad">Khuôn là tài sản hoặc công cụ dụng cụ đã có ở phân hệ Tài sản. Số lần dập = số làm / số sản phẩm mỗi lần dập, đếm theo báo cáo ở trạm có lắp khuôn. Gắn khuôn vào công đoạn ở quy trình công nghệ (Công đoạn & năng lực).</div>
       <div style={{ height: 260 }}><DataGrid rows={molds ?? []} columns={cols} rowKey={(r) => r.id} loading={!molds} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => canEdit && setEditMold(r)}

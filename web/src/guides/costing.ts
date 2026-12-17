@@ -207,7 +207,7 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 6. Hàng cần làm lại làm xong: chọn công đoạn, bấm Báo cáo làm lại. Ghi số làm lại đạt, vẫn hỏng, giờ ở công đoạn này và các công đoạn trước phải làm lại.
 
 # Điều hành xưởng
-- Bật [[costing/shopfloor|điều hành xưởng]] thì quy trình có thêm cột Mã CĐ lương (trùng mã công đoạn tính lương sản phẩm ở phần mềm nhân sự) và cột Khuôn (trạm phải lắp một trong các khuôn này mới bắt đầu được). Khai khuôn ở [[costing/shopfloor]], thẻ Khuôn, chỉ số máy.
+- Bật [[costing/shopfloor|điều hành xưởng]] thì quy trình có thêm cột Mã CĐ lương (trùng mã công đoạn tính lương sản phẩm ở phần mềm nhân sự), cột Khuôn (trạm phải lắp một trong các khuôn này mới bắt đầu được, báo cáo ở văn phòng phải chọn khuôn) và cột Dừng quá (giây) (ngưỡng tự ghi dừng máy riêng cho sản phẩm này; trống = ngưỡng của máy). Khai khuôn ở [[costing/shopfloor]], thẻ Khuôn, chỉ số máy.
 
 # Kiểm tại công đoạn
 - Thẻ Quy trình công nghệ, cột Phải kiểm: chọn Có, chỉ đếm số hoặc Có kèm kế hoạch kiểm. Công đoạn cuối không đặt được.
@@ -371,13 +371,13 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Báo cho người lao động biết hệ thống ghi giờ bắt đầu, kết thúc và sản lượng của từng người trước khi dùng.
 
 # Khai báo
-1. Thẻ Công nhân: bấm Thêm công nhân, nhập Mã nhân viên (nên trùng mã ở phần mềm nhân sự), Họ tên, Tổ, PIN 4–6 số.
+1. Thẻ Công nhân: bấm Thêm công nhân, nhập Mã nhân viên (nên trùng mã ở phần mềm nhân sự), Họ tên, Tổ, PIN 4–6 số, Mã thẻ (nếu dùng thẻ). Ô Đăng nhập ở trạm: Mã nhân viên + PIN, hoặc Quét thẻ (chỉ đưa thẻ vào máy đọc hay quét mã trên thẻ bằng camera, không hỏi PIN; mỗi người giữ thẻ của mình).
 2. Thẻ Lý do dừng: khai các lý do dừng máy. Đánh dấu Dừng có kế hoạch cho họp đầu ca, bảo trì định kỳ, không có đơn. Đánh dấu Gọi bảo trì cho hỏng máy.
-3. Thẻ Ca làm việc: bấm Thêm ca, nhập giờ bắt đầu, kết thúc, phút nghỉ, chọn trung tâm áp dụng, bấm Lưu.
+3. Thẻ Ca làm việc: bấm Thêm ca, nhập giờ bắt đầu, kết thúc, giờ nghỉ cụ thể (ví dụ 10:00-10:15, 12:00-12:30) hoặc chỉ số phút nghỉ, chọn trung tâm áp dụng, bấm Lưu.
 4. Thẻ Trạm (quản trị): bấm Thêm trạm, chọn Loại Trạm tại máy, Trung tâm công việc, Máy. Lưu xong hộp Mã trạm hiện mã và đường dẫn gắn trạm, chỉ một lần. Mở đường dẫn đó trên máy tính bảng. Loại Màn hình tổng xưởng dùng cho TV, chỉ xem.
 
 # Ở xưởng
-1. Công nhân bấm Đăng nhập, nhập mã và PIN. Nhiều người cùng làm một máy thì cùng đăng nhập.
+1. Công nhân bấm Đăng nhập, nhập mã và PIN (hoặc quét thẻ nếu đơn vị chọn quét thẻ). Nhiều người cùng làm một máy thì cùng đăng nhập.
 2. Chọn việc trong danh sách hoặc bấm Quét phiếu (phiếu in ở [[costing/production-orders]], nút In phiếu công đoạn), máy bắt đầu tính giờ.
 3. Công đoạn cần khuôn: bấm Lắp khuôn, quét mã khuôn. Đang làm thì bấm Nạp vật tư, quét số lô trên nhãn để biết lô nào vào máy nào.
 4. Bấm Tạm dừng, Tiếp tục khi cần. Xong bấm Kết thúc, báo số, nhập số Đạt, Hỏng, Cần làm lại và lý do hỏng.
@@ -390,7 +390,7 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Gọi hỗ trợ: chọn lời gọi, bấm Nhận rồi Đã xử lý xong. Lời gọi chờ quá 10 phút hiện ở việc cần làm.
 - Dừng máy: bấm Sửa lý do để sửa, bắt buộc ghi lý do sửa. Cột Ghi bởi cho biết trạm bấm hay máy tự ghi. Chọn lần dừng của trạm có máy, bấm Lập lệnh bảo trì: phần mềm lập lệnh bảo trì thường xuyên cho máy, ghi sẵn thời gian dừng, gắn với lần dừng; ghi chi phí và hoàn thành ở [[assets/maintenance]].
 - Công nhân: bấm Nhập Excel (cột Mã nhân viên, Họ tên, Tổ, PIN) hoặc kéo từ phần mềm nhân sự ở [[costing/worker-output]], thẻ Kết nối HRM.
-- Khuôn, chỉ số máy: bấm Khai khuôn, chọn tài sản hoặc công cụ, nhập Sản phẩm mỗi lần dập, Tuổi thọ. Số lần dập = số làm / sản phẩm mỗi lần dập. Phần dưới khai chỉ số máy tự lấy từ xưởng: chọn máy hoặc khuôn, Đơn vị đo (trùng đơn vị ở kế hoạch bảo trì theo chỉ số), Lấy từ giờ chạy, số sản phẩm hoặc số lần dập, Ngày mốc, Chỉ số mốc.
+- Khuôn, chỉ số máy: bấm Khai khuôn, chọn tài sản hoặc công cụ, nhập Sản phẩm mỗi lần dập, Tuổi thọ. Bấm In nhãn để in mã QR (KH:mã khuôn) dán lên khuôn, quét khi lắp. Số lần dập = số làm / sản phẩm mỗi lần dập. Phần dưới khai chỉ số máy tự lấy từ xưởng: chọn máy hoặc khuôn, Đơn vị đo (trùng đơn vị ở kế hoạch bảo trì theo chỉ số), Lấy từ giờ chạy, số sản phẩm hoặc số lần dập, Ngày mốc, Chỉ số mốc.
 - Kết nối máy (quản trị): bấm Thêm bộ thu, ghi lại mã bộ thu (chỉ hiện một lần) để bộ phận tin học cài chương trình thu số liệu ở xưởng. Bấm Gắn máy: chọn trạm, bộ thu, giao thức Modbus TCP, OPC UA hoặc MQTT, địa chỉ máy, địa chỉ bộ đếm và tín hiệu chạy (lấy từ tài liệu máy hoặc người lập trình PLC), Bộ đếm tụt xuống (Quay vòng qua giá trị lớn nhất, hoặc Chỉ cộng phần tăng khi máy reset bộ đếm), Sản phẩm mỗi lần đếm, Tự ghi dừng máy khi dừng quá bao nhiêu giây (mặc định 180), Báo mất tín hiệu sau bao nhiêu giây không có số liệu. Bảng dưới nêu trạng thái từng máy, số đếm hôm nay, lỗi bộ thu báo; chọn máy để xem số đếm theo giờ.
 - OPC UA mặc định SignAndEncrypt, Basic256Sha256. Chọn bộ thu để thấy dấu vân tay chứng thư của bộ thu (đưa người quản trị máy để máy tin cậy) và chứng thư máy chủ chờ tin cậy: đối chiếu dấu vân tay rồi bấm Tin cậy. Ô Giữ số liệu máy: số ngày giữ số đếm theo phút; để trống thì giữ hết.
 - Truy xuất tại máy: chọn Lô thành phẩm hoặc Lô vật tư, nhập số lô, bấm Truy xuất: ra trạm, máy, khuôn, người làm, lô vật tư đã nạp.
@@ -401,9 +401,9 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Ngày báo cáo là ngày kết thúc theo giờ Việt Nam.
 - Số làm, số lỗi của từng người chia theo giờ có mặt; xem, sửa, xác nhận ở [[costing/worker-output]].
 - Số máy đếm của lượt làm = số cộng dồn của bộ thu lúc kết thúc trừ số lúc bắt đầu, nhân Sản phẩm mỗi lần đếm; sai lệch tối đa một chu kỳ gửi của bộ thu ở mỗi đầu. Số lưu lại để đối chiếu với số công nhân báo. Số đếm theo phút dùng cho báo cáo theo giờ; bộ thu gửi lại phút cũ thì thay số, không cộng hai lần.
-- Chỉ tiêu ca = thời gian có kế hoạch đã trôi trong ca (đã trừ phần nghỉ giữa ca chia đều theo độ dài ca và lần dừng có kế hoạch) chia thời gian chuẩn một sản phẩm của công đoạn đang làm. Đạt = số đạt của các lượt kết thúc trong ca.
+- Chỉ tiêu ca = thời gian có kế hoạch đã trôi trong ca (đã trừ giờ nghỉ — đúng giờ đã khai, hoặc chia đều nếu chỉ khai số phút — và lần dừng có kế hoạch) chia thời gian chuẩn một sản phẩm của công đoạn đang làm. Đạt = số đạt của các lượt kết thúc trong ca.
 - Mất tín hiệu (không có số liệu quá thời gian khai) là trạng thái riêng, không ghi thành dừng máy; hiện ở việc cần làm.
-- Dừng ngắn hơn ngưỡng là dừng vặt: không thành lần dừng máy, làm giảm hiệu suất ở [[costing/oee]].
+- Dừng ngắn hơn ngưỡng là dừng vặt: không thành lần dừng máy, làm giảm hiệu suất ở [[costing/oee]]. Ngưỡng khai riêng cho sản phẩm ở cột Dừng quá (giây) của quy trình công nghệ; trống thì dùng ngưỡng của máy.
 - Chỉ số máy tự động = chỉ số mốc + cộng dồn giờ máy, số làm hoặc số lần dập của báo cáo công đoạn sau ngày mốc; xoá báo cáo thì chỉ số tự tính lại.
 
 # Phần mềm tự kiểm tra

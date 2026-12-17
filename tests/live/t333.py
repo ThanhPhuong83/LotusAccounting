@@ -121,8 +121,8 @@ if step == "run":
     st["cid"] = cid; save(); H["X-Company-Id"] = str(cid)
     k1 = call("POST", "/warehouses", {"code": "K1", "name": "Kho chính", "address": None, "is_active": True})["id"]
     IT = lambda code, name, typ, lot=False: call("POST", "/items", {"code": code, "name": name, "unit": "Cái" if typ == "finished" else "m", "item_type": typ, "vat_rate": 8, "is_active": True, "cost_method": "average", "purchase_price": 0, "track_lot": lot})["id"]
-    ghe = IT("GHE", "Ghế", "finished", True); vai = IT("VAI", "Vải", "material", True)
-    sql(f"insert into item_openings(company_id, item_id, warehouse_id, quantity, value, lot_no) values ({cid}, {vai}, {k1}, 100, 1000000, 'LOT-A'), ({cid}, {vai}, {k1}, 50, 500000, 'LOT-B')")
+    ghe = IT("GHE", "Ghế", "finished", True); vai = IT("VAI", "Vải", "material", True); chi = IT("CHI", "Chỉ may", "material", True)
+    sql(f"insert into item_openings(company_id, item_id, warehouse_id, quantity, value, lot_no) values ({cid}, {vai}, {k1}, 100, 1000000, 'LOT-A'), ({cid}, {vai}, {k1}, 50, 500000, 'LOT-B'), ({cid}, {chi}, {k1}, 20, 200000, 'LOT-A')")
     may = call("POST", "/assets", asset("MAY01", "Máy cắt 01"))["id"]; khuon = call("POST", "/assets", asset("KHUON1", "Khuôn ghế", "tool"))["id"]; ts2 = call("POST", "/assets", asset("TS2", "Máy khác"))["id"]
     cat = call("POST", "/work-centers", {"code": "CAT", "name": "Tổ cắt", "units": 1, "hours_per_shift": 8, "shifts": 1, "efficiency": 100, "work_days": "1111111", "queue_days": 0, "labor_rate": 0, "machine_rate": 0,
                                          "overhead_rate": 0, "note": None, "is_active": True, "asset_ids": [may], "exceptions": []})["id"]
@@ -164,7 +164,9 @@ if step == "run":
     check([t["code"] for t in call("GET", "/station/me", h=tc)["tools"]] == ["KHUON1"], "quét mã khuôn: khuôn đang lắp ở trạm")
     key = U(); call("POST", "/station/runs", {"client_id": key, "operation_id": op10, "at": AT(-3)}, h=tc)
     LD = lambda code, e=200, k=None, **x: call("POST", f"/station/runs/{key}/loads", {"client_id": k or U(), "code": code, "item_id": None, "quantity": None, "at": AT(-2.9)} | x, h=tc, expect=e)
-    LD("LOT-X", 404); lk = U(); r = LD("LOT-A", k=lk); LD("LOT-A", k=lk)
+    LD("LOT-X", 404); LD("LOT-A", 409)
+    cands = call("GET", f"/station/runs/{key}/lots?code=LOT-A", h=tc); check(sorted(x["item_code"] for x in cands) == ["CHI", "VAI"], "hai mặt hàng cùng số lô: trạm được hỏi chọn mặt hàng")
+    lk = U(); r = LD("LOT-A", k=lk, item_id=vai); LD("LOT-A", k=lk, item_id=vai)
     check((r["item_code"], r["issued"]) == ("VAI", False) and len(call("GET", "/station/me", h=tc)["loads"]) == 1, "nạp lô vải LOT-A (chưa xuất cho lệnh: có đánh dấu)")
     LG("NV2", "5678"); sql(f"update shopfloor_logins set login_at = '{AT(-1)}' where worker_id = {wk['NV2']['id']} and logout_at is null")
     f = call("POST", f"/station/runs/{key}/finish", {"client_id": U(), "at": AT(0), "good": 95, "scrap": 3, "rework": 2, "defects": [], "note": None}, h=tc)
@@ -224,7 +226,22 @@ if step == "run":
     call("POST", "/station/tools/KHUON1/remove", {"client_id": U(), "at": None}, h=tc); check(call("GET", "/station/me", h=tc)["tools"] == [], "tháo khuôn")
     call("POST", "/station/runs", {"client_id": U(), "operation_id": op10, "at": None}, h=tc, expect=400)
     call("DELETE", f"/shopfloor/tools/{khuon}", expect=409)
+    pdf = urllib.request.urlopen(urllib.request.Request(B + f"/shopfloor/tools/labels.pdf?ids={khuon}", headers=H)).read(); check(pdf[:4] == b"%PDF", "in nhãn QR cho khuôn")
+    # ---- Đăng nhập bằng thẻ
+    call("PUT", "/shopfloor/login-mode", {"mode": "badge"}, expect=400)
+    call("PUT", f"/shopfloor/workers/{wk['NV1']['id']}", {"code": "NV1", "name": "Công nhân Một", "team": "Tổ cắt", "pin": None, "is_active": True, "badge_no": "B-0001"})
+    call("PUT", f"/shopfloor/workers/{wk['NV2']['id']}", {"code": "NV2", "name": "Công nhân Hai", "team": "Tổ cắt", "pin": None, "is_active": True, "badge_no": "B-0001"}, expect=409)
+    call("PUT", "/shopfloor/login-mode", {"mode": "badge"}); check(call("GET", "/station/me", h=tc)["login_mode"] == "badge", "đơn vị chọn quét thẻ: trạm biết cách đăng nhập")
+    call("POST", "/station/login", {"code": None, "pin": None, "badge": "B-9999"}, h=tc, expect=401)
+    check(call("POST", "/station/login", {"code": None, "pin": None, "badge": "B-0001"}, h=tc)["name"] == "Công nhân Một", "quét thẻ: vào không cần PIN")
+    call("PUT", "/shopfloor/login-mode", {"mode": "pin"}); call("POST", "/station/login", {"code": "NV1", "pin": None, "badge": "B-0001"}, h=tc, expect=401)
     mo2 = call("POST", "/production-orders", {"code": None, "order_date": D(0), "due_date": D(10), "job_id": None, "warehouse_id": k1, "finished_warehouse_id": k1, "description": None, "lines": [{"item_id": ghe, "quantity": 10, "note": None}]})["id"]
+    op2 = call("GET", f"/production-orders/{mo2}")["operations"][0]["id"]
+    check([t["code"] for t in call("GET", f"/shopfloor/operations/{op2}/tools")] == ["KHUON1"], "khuôn dùng được cho công đoạn của lệnh")
+    RP = lambda tools, e=200: call("POST", f"/production-ops/{op2}/reports", {"date": D(0), "good": 4, "scrap": 0, "rework": 0, "defects": [], "asset_id": None, "tool_ids": tools, "machine_hours": None, "labor_hours": None,
+                                                                          "worker": None, "note": None, "lot_no": None, "expiry_date": None}, expect=e)
+    RP(None, 400); RP([khuon])
+    check(N(call("GET", "/shopfloor/tools")[0]["shots"]) == 52, "báo ở văn phòng phải chọn khuôn; 4 sản phẩm = 2 lần dập")
     if len(sys.argv) > 2 and sys.argv[2] == "ui": save(); print(f"UI cid={cid}|{s['token']}|{ghe}", flush=True); input(); srv.shutdown(); sys.exit(0)
     call("DELETE", f"/shopfloor/meters/{may}/" + urllib.parse.quote("giờ máy")); check(sql(f"select count(*) from asset_meter_readings where asset_id = {may} and source = 'auto'") == "0", "bỏ tự động: số đã ghi thành số ghi tay")
     call("POST", "/shopfloor/output/reopen", {"month": MONTH})

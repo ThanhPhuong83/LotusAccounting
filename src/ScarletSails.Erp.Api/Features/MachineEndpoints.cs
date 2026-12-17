@@ -356,7 +356,11 @@ public static class MachineEndpoints
             (d.Samples ?? []).Where(x => x.Odometer >= 0 && x.At <= now.AddMinutes(2) && x.At >= now.AddDays(-7)).Select(x => new { st = link.Station, At = x.At.ToUniversalTime(), Odometer = decimal.Round(x.Odometer, 3) }).ToList(), tx);
 
         var open = await conn.QuerySingleOrDefaultAsync<(int Id, string Source, DateTime Start)?>("select id, source, started_at from shopfloor_downtimes where station_id = @Station and ended_at is null", new { link.Station }, tx);
-        var (actions, stopSince, lastAt, last) = MachineRules.Apply(new MachineRules.State(link.StopSince, link.LastStateAt, open?.Source == "machine", open?.Source == "station"), states, link.MinStop, now);
+        // Ngưỡng dừng riêng của sản phẩm đang làm (khai ở công đoạn của quy trình), không có thì ngưỡng của máy.
+        var minStop = await conn.ExecuteScalarAsync<int?>("""
+            select ro.stop_seconds from shopfloor_runs r join routing_operations ro on ro.id = order_op_routing(r.operation_id) where r.station_id = @Station and r.status <> 'done'
+            """, new { link.Station }, tx) ?? link.MinStop;
+        var (actions, stopSince, lastAt, last) = MachineRules.Apply(new MachineRules.State(link.StopSince, link.LastStateAt, open?.Source == "machine", open?.Source == "station"), states, minStop, now);
         if (link.Auto)
             foreach (var a in actions)
                 switch (a)

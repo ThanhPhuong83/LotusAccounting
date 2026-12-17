@@ -38,3 +38,39 @@ public static partial class VoucherPrint
         return Pdf.Render(doc);
     }
 }
+
+/// <summary>Nhãn khuôn (280): mã QR "KH:mã" để quét khi lắp ở trạm, tên, số sản phẩm mỗi lần dập, tuổi thọ, số lần đã dập lúc in.</summary>
+public sealed record MoldLabel(string Code, byte[] Qr, string Name, decimal Cavities, decimal? Life, decimal Shots);
+
+public static partial class VoucherPrint
+{
+    public static byte[] MoldLabels(List<MoldLabel> labels)
+    {
+        var doc = Pdf.NewDocument("Nhãn khuôn");
+        var sec = Page(doc, 210, 297);
+        var t = sec.AddTable();
+        t.Borders.Width = 0.5;
+        foreach (var w in new[] { 30d, 65d, 30d, 65d }) t.AddColumn(Unit.FromMillimeter(w));
+        for (var i = 0; i < labels.Count; i += 2)
+        {
+            var r = t.AddRow();
+            r.Height = Unit.FromMillimeter(34);
+            for (var j = 0; j < 2 && i + j < labels.Count; j++)
+            {
+                var k = labels[i + j];
+                var img = r.Cells[j * 2].AddImage("base64:" + Convert.ToBase64String(k.Qr));
+                img.Width = Unit.FromMillimeter(28);
+                img.LockAspectRatio = true;
+                var c = r.Cells[j * 2 + 1];
+                var h = c.AddParagraph(k.Code);
+                h.Format.Font.Size = 14;
+                h.Format.Font.Bold = true;
+                c.AddParagraph(k.Name).Format.Font.Size = 10;
+                c.AddParagraph($"{Qty(k.Cavities)} sản phẩm / lần dập").Format.Font.Size = 9;
+                c.AddParagraph(k.Life is decimal l ? $"Tuổi thọ {Qty(l)} lần · đã dập {Qty(k.Shots)}" : $"Đã dập {Qty(k.Shots)} lần").Format.Font.Size = 9;
+                c.AddParagraph($"Quét KH:{k.Code} khi lắp").Format.Font.Size = 7;
+            }
+        }
+        return Pdf.Render(doc);
+    }
+}

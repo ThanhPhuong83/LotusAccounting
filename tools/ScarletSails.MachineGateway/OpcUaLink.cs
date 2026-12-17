@@ -13,7 +13,8 @@ namespace ScarletSails.MachineGateway;
 /// </summary>
 public sealed class OpcUaLink(int stationId, JsonObject cfg, string dataDir) : ILinkDriver
 {
-    private Session? _session;
+    private ISession? _session;
+    private static readonly ITelemetryContext Telemetry = DefaultTelemetry.Create(_ => { });
     private decimal _pending;
     private decimal? _lastTotal;
     private bool? _run;
@@ -87,10 +88,9 @@ public sealed class OpcUaLink(int stationId, JsonObject cfg, string dataDir) : I
                 TransportConfigurations = [],
                 TransportQuotas = new TransportQuotas { OperationTimeout = 15000 },
                 ClientConfiguration = new ClientConfiguration { DefaultSessionTimeout = 60000 },
-                TraceConfiguration = new TraceConfiguration(),
             };
-            await config.Validate(ApplicationType.Client);
-            var app = new ApplicationInstance { ApplicationName = config.ApplicationName, ApplicationType = ApplicationType.Client, ApplicationConfiguration = config };
+            await config.ValidateAsync(ApplicationType.Client);
+            var app = new ApplicationInstance(config, Telemetry) { ApplicationName = config.ApplicationName, ApplicationType = ApplicationType.Client };
             await app.CheckApplicationInstanceCertificatesAsync(false);
             return _app = config;
         }
@@ -127,11 +127,9 @@ public sealed class OpcUaLink(int stationId, JsonObject cfg, string dataDir) : I
         var mode = (string?)cfg["security_mode"] ?? "None";
         var policy = (string?)cfg["security_policy"] ?? "None";
         // Chọn đúng điểm cuối theo chế độ bảo mật đã khai (không tự hạ xuống None).
-        var endpoints = await Task.Run(() =>
-        {
-            using var client = DiscoveryClient.Create(new Uri(url), EndpointConfiguration.Create(app));
-            return client.GetEndpoints(null);
-        }, ct);
+        EndpointDescriptionCollection endpoints;
+        using (var client = await DiscoveryClient.CreateAsync(new Uri(url), EndpointConfiguration.Create(app), Telemetry, DiagnosticsMasks.None, ct))
+            endpoints = await client.GetEndpointsAsync(null, ct);
         var wantMode = mode switch { "Sign" => MessageSecurityMode.Sign, "SignAndEncrypt" => MessageSecurityMode.SignAndEncrypt, _ => MessageSecurityMode.None };
         var wantPolicy = policy == "None" ? SecurityPolicies.None : SecurityPolicies.GetUri(policy) ?? throw new InvalidOperationException($"Chính sách bảo mật {policy} không có.");
         var ep = endpoints.FirstOrDefault(e => e.SecurityMode == wantMode && e.SecurityPolicyUri == wantPolicy)
@@ -141,7 +139,7 @@ public sealed class OpcUaLink(int stationId, JsonObject cfg, string dataDir) : I
         var identity = (string?)cfg["username"] is string u
             ? new UserIdentity(u, System.Text.Encoding.UTF8.GetBytes((string?)cfg["password_env"] is string env ? Environment.GetEnvironmentVariable(env) ?? "" : ""))
             : new UserIdentity(new AnonymousIdentityToken());
-        var session = await Session.Create(app, new ConfiguredEndpoint(null, ep, EndpointConfiguration.Create(app)), false, $"erp-gw-{StationId}", 60000, identity, null, ct);
+        var session = await new DefaultSessionFactory(Telemetry).CreateAsync(app, new ConfiguredEndpoint(null, ep, EndpointConfiguration.Create(app)), false, $"erp-gw-{StationId}", 60000, identity, null, ct);
         var sub = new Subscription(session.DefaultSubscription) { PublishingInterval = (int?)cfg["publishing_ms"] ?? 1000, KeepAliveCount = 5, LifetimeCount = 60 };
         MonitoredItem Item(string node, Action<DataValue> on)
         {

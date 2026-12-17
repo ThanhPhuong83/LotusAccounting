@@ -218,7 +218,8 @@ if step == "run":
     WC = lambda c: call("POST", "/work-centers", {"code": c, "name": "Tổ " + c, "units": 1, "hours_per_shift": 8, "shifts": 1, "efficiency": 100, "work_days": "1111111", "queue_days": 0, "labor_rate": 0, "machine_rate": 0,
                                                   "overhead_rate": 0, "note": None, "is_active": True, "asset_ids": [], "exceptions": []})["id"]
     cat, may = WC("CAT"), WC("MAY")
-    call("PUT", f"/routings/{ghe}", {"operations": [{"seq": s, "name": n, "work_center_id": w, "setup_hours": 0, "run_hours": 0.001, "crew": 1, "machines": 1, "move_days": 0, "note": None, "alternatives": []} for s, n, w in ((10, "Cắt", cat), (20, "May", may))]})
+    call("PUT", f"/routings/{ghe}", {"operations": [{"seq": s, "name": n, "work_center_id": w, "setup_hours": 0, "run_hours": 0.001, "crew": 1, "machines": 1, "move_days": 0, "note": None, "alternatives": [], "stop_seconds": st_} for s, n, w, st_ in ((10, "Cắt", cat, 3), (20, "May", may, None))]})
+    check(call("GET", f"/routings/{ghe}")[0]["stop_seconds"] == 3, "ngưỡng dừng riêng của sản phẩm ở công đoạn cắt: 3 giây")
     mo = call("POST", "/production-orders", {"code": None, "order_date": D(-1), "due_date": D(10), "job_id": None, "warehouse_id": k1, "finished_warehouse_id": k1, "description": None, "lines": [{"item_id": ghe, "quantity": 1000, "note": None}]})["id"]
     op10 = {o["seq"]: o["id"] for o in call("GET", f"/production-orders/{mo}")["operations"]}[10]
     call("PUT", "/shopfloor/settings", {"enabled": True})
@@ -244,7 +245,7 @@ if step == "run":
     L(s_cat["id"], "opcua", MB, 400); L(s_cat["id"], "modbus", {"port": 502}, 400); L(s_cat["id"], "modbus", {"host": "1.2.3.4", "counter": {"address": 70000}}, 400); L(s_tv["id"], "modbus", MB, 400)
     MQ = {"host": "127.0.0.1", "port": 18830, "counter_topic": "may/count", "counter_mode": "total", "counter_field": "count", "run_topic": "may/state", "run_values": ["RUN"]}
     L(s_may["id"], "mqtt", MQ | {"password": "bi-mat"}, 400); L(s_may["id"], "mqtt", MQ | {"username": "gw", "password_env": "MQTT PASS"}, 400)
-    L(s_cat["id"], "modbus", MB, units_per_count=2); L(s_may["id"], "mqtt", MQ | {"username": "gw", "password_env": "MQTT_PASS"})
+    L(s_cat["id"], "modbus", MB, units_per_count=2, min_stop_seconds=600); L(s_may["id"], "mqtt", MQ | {"username": "gw", "password_env": "MQTT_PASS"})
     OU = {"endpoint_url": "opc.tcp://127.0.0.1:48400/t334", "security_mode": "None", "counter_node": "ns=2;s=M3.Counter", "run_node": "ns=2;s=M3.Running", "sampling_ms": 200, "publishing_ms": 500}
     L(s_dan["id"], "opcua", OU | {"endpoint_url": "http://x"}, 400); L(s_dan["id"], "opcua", OU | {"counter_node": "M3.Counter"}, 400)
     L(s_dan["id"], "opcua", OU | {"security_mode": "SignAndEncrypt", "security_policy": "None"}, 400); L(s_dan["id"], "opcua", OU | {"auto_accept_server_cert": True}, 400)
@@ -274,7 +275,7 @@ if step == "run":
     wait(lambda: N((call("GET", "/station/me", h=tc)["machine"] or {}).get("qty_run")) >= 120, "trạm thấy số máy đếm 60 × 2 = 120")
     m = call("GET", "/station/me", h=tc)["machine"]; check(m["online"] and m["state"] == "run", "trạm: máy đang chạy, đang kết nối")
     PLC["run"] = 0
-    me = wait(lambda: (lambda x: x if x["downtime"] else None)(call("GET", "/station/me", h=tc)), "máy dừng quá 3 giây: tự ghi dừng máy")
+    me = wait(lambda: (lambda x: x if x["downtime"] else None)(call("GET", "/station/me", h=tc)), "máy dừng quá 3 giây (ngưỡng của sản phẩm, máy khai 600 giây): tự ghi dừng máy")
     check(me["run"]["paused"] is True and sql(f"select source from shopfloor_downtimes where station_id = {s_cat['id']} and ended_at is null") == "machine", "lần dừng do máy ghi, lượt làm tạm dừng theo")
     PLC["run"] = 1
     for _ in range(4): PLC["count"] += 5; time.sleep(0.5)

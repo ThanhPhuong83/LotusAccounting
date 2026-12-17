@@ -12,7 +12,7 @@ public sealed record WorkCenterInput(string? Code, string? Name, int Units, deci
 /// <summary>Trung tâm làm thay của công đoạn (269), giờ máy riêng.</summary>
 public sealed record RoutingAltInput(int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew = 1, int Machines = 1);
 public sealed record RoutingOpInput(int Seq, string? Name, int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew, int Machines, int MoveDays,
-    string? Note, List<RoutingAltInput>? Alternatives = null, bool QcRequired = false, int? QcPlanId = null, string? PayCode = null, List<int>? ToolIds = null);
+    string? Note, List<RoutingAltInput>? Alternatives = null, bool QcRequired = false, int? QcPlanId = null, string? PayCode = null, List<int>? ToolIds = null, int? StopSeconds = null);
 public sealed record RoutingInput(List<RoutingOpInput>? Operations);
 public sealed record OrderOpInput(int? Id, int LineId, int Seq, string? Name, int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew, int Machines,
     int MoveDays, string? Note, bool QcRequired = false, int? QcPlanId = null);
@@ -243,7 +243,7 @@ public static class RoutingEndpoints
             await using var conn = await db.OpenAsync();
             var rows = (await conn.QueryAsync("""
                 select r.seq, r.name, r.work_center_id, w.code as work_center_code, w.name as work_center_name, r.setup_hours, r.run_hours, r.crew, r.machines,
-                       r.move_days, r.note, r.qc_required, r.qc_plan_id, r.pay_code,
+                       r.move_days, r.note, r.qc_required, r.qc_plan_id, r.pay_code, r.stop_seconds,
                        coalesce((select array_agg(t.asset_id order by t.asset_id) from routing_operation_tools t where t.routing_operation_id = r.id), '{}') as tool_ids,
                        (select coalesce(json_agg(json_build_object('work_center_id', a.work_center_id, 'setup_hours', a.setup_hours, 'run_hours', a.run_hours, 'crew', a.crew, 'machines', a.machines) order by aw.code), '[]'::json)::text
                         from routing_operation_alternatives a join work_centers aw on aw.id = a.work_center_id where a.routing_operation_id = r.id) as alternatives
@@ -286,10 +286,10 @@ public static class RoutingEndpoints
                     throw new ErpException($"Công đoạn {o.Seq}: trung tâm làm thay phải khác trung tâm chính và không trùng nhau.");
                 await ValidateOpsAsync(conn, tx, companyId, alts.Select((a, n) => (n + 1, (string?)o.Name, a.WorkCenterId, a.SetupHours, a.RunHours, a.Crew, a.Machines, 0)).ToList(), true, $"Công đoạn {o.Seq}, làm thay, ");
                 var rid = await conn.ExecuteScalarAsync<int>("""
-                    insert into routing_operations(company_id, item_id, plant_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id, pay_code)
-                    values (@companyId, @itemId, @plantId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note, @QcRequired, @QcPlanId, @pay) returning id
+                    insert into routing_operations(company_id, item_id, plant_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id, pay_code, stop_seconds)
+                    values (@companyId, @itemId, @plantId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note, @QcRequired, @QcPlanId, @pay, @StopSeconds) returning id
                     """, new { companyId, itemId, plantId, o.Seq, name = o.Name!.Trim(), o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays,
-                        note = Clean(o.Note, 500, "Ghi chú công đoạn"), o.QcRequired, QcPlanId = o.QcRequired ? o.QcPlanId : null, pay = Clean(o.PayCode, 50, "Mã công đoạn lương") }, tx);
+                        note = Clean(o.Note, 500, "Ghi chú công đoạn"), o.QcRequired, QcPlanId = o.QcRequired ? o.QcPlanId : null, pay = Clean(o.PayCode, 50, "Mã công đoạn lương"), StopSeconds = o.StopSeconds is int ss ? (ss is >= 0 and <= 86400 ? ss : throw new ErpException($"Công đoạn {o.Seq}: ngưỡng dừng máy 0 đến 86.400 giây.")) : (int?)null }, tx);
                 await conn.ExecuteAsync("insert into routing_operation_tools(routing_operation_id, asset_id) values (@rid, @a)", (o.ToolIds ?? []).Distinct().Select(a => new { rid, a }).ToList(), tx);
                 await conn.ExecuteAsync("""
                     insert into routing_operation_alternatives(routing_operation_id, work_center_id, setup_hours, run_hours, crew, machines) values (@rid, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines)
@@ -607,6 +607,13 @@ public static class RoutingEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
+            // Công đoạn có khuôn khai ở quy trình (275): báo ở văn phòng cũng phải ghi khuôn đã dùng (khi bật điều hành xưởng), để đếm số lần dập.
+            if (!i.IsRework && await ShopfloorStore.OnAsync(conn, tx, companyId))
+            {
+                var allowed = (await conn.QueryAsync<(int Id, string Code)>("select f.id, f.code from routing_operation_tools t join fixed_assets f on f.id = t.asset_id where t.routing_operation_id = order_op_routing(@opId) order by f.code", new { opId }, tx)).ToList();
+                if (allowed.Count > 0 && (i.ToolIds is not { Count: > 0 } ids || !ids.All(x => allowed.Any(a => a.Id == x))))
+                    throw new ErpException($"Công đoạn dùng khuôn {string.Join(" hoặc ", allowed.Select(a => a.Code))}: chọn khuôn đã dùng.");
+            }
             var (rid, completionId, receipt, mh, lh) = await CreateReportAsync(conn, tx, trade, companyId, ctx.UserId(), opId, i);
             await tx.CommitAsync();
             if (receipt?.PendingRequestId is long rq) await ApprovalEndpoints.NotifyBatchAsync(db, companyId, [rq], logs.CreateLogger("Approval"));

@@ -1,4 +1,5 @@
 using Dapper;
+using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
@@ -44,6 +45,32 @@ public static class ShopfloorToolEndpoints
                 d["life_pct"] = r.mold_life is decimal l && l > 0 ? decimal.Round((decimal)r.shots * 100 / l, 1) : null;
             }
             return Results.Ok(rows);
+        }).RequirePerm(Perm.VoucherView);
+
+        // Khuôn dùng được cho một công đoạn của lệnh (theo quy trình); trống = công đoạn không cần khuôn.
+        g.MapGet("/operations/{opId:int}/tools", async (HttpContext ctx, Db db, int opId) =>
+        {
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                select f.id, f.code, f.name, f.mold_cavities from routing_operation_tools t join fixed_assets f on f.id = t.asset_id
+                join production_order_operations p on p.id = @opId join production_orders o on o.id = p.order_id and o.company_id = @c
+                where t.routing_operation_id = order_op_routing(@opId) order by f.code
+                """, new { opId, c = ctx.CompanyId() }));
+        }).RequirePerm(Perm.VoucherView);
+
+        // In nhãn mã QR cho khuôn (dán lên khuôn, quét khi lắp ở trạm).
+        g.MapGet("/tools/labels.pdf", async (HttpContext ctx, Db db, string? ids) =>
+        {
+            var list = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).Distinct().ToArray();
+            await using var conn = await db.OpenAsync();
+            var rows = (await conn.QueryAsync<(string Code, string Name, decimal Cav, decimal? Life, decimal Shots)>("""
+                select f.code, f.name, f.mold_cavities, f.mold_life, coalesce((select sum(x.shots) from production_report_tools x where x.asset_id = f.id), 0)
+                from fixed_assets f where f.company_id = @c and f.mold_cavities is not null and (cardinality(@list) = 0 or f.id = any(@list)) order by f.code
+                """, new { c = ctx.CompanyId(), list })).ToList();
+            if (rows.Count == 0) throw new ErpException("Chưa có khuôn để in nhãn.");
+            using var gen = new QRCoder.QRCodeGenerator();
+            var labels = rows.Select(r => { using var d = gen.CreateQrCode($"KH:{r.Code}", QRCoder.QRCodeGenerator.ECCLevel.M); return new MoldLabel(r.Code, new QRCoder.PngByteQRCode(d).GetGraphic(8), r.Name, r.Cav, r.Life, r.Shots); }).ToList();
+            return Results.File(VoucherPrint.MoldLabels(labels), Pdf.ContentType, "NhanKhuon.pdf");
         }).RequirePerm(Perm.VoucherView);
 
         g.MapGet("/tools/candidates", async (HttpContext ctx, Db db) =>

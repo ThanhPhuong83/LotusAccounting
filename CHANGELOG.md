@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 17/12/2026 — Điều hành xưởng: thẻ nhân viên, giờ nghỉ, ngưỡng dừng theo sản phẩm, nhãn khuôn
+- Đơn vị chọn **đăng nhập ở trạm bằng mã nhân viên + PIN hoặc quét thẻ** (máy đọc thẻ hoặc camera); khai mã thẻ cho từng công nhân, nhập được từ Excel.
+- Ca làm việc khai **giờ nghỉ cụ thể**; OEE và chỉ tiêu ca trừ đúng giờ nghỉ.
+- **Ngưỡng tự ghi dừng máy theo sản phẩm** ở quy trình công nghệ; không khai thì dùng ngưỡng của máy.
+- **In nhãn mã QR cho khuôn** để quét khi lắp; báo cáo công đoạn ở văn phòng phải chọn khuôn nếu công đoạn dùng khuôn.
+- Trạm hỏi chọn mặt hàng khi nhiều mặt hàng cùng số lô.
+
 ## 17/12/2026 — Kết nối máy: OPC UA và các chỉnh sửa theo thực tế
 - Bộ thu đọc thêm **OPC UA** (mặc định ký và mã hoá). Chứng thư máy chủ lạ không tự chấp nhận: người quản trị đối chiếu dấu vân tay rồi bấm **Tin cậy** ở ERP.
 - Số máy đếm của một lượt làm lấy **số bộ đếm lúc kết thúc trừ lúc bắt đầu**. Bộ đếm tụt xuống xử lý theo cách khai: quay vòng hoặc chỉ cộng phần tăng.

@@ -26,12 +26,12 @@
 - [ ] Chi phí vượt mức, chưa làm: công suất bình thường theo từng trung tâm (hiện cả đơn vị hoặc nhà máy), công suất khác nhau từng tháng (hiện một số cho mọi tháng); chi phí máy thi công 623 vượt mức.
 - [ ] Nhiều nhà máy, chưa làm: khả năng đáp ứng đơn bán, báo cáo tồn kho lọc theo nhà máy (hiện lọc theo kho); in phiếu xuất kho kiêm vận chuyển nội bộ cho cả lệnh điều chuyển (in từng phiếu chuyển kho).
 - [x] MES đợt 1: màn hình tại trạm, dừng máy, andon, ca, OEE (274), theo [đề xuất](docs/DE_XUAT_MES.md) duyệt 17/12.
-- [ ] MES đợt 1, chưa làm: tổ trưởng sửa giờ máy, giờ công của lượt làm kèm lý do (hiện xoá báo cáo công đoạn rồi báo lại ở văn phòng); tuỳ chọn chia giờ đều cho người cùng làm (hiện theo thời gian có mặt); TV so sản lượng ca với kế hoạch (hiện nêu đạt trong ngày); dừng do hỏng tự lập lệnh bảo trì (hiện tự gọi bảo trì và có nút mở Bảo trì thiết bị, vì lệnh bảo trì cần TK chi phí); quét thẻ nhân viên bằng camera.
+- [x] MES đợt 1, việc còn lại: đã xong hoặc đã đối chiếu không làm (280) — sửa giờ: đúng cách các hệ thống làm; chia giờ đều: không hệ thống nào có; TV so ca: có chỉ tiêu ca; lệnh bảo trì từ lần dừng: người dùng bấm; quét thẻ bằng camera: có.
 - [x] MES đợt 2: sản lượng công nhân sang HRM, khuôn, chỉ số máy tự động, truy xuất tại máy (275, 276).
-- [ ] MES đợt 2, chưa làm: tổ trưởng xác nhận ngay tại trạm (hiện cần tài khoản ERP); chọn khuôn ở hộp báo cáo công đoạn văn phòng (máy chủ đã nhận `tool_ids`); trạm chọn mặt hàng khi nhiều mặt hàng cùng số lô (hiện báo lỗi kèm danh sách); kéo hơn 1.000 công nhân từ HRM (API HRM chưa phân trang); in nhãn mã khuôn.
+- [ ] MES đợt 2, còn: kéo hơn 1.000 công nhân từ HRM (cần HRM phân trang API danh sách nhân viên). Tổ trưởng duyệt tại trạm: giữ ở văn phòng như số đông hệ thống (một hệ thống có ký điện tử tại trạm ở gói cao) — làm nếu người dùng yêu cầu.
 - [x] MES đợt 3: kết nối máy qua bộ thu số liệu, Modbus TCP, MQTT (277).
 - [x] Kết nối máy theo thực tế: OPC UA (278), số cộng dồn, chế độ bộ đếm, mất tín hiệu, cách ly, giữ số liệu, lệnh bảo trì từ lần dừng, chỉ tiêu ca (279).
-- [ ] Kết nối máy, chưa làm: thử với máy, PLC thật ở một chuyền (mới thử máy giả Modbus, máy chủ MQTT giả, máy chủ OPC UA asyncua); OPC UA đăng nhập bằng chứng thư người dùng; đổi sang API mới của thư viện OPC UA (bản đang dùng còn cảnh báo hàm cũ); ngưỡng dừng theo từng sản phẩm (các hệ thống tham khảo khai theo sản phẩm; hiện theo máy); giờ nghỉ giữa ca có giờ cụ thể (hiện chia đều).
+- [ ] Kết nối máy, còn: thử với máy, PLC thật ở một chuyền (mới thử máy giả Modbus, máy chủ MQTT giả, máy chủ OPC UA asyncua); OPC UA đăng nhập bằng chứng thư người dùng.
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)
 - [x] Khung agent + agent 1 Lấy hoá đơn từ hộp thư (252). Còn: thử với Gmail, Microsoft 365 thật (cần tài khoản của người dùng); công cụ lấy hoá đơn từ cổng cơ quan thuế do người dùng bấm chạy.

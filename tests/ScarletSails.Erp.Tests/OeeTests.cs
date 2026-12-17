@@ -66,4 +66,21 @@ public class OeeTests
         Assert.Equal(3.334m, odd[2].Qty);
         Assert.All(odd, x => Assert.True(x.Defect <= x.Qty));
     }
+
+    [Fact]
+    public void Gio_nghi_co_gio_cu_the_tru_dung_khoang_khong_tru_hai_lan()
+    {
+        var D = new DateTime(2026, 12, 17);
+        var w = Oee.Windows(D, D, [("C1", TimeSpan.FromHours(6), TimeSpan.FromHours(14), 60)], _ => true, _ => [(TimeSpan.FromHours(10), TimeSpan.FromHours(10.5))]);
+        var sh = w[0].Shift;
+        Assert.Equal([new Span(D.AddHours(10), D.AddHours(10.5))], sh.Breaks!);
+        // Dừng có kế hoạch 10h15–11h trùng 15 phút giờ nghỉ: có kế hoạch = 480 − 30 − (45 − 15) = 420.
+        var s = Oee.Compute(sh.Window, sh.BreakMinutes, true, [new OeeRun([new Span(D.AddHours(6), D.AddHours(7))], D.AddHours(7), 0, 0, 0)], [new OeeDown(new Span(D.AddHours(10.25), D.AddHours(11)), true)], sh.Breaks);
+        Assert.Equal(420, s.Planned);
+        Assert.Equal(15, Oee.BreakMinutes(sh, new Span(D.AddHours(6), D.AddHours(10.25))));
+        // Ca đêm 22h–6h nghỉ 2h–2h30 thuộc ngày sau.
+        var n = Oee.Windows(D, D, [("C3", TimeSpan.FromHours(22), TimeSpan.FromHours(6), 30)], _ => true, _ => [(TimeSpan.FromHours(2), TimeSpan.FromHours(2.5))])[0].Shift;
+        Assert.Equal(D.AddDays(1).AddHours(2), n.Breaks![0].Start);
+        Assert.Equal(7.5, Oee.BreakMinutes(new OeeShift(n.Window, 30), new Span(n.Window.Start, n.Window.Start.AddHours(2))));
+    }
 }

@@ -80,6 +80,11 @@ if step == "run":
     SH([{"code": "C1", "name": "Ca 1", "start": "6h", "end": "14:00", "break_minutes": 60, "work_center_ids": [cat]}], 400); SH([{"code": "C1", "name": "Ca 1", "start": "06:00", "end": "14:00", "break_minutes": 480, "work_center_ids": [cat]}], 400)
     SH([{"code": "C1", "name": "Ca 1", "start": "06:00", "end": "14:00", "break_minutes": 60, "work_center_ids": [cat]}, {"code": "C3", "name": "Ca đêm", "start": "22:00", "end": "06:00", "break_minutes": 30, "work_center_ids": []}])
     check([(x["code"], x["start"], x["end"]) for x in call("GET", "/shopfloor/shifts")] == [("C1", "06:00", "14:00"), ("C3", "22:00", "06:00")], "khai ca, ca đêm qua nửa đêm")
+    BR = lambda br, e=200: SH([{"code": "C1", "name": "Ca 1", "start": "06:00", "end": "14:00", "break_minutes": 0, "work_center_ids": [cat], "breaks": br},
+                              {"code": "C3", "name": "Ca đêm", "start": "22:00", "end": "06:00", "break_minutes": 30, "work_center_ids": [], "breaks": [{"start": "02:00", "end": "02:30"}]}], e)
+    BR([{"start": "15:00", "end": "15:30"}], 400); BR([{"start": "11:00", "end": "11:40"}, {"start": "11:30", "end": "11:50"}], 400)
+    BR([{"start": "11:30", "end": "12:00"}, {"start": "12:00", "end": "12:30"}])
+    sh = {x["code"]: x for x in call("GET", "/shopfloor/shifts")}; check((sh["C1"]["break_minutes"], [b["start"] for b in sh["C1"]["breaks"]], sh["C3"]["breaks"][0]["start"]) == (60, ["11:30", "12:00"], "02:00"), "giờ nghỉ cụ thể: 11:30–12:30 = 60 phút; ca đêm nghỉ 02:00")
 
     # ---- Trạm
     T = lambda tok: {"X-Station-Token": tok}

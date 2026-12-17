@@ -5,7 +5,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record StationLoginInput(string? Code, string? Pin);
+public sealed record StationLoginInput(string? Code, string? Pin, string? Badge = null);
 public sealed record StationWorkerInput(int WorkerId);
 /// <param name="At">Giờ trên máy tính bảng lúc bấm (trạm gửi bù khi mất mạng); trống = bây giờ.</param>
 public sealed record StationRunInput(Guid ClientId, int OperationId, DateTimeOffset? At);
@@ -73,6 +73,7 @@ public static class StationEndpoints
             return Results.Ok(new
             {
                 id = s.Id, code = s.Code, name = s.Name, kind = s.Kind, company_name = s.CompanyName, server_time = DateTime.UtcNow,
+                login_mode = await conn.ExecuteScalarAsync<string?>("select station_login from company_settings where company_id = @CompanyId", new { s.CompanyId }) ?? "pin",
                 work_center = await conn.QuerySingleOrDefaultAsync("select code, name from work_centers where id = @WorkCenterId", new { s.WorkCenterId }),
                 asset = await conn.QuerySingleOrDefaultAsync("select code, name from fixed_assets where id = @AssetId", new { s.AssetId }),
                 workers = await conn.QueryAsync("select k.id, k.code, k.name, k.team from shopfloor_logins l join shopfloor_workers k on k.id = l.worker_id where l.station_id = @Id and l.logout_at is null order by l.login_at", new { s.Id }),
@@ -104,6 +105,19 @@ public static class StationEndpoints
             var s = await AuthAsync(ctx, conn);
             if (s.Kind != "station") throw new ErpException("Màn hình tổng xưởng không cho công nhân đăng nhập.");
             await using var tx = await conn.BeginTransactionAsync();
+            // Đơn vị chọn quét thẻ: chỉ cần mã thẻ (mỗi người một thẻ), không hỏi PIN.
+            if (await conn.ExecuteScalarAsync<string?>("select station_login from company_settings where company_id = @CompanyId", new { s.CompanyId }, tx) == "badge")
+            {
+                var badge = (i.Badge ?? i.Code ?? "").Trim();
+                var bw = await conn.QuerySingleOrDefaultAsync<(int Id, string Name)?>("select id, name from shopfloor_workers where company_id = @CompanyId and badge_no = @badge and is_active", new { s.CompanyId, badge }, tx)
+                    ?? throw new ErpException("Thẻ không có trong danh sách công nhân đang làm.", 401);
+                await conn.ExecuteAsync("""
+                    update shopfloor_logins set logout_at = now() where worker_id = @w and logout_at is null;
+                    insert into shopfloor_logins(station_id, worker_id, login_at) values (@s, @w, now())
+                    """, new { w = bw.Id, s = s.Id }, tx);
+                await tx.CommitAsync();
+                return Results.Ok(new { id = bw.Id, name = bw.Name });
+            }
             var w = await conn.QuerySingleOrDefaultAsync<(int Id, string Name, string? Pin, int Failed, DateTime? Locked, bool Active)>(
                 "select id, name, pin_hash, failed_count, locked_until, is_active from shopfloor_workers where company_id = @CompanyId and code = @code for update", new { s.CompanyId, code = (i.Code ?? "").Trim() }, tx);
             if (w.Id == 0 || !w.Active || w.Pin is null) throw new ErpException("Mã nhân viên hoặc PIN không đúng.", 401);
@@ -344,6 +358,16 @@ public static class StationEndpoints
             return Results.Ok();
         });
 
+        // Tra số lô vừa quét: các mặt hàng theo dõi lô có số lô này (nhiều mặt hàng thì trạm cho chọn).
+        g.MapGet("/runs/{key:guid}/lots", async (HttpContext ctx, Db db, Guid key, string code) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            var op = await conn.ExecuteScalarAsync<int?>("select operation_id from shopfloor_runs where run_key = @key and station_id = @Id", new { key, s.Id }) ?? throw new ErpException("Không tìm thấy lượt làm của trạm này.", 404);
+            var c = await LotCandidatesAsync(conn, null, s.CompanyId, op, code.Trim(), null);
+            return Results.Ok(c.Select(x => new { item_id = x.Id, item_code = x.Code, item_name = x.Name, issued = x.Issued }));
+        });
+
         // ---------------- nạp lô vật tư vào máy (275): quét số lô trên nhãn
         g.MapPost("/runs/{key:guid}/loads", async (HttpContext ctx, Db db, Guid key, StationLoadInput i) =>
         {
@@ -357,13 +381,7 @@ public static class StationEndpoints
             var lot = (i.Code ?? "").Trim();
             if (lot.Length is 0 or > 60) throw new ErpException("Quét hoặc nhập số lô.");
             // Mặt hàng theo dõi lô có số lô này (đã nhập kho); ưu tiên vật tư đã xuất cho lệnh.
-            var cands = (await conn.QueryAsync<(int Id, string Code, string Name, bool Issued)>("""
-                select i.id, i.code, i.name, exists(select 1 from trade_lines x join vouchers v on v.id = x.voucher_id join production_order_operations p on p.order_id = v.production_order_id
-                                                    where p.id = @OperationId and v.voucher_type = 'XK' and v.status = 'posted' and x.item_id = i.id and x.lot_no = @lot)
-                from items i where i.company_id = @CompanyId and i.track_lot and (@ItemId::int is null or i.id = @ItemId)
-                  and (exists(select 1 from trade_lines t join vouchers v on v.id = t.voucher_id where t.item_id = i.id and t.lot_no = @lot and v.company_id = @CompanyId)
-                       or exists(select 1 from item_openings o where o.item_id = i.id and o.lot_no = @lot and o.company_id = @CompanyId))
-                """, new { r.OperationId, lot, s.CompanyId, i.ItemId }, tx)).ToList();
+            var cands = await LotCandidatesAsync(conn, tx, s.CompanyId, r.OperationId, lot, i.ItemId);
             if (cands.Count == 0) throw new ErpException($"Không tìm thấy lô {lot} của mặt hàng theo dõi lô.", 404);
             var pick = cands.Where(c => c.Issued).ToList() is { Count: 1 } one ? one[0] : cands.Count == 1 ? cands[0]
                 : throw new ErpException("Nhiều mặt hàng cùng số lô: chọn mặt hàng. " + string.Join(", ", cands.Select(c => $"{c.Code} {c.Name}")), 409);
@@ -389,6 +407,15 @@ public static class StationEndpoints
             return Results.Ok(await ShopfloorStore.FloorAsync(conn, s.CompanyId));
         });
     }
+
+    private static async Task<List<(int Id, string Code, string Name, bool Issued)>> LotCandidatesAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int CompanyId, int OperationId, string lot, int? ItemId)
+        => (await conn.QueryAsync<(int Id, string Code, string Name, bool Issued)>("""
+                select i.id, i.code, i.name, exists(select 1 from trade_lines x join vouchers v on v.id = x.voucher_id join production_order_operations p on p.order_id = v.production_order_id
+                                                    where p.id = @OperationId and v.voucher_type = 'XK' and v.status = 'posted' and x.item_id = i.id and x.lot_no = @lot)
+                from items i where i.company_id = @CompanyId and i.track_lot and (@ItemId::int is null or i.id = @ItemId)
+                  and (exists(select 1 from trade_lines t join vouchers v on v.id = t.voucher_id where t.item_id = i.id and t.lot_no = @lot and v.company_id = @CompanyId)
+                       or exists(select 1 from item_openings o where o.item_id = i.id and o.lot_no = @lot and o.company_id = @CompanyId))
+                """, new { OperationId, lot, CompanyId, ItemId }, tx)).ToList();
 
     private const string ToolsSql = """
         select f.id, f.code, f.name, f.mold_cavities, f.mold_life, m.mounted_at, coalesce((select sum(x.shots) from production_report_tools x where x.asset_id = f.id), 0) as shots
