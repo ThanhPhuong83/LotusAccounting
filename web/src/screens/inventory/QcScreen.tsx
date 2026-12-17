@@ -8,7 +8,7 @@ import { del, errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
-import { drillTo } from '../../lib/drill';
+import { drillTo, takeDrill } from '../../lib/drill';
 import { openVoucher } from '../cash/CashScreens';
 import { ReworkSetupFields, reworkBody, type ReworkSetup } from '../costing/QualityParts';
 import { AQLS, AqlBlock, LEVELS, QcLevels, type AqlFields } from './QcAql';
@@ -56,12 +56,14 @@ function StatusBadge({ r }: { r: { status: string; rejected_qty: number | null; 
 }
 
 function InspectionList() {
-  const [status, setStatus] = useState<'pending' | 'open' | 'done' | 'all'>('pending');
+  // Mở thẳng một phiếu kiểm (từ biểu đồ kiểm soát, 283).
+  const [drill] = useState(() => takeDrill<{ open?: number }>('inventory/quality'));
+  const [status, setStatus] = useState<'pending' | 'open' | 'done' | 'all'>(drill?.open ? 'all' : 'pending');
   const [from, setFrom] = useState<string | null>(null);
   const [to, setTo] = useState<string | null>(null);
   const [rows, setRows] = useState<InspRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(drill?.open ?? null);
   function load() {
     setLoading(true);
     get<InspRow[]>('/qc/inspections', { status, from: from ?? undefined, to: to ?? undefined })
@@ -127,7 +129,7 @@ type Detail = {
     updated_by: string | null; updated_at: string | null; unit_cost: number | null;
   };
   results: { seq: number; name: string; kind: 'check' | 'measure'; unit: string | null; min_value: number | null; max_value: number | null; method: string | null;
-    measured: number | null; passed: boolean | null; note: string | null }[];
+    measured: number | null; passed: boolean | null; note: string | null; subgroup_size: number; values: number[] | null }[];
   line_serials: { id: number; serial_no: string; rejected: boolean }[];
   dispositions: { id: number; kind: string; disp_date: string; quantity: number; from_warehouse_code: string; from_bin_code: string | null; to_warehouse_code: string | null;
     to_bin_code: string | null; account: string | null; amount: number; vat_rate: number | null; voucher_id: number | null; voucher_type: string | null;
@@ -141,7 +143,21 @@ type Detail = {
   attachments: number;
 };
 
-export type ResultEdit = { seq: number; measured: number | null; passed: boolean | null; note: string };
+export type ResultEdit = { seq: number; measured: number | null; passed: boolean | null; note: string; values: (number | null)[] };
+
+/** Chỉ tiêu có cỡ nhóm con n > 1 (283): ghi n giá trị đo, giá trị đo = trung bình, đạt khi mọi giá trị trong giới hạn. */
+export function editOf(x: QcResult): ResultEdit {
+  const n = Number(x.subgroup_size ?? 1);
+  return { seq: x.seq, measured: x.measured == null ? null : Number(x.measured), passed: x.passed, note: x.note ?? '',
+    values: n > 1 ? Array.from({ length: n }, (_, k) => (x.values?.[k] == null ? null : Number(x.values[k]))) : [] };
+}
+export function resultBody(r: QcResult, e: ResultEdit | undefined) {
+  const multi = r.kind === 'measure' && Number(r.subgroup_size ?? 1) > 1;
+  const vals = (e?.values ?? []).filter((v): v is number => v != null);
+  return { seq: r.seq, measured: r.kind === 'measure' && !multi ? e?.measured ?? null : null, passed: r.kind === 'check' ? e?.passed ?? null : null, note: e?.note || null,
+    values: multi && vals.length > 0 ? vals : null };
+}
+const inSpec = (r: QcResult, v: number) => (r.min_value == null || v >= Number(r.min_value)) && (r.max_value == null || v <= Number(r.max_value));
 
 function limitText(r: { min_value: number | null; max_value: number | null; unit: string | null }) {
   const u = r.unit ? ` ${r.unit}` : '';
@@ -154,9 +170,14 @@ function limitText(r: { min_value: number | null; max_value: number | null; unit
 export type QcResult = Detail['results'][number];
 export function passOf(r: QcResult, e: ResultEdit | undefined): boolean | null {
   if (r.kind === 'check') return e ? e.passed : r.passed;
+  if (Number(r.subgroup_size ?? 1) > 1) {
+    if (!e) return r.passed;
+    if (e.values.some((v) => v == null)) return null;
+    return e.values.every((v) => inSpec(r, v as number));
+  }
   const v = e ? e.measured : r.measured;
   if (v == null) return null;
-  return (r.min_value == null || v >= Number(r.min_value)) && (r.max_value == null || v <= Number(r.max_value));
+  return inSpec(r, v);
 }
 
 /** Bảng chỉ tiêu kiểm: ghi giá trị đo hoặc chọn đạt; dùng chung với phiếu kiểm công đoạn, giao hàng (272). */
@@ -174,9 +195,10 @@ export function ResultsTable({ rows, edits, setEdits, readOnly: ro }: { rows: Qc
               <td>{r.name}</td>
               <td className="small muted">{r.method ?? ''}</td>
               <td>{r.kind === 'measure' ? limitText(r) : 'Đạt / không đạt'}</td>
-              <td className="r" style={{ width: 120 }}>{r.kind === 'measure'
-                ? <MoneyInput value={e?.measured ?? null} decimals={6} disabled={ro} onChange={(v) => setEdits({ ...edits, [r.seq]: { ...e, measured: v } })} />
-                : ''}</td>
+              <td className="r" style={{ width: Number(r.subgroup_size ?? 1) > 1 ? Math.min(Number(r.subgroup_size), 5) * 84 : 120 }}>{r.kind !== 'measure' ? ''
+                : Number(r.subgroup_size ?? 1) > 1
+                  ? <SubgroupInputs r={r} e={e} disabled={ro} onChange={(values) => setEdits({ ...edits, [r.seq]: { ...e, values } })} />
+                  : <MoneyInput value={e?.measured ?? null} decimals={6} disabled={ro} onChange={(v) => setEdits({ ...edits, [r.seq]: { ...e, measured: v } })} />}</td>
               <td style={{ width: 150 }}>{r.kind === 'check'
                 ? <select className="inp" value={e?.passed == null ? '' : e.passed ? '1' : '0'} disabled={ro}
                     onChange={(x) => setEdits({ ...edits, [r.seq]: { ...e, passed: x.target.value === '' ? null : x.target.value === '1' } })}>
@@ -189,6 +211,27 @@ export function ResultsTable({ rows, edits, setEdits, readOnly: ro }: { rows: Qc
         })}
       </tbody>
     </table>
+  );
+}
+
+/** n ô giá trị đo của một nhóm con; giá trị ngoài giới hạn tô đỏ, dưới cùng là trung bình. */
+function SubgroupInputs({ r, e, disabled, onChange }: { r: QcResult; e: ResultEdit | undefined; disabled: boolean; onChange: (v: (number | null)[]) => void }) {
+  const n = Number(r.subgroup_size);
+  const vals = e?.values?.length === n ? e.values : Array.from({ length: n }, () => null as number | null);
+  const filled = vals.filter((v): v is number => v != null);
+  return (
+    <div data-testid={`qc-sub-${r.seq}`}>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(n, 5)}, 1fr)`, gap: 3 }}>
+        {vals.map((v, k) => (
+          <div key={k} title={`Đơn vị đo ${k + 1}`} className={v != null && !inSpec(r, v) ? 'inp-err' : undefined}>
+            <MoneyInput value={v} decimals={6} disabled={disabled} onChange={(x) => onChange(vals.map((y, j) => (j === k ? x : y)))} />
+          </div>
+        ))}
+      </div>
+      <div className="small muted" style={{ marginTop: 2 }}>
+        {filled.length === n ? <>Trung bình {qty(Math.round((filled.reduce((a, b) => a + b, 0) / n) * 1e6) / 1e6)}</> : `Ghi đủ ${n} giá trị (đã ghi ${filled.length})`}
+      </div>
+    </div>
   );
 }
 
@@ -208,7 +251,7 @@ function InspectionDialog({ id, onClose, onChanged }: { id: number; onClose: () 
     try {
       const r = await get<Detail>(`/qc/inspections/${id}`);
       setD(r);
-      setEdits(Object.fromEntries(r.results.map((x) => [x.seq, { seq: x.seq, measured: x.measured == null ? null : Number(x.measured), passed: x.passed, note: x.note ?? '' }])));
+      setEdits(Object.fromEntries(r.results.map((x) => [x.seq, editOf(x)])));
       const i = r.inspection;
       setHead({ sample_qty: i.sample_qty == null ? null : Number(i.sample_qty), inspector: i.inspector ?? '', inspected_date: i.inspected_date?.slice(0, 10) ?? null, result_note: i.result_note ?? '' });
       setDefectives(i.defectives);
@@ -227,8 +270,7 @@ function InspectionDialog({ id, onClose, onChanged }: { id: number; onClose: () 
     try {
       await put(`/qc/inspections/${id}/results`, {
         sample_qty: head.sample_qty, inspector: head.inspector || null, inspected_date: head.inspected_date, result_note: head.result_note || null, defectives,
-        results: d.results.map((r) => ({ seq: r.seq, measured: r.kind === 'measure' ? edits[r.seq]?.measured ?? null : null,
-          passed: r.kind === 'check' ? edits[r.seq]?.passed ?? null : null, note: edits[r.seq]?.note || null })),
+        results: d.results.map((r) => resultBody(r, edits[r.seq])),
       });
       if (!silent) toast('Đã lưu kết quả kiểm');
       await load(); onChanged();
@@ -491,7 +533,8 @@ type PlanRow = {
   id: number; code: string; name: string; item_id: number | null; item_code: string | null; item_name: string | null; group_id: number | null;
   group_code: string | null; group_name: string | null; sampling: string | null; note: string | null; is_active: boolean; usage: string; criteria_count: number; used_count: number;
 };
-type CritForm = { name: string; kind: 'check' | 'measure'; unit: string; min_value: number | null; max_value: number | null; method: string };
+type CritForm = { name: string; kind: 'check' | 'measure'; unit: string; min_value: number | null; max_value: number | null; method: string; subgroup_size: number };
+const emptyCrit = (): CritForm => ({ name: '', kind: 'check', unit: '', min_value: null, max_value: null, method: '', subgroup_size: 1 });
 
 function PlanList() {
   const [rows, setRows] = useState<PlanRow[]>([]);
@@ -535,20 +578,20 @@ function PlanEditor({ id, onClose, onSaved }: { id: number | null; onClose: () =
   const groups = useCatalog('item-groups');
   const [f, setF] = useState({ code: '', name: '', scope: 'item' as 'item' | 'group' | 'any', item_id: null as number | null, group_id: null as number | null,
     sampling: '', note: '', is_active: true, usage: 'receipt', aql: '', inspection_level: 'II', switching: true });
-  const [crit, setCrit] = useState<CritForm[]>([{ name: '', kind: 'check', unit: '', min_value: null, max_value: null, method: '' }]);
+  const [crit, setCrit] = useState<CritForm[]>([emptyCrit()]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const canEdit = can('qc.edit');
   useEffect(() => {
     if (id == null) return;
     get<{ plan: { code: string; name: string; item_id: number | null; group_id: number | null; sampling: string | null; note: string | null; is_active: boolean; usage: string; aql: number | null; inspection_level: string | null; switching: boolean };
-      criteria: { name: string; kind: 'check' | 'measure'; unit: string | null; min_value: number | null; max_value: number | null; method: string | null }[] }>(`/qc/plans/${id}`)
+      criteria: { name: string; kind: 'check' | 'measure'; unit: string | null; min_value: number | null; max_value: number | null; method: string | null; subgroup_size: number }[] }>(`/qc/plans/${id}`)
       .then((r) => {
         setF({ code: r.plan.code, name: r.plan.name, scope: r.plan.item_id ? 'item' : r.plan.group_id ? 'group' : 'any', usage: r.plan.usage, item_id: r.plan.item_id, group_id: r.plan.group_id,
           sampling: r.plan.sampling ?? '', note: r.plan.note ?? '', is_active: r.plan.is_active,
           aql: r.plan.aql == null ? '' : AQLS.find((a) => Number(a) === Number(r.plan.aql)) ?? '', inspection_level: r.plan.inspection_level ?? 'II', switching: r.plan.switching });
         setCrit(r.criteria.map((c) => ({ name: c.name, kind: c.kind, unit: c.unit ?? '', min_value: c.min_value == null ? null : Number(c.min_value),
-          max_value: c.max_value == null ? null : Number(c.max_value), method: c.method ?? '' })));
+          max_value: c.max_value == null ? null : Number(c.max_value), method: c.method ?? '', subgroup_size: Number(c.subgroup_size ?? 1) })));
       }, (e) => toast(errorText(e), 'error'));
   }, [id]);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
@@ -561,7 +604,8 @@ function PlanEditor({ id, onClose, onSaved }: { id: number | null; onClose: () =
       const body = { code: f.code, name: f.name, item_id: f.scope === 'item' ? f.item_id : null, group_id: f.scope === 'group' ? f.group_id : null,
         sampling: f.sampling || null, note: f.note || null, is_active: f.is_active, usage: f.usage, aql: f.aql ? Number(f.aql) : null, inspection_level: f.aql ? f.inspection_level : null, switching: f.switching,
         criteria: crit.map((c) => ({ name: c.name, kind: c.kind, unit: c.kind === 'measure' ? c.unit || null : null,
-          min_value: c.kind === 'measure' ? c.min_value : null, max_value: c.kind === 'measure' ? c.max_value : null, method: c.method || null })) };
+          min_value: c.kind === 'measure' ? c.min_value : null, max_value: c.kind === 'measure' ? c.max_value : null, method: c.method || null,
+          subgroup_size: c.kind === 'measure' ? c.subgroup_size : 1 })) };
       if (id == null) await post('/qc/plans', body); else await put(`/qc/plans/${id}`, body);
       toast('Đã lưu kế hoạch kiểm');
       onSaved();
@@ -605,7 +649,7 @@ function PlanEditor({ id, onClose, onSaved }: { id: number | null; onClose: () =
       </div>
       <div className="panel-title" style={{ marginTop: 10 }}>Chỉ tiêu kiểm</div>
       <table className="plain-table" data-testid="qc-plan-criteria">
-        <thead><tr><th>#</th><th>Tên chỉ tiêu</th><th>Loại</th><th>Đơn vị đo</th><th className="r">Giới hạn dưới</th><th className="r">Giới hạn trên</th><th>Phương pháp</th><th /></tr></thead>
+        <thead><tr><th>#</th><th>Tên chỉ tiêu</th><th>Loại</th><th>Đơn vị đo</th><th className="r">Giới hạn dưới</th><th className="r">Giới hạn trên</th><th className="r" title="Số đơn vị đo mỗi lần kiểm — dùng cho biểu đồ kiểm soát">Cỡ nhóm con</th><th>Phương pháp</th><th /></tr></thead>
         <tbody>
           {crit.map((c, k) => (
             <tr key={k}>
@@ -616,13 +660,15 @@ function PlanEditor({ id, onClose, onSaved }: { id: number | null; onClose: () =
               <td style={{ width: 90 }}><input className="inp" value={c.unit} maxLength={30} disabled={c.kind !== 'measure'} onChange={(e) => setC(k, { unit: e.target.value })} /></td>
               <td style={{ width: 110 }}><MoneyInput value={c.min_value} decimals={6} disabled={c.kind !== 'measure'} onChange={(v) => setC(k, { min_value: v })} /></td>
               <td style={{ width: 110 }}><MoneyInput value={c.max_value} decimals={6} disabled={c.kind !== 'measure'} onChange={(v) => setC(k, { max_value: v })} /></td>
+              <td style={{ width: 84 }}><input className="inp r" type="number" min={1} max={25} step={1} data-testid={`qc-crit-n-${k}`} value={c.kind === 'measure' ? c.subgroup_size : 1} disabled={c.kind !== 'measure'}
+                onChange={(e) => setC(k, { subgroup_size: Math.max(1, Math.min(25, Math.round(Number(e.target.value) || 1))) })} /></td>
               <td><input className="inp" value={c.method} maxLength={500} onChange={(e) => setC(k, { method: e.target.value })} /></td>
               <td><button className="btn btn-sm" title="Bỏ dòng" onClick={() => setCrit((xs) => xs.filter((_, j) => j !== k))}><Trash2 size={13} /></button></td>
             </tr>
           ))}
         </tbody>
       </table>
-      <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setCrit((xs) => [...xs, { name: '', kind: 'check', unit: '', min_value: null, max_value: null, method: '' }])}>
+      <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setCrit((xs) => [...xs, emptyCrit()])}>
         <Plus size={13} /> Thêm chỉ tiêu</button>
     </Dialog>
   );

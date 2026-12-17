@@ -75,6 +75,7 @@ import { OeeScreen } from './costing/OeeScreen';
 import { WorkerOutputScreen } from './costing/WorkerOutputScreen';
 import { QcCheckScreen } from './inventory/QcCheckScreen';
 import { NcrScreen } from './inventory/NcrScreen';
+import { SpcScreen } from './inventory/SpcScreen';
 import { TollOrderScreen } from './costing/TollOrderScreen';
 import { PlantTransferScreen } from './inventory/PlantTransferScreen';
 import { CloseChecklistScreen } from './period/CloseChecklistScreen';
@@ -431,6 +432,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/assembly', title: 'Lắp ráp, tháo dỡ', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lap rap thao do linh kien bo phan dinh muc 154 gop hang tach hang', render: () => <AssemblyScreen /> },
   { key: 'inventory/subcontract', title: 'Gia công ngoài', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'gia cong ngoai thue gia cong xuong may nvl giao gia cong phi gia cong quyet toan dinh muc kho tai ben gia cong 154', render: () => <SubcontractScreen /> },
   { key: 'inventory/quality-checks', title: 'Kiểm công đoạn, giao hàng', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem tra chat luong cong doan kcs truoc khi giao hang xuat xuong', render: () => <QcCheckScreen /> },
+  { key: 'inventory/spc', title: 'Biểu đồ kiểm soát (SPC)', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'spc bieu do kiem soat thong ke qua trinh shewhart xbar r i-mr p chart cp cpk nang luc qua trinh ucl lcl', render: () => <SpcScreen /> },
   { key: 'inventory/ncr', title: 'Phiếu không phù hợp', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ncr capa khong phu hop nguyen nhan khac phuc phong ngua hang loi khieu nai', render: () => <NcrScreen /> },
   { key: 'inventory/quality', title: 'Kiểm tra chất lượng khi nhập', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem tra chat luong qc kcs nghiem thu hang nhap chi tieu mau khong dat tra lai huy hang loi chap nhan co dieu kien giam gia khoa ton', render: () => <QcScreen /> },
   { key: 'inventory/recalls', title: 'Thu hồi sản phẩm', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'thu hoi san pham recall lo loi chan lo khach hang da ban truy xuat nguon goc', render: () => <RecallScreen /> },

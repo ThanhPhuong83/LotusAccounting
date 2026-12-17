@@ -60,7 +60,7 @@ public static class QcCheckEndpoints
         {
             await using var conn = await db.OpenAsync();
             var head = await conn.QuerySingleOrDefaultAsync($"{ListSql} where c.id = @id and c.company_id = @companyId", new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy phiếu kiểm.", 404);
-            var results = await conn.QueryAsync("select seq, name, kind, unit, min_value, max_value, method, measured, passed, note from qc_check_results where check_id = @id order by seq", new { id });
+            var results = await conn.QueryAsync("select r.seq, r.name, r.kind, r.unit, r.min_value, r.max_value, r.method, r.measured, r.passed, r.note, r.subgroup_size, (select array_agg(v.value order by v.idx) from qc_check_values v where v.check_id = r.check_id and v.seq = r.seq) as \"values\" from qc_check_results r where r.check_id = @id order by r.seq", new { id });
             var defects = await conn.QueryAsync("""
                 select d.kind, d.reason_id, r.code, r.name, d.quantity from production_report_defects d join production_operation_reports x on x.id = d.report_id join defect_reasons r on r.id = d.reason_id where x.qc_check_id = @id order by d.kind, r.code
                 """, new { id });
@@ -77,13 +77,12 @@ public static class QcCheckEndpoints
             if (i.SampleQty is decimal sq && (sq < 0 || decimal.Round(sq, 3) != sq || sq > c.Quantity)) throw new ErpException("Cỡ mẫu từ 0 đến số đưa kiểm, tối đa 3 số lẻ.");
             if (Clean(i.Inspector) is { Length: > 150 }) throw new ErpException("Người kiểm tối đa 150 ký tự.");
             if (i.InspectedDate is DateTime d && d.Date < c.Date) throw new ErpException("Ngày kiểm trước ngày đưa kiểm.");
-            var crit = (await conn.QueryAsync<(int Seq, string Name, string Kind, decimal? Min, decimal? Max)>("select seq, name, kind, min_value, max_value from qc_check_results where check_id = @id", new { id }, tx)).ToDictionary(x => x.Seq);
+            var crit = (await conn.QueryAsync<QcEndpoints.QcResultRow>("select seq, name, kind, min_value as min, max_value as max, subgroup_size from qc_check_results where check_id = @id", new { id }, tx)).ToDictionary(x => x.Seq);
             foreach (var r in i.Results ?? [])
             {
                 if (!crit.TryGetValue(r.Seq, out var x)) throw new ErpException($"Chỉ tiêu số {r.Seq} không có trên phiếu.");
-                if (r.Measured is decimal mv && (decimal.Round(mv, 6) != mv || Math.Abs(mv) >= 1_000_000_000_000m)) throw new ErpException($"{x.Name}: giá trị đo tối đa 6 số lẻ.");
-                await conn.ExecuteAsync("update qc_check_results set measured = @measured, passed = @passed, note = @note where check_id = @id and seq = @Seq",
-                    new { id, r.Seq, measured = x.Kind == "measure" ? r.Measured : null, passed = QcRules.Passed(x.Kind, x.Min, x.Max, r.Measured, r.Passed), note = Clean(r.Note) }, tx);
+                await QcEndpoints.SaveResultAsync(conn, tx, "qc_check_results", "qc_check_values", "check_id", id, x,
+                    x.Kind == "measure" ? r with { Passed = null } : r with { Measured = null, Values = null });
             }
             await conn.ExecuteAsync("update qc_checks set sample_qty = @SampleQty, inspector = @who, inspected_date = @InspectedDate::date, result_note = @note, defectives = @Defectives, updated_by = @u, updated_at = now() where id = @id",
                 new { id, i.SampleQty, who = Clean(i.Inspector), i.InspectedDate, note = Clean(i.ResultNote), i.Defectives, u = ctx.UserId() }, tx);

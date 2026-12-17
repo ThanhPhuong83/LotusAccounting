@@ -4,12 +4,12 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { DateInput, MoneyInput } from '../../components/inputs';
 import { confirmDialog, Dialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
-import { drillTo } from '../../lib/drill';
+import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can, moduleOn } from '../../lib/session';
 import { openVoucher } from '../cash/CashScreens';
 import { DefectTable, defectBody, useDefectReasons, type DefectLine } from '../costing/QualityParts';
-import { passOf, ResultsTable, type QcResult, type ResultEdit } from './QcScreen';
+import { editOf, passOf, resultBody, ResultsTable, type QcResult, type ResultEdit } from './QcScreen';
 import { AqlBlock, type AqlFields } from './QcAql';
 import '../../styles/plan.css';
 
@@ -31,10 +31,12 @@ function Badge({ c }: { c: Check }) {
 }
 
 export function QcCheckScreen() {
-  const [status, setStatus] = useState<'pending' | 'done' | ''>('pending');
+  // Mở thẳng một phiếu kiểm (từ biểu đồ kiểm soát, 283).
+  const [drill] = useState(() => takeDrill<{ open?: number }>('inventory/quality-checks'));
+  const [status, setStatus] = useState<'pending' | 'done' | ''>(drill?.open ? '' : 'pending');
   const [kind, setKind] = useState<'' | 'op' | 'delivery'>('');
   const [rows, setRows] = useState<Check[]>([]);
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(drill?.open ?? null);
   const load = () => get<Check[]>('/qc/checks', { status: status || undefined, kind: kind || undefined }).then(setRows, (e) => toast(errorText(e), 'error'));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [status, kind]);
@@ -74,7 +76,7 @@ function CheckDialog({ id, onClose, onChanged }: { id: number; onClose: () => vo
     try {
       const r = await get<Detail>(`/qc/checks/${id}`);
       setD(r);
-      setEdits(Object.fromEntries(r.results.map((x) => [x.seq, { seq: x.seq, measured: x.measured == null ? null : Number(x.measured), passed: x.passed, note: x.note ?? '' }])));
+      setEdits(Object.fromEntries(r.results.map((x) => [x.seq, editOf(x)])));
       const c = r.check;
       setHead({ sample_qty: c.sample_qty == null ? null : Number(c.sample_qty), inspector: c.inspector ?? '', inspected_date: c.inspected_date?.slice(0, 10) ?? null, result_note: c.result_note ?? '' });
       setDefectives(c.defectives);
@@ -91,7 +93,7 @@ function CheckDialog({ id, onClose, onChanged }: { id: number; onClose: () => vo
   const failed = d ? d.results.filter((r) => passOf(r, edits[r.seq]) === false).length : 0;
   async function run(fn: () => Promise<unknown>, ok: string) { setBusy(true); setErr(''); try { await fn(); if (ok) toast(ok); await load(); onChanged(); return true; } catch (e) { setErr(errorText(e)); return false; } finally { setBusy(false); } }
   const saveResults = () => put(`/qc/checks/${id}/results`, { sample_qty: head.sample_qty, inspector: head.inspector || null, inspected_date: head.inspected_date, result_note: head.result_note || null, defectives,
-    results: d!.results.map((r) => ({ seq: r.seq, measured: r.kind === 'measure' ? edits[r.seq]?.measured ?? null : null, passed: r.kind === 'check' ? edits[r.seq]?.passed ?? null : null, note: edits[r.seq]?.note || null })) });
+    results: d!.results.map((r) => resultBody(r, edits[r.seq])) });
   const decide = () => run(async () => {
     if (can('qc.edit')) await saveResults();
     await post(`/qc/checks/${id}/decide`, { accepted, scrap: dec.scrap ?? 0, rework: dec.rework ?? 0, rejected: dec.rejected ?? 0, decided_date: dec.date, reason: dec.reason || null, defects: defectBody(defects) });

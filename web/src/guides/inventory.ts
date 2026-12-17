@@ -859,12 +859,13 @@ Kiểm tra chất lượng hàng nhập kho: ghi kết quả từng chỉ tiêu,
 1. Thẻ Kế hoạch kiểm, bấm Thêm kế hoạch kiểm.
 2. Ghi Mã, Tên; chọn Áp cho một mặt hàng hoặc một nhóm hàng; ghi Cách lấy mẫu.
 3. Kiểm theo lô lấy mẫu (TCVN 7790-1, tương đương ISO 2859-1): chọn AQL (% đơn vị không phù hợp chấp nhận được) và Mức kiểm (II thường dùng; I ít mẫu hơn, III nhiều hơn; S-1 đến S-4 khi phép thử tốn kém). Đánh dấu Chuyển đổi thường, ngặt, giảm để mức độ kiểm tự đổi theo kết quả các lô.
-3. Thêm chỉ tiêu: Định tính (người kiểm chọn đạt / không đạt) hoặc Định lượng (ghi giới hạn dưới / trên, phần mềm tự xét đạt).
+3. Thêm chỉ tiêu: Định tính (người kiểm chọn đạt / không đạt) hoặc Định lượng (ghi giới hạn dưới / trên, phần mềm tự xét đạt). Chỉ tiêu định lượng có ô Cỡ nhóm con: số đơn vị đo mỗi lần kiểm (1–25, mặc định 1), dùng cho [[inventory/spc]].
 4. Bấm Lưu. Kế hoạch của mặt hàng được ưu tiên hơn kế hoạch của nhóm. Sửa kế hoạch không đổi phiếu kiểm đã lập.
 
 # Kiểm và kết luận
 1. Ghi sổ phiếu nhập: phần mềm tự lập mỗi dòng hàng phải kiểm một phiếu kiểm, hiện ở thẻ Phiếu kiểm tra, mục Chờ kiểm.
 2. Nhấp đúp phiếu. Ghi Cỡ mẫu, Người kiểm, Ngày kiểm, kết quả từng chỉ tiêu; bấm Lưu kết quả. Bấm Biên bản, tệp để đính kèm biên bản.
+   Chỉ tiêu có cỡ nhóm con lớn hơn 1: ghi đủ từng giá trị đo (ô ngoài giới hạn hiện đỏ). Giá trị đo của chỉ tiêu là trung bình; chỉ tiêu đạt khi mọi giá trị đều trong giới hạn. Để trống cả nhóm để xoá kết quả.
    Kế hoạch có AQL: phiếu ghi sẵn chữ mã, mức độ kiểm, cỡ mẫu, số chấp nhận Ac và số loại bỏ Re theo cỡ lô. Lấy đúng số mẫu, ghi Số đơn vị không phù hợp trong mẫu: không quá Ac là lô đạt, từ Re là lô không đạt (xử lý cả lô). Cỡ mẫu không nhỏ hơn cỡ lô thì kiểm 100%.
 3. Ghi Số đạt, Số không đạt, Ngày kết luận; có hàng không đạt thì ghi Lý do không đạt (hàng theo serial: chọn đúng serial không đạt).
 4. Bấm Kết luận. Phần đạt được giải phóng.
@@ -903,6 +904,7 @@ Thẻ Mức độ kiểm nêu từng dòng kiểm (kế hoạch, mặt hàng, nh
 - Cỡ mẫu không lớn hơn số lượng nhập. Ngày kiểm, ngày kết luận không trước ngày nhập; ngày xử lý không trước ngày kết luận; tháng phải chưa khoá sổ.
 - Trả lại NCC và giảm giá hàng mua chỉ áp cho hàng nhập từ nhà cung cấp. Số lượng xử lý không vượt phần còn khoá ở chỗ chọn.
 - Mỗi mặt hàng hoặc nhóm chỉ một kế hoạch đang dùng, có ít nhất một chỉ tiêu.
+- Chỉ tiêu có cỡ nhóm con n: phải ghi đủ n giá trị hoặc để trống cả nhóm; giá trị đo tối đa 6 số lẻ.
 
 # Lưu ý
 ! Phiếu nhập có dòng đã kết luận thì không sửa, xoá, bỏ ghi sổ được — huỷ xử lý và huỷ kết luận trước.
@@ -911,9 +913,10 @@ Thẻ Mức độ kiểm nêu từng dòng kiểm (kế hoạch, mặt hàng, nh
 - Kế hoạch kiểm có ô Dùng khi: nhập kho (màn này), tại công đoạn hoặc trước khi giao ([[inventory/quality-checks]]). Kế hoạch dùng tại công đoạn được để trống mặt hàng, áp cho mọi sản phẩm.
 - Thành phẩm không đạt sửa được: chọn cách xử lý Đưa vào lệnh làm lại, chọn công đoạn phải làm lại và TK chi phí (thường là 621). Phần mềm lập lệnh làm lại và phiếu xuất hàng lỗi vào lệnh. Huỷ xử lý thì lệnh làm lại chưa làm gì bị xoá theo.
 - Có hàng không đạt: bấm Lập phiếu không phù hợp để ghi nguyên nhân, việc khắc phục ở [[inventory/ncr]].
+- Kết quả đo theo thời gian, độ ổn định của quá trình xem ở [[inventory/spc]].
 
 # Liên quan
-- [[purchase/invoices]], [[inventory/receipts]], [[purchase/returns]], [[purchase/allowances]], [[inventory/transfers]].`;
+- [[purchase/invoices]], [[inventory/receipts]], [[purchase/returns]], [[purchase/allowances]], [[inventory/transfers]], [[inventory/spc]].`;
 
 g['inventory/quality-checks'] = `# Màn này dùng để làm gì
 Kiểm hàng ở giữa quá trình sản xuất và trước khi giao cho khách. Phần mềm tự lập phiếu chờ kiểm; chưa kiểm đạt thì công đoạn sau chưa làm được, phiếu giao chưa ghi sổ được. Kiểm ở đây không khoá tồn kho. Kiểm hàng nhập kho vẫn làm ở [[inventory/quality]].
@@ -926,7 +929,7 @@ Kiểm hàng ở giữa quá trình sản xuất và trước khi giao cho khác
 
 # Kiểm tại công đoạn
 1. Báo cáo công đoạn phải kiểm có số đạt: phiếu chờ kiểm hiện ở mục Chờ kiểm.
-2. Nhấp đúp phiếu. Ghi Cỡ mẫu, Người kiểm, kết quả từng chỉ tiêu, bấm Lưu kết quả. Kế hoạch kiểm có AQL thì phiếu ghi sẵn cỡ mẫu, Ac, Re; ghi Số đơn vị không phù hợp trong mẫu (xem [[inventory/quality]], mục Mức độ kiểm).
+2. Nhấp đúp phiếu. Ghi Cỡ mẫu, Người kiểm, kết quả từng chỉ tiêu, bấm Lưu kết quả. Chỉ tiêu có cỡ nhóm con lớn hơn 1 thì ghi đủ từng giá trị đo, phần mềm lấy trung bình. Kế hoạch kiểm có AQL thì phiếu ghi sẵn cỡ mẫu, Ac, Re; ghi Số đơn vị không phù hợp trong mẫu (xem [[inventory/quality]], mục Mức độ kiểm).
 3. Ghi Hỏng, loại bỏ và Cần làm lại; số Đạt tự tính. Có phần không đạt thì ghi lý do hoặc chọn lý do hỏng.
 4. Bấm Kết luận. Công đoạn sau làm được đúng số đạt. Phần cần làm lại quay về công đoạn này, báo bằng nút Báo cáo làm lại ở [[costing/operations]].
 
@@ -946,9 +949,47 @@ Kiểm hàng ở giữa quá trình sản xuất và trước khi giao cho khác
 ! Kết luận phần không đạt ở công đoạn tạo một dòng điều chỉnh trong báo cáo công đoạn của lệnh. Muốn bỏ thì huỷ kết luận, không xoá dòng đó.
 - Bấm Lập phiếu không phù hợp trên phiếu có hàng không đạt để ghi nguyên nhân, việc khắc phục ở [[inventory/ncr]].
 - Sửa số lượng phiếu giao còn nháp thì phiếu chờ kiểm đổi theo; xoá phiếu giao thì phiếu chờ kiểm mất theo.
+- Kết quả đo của các phiếu kiểm được vẽ thành biểu đồ kiểm soát ở [[inventory/spc]] (lọc theo nguồn kiểm: công đoạn, trước khi giao).
 
 # Liên quan
-- [[costing/defects]], [[sales/invoices]], [[sales/deliveries]].`;
+- [[costing/defects]], [[sales/invoices]], [[sales/deliveries]], [[inventory/spc]].`;
+
+g['inventory/spc'] = `# Màn này dùng để làm gì
+Theo dõi độ ổn định của quá trình bằng biểu đồ kiểm soát Shewhart (TCVN 9945-2, tương đương ISO 7870-2), vẽ từ kết quả đo trên các phiếu kiểm nhập kho, kiểm công đoạn và kiểm trước khi giao. Biểu đồ chỉ ra lúc quá trình có nguyên nhân đặc biệt (điểm ngoài giới hạn, chuỗi điểm bất thường) để tìm và khắc phục trước khi làm ra hàng không đạt. Màn chỉ đọc số liệu kiểm, không sinh chứng từ hay bút toán.
+
+# Trước khi bắt đầu
+- Lập kế hoạch kiểm có chỉ tiêu định lượng ở [[inventory/quality]], thẻ Kế hoạch kiểm; ghi Cỡ nhóm con (số đơn vị đo mỗi lần kiểm, thường 4–5).
+- Biểu đồ p cần kế hoạch kiểm theo AQL và phiếu kiểm có ghi số đơn vị không phù hợp.
+- Quyền: xem chứng từ để xem; kết luận kiểm tra để chốt, xoá giới hạn.
+
+# Xem biểu đồ
+1. Chọn Kế hoạch kiểm, Chỉ tiêu. Kế hoạch áp cho nhóm hàng thì chọn thêm mặt hàng. Lọc ngày, nguồn kiểm nếu cần.
+2. Phần mềm chọn loại biểu đồ theo cỡ nhóm con n: n = 1 vẽ giá trị đơn lẻ và độ rộng di động (I-MR); n từ 2 đến 10 vẽ trung bình và độ rộng (X̄-R); n từ 11 trở lên vẽ trung bình và độ lệch chuẩn (X̄-s). Chọn Tỷ lệ đơn vị không phù hợp của lô thì vẽ biểu đồ p; giới hạn đổi theo cỡ mẫu từng lô.
+3. Mỗi điểm là một lần kiểm, xếp theo ngày kiểm. Rê chuột xem phiếu, giá trị, giới hạn; bấm vào điểm để mở phiếu kiểm. Bấm biểu tượng bảng để xem dạng bảng.
+4. Đánh dấu các Phép kiểm nguyên nhân đặc biệt cần áp dụng (rê chuột lên số để xem nội dung): 1 điểm quá 3σ; 9 điểm liên tiếp cùng phía; 6 điểm liên tiếp cùng tăng hoặc giảm; 14 điểm lên xuống xen kẽ; 2 trong 3 điểm quá 2σ cùng phía; 4 trong 5 điểm quá 1σ cùng phía; 15 điểm liên tiếp trong ±1σ; 8 điểm liên tiếp quá 1σ. Điểm vi phạm tô đỏ, ghi số phép kiểm và liệt kê ở bảng Điểm có dấu hiệu.
+
+# Chốt giới hạn kiểm soát
+Khi chưa chốt, giới hạn là giới hạn thử tính từ chính dữ liệu đang xem. Khi quá trình đã ổn định:
+1. Bấm Chốt giới hạn. Chọn khoảng dữ liệu (thường 20–25 nhóm con), ngày áp dụng, ghi Căn cứ.
+2. Tích các nhóm con cần loại (đã tìm ra và khắc phục nguyên nhân đặc biệt). Bấm Chốt.
+3. Các lần kiểm từ ngày áp dụng được so với giới hạn đã chốt. Quá trình thay đổi (đổi máy, đổi nguyên liệu) thì chốt bộ mới từ ngày đổi. Chốt nhầm: bấm Xoá ở dòng bộ giới hạn.
+
+# Các ô / cột chính
+- CL, UCL, LCL: đường tâm, giới hạn kiểm soát trên, dưới (±3σ). Đây không phải giới hạn yêu cầu của chỉ tiêu.
+- Cp, Cpk: năng lực quá trình theo σ trong nhóm (từ R̄, s̄ hoặc MR̄). Pp, Ppk: theo độ lệch chuẩn của mọi giá trị. Chỉ tiêu chỉ có một giới hạn thì không có Cp, Pp; Cpk, Ppk tính theo phía có giới hạn.
+
+# Phần mềm tự kiểm tra
+- Chốt giới hạn phải có căn cứ, ít nhất 2 nhóm con được tính; nhóm con loại ra phải nằm trong khoảng dữ liệu. Mỗi ngày áp dụng một bộ giới hạn.
+- Chỉ vẽ các lần kiểm có đủ n giá trị theo cỡ nhóm con hiện tại; số nhóm con khác cỡ được báo ở ô Số nhóm con.
+
+# Lưu ý
+! Chỉ số năng lực chỉ có ý nghĩa khi quá trình ổn định — còn điểm có dấu hiệu thì tìm nguyên nhân trước.
+- Biểu đồ độ phân tán (R, s, MR) chỉ xét điểm ngoài giới hạn; độ phân tán chưa ổn định thì giới hạn của biểu đồ trung bình chưa tin cậy.
+- Đổi tên chỉ tiêu trong kế hoạch thì biểu đồ coi là chỉ tiêu mới.
+- Có điểm vi phạm: mở phiếu kiểm, bấm Lập phiếu không phù hợp để ghi nguyên nhân, việc khắc phục ở [[inventory/ncr]].
+
+# Liên quan
+- [[inventory/quality]], [[inventory/quality-checks]], [[inventory/ncr]].`;
 
 g['inventory/ncr'] = `# Màn này dùng để làm gì
 Ghi một lỗi sản phẩm từ lúc phát hiện đến khi khắc phục xong: hàng lỗi xử lý thế nào, nguyên nhân là gì, ai làm việc gì, hạn bao giờ, đã kiểm lại thấy hết lỗi chưa. Dùng cho lỗi ở công đoạn, khi nhập kho, trước khi giao và khi khách khiếu nại. Cách làm theo yêu cầu của ISO 9001 về sản phẩm không phù hợp và hành động khắc phục.

@@ -231,6 +231,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'costing/defects': (s) => <Gauge size={s} />,
   'inventory/quality-checks': (s) => <ClipboardCheck size={s} />,
   'inventory/ncr': (s) => <ShieldAlert size={s} />,
+  'inventory/spc': (s) => <Activity size={s} />,
   'costing/toll-orders': (s) => <Handshake size={s} />,
   'costing/shopfloor': (s) => <Tablet size={s} />,
   'costing/oee': (s) => <Gauge size={s} />,

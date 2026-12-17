@@ -105,8 +105,8 @@ public static class QcStore
         await QcSampling.ApplyAsync(conn, tx, "qc_inspections", inspectionId);
         if (planId is null) return;
         await conn.ExecuteAsync("""
-            insert into qc_inspection_results(inspection_id, seq, name, kind, unit, min_value, max_value, method)
-            select @inspectionId, seq, name, kind, unit, min_value, max_value, method from qc_plan_criteria where plan_id = @planId
+            insert into qc_inspection_results(inspection_id, seq, name, kind, unit, min_value, max_value, method, subgroup_size)
+            select @inspectionId, seq, name, kind, unit, min_value, max_value, method, subgroup_size from qc_plan_criteria where plan_id = @planId
             """, new { inspectionId, planId }, tx);
     }
 

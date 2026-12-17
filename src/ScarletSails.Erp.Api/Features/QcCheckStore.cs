@@ -28,8 +28,8 @@ public static class QcCheckStore
             """, new { companyId, no = ProductionQuality.CheckNo(date, last + 1), kind, date, itemId, quantity, orderId, operationId, reportId, voucherId, tollOrderId, recheckOf, planId }, tx);
         if (planId is not null)
             await conn.ExecuteAsync("""
-                insert into qc_check_results(check_id, seq, name, kind, unit, min_value, max_value, method)
-                select @id, seq, name, kind, unit, min_value, max_value, method from qc_plan_criteria where plan_id = @planId
+                insert into qc_check_results(check_id, seq, name, kind, unit, min_value, max_value, method, subgroup_size)
+                select @id, seq, name, kind, unit, min_value, max_value, method, subgroup_size from qc_plan_criteria where plan_id = @planId
                 """, new { id, planId }, tx);
         await QcSampling.ApplyAsync(conn, tx, "qc_checks", id);
         return id;

@@ -4,7 +4,8 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Domain;
 
 /// <summary>Chỉ tiêu kiểm tra: định tính (check — người kiểm chọn đạt / không đạt) hoặc định lượng (measure — đạt khi giá trị đo trong giới hạn).</summary>
-public sealed record QcCriterion(string Name, string Kind, string? Unit, decimal? Min, decimal? Max, string? Method);
+/// <param name="SubgroupSize">Chỉ tiêu định lượng: cỡ nhóm con n — số đơn vị đo mỗi lần kiểm (1–25), dùng cho biểu đồ kiểm soát (283).</param>
+public sealed record QcCriterion(string Name, string Kind, string? Unit, decimal? Min, decimal? Max, string? Method, int SubgroupSize = 1);
 
 /// <summary>Một lần xử lý hàng không đạt (theo thứ tự lập) — tính chỗ còn hàng không đạt và serial ở đâu.</summary>
 public sealed record QcMove(string Kind, decimal Quantity, int FromWarehouseId, int? FromBinId, int? ToWarehouseId, int? ToBinId,
@@ -90,7 +91,8 @@ public static class QcRules
                 if (decimal.Round(v, 6) != v || Math.Abs(v) >= 1_000_000_000_000m) throw new ErpException($"{row}: giới hạn tối đa 6 số lẻ.");
             var unit = Clean(c.Unit);
             if (unit is { Length: > 30 }) throw new ErpException($"{row}: đơn vị đo tối đa 30 ký tự.");
-            result.Add(new QcCriterion(n, "measure", unit, c.Min, c.Max, Clean(c.Method)));
+            if (c.SubgroupSize is < 1 or > 25) throw new ErpException($"{row}: cỡ nhóm con từ 1 đến 25 đơn vị đo mỗi lần kiểm.");
+            result.Add(new QcCriterion(n, "measure", unit, c.Min, c.Max, Clean(c.Method), c.SubgroupSize));
         }
         return result;
     }
@@ -100,6 +102,31 @@ public static class QcRules
         => kind == "measure"
             ? measured is decimal v ? (min is null || v >= min) && (max is null || v <= max) : null
             : passed;
+
+    /// <summary>
+    /// Chỉ tiêu định lượng có cỡ nhóm con n &gt; 1 (283): ghi đủ n giá trị hoặc bỏ trống cả nhóm; giá trị đo của chỉ tiêu = trung bình (làm tròn 6 số lẻ),
+    /// đạt khi mọi giá trị trong giới hạn yêu cầu. n = 1: giữ cách cũ, một giá trị đo. Trả (giá trị đo, đạt, các giá trị đã kiểm).
+    /// </summary>
+    public static (decimal? Measured, bool? Passed, List<decimal> Values) Measure(string name, int subgroupSize, decimal? min, decimal? max, decimal? measured,
+        IReadOnlyList<decimal>? values)
+    {
+        foreach (var v in (values ?? []).Append(measured ?? 0))
+            if (decimal.Round(v, 6) != v || Math.Abs(v) >= 1_000_000_000_000m) throw new ErpException($"{name}: giá trị đo tối đa 6 số lẻ.");
+        if (subgroupSize <= 1)
+        {
+            if (values is { Count: > 0 }) throw new ErpException($"{name}: chỉ tiêu đo một đơn vị mỗi lần kiểm — ghi một giá trị đo.");
+            return (measured, Passed("measure", min, max, measured, null), []);
+        }
+        var list = (values ?? []).ToList();
+        if (list.Count == 0)
+        {
+            if (measured is not null) throw new ErpException($"{name}: cỡ nhóm con {subgroupSize} — ghi đủ {subgroupSize} giá trị đo, phần mềm tự tính trung bình.");
+            return (null, null, []);
+        }
+        if (list.Count != subgroupSize) throw new ErpException($"{name}: cỡ nhóm con {subgroupSize} — đang ghi {list.Count} giá trị.");
+        var mean = decimal.Round(list.Average(), 6);
+        return (mean, list.All(v => (min is null || v >= min) && (max is null || v <= max)), list);
+    }
 
     /// <summary>
     /// Kết luận: đạt + không đạt = số nhập; ngày kết luận không trước ngày nhập; đã ghi đủ kết quả các chỉ tiêu; có hàng không đạt thì ghi lý do;

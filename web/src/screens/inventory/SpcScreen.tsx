@@ -1,0 +1,381 @@
+import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Lock, RefreshCw, Trash2 } from 'lucide-react';
+import { Combo, DateInput } from '../../components/inputs';
+import { confirmDialog, Dialog, toast } from '../../components/ui';
+import { del, errorText, get, post } from '../../lib/api';
+import { drillTo } from '../../lib/drill';
+import { fmtDate, isoToday } from '../../lib/format';
+import { can } from '../../lib/session';
+import { TableToggle } from '../trade/TradeDashboard';
+
+// ================================================================ Biểu đồ kiểm soát (283)
+// Nhóm con = một lần kiểm theo kế hoạch + chỉ tiêu. n = 1: I-MR; 2–10: X̄-R; 11–25: X̄-s. Tỷ lệ đơn vị không phù hợp của lô kiểm theo AQL: biểu đồ p.
+
+type Plan = { id: number; code: string; name: string; item_id: number | null; usage: string; is_active: boolean };
+type Options = {
+  criteria: { name: string; unit: string | null; min_value: number | null; max_value: number | null; subgroup_size: number; chart: string; chart_name: string }[];
+  items: { id: number; code: string; name: string }[];
+  p_available: boolean;
+  tests: { test: number; name: string }[];
+};
+type Point = {
+  key: string; doc: 'inspection' | 'check'; doc_id: number; no: string; date: string; item_code: string; partner_code: string | null; source: string; order_code: string | null;
+  work_center_code: string | null; values: number[]; x: number; disp: number | null; sample: number | null; defectives: number | null;
+  cl: number | null; ucl: number | null; lcl: number | null; dcl: number | null; ducl: number | null; dlcl: number | null;
+  limit_id: number | null; excluded_in: number | null; tests: number[]; disp_out: boolean;
+};
+type LimitSet = {
+  id: number; effective_from: string; center: number; ucl: number | null; lcl: number | null; disp_center: number | null; disp_ucl: number | null; disp_lcl: number | null;
+  sigma: number | null; data_from: string; data_to: string; subgroups: number; excluded: { key: string; no: string }[]; tests: number[]; note: string; created_by_name: string | null; created_at: string;
+};
+type Result = {
+  chart: 'i_mr' | 'xbar_r' | 'xbar_s' | 'p'; chart_name: string; subgroup_size: number | null; criterion: string; unit: string | null; min_value: number | null; max_value: number | null;
+  tests: number[]; skipped: number;
+  trial: { center: number; ucl: number | null; lcl: number | null; disp_center: number | null; disp_ucl: number | null; disp_lcl: number | null; sigma: number | null; subgroups: number } | null;
+  limits: LimitSet[]; points: Point[];
+  capability: { mean: number; sigma_within: number; sigma_overall: number; cp: number | null; cpk: number | null; pp: number | null; ppk: number | null; values: number; out_of_spec: number } | null;
+  test_names: { test: number; name: string }[];
+};
+
+const SOURCES: Record<string, string> = { MH: 'Hoá đơn mua', NK: 'Nhập kho từ NCC', SX: 'Thành phẩm sản xuất', TL: 'Hàng bán trả lại', op: 'Kiểm công đoạn', delivery: 'Kiểm trước khi giao' };
+const LOC: Record<Result['chart'], string> = { i_mr: 'Giá trị đơn lẻ (I)', xbar_r: 'Trung bình nhóm con (X̄)', xbar_s: 'Trung bình nhóm con (X̄)', p: 'Tỷ lệ không phù hợp (p)' };
+const DISP: Record<string, string> = { i_mr: 'Độ rộng di động (MR)', xbar_r: 'Độ rộng nhóm con (R)', xbar_s: 'Độ lệch chuẩn nhóm con (s)' };
+const P_KEY = '__p__';
+
+const num = (v: number | null | undefined, d = 4) => (v == null ? '' : Number(v).toLocaleString('vi-VN', { maximumFractionDigits: d }));
+const pct = (v: number | null | undefined) => (v == null ? '' : (Number(v) * 100).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + '%');
+const idx2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+export function SpcScreen() {
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [planId, setPlanId] = useState<number | null>(null);
+  const [opt, setOpt] = useState<Options | null>(null);
+  const [crit, setCrit] = useState<string | null>(null);
+  const [itemId, setItemId] = useState<number | null>(null);
+  const [from, setFrom] = useState<string | null>(null);
+  const [to, setTo] = useState<string | null>(null);
+  const [source, setSource] = useState('');
+  const [tests, setTests] = useState<number[] | null>(null);
+  const [r, setR] = useState<Result | null>(null);
+  const [table, setTable] = useState(false);
+  const [freeze, setFreeze] = useState(false);
+  const canApprove = can('qc.approve');
+
+  useEffect(() => { get<Plan[]>('/qc/plans').then(setPlans, (e) => toast(errorText(e), 'error')); }, []);
+  useEffect(() => {
+    setOpt(null); setR(null); setCrit(null); setItemId(null); setTests(null);
+    if (planId == null) return;
+    get<Options>('/qc/spc/options', { planId }).then((o) => {
+      setOpt(o);
+      setCrit(o.criteria[0]?.name ?? (o.p_available ? P_KEY : null));
+    }, (e) => toast(errorText(e), 'error'));
+  }, [planId]);
+  const plan = plans.find((p) => p.id === planId);
+  function load() {
+    if (planId == null || crit == null) return;
+    get<Result>('/qc/spc', { planId, criterion: crit === P_KEY ? '' : crit, itemId: itemId ?? undefined, from: from ?? undefined, to: to ?? undefined, source: source || undefined,
+      tests: tests ? tests.join(',') : undefined }).then((x) => { setR(x); if (!tests) setTests(x.tests); }, (e) => toast(errorText(e), 'error'));
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(load, [planId, crit, itemId, from, to, source, tests?.join(',')]);
+
+  const planOpts = useMemo(() => plans.map((p) => ({ value: String(p.id), label: `${p.code} — ${p.name}`, code: p.code })), [plans]);
+  const flagged = r ? r.points.filter((p) => p.tests.length > 0 || p.disp_out) : [];
+  const testName = (t: number) => r?.test_names.find((x) => x.test === t)?.name ?? String(t);
+  const isP = r?.chart === 'p';
+  const fmtV = (v: number | null | undefined) => (isP ? pct(v) : num(v));
+
+  return (
+    <div className="page-pad overview" data-testid="spc">
+      <div className="toolbar" style={{ padding: 0, marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+        <span className="muted small">Kế hoạch kiểm</span>
+        <div style={{ width: 280 }}><Combo id="spc-plan" value={planId ? String(planId) : null} options={planOpts} dropdownWidth={380} onChange={(v) => setPlanId(v ? Number(v) : null)} placeholder="Chọn kế hoạch kiểm" /></div>
+        <span className="muted small">Chỉ tiêu</span>
+        <select className="inp" style={{ width: 260 }} value={crit ?? ''} data-testid="spc-crit" disabled={!opt} onChange={(e) => { setCrit(e.target.value || null); setTests(null); }}>
+          {opt && opt.criteria.length === 0 && !opt.p_available && <option value="">Kế hoạch không có chỉ tiêu định lượng</option>}
+          {opt?.criteria.map((c) => <option key={c.name} value={c.name}>{c.name}{c.unit ? ` (${c.unit})` : ''} — n = {c.subgroup_size}</option>)}
+          {opt?.p_available && <option value={P_KEY}>Tỷ lệ đơn vị không phù hợp của lô (p)</option>}
+        </select>
+        {plan && plan.item_id == null && opt && (
+          <select className="inp" style={{ width: 200 }} value={itemId ?? ''} data-testid="spc-item" onChange={(e) => setItemId(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">Mọi mặt hàng của kế hoạch</option>
+            {opt.items.map((i) => <option key={i.id} value={i.id}>{i.code} — {i.name}</option>)}
+          </select>
+        )}
+        <span className="muted small">Từ</span><DateInput value={from} onChange={setFrom} /><span className="muted small">đến</span><DateInput value={to} onChange={setTo} />
+        <select className="inp" style={{ width: 170 }} value={source} onChange={(e) => setSource(e.target.value)} data-testid="spc-source">
+          <option value="">Mọi nguồn kiểm</option>{Object.entries(SOURCES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+        </select>
+        <button className="btn" onClick={load} title="Tải lại"><RefreshCw size={14} /></button>
+      </div>
+      {r && (
+        <div className="toolbar" style={{ padding: 0, marginBottom: 8, gap: 10 }} data-testid="spc-tests">
+          <span className="muted small">Phép kiểm nguyên nhân đặc biệt</span>
+          {r.test_names.map((t) => (
+            <label key={t.test} className="small" title={t.name} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
+              <input type="checkbox" checked={(tests ?? r.tests).includes(t.test)} data-testid={`spc-test-${t.test}`}
+                onChange={(e) => { const cur = tests ?? r.tests; setTests(e.target.checked ? [...cur, t.test].sort() : cur.filter((x) => x !== t.test)); }} />{t.test}
+            </label>
+          ))}
+          <span className="muted small">— rê chuột lên số để xem nội dung phép kiểm; biểu đồ độ phân tán chỉ xét điểm ngoài giới hạn.</span>
+        </div>
+      )}
+      {!planId && <div className="chart-empty card">Chọn kế hoạch kiểm có chỉ tiêu định lượng (hoặc kiểm theo AQL) để xem biểu đồ kiểm soát.</div>}
+      {r && (
+        <>
+          <div className="kpis" data-testid="spc-kpis">
+            <Stat label="Biểu đồ" value={r.chart_name} sub={r.subgroup_size ? `cỡ nhóm con n = ${r.subgroup_size}` : 'giới hạn theo cỡ mẫu từng lô'} />
+            <Stat label="Số nhóm con" value={String(r.points.length)} sub={r.skipped ? `${r.skipped} nhóm con khác cỡ n không vẽ` : r.limits.length ? `${r.limits.length} bộ giới hạn đã chốt` : 'chưa chốt giới hạn — đang dùng giới hạn thử'} />
+            <Stat label="Điểm có dấu hiệu" value={String(flagged.length)} warn={flagged.length > 0}
+              sub={flagged.length ? 'xem danh sách dưới biểu đồ' : 'không có điểm nào vi phạm các phép kiểm đã chọn'} />
+            {r.capability && <Stat label="Cp · Cpk (σ trong nhóm)" value={`${idx2(r.capability.cp)} · ${idx2(r.capability.cpk)}`} sub={`σ = ${num(r.capability.sigma_within, 6)}; trung bình ${num(r.capability.mean)}`} />}
+            {r.capability && <Stat label="Pp · Ppk (σ tổng)" value={`${idx2(r.capability.pp)} · ${idx2(r.capability.ppk)}`}
+              sub={`σ = ${num(r.capability.sigma_overall, 6)}; ${r.capability.out_of_spec}/${r.capability.values} giá trị ngoài yêu cầu`} />}
+          </div>
+          {r.capability && <div className="muted small" style={{ margin: '4px 0 0' }}>
+            Yêu cầu: {r.min_value != null ? `từ ${num(r.min_value)}` : ''}{r.min_value != null && r.max_value != null ? ' ' : ''}{r.max_value != null ? `đến ${num(r.max_value)}` : ''}{r.unit ? ` ${r.unit}` : ''}.
+            Chỉ số năng lực tính trên dữ liệu đang xem, chỉ có ý nghĩa khi quá trình ổn định (không có điểm có dấu hiệu).</div>}
+          <div className="card" style={{ marginTop: 10 }}>
+            <div className="card-title">
+              <span>{LOC[r.chart]}{r.unit && !isP ? ` (${r.unit})` : ''}</span>
+              <span className="legend"><TableToggle table={table} setTable={setTable} /></span>
+            </div>
+            {r.points.length === 0 ? <div className="chart-empty">Không có nhóm con nào theo điều kiện lọc.</div>
+              : table ? <PointTable r={r} fmtV={fmtV} testName={testName} />
+              : <ControlChart r={r} which="loc" fmtV={fmtV} testName={testName} />}
+          </div>
+          {!isP && r.points.length > 0 && !table && (
+            <div className="card" style={{ marginTop: 10 }}>
+              <div className="card-title"><span>{DISP[r.chart]}{r.unit ? ` (${r.unit})` : ''}</span></div>
+              <ControlChart r={r} which="disp" fmtV={fmtV} testName={testName} />
+            </div>
+          )}
+          <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
+            <div className="card" data-testid="spc-signals">
+              <div className="card-title"><span><AlertTriangle size={15} /> Điểm có dấu hiệu nguyên nhân đặc biệt</span></div>
+              {flagged.length === 0 ? <div className="chart-empty">Không có.</div> : (
+                <table className="mini-table">
+                  <thead><tr><th>Ngày</th><th>Phiếu kiểm</th><th className="num">Giá trị</th><th>Dấu hiệu</th></tr></thead>
+                  <tbody>{flagged.map((p) => (
+                    <tr key={p.key}>
+                      <td>{fmtDate(p.date)}</td>
+                      <td><button type="button" className="link-btn" onClick={() => openDoc(p)}>{p.no}</button></td>
+                      <td className="num">{fmtV(p.x)}</td>
+                      <td className="small">{[...p.tests.map((t) => `Phép ${t}: ${testName(t)}`), ...(p.disp_out ? [`${DISP[r.chart] ?? ''} ngoài giới hạn`] : [])].join('; ')}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              )}
+            </div>
+            <div className="card" data-testid="spc-limits">
+              <div className="card-title">
+                <span><Lock size={15} /> Giới hạn kiểm soát đã chốt</span>
+                {canApprove && <button className="btn btn-sm" data-testid="spc-freeze" disabled={r.points.length < 2} onClick={() => setFreeze(true)}>Chốt giới hạn</button>}
+              </div>
+              {r.limits.length === 0 ? <div className="chart-empty">Chưa chốt — biểu đồ dùng giới hạn thử tính từ chính dữ liệu đang xem{r.trial ? ` (${r.trial.subgroups} nhóm con)` : ''}.</div> : (
+                <table className="mini-table">
+                  <thead><tr><th>Hiệu lực từ</th><th>Dữ liệu</th><th className="num">CL</th><th className="num">LCL – UCL</th><th>Căn cứ</th><th /></tr></thead>
+                  <tbody>{r.limits.map((l) => (
+                    <tr key={l.id}>
+                      <td>{fmtDate(l.effective_from)}</td>
+                      <td className="small">{fmtDate(l.data_from)} – {fmtDate(l.data_to)}<br />{l.subgroups} nhóm con{l.excluded.length ? `, loại ${l.excluded.map((e) => e.no).join(', ')}` : ''}</td>
+                      <td className="num">{fmtV(l.center)}</td>
+                      <td className="num">{isP ? 'theo cỡ mẫu' : `${fmtV(l.lcl)} – ${fmtV(l.ucl)}`}</td>
+                      <td className="small">{l.note}<br /><span className="muted">{l.created_by_name ?? ''} · phép kiểm {l.tests.join(', ')}</span></td>
+                      <td>{canApprove && <button className="btn btn-sm" title="Xoá bộ giới hạn" onClick={async () => {
+                        if (!(await confirmDialog(`Xoá bộ giới hạn hiệu lực từ ${fmtDate(l.effective_from)}?`, { okText: 'Xoá', danger: true }))) return;
+                        try { await del(`/qc/spc/limits/${l.id}`); load(); } catch (e) { toast(errorText(e), 'error'); }
+                      }}><Trash2 size={13} /></button>}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+      {freeze && r && planId && <FreezeDialog r={r} planId={planId} itemId={itemId} tests={tests ?? r.tests} fmtV={fmtV} testName={testName}
+        onClose={() => setFreeze(false)} onDone={() => { setFreeze(false); load(); }} />}
+    </div>
+  );
+}
+
+function openDoc(p: Point) {
+  drillTo(p.doc === 'inspection' ? 'inventory/quality' : 'inventory/quality-checks', { open: p.doc_id });
+}
+
+function Stat({ label, value, sub, warn }: { label: string; value: string; sub: string; warn?: boolean }) {
+  return (
+    <div className="kpi" style={{ cursor: 'default' }}>
+      <div className="kpi-label">{warn && <AlertTriangle size={14} style={{ color: 'var(--err)' }} />} {label}</div>
+      <div className="kpi-value" style={{ fontSize: value.length > 14 ? 15 : undefined }}>{value}</div>
+      <div className="kpi-unit">{sub}</div>
+    </div>
+  );
+}
+
+/** Một biểu đồ kiểm soát: đường dữ liệu, đường tâm và giới hạn (bậc thang khi giới hạn đổi theo điểm), điểm có dấu hiệu ghi số phép kiểm. */
+function ControlChart({ r, which, fmtV, testName }: { r: Result; which: 'loc' | 'disp'; fmtV: (v: number | null | undefined) => string; testName: (t: number) => string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const loc = which === 'loc';
+  const pts = r.points.map((p) => ({
+    p, y: loc ? p.x : p.disp,
+    cl: loc ? p.cl : p.dcl, ucl: loc ? p.ucl : p.ducl, lcl: loc ? p.lcl : p.dlcl,
+    flag: loc ? p.tests : p.disp_out ? [1] : [],
+  }));
+  const vals = pts.flatMap((q) => [q.y, q.cl, q.ucl, q.lcl]).filter((v): v is number => v != null).map(Number);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (lo === hi) { lo -= Math.abs(lo) * 0.01 || 1; hi += Math.abs(hi) * 0.01 || 1; }
+  const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+  if (r.chart === 'p' || !loc) lo = Math.max(lo, 0);
+  // Vạch trục theo bước tròn 1 / 2 / 2,5 / 5 × 10^k.
+  const raw = (hi - lo) / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const tickStep = ([1, 2, 2.5, 5, 10].find((m) => m * mag >= raw) ?? 10) * mag;
+  lo = Math.floor(lo / tickStep + 1e-9) * tickStep; hi = Math.ceil(hi / tickStep - 1e-9) * tickStep;
+  const W = 820, H = 250, L = 64, R = 96, T = 16, B = 30;
+  const plotW = W - L - R, plotH = H - T - B;
+  const n = pts.length;
+  const xOf = (i: number) => L + (n === 1 ? plotW / 2 : (plotW * i) / (n - 1));
+  const yOf = (v: number) => T + plotH - ((v - lo) / (hi - lo)) * plotH;
+  const step = Math.max(1, Math.ceil(n / 12));
+  const ticks = Array.from({ length: Math.round((hi - lo) / tickStep) + 1 }, (_, k) => lo + tickStep * k);
+  // Giới hạn theo điểm: vẽ bậc thang qua nửa khoảng giữa hai điểm.
+  const half = n > 1 ? plotW / (n - 1) / 2 : plotW / 2;
+  const stepPath = (get: (q: (typeof pts)[number]) => number | null) => {
+    let d = '';
+    pts.forEach((q, i) => {
+      const v = get(q);
+      if (v == null) return;
+      const x0 = Math.max(L, xOf(i) - half), x1 = Math.min(L + plotW, xOf(i) + half), y = yOf(Number(v));
+      const prev = i > 0 ? get(pts[i - 1]) : null;
+      d += prev == null ? `M${x0},${y}L${x1},${y}` : `L${x0},${y}L${x1},${y}`;
+    });
+    return d;
+  };
+  const last = [...pts].reverse().find((q) => q.cl != null);
+  const refs: { name: string; get: (q: (typeof pts)[number]) => number | null; v: number | null | undefined }[] = [
+    { name: 'UCL', get: (q) => q.ucl, v: last?.ucl },
+    { name: 'CL', get: (q) => q.cl, v: last?.cl },
+    { name: 'LCL', get: (q) => q.lcl, v: last?.lcl },
+  ];
+  const line = pts.map((q, i) => (q.y == null ? null : `${xOf(i)},${yOf(Number(q.y))}`));
+  const segs: string[] = [];
+  let cur: string[] = [];
+  line.forEach((s) => { if (s == null) { if (cur.length) segs.push(cur.join(' ')); cur = []; } else cur.push(s); });
+  if (cur.length) segs.push(cur.join(' '));
+  const changes = pts.map((q, i) => (i > 0 && q.p.limit_id !== pts[i - 1].p.limit_id && q.p.limit_id != null ? i : -1)).filter((i) => i > 0);
+  const h = hover != null ? pts[hover] : null;
+  return (
+    <div className="chart-wrap" data-testid={`spc-chart-${which}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label={loc ? LOC[r.chart] : DISP[r.chart]}>
+        {ticks.map((t, k) => <g key={k}><line x1={L} x2={L + plotW} y1={yOf(t)} y2={yOf(t)} className="grid-line" />
+          <text x={L - 8} y={yOf(t) + 4} textAnchor="end" className="axis-text">{fmtV(t)}</text></g>)}
+        {changes.map((i) => <g key={`c${i}`}>
+          <line x1={xOf(i) - half} x2={xOf(i) - half} y1={T} y2={T + plotH} stroke="var(--border-strong)" strokeWidth={1} />
+          <text x={xOf(i) - half + 4} y={T + plotH - 4} className="axis-text">giới hạn chốt</text></g>)}
+        {refs.map((rf) => <path key={rf.name} d={stepPath(rf.get)} fill="none" stroke="var(--muted)" strokeWidth={1.5} strokeDasharray={rf.name === 'CL' ? undefined : '6 4'} />)}
+        {refs.map((rf) => rf.v == null ? null : (
+          <text key={`t${rf.name}`} x={L + plotW + 6} y={yOf(Number(rf.v)) + 4} className="axis-text" style={{ fill: 'var(--muted-strong)' }}>{rf.name} {fmtV(rf.v)}</text>
+        ))}
+        {segs.map((s, k) => <polyline key={k} points={s} fill="none" stroke="var(--series-1)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />)}
+        {pts.map((q, i) => q.y == null ? null : (
+          <g key={q.p.key}>
+            <circle cx={xOf(i)} cy={yOf(Number(q.y))} r={q.flag.length ? 5.5 : 4} stroke="var(--panel)" strokeWidth={2}
+              fill={q.p.excluded_in && loc ? 'var(--panel)' : q.flag.length ? 'var(--err)' : 'var(--series-1)'} />
+            {q.p.excluded_in && loc && <circle cx={xOf(i)} cy={yOf(Number(q.y))} r={3.5} fill="none" stroke={q.flag.length ? 'var(--err)' : 'var(--series-1)'} strokeWidth={1.5} />}
+            {q.flag.length > 0 && <text x={xOf(i)} y={yOf(Number(q.y)) - 9} textAnchor="middle" className="axis-text" style={{ fill: 'var(--text)', fontWeight: 600 }}>{q.flag.join(',')}</text>}
+          </g>
+        ))}
+        {pts.map((q, i) => (i % step === 0 || i === n - 1) && <text key={`x${i}`} x={xOf(i)} y={H - 10} textAnchor="middle" className="axis-text">{fmtDate(q.p.date).slice(0, 5)}</text>)}
+        {pts.map((q, i) => <rect key={`h${i}`} x={xOf(i) - half} y={T} width={half * 2} height={plotH} fill="transparent"
+          onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => openDoc(q.p)} style={{ cursor: 'pointer' }} />)}
+        {h && h.y != null && <line x1={xOf(hover!)} x2={xOf(hover!)} y1={T} y2={T + plotH} stroke="var(--border-strong)" strokeWidth={1} pointerEvents="none" />}
+      </svg>
+      {h && (
+        <div className="chart-tip" style={{ left: `${(xOf(hover!) / W) * 100}%`, top: `${(((h.y == null ? T : yOf(Number(h.y))) / H) * 100)}%` }}>
+          <div><b>{h.p.no}</b> · {fmtDate(h.p.date)} · {h.p.item_code}{h.p.partner_code ? ` · ${h.p.partner_code}` : ''}{h.p.work_center_code ? ` · ${h.p.work_center_code}` : ''}</div>
+          <div>{loc ? LOC[r.chart] : DISP[r.chart]}: <b>{h.y == null ? '—' : fmtV(h.y)}</b>{r.chart === 'p' && loc ? ` (${h.p.defectives}/${num(h.p.sample, 3)})` : ''}</div>
+          {loc && r.chart !== 'p' && h.p.values.length > 1 && <div className="muted">Giá trị: {h.p.values.map((v) => num(v)).join('; ')}</div>}
+          {h.cl != null && <div className="muted">CL {fmtV(h.cl)} · LCL {fmtV(h.lcl)} · UCL {fmtV(h.ucl)}{h.p.limit_id ? ' (đã chốt)' : ' (thử)'}</div>}
+          {h.p.excluded_in && loc && <div className="muted">Đã loại khỏi tính giới hạn</div>}
+          {h.flag.map((t) => <div key={t} style={{ color: 'var(--err)' }}>{loc ? `Phép ${t}: ${testName(t)}` : 'Ngoài giới hạn'}</div>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PointTable({ r, fmtV, testName }: { r: Result; fmtV: (v: number | null | undefined) => string; testName: (t: number) => string }) {
+  const isP = r.chart === 'p';
+  return (
+    <div style={{ maxHeight: 420, overflow: 'auto' }}>
+      <table className="mini-table" data-testid="spc-table">
+        <thead><tr><th>Ngày</th><th>Phiếu kiểm</th><th>Mặt hàng</th><th>Đối tượng</th>
+          {isP ? <><th className="num">Cỡ mẫu</th><th className="num">Không phù hợp</th></> : <th>Giá trị đo</th>}
+          <th className="num">{isP ? 'p' : r.chart === 'i_mr' ? 'I' : 'X̄'}</th>{!isP && <th className="num">{r.chart === 'i_mr' ? 'MR' : r.chart === 'xbar_r' ? 'R' : 's'}</th>}
+          <th className="num">LCL</th><th className="num">CL</th><th className="num">UCL</th><th>Dấu hiệu</th></tr></thead>
+        <tbody>{r.points.map((p) => (
+          <tr key={p.key}>
+            <td>{fmtDate(p.date)}</td><td><button type="button" className="link-btn" onClick={() => openDoc(p)}>{p.no}</button></td><td>{p.item_code}</td><td>{p.partner_code ?? p.work_center_code ?? ''}</td>
+            {isP ? <><td className="num">{num(p.sample, 3)}</td><td className="num">{p.defectives}</td></> : <td className="small">{p.values.map((v) => num(v)).join('; ')}</td>}
+            <td className="num">{fmtV(p.x)}</td>{!isP && <td className="num">{p.disp == null ? '' : fmtV(p.disp)}</td>}
+            <td className="num">{fmtV(p.lcl)}</td><td className="num">{fmtV(p.cl)}</td><td className="num">{fmtV(p.ucl)}</td>
+            <td className="small">{[...p.tests.map((t) => `${t}: ${testName(t)}`), ...(p.disp_out ? ['độ phân tán ngoài giới hạn'] : []), ...(p.excluded_in ? ['đã loại khỏi tính giới hạn'] : [])].join('; ')}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Chốt giới hạn: khoảng dữ liệu, các nhóm con loại ra (mặc định chọn sẵn các điểm có dấu hiệu — chỉ loại khi đã rõ nguyên nhân), ngày hiệu lực, căn cứ. */
+function FreezeDialog({ r, planId, itemId, tests, fmtV, testName, onClose, onDone }: { r: Result; planId: number; itemId: number | null; tests: number[];
+  fmtV: (v: number | null | undefined) => string; testName: (t: number) => string; onClose: () => void; onDone: () => void }) {
+  const first = r.points[0]?.date.slice(0, 10) ?? isoToday(), lastD = r.points[r.points.length - 1]?.date.slice(0, 10) ?? isoToday();
+  const [f, setF] = useState({ data_from: first as string | null, data_to: lastD as string | null, effective_from: isoToday() as string | null, note: '' });
+  const [ex, setEx] = useState<string[]>([]);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const inRange = r.points.filter((p) => (!f.data_from || p.date.slice(0, 10) >= f.data_from) && (!f.data_to || p.date.slice(0, 10) <= f.data_to));
+  const used = inRange.filter((p) => !ex.includes(p.key)).length;
+  async function save() {
+    setBusy(true); setErr('');
+    try {
+      await post('/qc/spc/limits', { plan_id: planId, criterion: r.criterion, item_id: itemId, effective_from: f.effective_from, data_from: f.data_from, data_to: f.data_to,
+        excluded: ex.filter((k) => inRange.some((p) => p.key === k)), tests, note: f.note });
+      toast('Đã chốt giới hạn kiểm soát');
+      onDone();
+    } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
+  }
+  return (
+    <Dialog title={`Chốt giới hạn — ${r.chart_name}${r.criterion ? `, ${r.criterion}` : ''}`} onClose={onClose} width={760}
+      footer={<><span className="grow" /><button className="btn" onClick={onClose}>Huỷ</button>
+        <button className="btn btn-primary" disabled={busy || used < 2} onClick={save} data-testid="spc-freeze-save"><Lock size={14} /> Chốt</button></>}>
+      {err && <div className="form-error" style={{ marginBottom: 8 }}>{err}</div>}
+      <div className="form-grid">
+        <label className="fld"><span>Dữ liệu từ ngày</span><DateInput value={f.data_from} onChange={(v) => setF({ ...f, data_from: v })} /></label>
+        <label className="fld"><span>đến ngày</span><DateInput value={f.data_to} onChange={(v) => setF({ ...f, data_to: v })} /></label>
+        <label className="fld"><span>Áp cho nhóm con từ ngày<i className="req">*</i></span><DateInput value={f.effective_from} onChange={(v) => setF({ ...f, effective_from: v })} /></label>
+        <label className="fld span3"><span>Căn cứ<i className="req">*</i></span><input className="inp" value={f.note} maxLength={500} data-testid="spc-freeze-note"
+          placeholder="VD: quá trình ổn định 25 lô; loại lô … do đổi khuôn, đã khắc phục" onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+      </div>
+      <div className="small" style={{ margin: '8px 0' }}>
+        Tính từ <b>{used}</b> nhóm con (trong khoảng có {inRange.length}, loại {inRange.length - used}). Phép kiểm áp dụng: {tests.join(', ')}.
+        {used < 20 && <span style={{ color: 'var(--warn)' }}> <AlertTriangle size={12} /> Ít hơn 20 nhóm con — giới hạn có thể chưa đại diện cho quá trình; thường dùng 20–25 nhóm con.</span>}
+      </div>
+      <div className="small muted" style={{ marginBottom: 4 }}>Tích các nhóm con cần loại khỏi tính giới hạn — chỉ loại khi đã tìm ra và khắc phục nguyên nhân đặc biệt.</div>
+      <div style={{ maxHeight: 260, overflow: 'auto' }}>
+        <table className="mini-table" data-testid="spc-freeze-points">
+          <thead><tr><th>Loại</th><th>Ngày</th><th>Phiếu</th><th className="num">Giá trị</th><th>Dấu hiệu</th></tr></thead>
+          <tbody>{inRange.map((p) => (
+            <tr key={p.key}>
+              <td><input type="checkbox" checked={ex.includes(p.key)} data-testid={`spc-ex-${p.no}`} onChange={(e) => setEx(e.target.checked ? [...ex, p.key] : ex.filter((k) => k !== p.key))} /></td>
+              <td>{fmtDate(p.date)}</td><td>{p.no}</td><td className="num">{fmtV(p.x)}</td>
+              <td className="small">{[...p.tests.map((t) => `${t}: ${testName(t)}`), ...(p.disp_out ? ['độ phân tán ngoài giới hạn'] : [])].join('; ')}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </Dialog>
+  );
+}

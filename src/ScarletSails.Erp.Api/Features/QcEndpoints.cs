@@ -6,10 +6,11 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record QcCriterionInput(string? Name, string? Kind, string? Unit, decimal? MinValue, decimal? MaxValue, string? Method);
+public sealed record QcCriterionInput(string? Name, string? Kind, string? Unit, decimal? MinValue, decimal? MaxValue, string? Method, int? SubgroupSize = null);
 public sealed record QcPlanInput(string? Code, string? Name, int? ItemId, int? GroupId, string? Sampling, string? Note, bool IsActive,
     List<QcCriterionInput>? Criteria, string? Usage = null, decimal? Aql = null, string? InspectionLevel = null, bool Switching = true);
-public sealed record QcResultInput(int Seq, decimal? Measured, bool? Passed, string? Note);
+/// <param name="Values">Chỉ tiêu có cỡ nhóm con n &gt; 1: đủ n giá trị đo (hoặc để trống cả nhóm).</param>
+public sealed record QcResultInput(int Seq, decimal? Measured, bool? Passed, string? Note, List<decimal>? Values = null);
 /// <param name="Defectives">Kiểm theo lô lấy mẫu: số đơn vị không phù hợp tìm thấy trong mẫu.</param>
 public sealed record QcResultsInput(decimal? SampleQty, string? Inspector, DateTime? InspectedDate, string? ResultNote, List<QcResultInput>? Results, int? Defectives = null);
 public sealed record QcDecisionInput(decimal AcceptedQty, decimal RejectedQty, DateTime DecidedDate, string? RejectReason, List<long>? RejectedSerials);
@@ -117,6 +118,7 @@ public static class QcEndpoints
         }).RequirePerm(Perm.VoucherView);
 
         QcSampling.Map(g);
+        SpcEndpoints.Map(g);
 
         g.MapGet("/plans/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
@@ -125,7 +127,7 @@ public static class QcEndpoints
                 select id, code, name, item_id, group_id, sampling, note, is_active, usage, aql, inspection_level, switching from qc_plans where id = @id and company_id = @companyId
                 """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy kế hoạch kiểm.", 404);
             var criteria = await conn.QueryAsync("""
-                select seq, name, kind, unit, min_value, max_value, method from qc_plan_criteria where plan_id = @id order by seq
+                select seq, name, kind, unit, min_value, max_value, method, subgroup_size from qc_plan_criteria where plan_id = @id order by seq
                 """, new { id });
             return Results.Ok(new { plan = head, criteria });
         }).RequirePerm(Perm.VoucherView);
@@ -203,7 +205,9 @@ public static class QcEndpoints
                 where q.id = @id
                 """, new { id });
             var results = await conn.QueryAsync("""
-                select seq, name, kind, unit, min_value, max_value, method, measured, passed, note from qc_inspection_results where inspection_id = @id order by seq
+                select r.seq, r.name, r.kind, r.unit, r.min_value, r.max_value, r.method, r.measured, r.passed, r.note, r.subgroup_size,
+                       (select array_agg(v.value order by v.idx) from qc_inspection_values v where v.inspection_id = r.inspection_id and v.seq = r.seq) as "values"
+                from qc_inspection_results r where r.inspection_id = @id order by r.seq
                 """, new { id });
             var lineSerials = await conn.QueryAsync("""
                 select s.id, s.serial_no, exists(select 1 from qc_rejected_serials r where r.inspection_id = @id and r.serial_id = s.id) as rejected
@@ -263,21 +267,14 @@ public static class QcEndpoints
             if (i.SampleQty > q.Quantity) throw new ErpException("Cỡ mẫu lớn hơn số lượng nhập.");
             if (i.InspectedDate is DateTime idt && idt.Date < q.ReceiptDate) throw new ErpException("Ngày kiểm trước ngày nhập kho.");
             if (Clean(i.Inspector) is { Length: > 150 }) throw new ErpException("Người kiểm tối đa 150 ký tự.");
-            var crit = (await conn.QueryAsync<(int Seq, string Name, string Kind)>(
-                "select seq, name, kind from qc_inspection_results where inspection_id = @id", new { id }, tx)).ToDictionary(x => x.Seq);
+            var crit = (await conn.QueryAsync<QcResultRow>(
+                "select seq, name, kind, min_value as min, max_value as max, subgroup_size from qc_inspection_results where inspection_id = @id", new { id }, tx)).ToDictionary(x => x.Seq);
             foreach (var r in i.Results ?? [])
             {
                 if (!crit.TryGetValue(r.Seq, out var c)) throw new ErpException($"Chỉ tiêu số {r.Seq} không có trên phiếu.");
                 if (c.Kind == "measure" && r.Passed is not null) throw new ErpException($"{c.Name}: chỉ tiêu định lượng — ghi giá trị đo, phần mềm tự xét đạt.");
-                if (c.Kind == "check" && r.Measured is not null) throw new ErpException($"{c.Name}: chỉ tiêu định tính — chọn đạt / không đạt.");
-                if (r.Measured is decimal mv && (decimal.Round(mv, 6) != mv || Math.Abs(mv) >= 1_000_000_000_000m)) throw new ErpException($"{c.Name}: giá trị đo tối đa 6 số lẻ.");
-                await conn.ExecuteAsync("""
-                    update qc_inspection_results set measured = @Measured, passed = case when kind = 'measure' then
-                        case when @Measured::numeric is null then null
-                             else (min_value is null or @Measured::numeric >= min_value) and (max_value is null or @Measured::numeric <= max_value) end
-                        else @Passed end, note = @note
-                    where inspection_id = @id and seq = @Seq
-                    """, new { r.Measured, r.Passed, note = Clean(r.Note), id, r.Seq }, tx);
+                if (c.Kind == "check" && (r.Measured is not null || r.Values is { Count: > 0 })) throw new ErpException($"{c.Name}: chỉ tiêu định tính — chọn đạt / không đạt.");
+                await SaveResultAsync(conn, tx, "qc_inspection_results", "qc_inspection_values", "inspection_id", id, c, r);
             }
             await conn.ExecuteAsync("""
                 update qc_inspections set sample_qty = @SampleQty, inspector = @inspector, inspected_date = @InspectedDate::date, result_note = @note, defectives = @Defectives,
@@ -427,12 +424,26 @@ public static class QcEndpoints
             order by p.code
             """, new { companyId, from, to, partnerId })).ToList();
 
+    /// <summary>Chỉ tiêu trên phiếu kiểm (bảng kết quả của phiếu kiểm nhập kho hoặc phiếu kiểm công đoạn / giao hàng).</summary>
+    internal sealed record QcResultRow(int Seq, string Name, string Kind, decimal? Min, decimal? Max, int SubgroupSize);
+
+    /// <summary>Ghi kết quả một chỉ tiêu: định lượng qua <see cref="QcRules.Measure"/> (n giá trị của nhóm con lưu riêng), định tính theo người kiểm chọn.</summary>
+    internal static async Task SaveResultAsync(IDbConnection conn, IDbTransaction tx, string table, string valuesTable, string key, int id, QcResultRow c, QcResultInput r)
+    {
+        var (measured, passed, values) = c.Kind == "measure" ? QcRules.Measure(c.Name, c.SubgroupSize, c.Min, c.Max, r.Measured, r.Values) : (null, r.Passed, []);
+        await conn.ExecuteAsync($"update {table} set measured = @measured, passed = @passed, note = @note where {key} = @id and seq = @Seq",
+            new { measured, passed, note = Clean(r.Note), id, r.Seq }, tx);
+        await conn.ExecuteAsync($"delete from {valuesTable} where {key} = @id and seq = @Seq", new { id, r.Seq }, tx);
+        for (var k = 0; k < values.Count; k++)
+            await conn.ExecuteAsync($"insert into {valuesTable}({key}, seq, idx, value) values (@id, @Seq, @idx, @v)", new { id, r.Seq, idx = k + 1, v = values[k] }, tx);
+    }
+
     private static async Task<int> SavePlanAsync(Db db, int companyId, int userId, int? id, QcPlanInput i)
     {
         var usage = i.Usage ?? "receipt";
         if (usage is not ("receipt" or "operation" or "delivery")) throw new ErpException("Kế hoạch kiểm dùng khi nhập kho, tại công đoạn hoặc trước khi giao.");
         var criteria = QcRules.ValidatePlan(i.Code, i.Name, i.ItemId, i.GroupId,
-            (i.Criteria ?? []).Select(c => new QcCriterion(c.Name ?? "", c.Kind ?? "", c.Unit, c.MinValue, c.MaxValue, c.Method)).ToList(), usage == "operation");
+            (i.Criteria ?? []).Select(c => new QcCriterion(c.Name ?? "", c.Kind ?? "", c.Unit, c.MinValue, c.MaxValue, c.Method, c.SubgroupSize ?? 1)).ToList(), usage == "operation");
         var isNew = id is null;
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
@@ -476,9 +487,9 @@ public static class QcEndpoints
         {
             var c = criteria[k];
             await conn.ExecuteAsync("""
-                insert into qc_plan_criteria(plan_id, seq, name, kind, unit, min_value, max_value, method)
-                values (@id, @seq, @Name, @Kind, @Unit, @Min, @Max, @Method)
-                """, new { id, seq = k + 1, c.Name, c.Kind, c.Unit, c.Min, c.Max, c.Method }, tx);
+                insert into qc_plan_criteria(plan_id, seq, name, kind, unit, min_value, max_value, method, subgroup_size)
+                values (@id, @seq, @Name, @Kind, @Unit, @Min, @Max, @Method, @SubgroupSize)
+                """, new { id, seq = k + 1, c.Name, c.Kind, c.Unit, c.Min, c.Max, c.Method, c.SubgroupSize }, tx);
         }
         await Audit.WriteAsync(conn, tx, companyId, userId, isNew ? "create" : "update", "qc_plan", id, $"{code}: {criteria.Count} chỉ tiêu");
         await tx.CommitAsync();

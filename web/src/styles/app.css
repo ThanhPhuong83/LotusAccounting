@@ -1311,3 +1311,6 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .mod-row input { margin-top: 2px; flex: none; }
 .mod-row span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mod-row .mod-lock { display: inline-flex; align-items: baseline; gap: 4px; color: var(--muted-strong); }
+
+/* Giá trị đo ngoài giới hạn yêu cầu (ô của nhóm con, 283) */
+.inp-err input { border-color: var(--err); color: var(--err); }

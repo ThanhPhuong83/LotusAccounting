@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 17/12/2026 — Biểu đồ kiểm soát (SPC)
+- Chỉ tiêu định lượng của kế hoạch kiểm có **cỡ nhóm con**: phiếu kiểm ghi từng giá trị đo (ví dụ đo 5 ống mỗi lô), phần mềm lấy trung bình và chỉ cho đạt khi mọi giá trị trong giới hạn.
+- Màn mới **Biểu đồ kiểm soát**: tự chọn biểu đồ giá trị đơn lẻ, trung bình – độ rộng hoặc trung bình – độ lệch chuẩn theo cỡ nhóm con; biểu đồ tỷ lệ không phù hợp cho lô kiểm theo AQL. Đánh dấu điểm bất thường theo 8 phép kiểm, tính Cp, Cpk, Pp, Ppk.
+- Người có quyền duyệt chất lượng **chốt giới hạn kiểm soát** từ dữ liệu ổn định, loại được các lần kiểm đã rõ nguyên nhân; bấm vào điểm để mở phiếu kiểm.
+
 ## 17/12/2026 — Hạ cấp hàng không đạt, bồi thường hàng hỏng
 - Hàng không đạt **hạ cấp sang mã khác** cùng đơn vị tính (ví dụ loại 1 xuống loại 2): phần mềm lập lệnh lắp ráp, hàng mới giữ giá gốc.
 - **Xuất huỷ có người bồi thường**: khai người bồi thường (TK 1388 hoặc trừ lương 334), phần mềm lập phiếu kế toán kèm theo.
