@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 17/12/2026 — Nhận gia công: số dư vật tư của khách từ Excel
+- Màn Nhận gia công nhập được số dư vật tư của khách đang giữ khi bắt đầu dùng phần mềm từ tệp Excel.
+
 ## 17/12/2026 — Tồn kho theo nhà máy
 - Màn Tồn kho theo kho lọc được theo nhà máy và gộp cột theo nhà máy (đơn vị dùng nhiều nhà máy).
 

@@ -19,7 +19,7 @@
 - [ ] Chưa làm: xếp theo giờ, ca.
 - [x] Nhiều nhà máy (270), theo [đề xuất](docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md) đợt 1, duyệt 17/12.
 - [x] Đợt 2: nhận gia công cho khách (271, tuỳ chọn).
-- [ ] Nhận gia công, chưa làm: đưa vật tư của khách vào bảng định mức nộp hải quan (264); nhập số dư vật tư của khách đầu kỳ từ Excel (hiện ghi phiếu nhận từng đơn); sản phẩm hỏng làm lại chờ đợt 3.
+- [ ] Nhận gia công, chưa làm: đưa vật tư của khách vào bảng định mức nộp hải quan (264); sản phẩm hỏng làm lại chờ đợt 3.
 - [x] Đợt 3: chất lượng trong sản xuất (272).
 - [ ] Chất lượng, chưa làm: kiểm theo lô lấy mẫu (bảng AQL), biểu đồ kiểm soát (SPC), hạ cấp sản phẩm sang mã khác; bút toán sản phẩm hỏng có người bồi thường (Nợ 1388, 334 / Có 154) còn lập bằng phiếu kế toán.
 - [x] Đợt 4: nhân công, chi phí chung cố định trên mức bình thường (273).

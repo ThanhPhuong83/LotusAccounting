@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 17/12/2026 — Nhận gia công: số dư vật tư của khách từ Excel
+- `POST /toll-orders/opening/import`: cột Số đơn, Mã vật tư, Số lượng, Số lô, Quy cách; kiểm hết các dòng trước, có lỗi thì không ghi; mỗi đơn một phiếu nhận "Số dư đầu kỳ" (dùng chung kiểm tra của phiếu nhận: vật tư phải có trong định mức của đơn). Nút Nhập số dư từ Excel ở màn Nhận gia công; hướng dẫn costing/toll-orders.
+- Kiểm thử: t329 thêm phép thử số dư từ Excel; tsc; guides-check.
+
 ## 17/12/2026 — Tồn kho theo kho: lọc, gộp theo nhà máy
 - `/reports/stock-by-warehouse` nhận `plantId`, trả nhà máy của kho; màn Tồn kho theo kho có ô nhà máy và Gộp theo nhà máy (mỗi nhà máy một cột), như xem tồn theo cấp nhà máy → kho. Hướng dẫn inventory/by-warehouse.
 - Kiểm thử: t328 thêm kiểm lọc theo nhà máy; tsc; guides-check.

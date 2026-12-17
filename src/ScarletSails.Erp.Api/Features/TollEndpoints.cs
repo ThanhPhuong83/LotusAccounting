@@ -161,6 +161,48 @@ public static class TollEndpoints
         // ---------------- sổ hàng của khách
         g.MapPost("/{id:int}/docs", async (HttpContext ctx, Db db, TradeService trade, int id, TollDocInput i) => Results.Ok(await AddDocAsync(ctx, db, trade, id, i))).RequirePerm(Perm.VoucherEdit);
 
+        // Số dư vật tư của khách khi bắt đầu dùng phần mềm, nhập từ Excel: mỗi đơn một phiếu nhận ghi "Số dư đầu kỳ" (kiểm hết các dòng trước, có dòng lỗi thì không ghi gì).
+        g.MapPost("/opening/import", async (HttpContext ctx, Db db, TradeService trade, IFormFile file, DateTime? date) =>
+        {
+            var companyId = ctx.CompanyId();
+            using var stream = file.OpenReadStream();
+            var rows = Excel.ReadTable(stream, new Dictionary<string, string[]>
+            {
+                ["order"] = ["Số đơn", "Đơn gia công", "Mã đơn"], ["item"] = ["Mã vật tư", "Mã hàng"], ["qty"] = ["Số lượng", "SL"], ["lot"] = ["Số lô", "Lô"], ["spec"] = ["Quy cách", "Phẩm chất"],
+            });
+            await using var conn = await db.OpenAsync();
+            var orders = (await conn.QueryAsync<(int Id, string No, string Status, DateTime Date)>("select id, order_no, status, order_date::timestamp from toll_orders where company_id = @companyId", new { companyId }))
+                .ToDictionary(x => x.No.ToLowerInvariant());
+            var items = (await conn.QueryAsync<(int Id, string Code)>("select id, code from items where company_id = @companyId and item_type <> 'service'", new { companyId })).ToDictionary(x => x.Code.ToLowerInvariant(), x => x.Id);
+            var result = new List<object>();
+            var good = new List<(int Order, string No, TollDocLineInput Line)>();
+            var n = 1;
+            foreach (var r in rows)
+            {
+                n++;
+                var no = r.GetValueOrDefault("order")?.Trim() ?? "";
+                var code = r.GetValueOrDefault("item")?.Trim() ?? "";
+                var qtyText = (r.GetValueOrDefault("qty") ?? "").Trim().Replace(",", ".");
+                string? err = !orders.TryGetValue(no.ToLowerInvariant(), out var o) ? $"Không có đơn gia công {no}." : o.Status != "open" ? $"Đơn {no} không còn mở."
+                    : !items.TryGetValue(code.ToLowerInvariant(), out var itemId) ? $"Không có mặt hàng {code}."
+                    : !decimal.TryParse(qtyText, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var q) || q <= 0 ? "Số lượng phải lớn hơn 0." : null;
+                if (err is not null) { result.Add(new { row = n, key = $"{no} {code}", action = "error", message = err }); continue; }
+                good.Add((o.Id, o.No, new TollDocLineInput(items[code.ToLowerInvariant()], decimal.Parse(qtyText, System.Globalization.CultureInfo.InvariantCulture), r.GetValueOrDefault("lot")?.Trim() is { Length: > 0 } lt ? lt : null,
+                    r.GetValueOrDefault("spec")?.Trim() is { Length: > 0 } sp ? sp : null)));
+                result.Add(new { row = n, key = $"{no} {code}", action = "created", message = (string?)null });
+            }
+            var errors = result.Count(x => ((dynamic)x).action == "error");
+            if (errors > 0 || good.Count == 0)
+                return Results.Ok(new { applied = false, total = rows.Count, created = 0, updated = 0, errors, rows = result });
+            var docs = new List<object>();
+            foreach (var g2 in good.GroupBy(x => (x.Order, x.No)))
+            {
+                var d = (date ?? orders[g2.Key.No.ToLowerInvariant()].Date).Date;
+                docs.Add(await AddDocAsync(ctx, db, trade, g2.Key.Order, new TollDocInput("receive", d, [.. g2.Select(x => x.Line)], PartnerDoc: "Số dư đầu kỳ", Reason: "Số dư vật tư của khách khi bắt đầu dùng phần mềm")));
+            }
+            return Results.Ok(new { applied = true, total = rows.Count, created = good.Count, updated = 0, errors = 0, rows = result, docs });
+        }).RequirePerm(Perm.VoucherEdit).DisableAntiforgery().RecordImport("toll-opening", ImportShape.Catalog);
+
         g.MapDelete("/docs/{docId:int}", async (HttpContext ctx, Db db, int docId) =>
         {
             var companyId = ctx.CompanyId();

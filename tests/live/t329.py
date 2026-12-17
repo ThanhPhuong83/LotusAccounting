@@ -165,6 +165,22 @@ if step == "run":
     ST(over=[{"item_id": vai, "amount": 0, "reason": "Khách chấp nhận"}]); check(G(o)["settlement"]["voucher_id"] is None, "khách chấp nhận: không bút toán")
     check(call("GET", "/toll-orders?status=done")[0]["order_no"] == d["order_no"], "danh sách theo tình trạng")
 
+    # ---- Số dư vật tư của khách từ Excel
+    import io, openpyxl, uuid as _u
+    def up(rows):
+        wb = openpyxl.Workbook(); ws = wb.active
+        for r in rows: ws.append(r)
+        buf = io.BytesIO(); wb.save(buf); bd = "----t329" + _u.uuid4().hex
+        body = (f"--{bd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"sd.xlsx\"\r\nContent-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\r\n\r\n").encode() + buf.getvalue() + f"\r\n--{bd}--\r\n".encode()
+        req = urllib.request.Request(B + "/toll-orders/opening/import", method="POST", headers={**H, "Content-Type": f"multipart/form-data; boundary={bd}"}, data=body)
+        return json.loads(urllib.request.urlopen(req).read())
+    no4 = SAVE([std])["id"]; n4 = G(no4)["order_no"]
+    r = up([["Số đơn", "Mã vật tư", "Số lượng", "Số lô"], [n4, "VAI", 120, "SD-01"], ["KHONG-CO", "VAI", 5, None], [n4, "CHI", 0, None]])
+    check(r["applied"] is False and r["errors"] == 2 and not G(no4)["docs"], "số dư từ Excel có dòng lỗi: không ghi gì")
+    r = up([["Số đơn", "Mã vật tư", "Số lượng", "Số lô"], [n4, "VAI", 120, "SD-01"]])
+    d4 = G(no4); check(r["applied"] and len(d4["docs"]) == 1 and d4["docs"][0]["kind"] == "receive" and N(d4["materials"][0]["received"]) == 120, "số dư vật tư của khách: một phiếu nhận 120 m vải, lô SD-01")
+    call("DELETE", f"/toll-orders/docs/{d4['docs'][0]['id']}"); call("DELETE", f"/toll-orders/{no4}")
+
     # ---- Sửa hoá đơn tiền công thì số đã lập hoá đơn phải khớp
     call("DELETE", f"/toll-orders/{o2}"); call("DELETE", f"/toll-orders/{o3}"); call("PUT", "/toll-orders/settings", {"enabled": False}); check("toll" in call("GET", "/data-scope/me")["modules_off"], "hết đơn mở thì tắt được")
     print("XONG")

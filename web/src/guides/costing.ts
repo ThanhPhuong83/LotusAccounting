@@ -316,6 +316,9 @@ Thuê bên ngoài làm cho mình thì dùng [[inventory/subcontract]].
 3. Khai vật tư cho 1 sản phẩm và Hao hụt cho phép %. Cột Ai cung cấp: Khách giao hoặc Của đơn vị (chỉ, bao bì…). Sản phẩm có định mức ở [[costing/boms]] thì tự điền, hoặc bấm Lấy từ định mức sản xuất.
 4. Bấm Lưu. Phần mềm lập một vụ việc riêng để tập hợp chi phí của đơn.
 
+# Số dư khi bắt đầu dùng phần mềm
+- Vật tư của khách đang giữ từ trước: lập đơn, rồi bấm Nhập số dư từ Excel với các cột Số đơn, Mã vật tư, Số lượng, Số lô, Quy cách. Mỗi đơn có một phiếu nhận ghi "Số dư đầu kỳ" vào ngày đơn. Có dòng lỗi (sai số đơn, mã, vật tư chưa có trong định mức của đơn) thì không ghi gì.
+
 # Các bước thực hiện
 1. Nhận vật tư: ghi số thực nhận, số lô, quy cách, phẩm chất, số phiếu của khách.
 2. Lập lệnh sản xuất: lệnh nằm ở [[costing/production-orders]], xếp lịch và báo công đoạn như lệnh thường. Vật tư của đơn vị xuất bằng phiếu xuất kho theo lệnh.

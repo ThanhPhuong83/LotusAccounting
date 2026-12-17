@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Ban, ClipboardList, Factory, FileText, PackageCheck, PackagePlus, Pencil, Plus, Printer, RefreshCw, RotateCcw, Scale, Trash2, Truck } from 'lucide-react';
+import { Ban, ClipboardList, Factory, FileText, FileUp, PackageCheck, PackagePlus, Pencil, Plus, Printer, RefreshCw, RotateCcw, Scale, Trash2, Truck } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, Empty, confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, openPdf, post, put } from '../../lib/api';
+import { del, errorText, get, openPdf, post, put, upload } from '../../lib/api';
 import { invalidate, useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
@@ -101,6 +101,14 @@ function Orders({ tabs, open: openId }: { tabs: React.ReactNode; open: number | 
     await act(() => del(`/toll-orders/docs/${x.id}`), 'Đã xoá.');
   }
   const print = (path: string, name: string) => void openPdf(path, name).catch((e) => toast(errorText(e), 'error'));
+  async function importOpening(f: File) {
+    try {
+      const r = await upload<{ applied: boolean; created: number; errors: number; rows: { row: number; action: string; message: string | null }[] }>('/toll-orders/opening/import', f);
+      if (r.applied) toast(`Đã ghi số dư ${r.created} dòng vật tư của khách (mỗi đơn một phiếu nhận "Số dư đầu kỳ").`);
+      else toast(`Có ${r.errors} dòng lỗi, chưa ghi gì: ` + r.rows.filter((x) => x.action === 'error').slice(0, 3).map((x) => `dòng ${x.row}: ${x.message}`).join('; '), 'error');
+      void refresh();
+    } catch (e) { toast(errorText(e), 'error'); }
+  }
   const TABS: [Tab, string][] = [['lines', 'Sản phẩm'], ['materials', 'Vật tư của khách'], ['docs', `Phiếu${d?.docs.length ? ` (${d.docs.length})` : ''}`], ['orders', 'Lệnh sản xuất'], ['invoices', 'Hoá đơn tiền công'], ['settle', 'Quyết toán']];
 
   return (
@@ -112,6 +120,9 @@ function Orders({ tabs, open: openId }: { tabs: React.ReactNode; open: number | 
         <button className="btn" disabled={!canEdit || !open} onClick={() => d && setEditing(d)} data-testid="tl-edit"><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!canEdit || !d || d.docs.length + d.production_orders.length + d.invoices.length > 0} onClick={() => void remove()}><Trash2 size={14} /> Xoá</button>
         <button className="btn" disabled={!canEdit || !open || d!.docs.length + d!.invoices.length > 0 || d!.production_orders.some((o) => o.status !== 'cancelled')} onClick={() => void act(() => post(`/toll-orders/${d!.id}/cancel`, {}), 'Đã huỷ đơn.')}><Ban size={14} /> Huỷ đơn</button>
+        <label className={'btn' + (canEdit ? '' : ' disabled')} title="Số dư vật tư của khách khi bắt đầu dùng phần mềm: cột Số đơn, Mã vật tư, Số lượng, Số lô, Quy cách" data-testid="tl-opening">
+          <FileUp size={14} /> Nhập số dư từ Excel
+          <input type="file" accept=".xlsx" hidden disabled={!canEdit} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importOpening(f); }} /></label>
         <span className="grow" />
         <div className="seg"><button className={status === 'open' ? 'on' : ''} onClick={() => setStatus('open')}>Đang làm</button><button className={status === '' ? 'on' : ''} onClick={() => setStatus('')}>Tất cả</button></div>
         <button className="icon-btn" onClick={() => void refresh()} title="Làm tươi"><RefreshCw size={16} /></button>
