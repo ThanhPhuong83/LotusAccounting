@@ -55,11 +55,14 @@ public static class ShopfloorStore
                    r.status as run_status, r.started_at as run_started, o.code as order_code, p.seq, p.name as operation_name, i.code as item_code, i.name as item_name,
                    d.started_at as down_started, dr.name as down_reason,
                    (select coalesce(sum(x.good_qty), 0) from shopfloor_runs x where x.station_id = s.id and x.status = 'done' and x.ended_at >= @from) as good_today,
-                   (select count(*) from shopfloor_andon n where n.station_id = s.id and n.done_at is null)::int as andon_open
+                   (select count(*) from shopfloor_andon n where n.station_id = s.id and n.done_at is null)::int as andon_open,
+                   ml.last_state as machine_state, ml.last_data_at > now() - interval '3 minutes' as machine_online,
+                   case when ml.station_id is not null then (select coalesce(sum(mm.counts), 0) from machine_minutes mm where mm.station_id = s.id and mm.minute >= @from) * ml.units_per_count end as machine_qty_today
             from shopfloor_stations s left join work_centers w on w.id = s.work_center_id left join fixed_assets a on a.id = s.asset_id
             left join shopfloor_runs r on r.station_id = s.id and r.status <> 'done' left join production_order_operations p on p.id = r.operation_id left join production_orders o on o.id = p.order_id
             left join production_order_lines ln on ln.id = p.line_id left join items i on i.id = ln.item_id
             left join shopfloor_downtimes d on d.station_id = s.id and d.ended_at is null left join downtime_reasons dr on dr.id = d.reason_id
+            left join machine_links ml on ml.station_id = s.id and ml.is_active
             where s.company_id = @companyId and s.kind = 'station' and s.is_active order by w.code, s.code
             """, new { companyId, from = Utc(today) })).ToList();
         foreach (var s in stations)

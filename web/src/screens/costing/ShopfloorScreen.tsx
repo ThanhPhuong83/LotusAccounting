@@ -21,12 +21,13 @@ type Andon = { id: number; kind: string; note: string | null; called_at: string;
 type Down = { id: number; started_at: string; ended_at: string | null; minutes: number; station_code: string; work_center_code: string | null; asset_code: string | null; asset_id: number | null; reason_id: number | null; reason_name: string | null;
   planned: boolean | null; maintenance: boolean | null; worker_name: string | null; note: string | null };
 type FloorStation = { id: number; code: string; name: string; work_center_code: string | null; asset_code: string | null; last_seen: string | null; workers: { id: number; code: string; name: string }[]; state: 'running' | 'paused' | 'down' | 'idle';
-  run_started: string | null; order_code: string | null; seq: number | null; operation_name: string | null; item_code: string | null; item_name: string | null; down_started: string | null; down_reason: string | null; good_today: number; andon_open: number };
+  run_started: string | null; order_code: string | null; seq: number | null; operation_name: string | null; item_code: string | null; item_name: string | null; down_started: string | null; down_reason: string | null; good_today: number; andon_open: number;
+  machine_state: string | null; machine_online: boolean | null; machine_qty_today: number | null };
 type Floor = { now: string; stations: FloorStation[]; andon: Andon[] };
 
 export const ANDON_KIND: Record<string, string> = { material: 'Vật tư', quality: 'Chất lượng', maintenance: 'Bảo trì', leader: 'Tổ trưởng' };
 const STATE: Record<FloorStation['state'], [string, string]> = { running: ['Đang chạy', 'sf-run'], paused: ['Tạm dừng', 'sf-pause'], down: ['Máy dừng', 'sf-down'], idle: ['Chờ việc', 'sf-idle'] };
-const TABS = [['floor', 'Tình hình xưởng'], ['andon', 'Gọi hỗ trợ'], ['down', 'Dừng máy'], ['stations', 'Trạm'], ['workers', 'Công nhân'], ['reasons', 'Lý do dừng'], ['shifts', 'Ca làm việc'], ['tools', 'Khuôn, chỉ số máy'], ['trace', 'Truy xuất tại máy']] as const;
+const TABS = [['floor', 'Tình hình xưởng'], ['andon', 'Gọi hỗ trợ'], ['down', 'Dừng máy'], ['stations', 'Trạm'], ['workers', 'Công nhân'], ['reasons', 'Lý do dừng'], ['shifts', 'Ca làm việc'], ['tools', 'Khuôn, chỉ số máy'], ['trace', 'Truy xuất tại máy'], ['machines', 'Kết nối máy']] as const;
 type Tab = (typeof TABS)[number][0];
 const mins = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)) : 0);
 
@@ -57,6 +58,7 @@ export function ShopfloorScreen() {
       {tab === 'shifts' && <ShiftsTab />}
       {tab === 'tools' && <ToolsTab />}
       {tab === 'trace' && <TraceTab />}
+      {tab === 'machines' && <MachinesTab />}
     </div>
   );
 }
@@ -87,6 +89,7 @@ function FloorTab() {
           {s.state === 'down'
             ? <div>{s.down_reason ?? <i>Chưa ghi lý do</i>} · {mins(s.down_started)} phút</div>
             : s.order_code ? <div>{s.order_code} · {s.item_code} · CĐ {s.seq} {s.operation_name}</div> : <div className="muted">Không có việc đang làm</div>}
+          {s.machine_qty_today != null && <div className="small" data-testid={`sf-m-${s.code}`}>Máy {!s.machine_online ? <b className="sf-alert">mất tín hiệu</b> : s.machine_state === 'run' ? 'đang chạy' : <b className="sf-alert">đang dừng</b>} · đếm hôm nay <b>{fmtMoney(s.machine_qty_today, 3)}</b></div>}
           <div className="small">Đạt hôm nay <b>{fmtMoney(s.good_today, 3)}</b>{s.andon_open > 0 && <b className="sf-alert"> · gọi hỗ trợ {s.andon_open}</b>}</div>
           <div className="muted small">{s.workers.length ? s.workers.map((w) => w.name).join(', ') : 'Chưa ai đăng nhập'}{s.last_seen && mins(s.last_seen) > 5 ? ` · mất liên lạc ${mins(s.last_seen)} phút` : ''}</div>
         </div>))}</div>
@@ -547,5 +550,172 @@ function TraceTab() {
               <td className="num">{fmtMoney(x.good_qty, 3)}</td><td className="num">{fmtMoney(Number(x.scrap_qty) + Number(x.rework_qty), 3)}</td><td>{x.finished_lot}</td></tr>))}</tbody>
         </table>)}
     </div>
+  );
+}
+
+// ---------------- Kết nối máy (277)
+type Gw = { id: number; code: string; name: string; token_hint: string; is_active: boolean; last_seen: string | null; last_ip: string | null; version: string | null; buffered: number | null };
+type MLink = { station_id: number; station_code: string; station_name: string; gateway_id: number; gateway_code: string; protocol: 'modbus' | 'mqtt'; config: Record<string, unknown>; units_per_count: number;
+  auto_downtime: boolean; min_stop_seconds: number; is_active: boolean; last_data_at: string | null; last_state: string | null; last_state_at: string | null; last_error: string | null; qty_today: number; run_seconds_today: number };
+
+function MachinesTab() {
+  const [d, load] = useLoad<{ gateways: Gw[]; links: MLink[] }>('/shopfloor/machines', undefined, 15000);
+  const [selGw, setSelGw] = useState<Gw | null>(null);
+  const [selLink, setSelLink] = useState<MLink | null>(null);
+  const [editGw, setEditGw] = useState<Gw | 'new' | null>(null);
+  const [editLink, setEditLink] = useState<MLink | 'new' | null>(null);
+  const [token, setToken] = useState<{ code: string; token: string } | null>(null);
+  const [hours, setHours] = useState<{ hour: number; qty: number; run_seconds: number; minutes: number }[] | null>(null);
+  const admin = can('sys.admin');
+  useEffect(() => { if (selLink) get<typeof hours>(`/shopfloor/machines/${selLink.station_id}/hours`).then(setHours, () => setHours(null)); else setHours(null); }, [selLink]);
+  const gcols = useMemo<Column<Gw>[]>(() => [
+    { key: 'code', title: 'Mã', width: 80 }, { key: 'name', title: 'Bộ thu số liệu', width: 200 }, { key: 'token_hint', title: 'Mã bắt đầu bằng', width: 110 },
+    { key: 'last_seen', title: 'Liên lạc lần cuối', width: 140, value: (r) => (r.last_seen ? fmtDateTime(r.last_seen) : 'chưa'), cellClass: (r) => (!r.last_seen || mins(r.last_seen) > 3 ? 'sf-err' : undefined) },
+    { key: 'last_ip', title: 'Địa chỉ', width: 110 }, { key: 'version', title: 'Phiên bản', width: 80 }, { key: 'buffered', title: 'Đang chờ gửi', width: 90, type: 'number' },
+    { key: 'is_active', title: 'Đang dùng', width: 80, value: (r) => (r.is_active ? '✓' : '') },
+  ], []);
+  const lcols = useMemo<Column<MLink>[]>(() => [
+    { key: 'station_code', title: 'Trạm', width: 80 }, { key: 'gateway_code', title: 'Bộ thu', width: 70 }, { key: 'protocol', title: 'Giao thức', width: 90, value: (r) => (r.protocol === 'modbus' ? 'Modbus TCP' : 'MQTT') },
+    { key: 'host', title: 'Địa chỉ máy', width: 140, value: (r) => `${String(r.config.host)}:${String(r.config.port)}` },
+    { key: 'state', title: 'Trạng thái', width: 110, value: (r) => (!r.last_data_at || mins(r.last_data_at) > 3 ? 'Mất tín hiệu' : r.last_state === 'run' ? 'Đang chạy' : 'Đang dừng'), cellClass: (r) => (!r.last_data_at || mins(r.last_data_at) > 3 || r.last_state !== 'run' ? 'sf-err' : undefined) },
+    { key: 'last_data_at', title: 'Số liệu lần cuối', width: 130, value: (r) => (r.last_data_at ? fmtDateTime(r.last_data_at) : '') },
+    { key: 'qty_today', title: 'Đếm hôm nay', width: 100, type: 'number', decimals: 3 }, { key: 'run', title: 'Chạy hôm nay', width: 100, value: (r) => `${Math.round(r.run_seconds_today / 60)} phút` },
+    { key: 'units_per_count', title: 'Sp / lần đếm', width: 90, type: 'number', decimals: 4 }, { key: 'auto', title: 'Tự ghi dừng', width: 110, value: (r) => (r.auto_downtime ? `dừng > ${r.min_stop_seconds} giây` : 'không') },
+    { key: 'last_error', title: 'Lỗi bộ thu báo', width: 260 },
+  ], []);
+  async function reissue() {
+    if (!selGw || !(await confirmDialog(`Cấp mã mới cho bộ thu ${selGw.code}? Bộ thu đang chạy phải đổi mã mới.`))) return;
+    try { const r = await post<{ token: string }>(`/shopfloor/machines/gateways/${selGw.id}/token`); setToken({ code: selGw.code, token: r.token }); void load(); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  async function removeGw() {
+    if (!selGw || !(await confirmDialog(`Xoá bộ thu ${selGw.code}?`, { danger: true }))) return;
+    try { await del(`/shopfloor/machines/gateways/${selGw.id}`); toast('Đã xoá.'); setSelGw(null); void load(); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  async function removeLink() {
+    if (!selLink || !(await confirmDialog(`Bỏ kết nối máy của trạm ${selLink.station_code}? Số liệu đã nhận giữ lại.`, { danger: true }))) return;
+    try { await del(`/shopfloor/machines/links/${selLink.station_id}`); toast('Đã bỏ.'); setSelLink(null); void load(); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0, flex: 1, overflow: 'auto' }}>
+      <div className="toolbar">
+        <b>Bộ thu số liệu</b>
+        <button className="btn btn-primary" disabled={!admin} onClick={() => setEditGw('new')} data-testid="sf-gw-new"><Plus size={14} /> Thêm bộ thu</button>
+        <button className="btn" disabled={!admin || !selGw} onClick={() => selGw && setEditGw(selGw)}><Pencil size={14} /> Sửa</button>
+        <button className="btn" disabled={!admin || !selGw} onClick={() => void reissue()}><KeyRound size={14} /> Cấp lại mã</button>
+        <button className="btn" disabled={!admin || !selGw} onClick={() => void removeGw()}><Trash2 size={14} /> Xoá</button>
+      </div>
+      <div className="muted small pad">Bộ thu là chương trình chạy trên một máy tính nhỏ đặt ở xưởng, nối mạng với máy, PLC hoặc máy chủ MQTT, đọc bộ đếm và tín hiệu chạy rồi gửi về ERP theo phút. Mất mạng thì bộ thu giữ số, có mạng gửi bù. Bộ phận tin học cài theo tài liệu đi kèm chương trình.</div>
+      <div style={{ height: 180 }}><DataGrid rows={d?.gateways ?? []} columns={gcols} rowKey={(r) => r.id} loading={!d} selectedKey={selGw?.id ?? null} onSelect={(r) => setSelGw(r ?? null)} onOpen={(r) => admin && setEditGw(r)}
+        storageKey="costing/shopfloor/gateways" exportName="Bo thu so lieu" emptyText="Chưa có bộ thu" /></div>
+      <div className="toolbar">
+        <b>Máy của trạm</b>
+        <button className="btn btn-primary" disabled={!admin || !d?.gateways.length} onClick={() => setEditLink('new')} data-testid="sf-ml-new"><Plus size={14} /> Gắn máy</button>
+        <button className="btn" disabled={!admin || !selLink} onClick={() => selLink && setEditLink(selLink)}><Pencil size={14} /> Sửa</button>
+        <button className="btn" disabled={!admin || !selLink} onClick={() => void removeLink()}><Trash2 size={14} /> Bỏ kết nối</button>
+        <span className="grow" /><button className="btn btn-sm" onClick={() => void load()}><RefreshCw size={13} /> Tải lại</button>
+      </div>
+      <div style={{ height: 200 }}><DataGrid rows={d?.links ?? []} columns={lcols} rowKey={(r) => r.station_id} loading={!d} selectedKey={selLink?.station_id ?? null} onSelect={(r) => setSelLink(r ?? null)} onOpen={(r) => admin && setEditLink(r)}
+        storageKey="costing/shopfloor/machine-links" exportName="Ket noi may" emptyText="Chưa gắn máy nào" /></div>
+      {selLink && hours && <div className="pad"><div className="card-title">Số đếm theo giờ hôm nay — trạm {selLink.station_code}</div>
+        <table className="mini-table" data-testid="sf-ml-hours" style={{ maxWidth: 520 }}><thead><tr><th>Giờ</th><th className="num">Số đếm (sản phẩm)</th><th className="num">Phút chạy</th><th className="num">Phút có số liệu</th></tr></thead>
+          <tbody>{hours.map((h) => <tr key={h.hour}><td>{h.hour}:00</td><td className="num">{fmtMoney(h.qty, 3)}</td><td className="num">{Math.round(h.run_seconds / 60)}</td><td className="num">{h.minutes}</td></tr>)}</tbody></table>
+        {hours.length === 0 && <div className="muted small">Hôm nay chưa có số liệu.</div>}</div>}
+      {editGw && <GwDialog row={editGw === 'new' ? null : editGw} onClose={() => setEditGw(null)} onDone={(t, code) => { setEditGw(null); void load(); if (t) setToken({ code, token: t }); }} />}
+      {editLink && d && <LinkDialog row={editLink === 'new' ? null : editLink} gateways={d.gateways} taken={d.links.map((l) => l.station_id)} onClose={() => setEditLink(null)} onDone={() => { setEditLink(null); setSelLink(null); void load(); }} />}
+      {token && <Dialog title={`Mã bộ thu ${token.code}`} onClose={() => setToken(null)} width={600} footer={<button className="btn btn-primary" onClick={() => setToken(null)}>Đã ghi lại</button>}>
+        <p>Mã chỉ hiện <b>một lần</b>. Đặt vào biến môi trường <code>Gateway__Token</code> trên máy chạy bộ thu (không ghi vào tệp cấu hình), cùng <code>Gateway__ErpUrl</code> = <code>{window.location.origin}</code>.</p>
+        <input className="inp" readOnly value={token.token} onFocus={(e) => e.target.select()} data-testid="sf-gw-token" style={{ width: '100%' }} />
+      </Dialog>}
+    </div>
+  );
+}
+
+function GwDialog({ row, onClose, onDone }: { row: Gw | null; onClose: () => void; onDone: (token: string | null, code: string) => void }) {
+  const [f, setF] = useState({ code: row?.code ?? '', name: row?.name ?? '', is_active: row?.is_active ?? true });
+  const [err, setErr] = useState('');
+  async function save() {
+    try { const r = row ? await put<null>(`/shopfloor/machines/gateways/${row.id}`, f) : await post<{ token: string }>('/shopfloor/machines/gateways', f); toast('Đã lưu bộ thu.'); onDone(r && 'token' in r ? r.token : null, f.code); } catch (e) { setErr(errorText(e)); }
+  }
+  return (
+    <Dialog title={row ? `Bộ thu ${row.code}` : 'Thêm bộ thu số liệu'} onClose={onClose} width={520}
+      footer={<>{err ? <div className="form-error grow" data-testid="sf-gw-err">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={() => void save()} data-testid="sf-gw-save">Lưu</button></>}>
+      <div className="form-grid">
+        <label className="fld"><span>Mã<i className="req">*</i></span><input className="inp" value={f.code} maxLength={30} onChange={(e) => setF({ ...f, code: e.target.value })} data-testid="sf-gw-code" /></label>
+        <label className="fld span2"><span>Tên<i className="req">*</i></span><input className="inp" value={f.name} maxLength={150} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="sf-gw-name" /></label>
+        <label className="fld-check span3"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Đang dùng</label>
+      </div>
+    </Dialog>
+  );
+}
+
+function LinkDialog({ row, gateways, taken, onClose, onDone }: { row: MLink | null; gateways: Gw[]; taken: number[]; onClose: () => void; onDone: () => void }) {
+  const [stations] = useLoad<Station[]>('/shopfloor/stations');
+  const c = (row?.config ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const [f, setF] = useState({
+    station_id: row?.station_id ?? null as number | null, gateway_id: row?.gateway_id ?? gateways[0]?.id ?? null, protocol: row?.protocol ?? 'modbus' as MLink['protocol'],
+    host: String(c.host ?? ''), port: String(c.port ?? ''), idle: String(c.idle_seconds ?? 60), units: String(row?.units_per_count ?? 1), auto: row?.auto_downtime ?? true, min_stop: String(row?.min_stop_seconds ?? 120), active: row?.is_active ?? true,
+    unit_id: String(c.unit_id ?? 1), poll: String(c.poll_ms ?? 1000), c_area: c.counter?.area ?? 'holding', c_addr: String(c.counter?.address ?? 0), c_words: String(c.counter?.words ?? 1), c_order: c.counter?.word_order ?? 'big',
+    has_run: row ? !!c.run : true, r_area: c.run?.area ?? 'coil', r_addr: String(c.run?.address ?? 0), r_bit: String(c.run?.bit ?? 0), r_value: String(c.run?.run_value ?? 1),
+    counter_topic: c.counter_topic ?? '', counter_mode: c.counter_mode ?? 'total', counter_field: c.counter_field ?? '', run_topic: c.run_topic ?? '', run_field: c.run_field ?? '',
+    run_values: (c.run_values as string[] | undefined)?.join(', ') ?? 'RUN, 1, on', username: c.username ?? '', password_env: c.password_env ?? '', tls: !!c.tls,
+  });
+  const [err, setErr] = useState('');
+  const n = (s: string) => (s.trim() === '' ? null : Number(s));
+  const fld = (label: string, k: keyof typeof f, extra?: { w?: string; ph?: string; testid?: string }) => (
+    <label className={'fld' + (extra?.w ? ' ' + extra.w : '')}><span>{label}</span><input className="inp" value={String(f[k])} placeholder={extra?.ph} onChange={(e) => setF({ ...f, [k]: e.target.value })} data-testid={extra?.testid} /></label>);
+  async function save() {
+    const config = f.protocol === 'modbus'
+      ? { host: f.host, port: n(f.port), unit_id: n(f.unit_id), poll_ms: n(f.poll), idle_seconds: n(f.idle), counter: { area: f.c_area, address: n(f.c_addr), words: n(f.c_words), word_order: f.c_order },
+        run: f.has_run ? { area: f.r_area, address: n(f.r_addr), bit: n(f.r_bit), run_value: n(f.r_value) } : null }
+      : { host: f.host, port: n(f.port), tls: f.tls, username: f.username || null, password_env: f.password_env || null, counter_topic: f.counter_topic, counter_mode: f.counter_mode, counter_field: f.counter_field || null,
+        run_topic: f.run_topic || null, run_field: f.run_field || null, run_values: f.run_values.split(',').map((x) => x.trim()).filter(Boolean), idle_seconds: n(f.idle) };
+    try {
+      await put('/shopfloor/machines/links', { station_id: f.station_id ?? 0, gateway_id: f.gateway_id ?? 0, protocol: f.protocol, config, units_per_count: Number(f.units.replace(',', '.')), auto_downtime: f.auto, min_stop_seconds: n(f.min_stop) ?? 0, is_active: f.active });
+      toast('Đã lưu kết nối máy. Bộ thu lấy cấu hình mới trong vài phút.'); onDone();
+    } catch (e) { setErr(errorText(e)); }
+  }
+  const stationOpts = (stations ?? []).filter((s) => s.kind === 'station' && (s.id === row?.station_id || !taken.includes(s.id))).map((s) => ({ value: String(s.id), code: s.code, label: s.name, sub: s.work_center_code ?? '' }));
+  return (
+    <Dialog title={row ? `Máy của trạm ${row.station_code}` : 'Gắn máy vào trạm'} onClose={onClose} width={820}
+      footer={<>{err ? <div className="form-error grow" data-testid="sf-ml-err">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={() => void save()} data-testid="sf-ml-save">Lưu</button></>}>
+      <div className="form-grid">
+        <label className="fld"><span>Trạm<i className="req">*</i></span><Combo value={f.station_id ? String(f.station_id) : null} options={stationOpts} disabled={!!row} onChange={(v) => setF({ ...f, station_id: v ? Number(v) : null })} id="sf-ml-station" /></label>
+        <label className="fld"><span>Bộ thu<i className="req">*</i></span><select className="inp" value={f.gateway_id ?? ''} onChange={(e) => setF({ ...f, gateway_id: Number(e.target.value) })}>{gateways.map((g) => <option key={g.id} value={g.id}>{g.code} {g.name}</option>)}</select></label>
+        <label className="fld"><span>Giao thức</span><select className="inp" value={f.protocol} onChange={(e) => setF({ ...f, protocol: e.target.value as MLink['protocol'] })} data-testid="sf-ml-protocol"><option value="modbus">Modbus TCP (PLC, bộ đếm)</option><option value="mqtt">MQTT</option></select></label>
+        {fld(f.protocol === 'modbus' ? 'Địa chỉ IP của máy, PLC*' : 'Máy chủ MQTT*', 'host', { w: 'span2', testid: 'sf-ml-host' })}
+        {fld('Cổng', 'port', { ph: f.protocol === 'modbus' ? '502' : '1883' })}
+      </div>
+      {f.protocol === 'modbus' ? (<>
+        <div className="form-grid">
+          {fld('Unit ID', 'unit_id')}{fld('Đọc mỗi (ms)', 'poll')}
+          <label className="fld"><span>Bộ đếm ở thanh ghi</span><select className="inp" value={f.c_area} onChange={(e) => setF({ ...f, c_area: e.target.value })}><option value="holding">Holding (mã hàm 03)</option><option value="input">Input (mã hàm 04)</option></select></label>
+          {fld('Địa chỉ bộ đếm', 'c_addr', { testid: 'sf-ml-caddr' })}
+          <label className="fld"><span>Độ dài bộ đếm</span><select className="inp" value={f.c_words} onChange={(e) => setF({ ...f, c_words: e.target.value })}><option value="1">16 bit (1 thanh ghi)</option><option value="2">32 bit (2 thanh ghi)</option></select></label>
+          {f.c_words === '2' && <label className="fld"><span>Thứ tự thanh ghi</span><select className="inp" value={f.c_order} onChange={(e) => setF({ ...f, c_order: e.target.value })}><option value="big">Cao trước (big)</option><option value="little">Thấp trước (little)</option></select></label>}
+        </div>
+        <label className="fld-check"><input type="checkbox" checked={f.has_run} onChange={(e) => setF({ ...f, has_run: e.target.checked })} /> Máy có tín hiệu chạy / dừng (không có thì coi là chạy khi bộ đếm còn tăng)</label>
+        {f.has_run && <div className="form-grid">
+          <label className="fld"><span>Tín hiệu chạy ở</span><select className="inp" value={f.r_area} onChange={(e) => setF({ ...f, r_area: e.target.value })}><option value="coil">Coil (01)</option><option value="discrete">Discrete input (02)</option><option value="holding">Bit của holding (03)</option><option value="input">Bit của input (04)</option></select></label>
+          {fld('Địa chỉ', 'r_addr')}{(f.r_area === 'holding' || f.r_area === 'input') && fld('Bit (0–15)', 'r_bit')}
+          <label className="fld"><span>Khi máy chạy, giá trị là</span><select className="inp" value={f.r_value} onChange={(e) => setF({ ...f, r_value: e.target.value })}><option value="1">1</option><option value="0">0</option></select></label>
+        </div>}
+      </>) : (
+        <div className="form-grid">
+          {fld('Chủ đề (topic) bộ đếm*', 'counter_topic', { w: 'span2', testid: 'sf-ml-ctopic' })}
+          <label className="fld"><span>Bộ đếm gửi</span><select className="inp" value={f.counter_mode} onChange={(e) => setF({ ...f, counter_mode: e.target.value })}><option value="total">Số cộng dồn</option><option value="delta">Số tăng thêm</option></select></label>
+          {fld('Trường JSON chứa số (trống = cả nội dung)', 'counter_field')}
+          {fld('Chủ đề trạng thái chạy', 'run_topic')}{fld('Trường JSON trạng thái', 'run_field')}
+          {fld('Giá trị nghĩa là đang chạy', 'run_values', { w: 'span2' })}
+          {fld('Tên đăng nhập MQTT', 'username')}{fld('Biến môi trường chứa mật khẩu', 'password_env', { ph: 'MQTT_PASS' })}
+          <label className="fld-check"><input type="checkbox" checked={f.tls} onChange={(e) => setF({ ...f, tls: e.target.checked })} /> Dùng TLS</label>
+        </div>)}
+      <div className="form-grid">
+        {fld('Sản phẩm mỗi lần đếm', 'units', { testid: 'sf-ml-units' })}{fld('Không đếm thêm bao lâu thì coi là dừng (giây)', 'idle')}
+        <label className="fld-check"><input type="checkbox" checked={f.auto} onChange={(e) => setF({ ...f, auto: e.target.checked })} /> Tự ghi dừng máy</label>
+        {f.auto && fld('khi dừng quá (giây)', 'min_stop')}
+        <label className="fld-check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Đang dùng</label>
+      </div>
+      <p className="muted small">Địa chỉ thanh ghi, chủ đề MQTT lấy từ tài liệu của máy hoặc người lập trình PLC. Mật khẩu MQTT không lưu ở ERP: đặt vào biến môi trường trên máy chạy bộ thu. Dừng ngắn hơn ngưỡng là dừng vặt, tính vào hiệu suất, không thành lần dừng máy.</p>
+    </Dialog>
   );
 }

@@ -382,7 +382,8 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 3. Công đoạn cần khuôn: bấm Lắp khuôn, quét mã khuôn. Đang làm thì bấm Nạp vật tư, quét số lô trên nhãn để biết lô nào vào máy nào.
 4. Bấm Tạm dừng, Tiếp tục khi cần. Xong bấm Kết thúc, báo số, nhập số Đạt, Hỏng, Cần làm lại và lý do hỏng.
 5. Máy dừng thì bấm Dừng máy, chọn lý do (chưa rõ thì chọn sau); chạy lại phải có lý do. Bấm Gọi hỗ trợ để gọi Vật tư, Chất lượng, Bảo trì hoặc Tổ trưởng.
-6. Mất mạng vẫn bấm được: màn hiện số thao tác chờ gửi, có mạng lại tự gửi bù, không ghi trùng.
+6. Máy đã kết nối: góc phải hiện máy đang chạy, đang dừng hay mất tín hiệu, và số máy đếm từ lúc bắt đầu. Máy dừng quá ngưỡng thì phần mềm tự ghi dừng máy và tạm dừng việc; máy chạy lại thì tự tiếp tục. Lần dừng máy tự ghi chưa có lý do hiện thành dòng vàng: bấm vào để chọn lý do. Khi Kết thúc, số đạt điền sẵn = số máy đếm trừ hỏng, làm lại.
+7. Mất mạng vẫn bấm được: màn hiện số thao tác chờ gửi, có mạng lại tự gửi bù, không ghi trùng.
 
 # Các thẻ ở văn phòng
 - Tình hình xưởng: mỗi trạm một ô màu (đang chạy, tạm dừng, máy dừng, chờ việc), lệnh đang làm, đạt hôm nay, người có mặt. Tự làm tươi 15 giây.
@@ -390,6 +391,7 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Dừng máy: bấm Sửa lý do để sửa, bắt buộc ghi lý do sửa. Bấm Lập lệnh bảo trì để mở [[assets/maintenance]].
 - Công nhân: bấm Nhập Excel (cột Mã nhân viên, Họ tên, Tổ, PIN) hoặc kéo từ phần mềm nhân sự ở [[costing/worker-output]], thẻ Kết nối HRM.
 - Khuôn, chỉ số máy: bấm Khai khuôn, chọn tài sản hoặc công cụ, nhập Sản phẩm mỗi lần dập, Tuổi thọ. Số lần dập = số làm / sản phẩm mỗi lần dập. Phần dưới khai chỉ số máy tự lấy từ xưởng: chọn máy hoặc khuôn, Đơn vị đo (trùng đơn vị ở kế hoạch bảo trì theo chỉ số), Lấy từ giờ chạy, số sản phẩm hoặc số lần dập, Ngày mốc, Chỉ số mốc.
+- Kết nối máy (quản trị): bấm Thêm bộ thu, ghi lại mã bộ thu (chỉ hiện một lần) để bộ phận tin học cài chương trình thu số liệu ở xưởng. Bấm Gắn máy: chọn trạm, bộ thu, giao thức Modbus TCP hoặc MQTT, địa chỉ máy, địa chỉ bộ đếm và tín hiệu chạy (lấy từ tài liệu máy hoặc người lập trình PLC), Sản phẩm mỗi lần đếm, Tự ghi dừng máy khi dừng quá bao nhiêu giây. Bảng dưới nêu trạng thái từng máy, số đếm hôm nay, lỗi bộ thu báo; chọn máy để xem số đếm theo giờ.
 - Truy xuất tại máy: chọn Lô thành phẩm hoặc Lô vật tư, nhập số lô, bấm Truy xuất: ra trạm, máy, khuôn, người làm, lô vật tư đã nạp.
 
 # Cách tính
@@ -397,6 +399,8 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Giờ công = cộng giờ của từng người có mặt trong lúc máy chạy; giờ của từng người ghi riêng.
 - Ngày báo cáo là ngày kết thúc theo giờ Việt Nam.
 - Số làm, số lỗi của từng người chia theo giờ có mặt; xem, sửa, xác nhận ở [[costing/worker-output]].
+- Số máy đếm = số lần đếm × Sản phẩm mỗi lần đếm, cộng theo phút. Bộ thu gửi lại phút cũ thì thay số, không cộng hai lần. Số máy đếm của lượt làm lưu lại để đối chiếu với số công nhân báo.
+- Dừng ngắn hơn ngưỡng là dừng vặt: không thành lần dừng máy, làm giảm hiệu suất ở [[costing/oee]].
 - Chỉ số máy tự động = chỉ số mốc + cộng dồn giờ máy, số làm hoặc số lần dập của báo cáo công đoạn sau ngày mốc; xoá báo cáo thì chỉ số tự tính lại.
 
 # Phần mềm tự kiểm tra
@@ -404,6 +408,8 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Trạm chỉ làm một việc một lúc, chỉ làm công đoạn của trung tâm mình. Số đạt không vượt số sẵn sàng từ công đoạn trước, như báo cáo ở văn phòng.
 - Giờ trên máy tính bảng nhanh hơn máy chủ quá 2 phút hoặc thao tác cũ hơn 3 ngày thì không ghi.
 - Công đoạn có khuôn ở quy trình mà trạm chưa lắp khuôn đó thì chưa bắt đầu được. Khuôn quá tuổi thọ vẫn lắp được nhưng trạm báo đỏ.
+- Mật khẩu MQTT không lưu ở ERP, chỉ ghi tên biến môi trường trên máy chạy bộ thu. Bộ thu còn máy gắn vào thì không xoá được.
+- Công nhân đã bấm Dừng máy thì phần mềm không tự ghi thêm, cũng không tự kết thúc lần dừng đó.
 - Nạp lô đang bị thu hồi thì bị chặn. Lô chưa xuất kho cho lệnh vẫn ghi, có đánh dấu để thủ kho xem lại.
 
 # Lưu ý

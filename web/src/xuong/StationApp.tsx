@@ -10,11 +10,12 @@ type Run = { run_key: string; status: string; started_at: string; operation_id: 
 type Me = { id: number; code: string; name: string; kind: 'station' | 'board'; company_name: string; work_center: { code: string; name: string } | null; asset: { code: string; name: string } | null; workers: Worker[];
   run: Run | null; downtime: { down_key: string; started_at: string; reason_id: number | null; reason_name: string | null } | null; reasons: Reason[]; defect_reasons: { id: number; code: string; name: string; repairable: boolean }[];
   andon: { client_id: string; kind: string; called_at: string; accepted_at: string | null }[];
-  tools: { id: number; code: string; name: string; mold_life: number | null; shots: number }[]; loads: { client_id: string; item_code: string; item_name: string; lot_no: string; issued: boolean }[] };
+  tools: { id: number; code: string; name: string; mold_life: number | null; shots: number }[]; loads: { client_id: string; item_code: string; item_name: string; lot_no: string; issued: boolean }[];
+  machine: { state: 'run' | 'stop' | null; online: boolean; error: string | null; qty_run: number | null } | null; unexplained: { down_key: string; started_at: string; ended_at: string; source: string }[] };
 type Job = { operation_id: number; order_code: string; priority: number; due_date: string | null; seq: number; operation_name: string; item_code: string; item_name: string; unit: string; planned: number; good: number; scrap: number;
   pending_rework: number; available: number | null; qc_required: boolean; issued: boolean };
 type Floor = { now: string; stations: { id: number; code: string; name: string; work_center_code: string; state: string; workers: Worker[]; order_code: string | null; seq: number | null; operation_name: string | null; item_code: string | null;
-  good_today: number; andon_open: number; down_reason: string | null; down_started: string | null; run_started: string | null }[];
+  good_today: number; andon_open: number; down_reason: string | null; down_started: string | null; run_started: string | null; machine_state: string | null; machine_online: boolean | null; machine_qty_today: number | null }[];
   andon: { id: number; kind: string; station_code: string; called_at: string; accepted_at: string | null; wait_minutes: number; note: string | null }[] };
 
 const KIND: Record<string, string> = { material: 'Vật tư', quality: 'Chất lượng', maintenance: 'Bảo trì', leader: 'Tổ trưởng' };
@@ -57,7 +58,7 @@ function Station({ onReset }: { onReset: () => void }) {
   const [pending, setPending] = useState(queueSize());
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [now, setNow] = useState(Date.now());
-  const [dlg, setDlg] = useState<'login' | 'finish' | 'down' | 'andon' | 'scan' | 'mount' | 'load' | null>(null);
+  const [dlg, setDlg] = useState<'login' | 'finish' | 'down' | 'andon' | 'scan' | 'mount' | 'load' | 'explain' | null>(null);
   const busy = useRef(false);
 
   const say = (text: string, bad = false) => { setMsg({ text, bad }); window.setTimeout(() => setMsg(null), bad ? 8000 : 3000); };
@@ -118,7 +119,11 @@ function Station({ onReset }: { onReset: () => void }) {
           onClick={() => act(`/tools/${encodeURIComponent(t.code)}/remove`, { client_id: uuid(), at: iso() }, `Tháo khuôn ${t.code}`, (m) => ({ ...m, tools: m.tools.filter((x) => x.id !== t.id) }))}>{t.code} ✕</button>)}
         {(me.tools ?? []).length === 0 && <span className="xg-muted">chưa lắp</span>}
         <button className="xg-btn xg-sm" onClick={() => setDlg('mount')} data-testid="xg-mount">+ Lắp khuôn</button>
+        {me.machine && <span className="grow" style={{ flex: 1 }} />}
+        {me.machine && <span className={'xg-mstate ' + (!me.machine.online ? 'xg-m-off' : me.machine.state === 'run' ? 'xg-m-run' : 'xg-m-stop')} data-testid="xg-machine" title={me.machine.error ?? ''}>
+          Máy: {!me.machine.online ? 'mất tín hiệu' : me.machine.state === 'run' ? 'đang chạy' : 'đang dừng'}{run && me.machine.qty_run != null ? ` · đếm ${n(me.machine.qty_run)}` : ''}</span>}
       </div>
+      {(me.unexplained ?? []).length > 0 && !down && <button className="xg-explain" onClick={() => setDlg('explain')} data-testid="xg-explain">Máy đã dừng {me.unexplained.length} lần chưa ghi lý do. Bấm để chọn lý do.</button>}
       <main className="xg-main">
         {down ? (
           <section className="xg-panel xg-down" data-testid="xg-down">
@@ -169,6 +174,8 @@ function Station({ onReset }: { onReset: () => void }) {
       {dlg === 'andon' && <Pick title="Gọi hỗ trợ" items={Object.entries(KIND).map(([k, v]) => ({ key: k, label: v }))} onClose={() => setDlg(null)}
         onPick={(k) => { setDlg(null); const id = uuid(); act('/andon', { client_id: id, kind: k, note: null }, `Gọi ${KIND[k]}`, (m) => ({ ...m, andon: [...m.andon, { client_id: id, kind: k, called_at: iso(), accepted_at: null }] })); say(`Đã gọi ${KIND[k].toLowerCase()}.`); }}
         footer={me.andon.length > 0 ? <div className="xg-muted">Đang chờ: {me.andon.map((a) => `${KIND[a.kind]} ${since(a.called_at, now)}${a.accepted_at ? ' (đã nhận)' : ''}`).join(' · ')}</div> : null} />}
+      {dlg === 'explain' && me.unexplained[0] && <Pick title={`Máy dừng ${hm(me.unexplained[0].started_at)}–${hm(me.unexplained[0].ended_at)} vì`} items={me.reasons.map((r) => ({ key: String(r.id), label: r.name }))} onClose={() => setDlg(null)}
+        onPick={(k) => { const d = me.unexplained[0]; setDlg(null); act(`/downtimes/${d.down_key}/reason`, { client_id: uuid(), at: null, reason_id: Number(k), note: null }, 'Ghi lý do dừng máy', (m) => ({ ...m, unexplained: m.unexplained.filter((x) => x.down_key !== d.down_key) })); }} />}
       {dlg === 'mount' && <ScanDialog title="Lắp khuôn" hint="Quét mã trên khuôn (KH:…) hoặc gõ mã khuôn" ok="Lắp khuôn" onClose={() => setDlg(null)} onCode={async (code) => {
         try { const r = await call<{ code: string; over_life: boolean }>('/tools/mount', { client_id: uuid(), code, at: iso() }); setDlg(null); say(r.over_life ? `Đã lắp ${r.code}. Khuôn đã quá tuổi thọ, báo tổ trưởng.` : `Đã lắp khuôn ${r.code}.`, r.over_life); void refresh(); }
         catch (e) { say((e as Error).message, true); } }} />}
@@ -229,14 +236,22 @@ function Counter({ label, value, onChange, testid }: { label: string; value: num
 }
 
 function FinishDialog({ run, me, onClose, onDone }: { run: Run; me: Me; onClose: () => void; onDone: (b: object) => void }) {
-  const [good, setGood] = useState(0);
-  const [scrap, setScrap] = useState(0);
-  const [rework, setRework] = useState(0);
+  // Máy có bộ đếm (277): số làm lấy từ máy, công nhân chỉ ghi số hỏng, làm lại; số đạt = số máy đếm trừ đi.
+  const counted = me.machine?.qty_run ?? null;
+  const [good, setGoodRaw] = useState(counted ?? 0);
+  const [manual, setManual] = useState(false);
+  const [scrap, setScrapRaw] = useState(0);
+  const [rework, setReworkRaw] = useState(0);
+  const auto = (s: number, r: number) => { if (counted != null && !manual) setGoodRaw(Math.max(0, counted - s - r)); };
+  const setGood = (v: number) => { setManual(true); setGoodRaw(v); };
+  const setScrap = (v: number) => { setScrapRaw(v); auto(v, rework); };
+  const setRework = (v: number) => { setReworkRaw(v); auto(scrap, v); };
   const [sr, setSr] = useState<number | null>(null);
   const [rr, setRr] = useState<number | null>(null);
   const reasons = me.defect_reasons;
   return (
     <Modal title={`Kết thúc ${run.order_code} · CĐ ${run.seq}`} onClose={onClose}>
+      {counted != null && <div className="xg-muted" data-testid="xg-counted">Máy đếm được {n(counted)} {run.unit}. Số đạt = số máy đếm trừ hỏng, làm lại; sửa nếu máy đếm sai.</div>}
       <div className="xg-row xg-wrap">
         <Counter label={`Đạt (${run.unit})`} value={good} onChange={setGood} testid="xg-good" />
         <Counter label="Hỏng" value={scrap} onChange={setScrap} testid="xg-scrap" />
@@ -296,6 +311,7 @@ function Board({ me, onReset }: { me: Me; onReset: () => void }) {
           <div className="xg-muted">{s.name} · {s.work_center_code}</div>
           {s.state === 'down' ? <div>{s.down_reason ?? 'Chưa ghi lý do'} · {s.down_started ? since(s.down_started, now) : ''}</div>
             : s.order_code ? <div>{s.order_code} · {s.item_code} · CĐ {s.seq} {s.operation_name}</div> : <div className="xg-muted">Không có việc đang làm</div>}
+          {s.machine_qty_today != null && <div className="xg-m-tile">Máy: {!s.machine_online ? 'mất tín hiệu' : s.machine_state === 'run' ? 'đang chạy' : 'đang dừng'} · đếm hôm nay {n(s.machine_qty_today)}</div>}
           <div className="xg-row"><span>Đạt hôm nay: <b>{n(s.good_today)}</b></span><span className="grow" /><span className="xg-muted">{s.workers.map((w) => w.name).join(', ')}</span></div>
         </div>))}</div>
     </div>

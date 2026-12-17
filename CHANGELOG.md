@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 17/12/2026 — Điều hành xưởng, đợt 3: lấy số liệu thẳng từ máy
+- **Bộ thu số liệu** cài trên một máy tính nhỏ ở xưởng: đọc bộ đếm và tín hiệu chạy, dừng của máy qua Modbus TCP hoặc MQTT, gửi về ERP theo phút; mất mạng thì giữ số, có mạng gửi bù.
+- Thẻ **Kết nối máy** ở Điều hành xưởng: khai bộ thu, gắn máy vào trạm, xem trạng thái, số đếm hôm nay, số đếm theo giờ, lỗi đọc máy.
+- Máy dừng quá ngưỡng thì **tự ghi dừng máy**, việc đang làm tạm dừng theo; máy chạy lại thì tự tiếp tục. Công nhân chỉ chọn lý do.
+- Khi kết thúc ở trạm, **số đạt điền sẵn từ bộ đếm**, công nhân ghi số hỏng, làm lại. Số máy đếm được lưu để đối chiếu.
+- Màn hình tổng xưởng và Tình hình xưởng hiện máy đang chạy, đang dừng hay mất tín hiệu.
+
 ## 17/12/2026 — Điều hành xưởng, đợt 2
 - Màn **Sản lượng công nhân**: số làm, số lỗi, giờ của từng người theo ngày, ca, công đoạn (chia theo giờ có mặt ở trạm). Tổ trưởng sửa có lý do, xác nhận; kế toán chốt tháng; tháng đã chốt chỉ điều chỉnh có lý do.
 - **Gửi sang lương sản phẩm của HRM** qua kết nối có khoá API; gửi lại thì HRM cập nhật, không trùng. **Kéo danh sách công nhân** từ HRM, hoặc nhập Excel.

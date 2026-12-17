@@ -65,6 +65,11 @@ public static class StationEndpoints
         {
             await using var conn = await db.OpenAsync();
             var s = await AuthAsync(ctx, conn);
+            // Kết nối máy (277): trạng thái, số máy đếm từ lúc bắt đầu lượt làm.
+            var ml = await conn.QuerySingleOrDefaultAsync<(string? State, DateTime? Data, string? Error)?>("select last_state, last_data_at, last_error from machine_links where station_id = @Id and is_active", new { s.Id });
+            var runStart = await conn.ExecuteScalarAsync<DateTime?>("select started_at from shopfloor_runs where station_id = @Id and status <> 'done'", new { s.Id });
+            object? machine = ml is { } m ? new { state = m.State, online = m.Data > DateTime.UtcNow.AddMinutes(-3), last_data_at = m.Data, error = m.Error,
+                qty_run = runStart is DateTime rs ? await MachineEndpoints.QtySinceAsync(conn, null, s.Id, rs) : null } : null;
             return Results.Ok(new
             {
                 id = s.Id, code = s.Code, name = s.Name, kind = s.Kind, company_name = s.CompanyName, server_time = DateTime.UtcNow,
@@ -82,6 +87,10 @@ public static class StationEndpoints
                 defect_reasons = await conn.QueryAsync("select id, code, name, repairable from defect_reasons where company_id = @CompanyId and is_active order by code", new { s.CompanyId }),
                 andon = await conn.QueryAsync("select client_id, kind, called_at, accepted_at from shopfloor_andon where station_id = @Id and done_at is null order by called_at", new { s.Id }),
                 tools = await conn.QueryAsync(ToolsSql, new { s.Id }),
+                machine,
+                unexplained = await conn.QueryAsync("""
+                    select down_key, started_at, ended_at, source from shopfloor_downtimes where station_id = @Id and reason_id is null and ended_at is not null and started_at > now() - interval '2 days' order by started_at
+                    """, new { s.Id }),
                 loads = await conn.QueryAsync("""
                     select m.client_id, i.code as item_code, i.name as item_name, m.lot_no, m.quantity, m.loaded_at, m.issued from shopfloor_material_loads m join items i on i.id = m.item_id
                     join shopfloor_runs r on r.id = m.run_id where m.station_id = @Id and r.status <> 'done' order by m.loaded_at
@@ -214,9 +223,10 @@ public static class StationEndpoints
                 string.Join(". ", new[] { $"Trạm {s.Code}", i.Note?.Trim() }.Where(x => !string.IsNullOrEmpty(x))), i.LotNo, i.ExpiryDate, Rework: i.Rework, Defects: i.Defects, AssetId: s.AssetId,
                 ToolIds: toolIds.Count > 0 ? toolIds : null));
             var run = await conn.ExecuteScalarAsync<decimal>("select run_hours from production_order_operations where id = @OperationId", new { r.OperationId }, tx);
+            var machineQty = await MachineEndpoints.QtySinceAsync(conn, tx, s.Id, r.StartedAt, end);
             await conn.ExecuteAsync("""
-                update shopfloor_runs set status = 'done', ended_at = @end, report_id = @rid, good_qty = @good, total_qty = @total, std_hours = @std where id = @Id
-                """, new { r.Id, end, rid = rep.Id, good = i.Good, total = i.Good + i.Scrap + i.Rework, std = decimal.Round(run * (i.Good + i.Scrap + i.Rework), 5) }, tx);
+                update shopfloor_runs set status = 'done', ended_at = @end, report_id = @rid, good_qty = @good, total_qty = @total, std_hours = @std, machine_qty = @machineQty where id = @Id
+                """, new { r.Id, end, rid = rep.Id, good = i.Good, total = i.Good + i.Scrap + i.Rework, std = decimal.Round(run * (i.Good + i.Scrap + i.Rework), 5), machineQty }, tx);
             // Phần của từng người (275): số làm, số lỗi chia theo giờ có mặt; ca theo giờ bắt đầu.
             var shift = await ShiftOfAsync(conn, tx, s, ShopfloorStore.Vn(r.StartedAt));
             var shares = Oee.Shares(labor.Where(x => x.Value > 0).ToDictionary(x => x.Key, x => x.Value), i.Good + i.Scrap + i.Rework, i.Scrap + i.Rework);
@@ -266,6 +276,22 @@ public static class StationEndpoints
             await ReasonAsync(conn, tx, s, reasonId);
             var at = At(i.At);
             await conn.ExecuteAsync("update shopfloor_downtimes set ended_at = greatest(@at, started_at), reason_id = @reasonId, note = coalesce(@note, note) where id = @Id", new { at, reasonId, note = Clean(i.Note), d.Id }, tx);
+            // Công nhân đã kết thúc lần dừng: máy có còn báo dừng cũng không mở lại lần dừng này (277).
+            await conn.ExecuteAsync("update machine_links set stop_since = null where station_id = @Id", new { s.Id }, tx);
+            await tx.CommitAsync();
+            return Results.Ok();
+        });
+
+        // Lần dừng đã kết thúc mà chưa có lý do (máy tự ghi): công nhân chọn lý do.
+        g.MapPost("/downtimes/{key:guid}/reason", async (HttpContext ctx, Db db, Guid key, StationDownInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            if (i.ReasonId is null) throw new ErpException("Chọn lý do dừng máy.");
+            await ReasonAsync(conn, tx, s, i.ReasonId);
+            if (await conn.ExecuteAsync("update shopfloor_downtimes set reason_id = @ReasonId, note = coalesce(@note, note) where down_key = @key and station_id = @Id and reason_id is null", new { i.ReasonId, note = Clean(i.Note), key, s.Id }, tx) == 0)
+                throw new ErpException("Lần dừng đã có lý do hoặc không thuộc trạm này.", 409);
             await tx.CommitAsync();
             return Results.Ok();
         });

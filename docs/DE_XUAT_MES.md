@@ -1,6 +1,6 @@
 # Đề xuất: Điều hành xưởng (MES)
 
-Ngày 17/12/2026. Duyệt 17/12/2026 theo các đề nghị ở mục Cần quyết. **Đợt 1 đã làm (274), đợt 2 đã làm (275, 276)**; đợt 3 chưa làm.
+Ngày 17/12/2026. Duyệt 17/12/2026 theo các đề nghị ở mục Cần quyết. **Đợt 1 đã làm (274), đợt 2 đã làm (275, 276), đợt 3 đã làm (277)** — còn thử với máy thật ở một chuyền.
 
 **Hướng làm:** chung hệ thống với ERP (một máy chủ, một cơ sở dữ liệu, một bộ tài khoản), thêm một giao diện riêng cho xưởng tại địa chỉ `/xuong`, dùng trên máy tính bảng hoặc màn hình cảm ứng đặt cạnh máy. Không dựng hệ thống thứ hai có dữ liệu riêng, vì lệnh, lịch, báo cáo công đoạn, chất lượng, giá thành đã nằm trong ERP; tách ra phải đồng bộ hai chiều và dễ lệch số.
 
@@ -68,6 +68,8 @@ Làm thử ở một chuyền trước, chạy song song với cách báo hiện
 2. **Gửi về ERP số đã gộp** (ví dụ mỗi phút một lần), không gửi từng tín hiệu. Mất mạng thì lưu ở xưởng, có mạng gửi bù.
 3. **Tự điền số làm được** từ bộ đếm; công nhân chỉ xác nhận, ghi số hỏng và lý do. Máy dừng thì tự ghi dừng, công nhân chọn lý do.
 4. **Làm thử ở một chuyền** có máy kết nối được. Cần biết trước loại máy, có PLC hay bộ đếm không, ai giữ quyền truy cập máy.
+
+**Đã làm (277), khác đề xuất:** bộ thu đọc Modbus TCP và MQTT; OPC UA chưa làm vì cần mã điểm dữ liệu của máy thật và máy chủ OPC UA để thử (bộ thu có sẵn chỗ cắm trình đọc mới). Bộ thu gửi cả phút đang chạy dở mỗi 15 giây để màn hình xưởng thấy gần ngay; phút hết thì gửi số đủ thay vào. Dừng ngắn hơn ngưỡng khai cho từng máy là dừng vặt, không thành lần dừng máy. Số máy đếm của một lượt làm tính theo phút: phút bắt đầu thuộc lượt đó, trừ khi lượt trước kết thúc trong phút ấy. Đã thử bằng máy giả, chưa thử máy thật.
 
 ## Cần quyết
 

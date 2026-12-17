@@ -296,6 +296,7 @@ ShopfloorEndpoints.Map(api);
 StationEndpoints.Map(api);
 ShopfloorOutputEndpoints.Map(api);
 ShopfloorToolEndpoints.Map(api);
+MachineEndpoints.Map(api);
 LotEndpoints.Map(api);
 MaintenanceEndpoints.Map(api);
 SubcontractEndpoints.Map(api);

@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\ScarletSails.Erp.Api\ScarletSails.Erp.Api.csproj" />
+    <ProjectReference Include="..\..\tools\ScarletSails.MachineGateway\ScarletSails.MachineGateway.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
