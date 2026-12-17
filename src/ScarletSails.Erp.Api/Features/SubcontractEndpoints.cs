@@ -1368,12 +1368,12 @@ public static class SubcontractEndpoints
             var norms = await NormsAsync(conn, tx, o.Id);
             var received = await ReceivedAsync(conn, tx, o.Id);
             foreach (var l in lines.Where(l => l.Quantity > received.GetValueOrDefault(l.Id)))
-                supplies.Add(new MrpFlow(l.ItemId, o.Due, l.Quantity - received.GetValueOrDefault(l.Id), "SC", $"Lệnh gia công {o.No}") { Warehouse = o.FinishedWh });
+                supplies.Add(new MrpFlow(l.ItemId, o.Due, l.Quantity - received.GetValueOrDefault(l.Id), "SC", $"Lệnh gia công {o.No}") { Warehouse = o.FinishedWh, Doc = o.Id, Line = l.Id, Total = l.Quantity });
             // NVL cho phần thành phẩm còn phải gia công (định mức): NVL đã giao nằm ở kho tại bên gia công — vẫn tính trong tồn kho, nên nhu cầu tính đủ.
             var need = SubcontractRules.ToSend(lines.Select(l => new SubcontractLineQty(l.Id, l.Quantity, received.GetValueOrDefault(l.Id),
                 norms.Where(n => n.LineId == l.Id).Select(n => (n.MaterialId, n.PerUnit)).ToList())), new Dictionary<int, decimal>());
             foreach (var (m, q) in need.Where(x => x.Value > 0))
-                demands.Add(new MrpFlow(m, o.Date, q, "SC", $"NVL gia công {o.No}") { Warehouse = o.Wh });
+                demands.Add(new MrpFlow(m, o.Date, q, "SC", $"NVL gia công {o.No}") { Warehouse = o.Wh, Doc = o.Id });
         }
         return (supplies, demands);
     }

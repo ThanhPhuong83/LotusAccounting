@@ -151,6 +151,11 @@ public static class ProductionPlanEndpoints
                 if (suggest.Contains(item))
                 {
                     if (today < plan.From) Close(item, today, plan.From.AddDays(-1));
+                    // Kỳ nằm trọn trong khoảng giữ nguyên (268): giữ số đang có trên bảng.
+                    if (x.Fence.TryGetValue(item, out var fence))
+                        foreach (var p in periods.Where(p => p.End >= today && p.End < today.AddDays(fence)))
+                            if (ProductionPlans.ToOrder(cells.GetValueOrDefault((item, p.Start)), ordered.GetValueOrDefault((item, p.Start)).Ordered) is > 0 and var keep)
+                                fixedCells.Add(new MrpPlanQty(plan.Id, item, p.Start, p.End, keep));
                     continue;
                 }
                 Close(item, today < plan.From ? today : plan.From, plan.To);
@@ -159,7 +164,8 @@ public static class ProductionPlanEndpoints
                         fixedCells.Add(new MrpPlanQty(plan.Id, item, p.Start, p.End, left));
             }
             var bucketOf = ProductionPlans.BucketOf(periods, today);
-            var result = Mrp.Run(today, plan.To, "day", x.Items, x.Bom, x.Demands, x.Supplies, x.Release, new MrpOptions { Plan = fixedCells, Closed = closed, BucketOf = bucketOf });
+            var result = Mrp.Run(today, plan.To, "day", x.Items, x.Bom, x.Demands, x.Supplies, x.Release, x.Options(today, fixedCells, closed, bucketOf));
+            warnings.AddRange(x.FenceWarnings(result with { Held = [.. result.Held.Where(h => suggest.Contains(h.ItemId))] }));
             MrpEndpoints.NoBomWarning(warnings, result, x);
             foreach (var r in result.Items.Where(r => items.Contains(r.ItemId))) lines[r.ItemId] = r.Lines;
             foreach (var item in items)
@@ -339,7 +345,7 @@ public static class ProductionPlanEndpoints
             {
                 int[]? wh = warehouseId is int w ? [w] : null;
                 var x = await MrpEndpoints.InputsAsync(conn, null, companyId, today, to.Date, Options, wh, []);
-                foreach (var r in Mrp.Run(today, to.Date, "day", x.Items, x.Bom, x.Demands, x.Supplies, x.Release).Items) need[r.ItemId] = (r.Demand, r.Planned);
+                foreach (var r in Mrp.Run(today, to.Date, "day", x.Items, x.Bom, x.Demands, x.Supplies, x.Release, x.Options(today, [], new Dictionary<int, List<(DateTime From, DateTime To)>>())).Items) need[r.ItemId] = (r.Demand, r.Planned);
             }
             return Results.Ok(rows.Select(r => new { id = r.Id, code = r.Code, name = r.Name, unit = r.Unit, demand = need.GetValueOrDefault(r.Id).Demand, short_qty = need.GetValueOrDefault(r.Id).Short }));
         }).RequirePerm(Perm.VoucherView);

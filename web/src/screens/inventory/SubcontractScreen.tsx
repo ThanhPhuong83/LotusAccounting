@@ -6,6 +6,7 @@ import { confirmDialog, Dialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
+import { takeDrill } from '../../lib/drill';
 import { can } from '../../lib/session';
 import { useBinStock } from '../../lib/binStock';
 import { openVoucher } from '../cash/CashScreens';
@@ -87,7 +88,7 @@ function useOpts() {
 export function SubcontractScreen() {
   const [tab, setTab] = useState<'orders' | 'balances'>('orders');
   const [settings, setSettings] = useState(false);
-  const [open, setOpen] = useState<number | 'new' | null>(null);
+  const [open, setOpen] = useState<number | 'new' | null>(() => takeDrill<{ open?: number }>('inventory/subcontract')?.open ?? null);
   const [reload, setReload] = useState(0);
   return (
     <div className="split">

@@ -49,6 +49,7 @@ public static class TradeEndpoints
             new("warranty_months", "Bảo hành (tháng)", FieldType.Int),
             new("qc_required", "Kiểm tra chất lượng khi nhập", FieldType.Bool),
             new("lead_time_days", "Thời gian mua / sản xuất (ngày)", FieldType.Int),
+            new("fence_days", "Số ngày giữ nguyên kế hoạch", FieldType.Int),
             new("min_order_qty", "SL đặt tối thiểu", FieldType.Decimal),
             new("order_multiple", "Bội số đặt", FieldType.Decimal),
             new("supply_type", "Cách cung ứng (MRP)", MaxLength: 4),
@@ -61,7 +62,7 @@ public static class TradeEndpoints
                i.inventory_account, i.revenue_account, i.cogs_account, i.expense_account, i.vat_rate, i.excise_rate,
                i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active,
                i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name, i.track_expiry, i.track_serial, i.warranty_months,
-               i.qc_required, i.lead_time_days, i.min_order_qty, i.order_multiple, i.supply_type, i.track_lot
+               i.qc_required, i.lead_time_days, i.fence_days, i.min_order_qty, i.order_multiple, i.supply_type, i.track_lot
         from items i left join item_groups g on g.id = i.group_id left join partners sp on sp.id = i.supplier_id
         where i.company_id = @company_id order by i.code
         """, ValidateItem);
@@ -334,6 +335,7 @@ public static class TradeEndpoints
         // Thông số hoạch định nhu cầu vật tư (147).
         v["lead_time_days"] ??= 0;
         if (v["lead_time_days"] is int lt && (lt < 0 || lt > 365)) throw new ErpException("Thời gian mua / sản xuất từ 0 đến 365 ngày.");
+        if (v["fence_days"] is int fd && (fd < 0 || fd > 365)) throw new ErpException("Số ngày giữ nguyên từ 0 đến 365; để trống là theo đơn vị.");
         foreach (var k in new[] { "min_order_qty", "order_multiple" })
         {
             if (v[k] is decimal mq && (mq < 0 || decimal.Round(mq, 3) != mq)) throw new ErpException("SL đặt tối thiểu, bội số đặt không âm, tối đa 3 số lẻ.");

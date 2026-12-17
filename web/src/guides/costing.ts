@@ -138,6 +138,7 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 - Phụ phẩm, phế liệu: Dự kiến cả lệnh, Dự kiến theo SL hoàn thành, Đã thu hồi (phiếu đã ghi sổ), Giá trị đã thu hồi. Chênh lệch màu đỏ là thu về ít hơn dự kiến.
 - Công đoạn, Báo cáo công đoạn: như ở [[costing/operations]], cho riêng lệnh này.
 - Phiếu kho: các phiếu xuất, nhập gắn lệnh; bấm đúp để mở.
+- Nút Phục vụ ai trên thanh công cụ: lệnh này làm cho đơn bán nào, vật tư lấy từ tồn kho hay đơn mua nào, muộn mấy ngày. Cách gắn xem ở [[costing/mrp]].
 
 # Trạng thái lệnh
 - Đang thực hiện: nhận phiếu xuất và báo hoàn thành. Kết thúc lệnh: khoá lệnh, không nhận thêm. Huỷ lệnh: chỉ khi chưa báo hoàn thành, chưa có báo cáo công đoạn. Mở lại: đưa về Đang thực hiện.
@@ -235,6 +236,28 @@ Dòng đã lập hiện số chứng từ ở cột Đã lập và không lập 
 - Lập lệnh sản xuất từ dòng này được tính vào phần đã ra lệnh của kế hoạch; không lập quá phần còn lại.
 - Kế hoạch lập cho mọi kho không dùng khi hoạch định riêng một kho.
 
+# Nhắc điều chỉnh đơn mua, lệnh đang có
+Bật ở nút Tuỳ chọn (quyền quản trị), mặc định tắt. Khi bật, thiếu hàng mà đã có đơn hoặc lệnh ghi ngày muộn hơn thì phần mềm nhắc kéo sớm, chưa đủ mới đề xuất đặt thêm.
+1. Chạy MRP rồi mở thẻ Nhắc điều chỉnh. Mỗi dòng nêu nên làm gì, ngày đang ghi, ngày nên đổi, lý do.
+2. Đơn mua, đề nghị mua, lệnh gia công: bấm số chứng từ để mở, thống nhất với nhà cung cấp rồi tự sửa. Phần mềm không tự sửa.
+3. Lệnh sản xuất: tích các dòng đồng ý rồi bấm Áp dụng cho lệnh sản xuất.
+4. Chạy lại MRP để tính tiếp cho nguyên vật liệu của các lệnh vừa đổi.
+- Kéo sớm, Dời muộn: ngày nên đổi là ngày nhu cầu đầu tiên thiếu hàng. Quá hạn, đang cần ngay: đã qua ngày ghi mà chưa nhận hoặc chưa làm xong.
+- Giảm số lượng: phần dư sau khi đủ mọi nhu cầu và tồn tối thiểu, làm tròn theo SL đặt tối thiểu và Bội số đặt. Không còn cần: cả dòng không ai dùng.
+- Dời cả ngày lệnh: chỉ dời khi lệnh chưa xuất vật tư, chưa báo hoàn thành. Kéo sớm không đưa ngày lệnh về trước hôm nay.
+- Bỏ qua khi lệch dưới (ngày): lệch ít hơn số này thì không nhắc. Kéo sớm tối đa (ngày): đơn ghi muộn hơn ngày cần quá số này thì phần mềm đề xuất đặt thêm.
+! Phần mềm chỉ biết nhu cầu đã nhập. Hàng mua, làm sẵn cho mùa bán tới mà chưa có dự báo sẽ bị nhắc giảm hoặc không còn cần: nhập dự báo ở [[costing/mrp-forecasts]] trước.
+
+# Số ngày giữ nguyên
+- Khai ở nút Tuỳ chọn, tính từ ngày chạy. Trong khoảng này phần mềm không tự đề xuất mua, sản xuất; thiếu thì đề xuất vào ngày đầu tiên sau khoảng, đánh dấu trễ và có dòng cảnh báo. Để trống là không giữ.
+- Áp dụng cho cả hàng mua và hàng sản xuất. Mặt hàng cần khác thì khai Số ngày giữ nguyên kế hoạch ở [[inventory/items]]; nhập 0 là không giữ.
+- Cần gấp trong khoảng đó thì tự lập lệnh hoặc đơn mua; lần chạy sau tính là nguồn đã có.
+
+# Hàng này phục vụ đơn bán nào
+- Bấm Phục vụ ai ở dòng nhắc, hoặc nút nhỏ cạnh Ngày cần của lệnh dự kiến. Bảng nêu đơn bán, khách hàng, dự kiến muộn mấy ngày, qua mọi cấp định mức.
+- Gắn theo thứ tự ngày, hàng có trước phục vụ nhu cầu đến trước; phần mềm không giữ chỗ hàng cho đơn nào.
+- Số ngày muộn là ước tính: vật tư về muộn bao nhiêu ngày thì lệnh xong muộn bấy nhiêu. Nút này cũng có ở [[sales/orders]], [[purchase/orders]], [[purchase/requests]], [[costing/production-orders]].
+
 # Phần mềm tính thế nào
 - Nhu cầu: đơn bán còn phải giao, dự báo, nguyên vật liệu còn phải xuất của lệnh đang thực hiện và lệnh gia công.
 - Nguồn: tồn kho, đơn mua còn phải nhận, đề nghị mua chưa đặt, thành phẩm còn phải làm, thành phẩm đã báo hoàn thành chờ tính giá thành.
@@ -253,6 +276,7 @@ Dòng đã lập hiện số chứng từ ở cột Đã lập và không lập 
 - Đến ngày không trước ngày tính, tối đa 2 năm.
 - Định mức vòng lặp (sản phẩm là nguyên liệu của chính nó) thì dừng và nêu mã hàng.
 - Mặt hàng sản xuất chưa có định mức: cảnh báo, không tính được nguyên vật liệu của nó.
+- Áp dụng nhắc điều chỉnh: lệnh đã đổi từ lúc chạy thì phải chạy lại; lệnh đã xuất vật tư hoặc báo hoàn thành không huỷ từ đây được; lệnh nhiều mặt hàng chỉ dời được khi các mặt hàng còn lại không cần ngày cũ.
 
 # Lưu ý
 ! Kết quả là ảnh chụp lúc chạy. Có thêm đơn hàng, nhập xuất kho thì chạy lại; chứng từ đã lập được tính là nguồn ở lần chạy sau.
@@ -307,6 +331,7 @@ Bấm một ô rồi mở thẻ Nhu cầu, nguồn của ô để xem đơn bán
 - Huỷ lệnh thì số đó được ra lệnh lại. Kết thúc lệnh khi làm chưa đủ thì phần thiếu được ra lệnh lại.
 
 # Phần mềm tự kiểm tra
+- Có khai số ngày giữ nguyên ở [[costing/mrp]]: kỳ nằm trọn trong khoảng đó không bị nút Đề xuất đổi số, phần thiếu dồn sang kỳ sau. Vẫn sửa tay được.
 - Một mặt hàng không nằm trong hai kế hoạch đang dùng trùng thời gian, trùng kho.
 - Không ra lệnh quá phần chưa ra lệnh của ô. Muốn làm thêm thì sửa kế hoạch.
 - Kỳ đã qua không sửa được. Khoảng ngày, cách chia kỳ, kho không đổi được sau khi lập; cần đổi thì lập kế hoạch khác.

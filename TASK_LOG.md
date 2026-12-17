@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 17/12/2026 — Giữ ổn định, nhắc điều chỉnh, truy nhu cầu (268)
+- CSDL: `268_mrp_fence_advice.sql` — `company_settings.mrp_fence_days`, `mrp_advice`, `mrp_advice_tolerance`, `mrp_advice_horizon`; `items.fence_days`; `mrp_runs.pegs`; bảng `mrp_advices`.
+- `Mrp.Run`: `MrpOptions.Advice` (dùng chứng từ ghi ngày muộn trước khi đề xuất thêm, tính dòng nhắc), trả `Advices`, `Held` (thiếu trong khoảng không đề xuất), `Pegs` (nguồn phục vụ nhu cầu). `MrpFlow` có `Doc`, `Line`, `Total`.
+- `Domain/MrpPegging.cs` (truy hai chiều, cộng dồn số ngày muộn), `Features/MrpAdviceEndpoints.cs` (`/mrp/settings`, `/mrp/runs/{id}/advices/apply`, `/mrp/runs/{id}/pegging`, `/mrp/pegging`).
+- Web: `MrpAdvice.tsx` (thẻ nhắc, tuỳ chọn, hộp truy nhu cầu) gắn ở MrpScreen, OrderScreen, ProductionOrderScreen; màn gia công mở được đúng lệnh; hướng dẫn costing, sales, purchase, inventory.
+- Kiểm thử: MrpAdviceTests; t325, ui/erp-335; hồi quy t147, 150, 162, 176, 209, 280, 290, 317, 319–324: đạt hết.
+
 ## 17/12/2026 — Hoàn thiện trang đăng nhập và chuyển động phối cảnh
 - `LoginFactory` dùng lại phối cảnh WebP, áp hiệu ứng nghiêng cho ảnh và sáu điểm chọn cùng lúc. Có kéo, phím mũi tên, tạm dừng và đặt lại góc nhìn.
 - `Login` dùng form nổi phía phải trên màn hình rộng, form đặt trước mô hình trên điện thoại. Thêm hiện, ẩn mật khẩu và giữ mục liên hệ hỗ trợ.

@@ -127,6 +127,7 @@ Lập, theo dõi đơn đặt hàng của khách: mặt hàng, số lượng, gi
 - Lập hoá đơn bán: phần đã giao bằng phiếu giao chưa lập hoá đơn được lấy từ phiếu giao (không xuất kho lại); phần chưa giao xuất kho thẳng trên hoá đơn. Kho, giá, chiết khấu, thuế theo đơn.
 - Đối tượng THCP: tạo / gắn vụ việc cho đơn để tập hợp chi phí, tính giá thành, lãi gộp theo đơn; dòng hoá đơn chưa ghi vụ việc nhận vụ việc của đơn.
 - Lập lệnh sản xuất: cho thành phẩm còn phải giao — [[costing/production-orders]].
+- Hàng từ đâu: hàng giao cho đơn lấy từ tồn kho, đơn mua hay lệnh sản xuất nào, dự kiến muộn mấy ngày. Gắn theo thứ tự ngày, hàng có trước phục vụ nhu cầu đến trước; phần mềm không giữ chỗ hàng cho đơn nào.
 
 # In, gửi qua thư
 - In: mở PDF của đơn đặt hàng, in theo loại tiền và đơn vị tính ghi trên dòng. Kho xuất là thông tin nội bộ nên không in.

@@ -45,6 +45,7 @@ Bộ phận cần hàng lập đề nghị mua hàng: mặt hàng, số lượng
 - Đơn vị có nhiều kho: ô Kho nhận ghi cho mọi dòng, cột Kho nhận đổi từng dòng; để trống được. Dịch vụ không có kho.
 - Đơn mua lập từ đề nghị (So sánh báo giá hoặc từ báo giá NCC) lấy sẵn kho này.
 - Hoạch định riêng một kho ở [[purchase/mrp]] tính đề nghị mua có ghi kho đó là nguồn sẽ về.
+- Nút Phục vụ ai: phần chưa đặt mua của đề nghị đang chờ cho đơn bán, khách hàng nào.
 
 # Hỏi giá nhà cung cấp
 1. Chọn đề nghị đang Chờ đặt mua (đã duyệt xong nếu có quy trình duyệt), bấm Hỏi giá NCC.
@@ -204,6 +205,7 @@ Lập, theo dõi đơn mua hàng gửi nhà cung cấp: mặt hàng, số lượ
 - Huỷ / mở lại đơn theo đề nghị: đề nghị tự tính lại Chờ đặt mua hay Đã đặt mua đủ.
 
 # Lưu ý
+- Nút Phục vụ ai: đơn này về muộn thì ảnh hưởng đơn bán, khách hàng nào, kể cả qua lệnh sản xuất. Gắn theo thứ tự ngày, hàng có trước phục vụ nhu cầu đến trước; phần mềm không giữ chỗ hàng cho đơn nào.
 - Kho nhận giúp biết hàng sắp về kho nào: tính vào tồn tối thiểu theo kho, hoạch định nhu cầu theo kho. Đơn không ghi kho chỉ tính chung cả đơn vị.
 ! Hoá đơn lập từ đơn phải cùng loại tiền với đơn.
 - Đơn vị bật đối chiếu ở [[sys/settings]]: hoá đơn mua có đơn giá hoặc số lượng luỹ kế vượt đơn quá dung sai bị chặn thanh toán.

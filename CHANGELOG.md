@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 17/12/2026 — Nhắc điều chỉnh đơn mua, lệnh sản xuất; giữ kế hoạch ổn định
+- Hoạch định vật tư có thẻ **Nhắc điều chỉnh**: đơn mua, đề nghị mua, lệnh sản xuất, lệnh gia công nào nên kéo sớm, dời muộn, giảm số lượng hoặc không còn cần, kèm lý do, ngày đang ghi, ngày nên đổi. Lệnh sản xuất chọn dòng rồi bấm áp dụng; chứng từ với nhà cung cấp phần mềm không tự sửa.
+- **Số ngày giữ nguyên** cho đơn vị hoặc từng mặt hàng: trong khoảng đó phần mềm không tự thêm đề xuất.
+- Nút **Phục vụ ai**, **Hàng từ đâu** ở đơn bán, đơn mua, đề nghị mua, lệnh sản xuất: biết đơn hoặc lệnh muộn thì khách nào bị ảnh hưởng, muộn mấy ngày.
+- Nhắc điều chỉnh và số ngày giữ nguyên mặc định tắt, hoạch định chạy như cũ.
+
 ## 17/12/2026 — Phối cảnh nhà máy chuyển động và giao diện đăng nhập
 - Phối cảnh nhà máy trải ngang với hiệu ứng chuyển động nhẹ. Kéo để nghiêng ảnh, chọn sáu phân khu, tạm dừng hoặc về góc nhìn ban đầu.
 - Form đăng nhập có nút hiện, ẩn mật khẩu và hiện phía trên mô hình trên điện thoại. Mục Quên mật khẩu mở thông tin liên hệ hỗ trợ.

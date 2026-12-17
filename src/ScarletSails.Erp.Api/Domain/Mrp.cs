@@ -17,6 +17,11 @@ public sealed record MrpFlow(int ItemId, DateTime Date, decimal Quantity, string
 {
     /// <summary>Kho của lệnh sản xuất / gia công (kho thành phẩm hoặc kho NVL); null = lệnh không ghi kho. Khả năng đáp ứng theo kho dùng.</summary>
     public int? Warehouse { get; init; }
+    /// <summary>Chứng từ và dòng chứng từ của luồng (268): đơn bán / đơn mua / đề nghị mua, lệnh sản xuất, lệnh gia công; DEP: số thứ tự lệnh dự kiến. Null = không gắn chứng từ.</summary>
+    public int? Doc { get; init; }
+    public int? Line { get; init; }
+    /// <summary>SL cả dòng chứng từ (gồm phần đã nhận / đã làm); null = bằng Quantity.</summary>
+    public decimal? Total { get; init; }
 }
 
 /// <summary>Lệnh dự kiến: cần có hàng vào ngày NeedDate, phải đặt / bắt đầu sản xuất ngày ReleaseDate (= NeedDate − thời gian; trễ thì là ngày tính).</summary>
@@ -39,7 +44,28 @@ public sealed class MrpOptions
     public IReadOnlyDictionary<int, List<(DateTime From, DateTime To)>> Closed { get; init; } = new Dictionary<int, List<(DateTime, DateTime)>>();
     /// <summary>Gộp kỳ theo cách riêng (bảng kế hoạch); null = theo ngày / tuần / tháng.</summary>
     public Func<DateTime, DateTime>? BucketOf { get; init; }
+    /// <summary>Nhắc điều chỉnh chứng từ đang có (268); null = không nhắc, thiếu là đề xuất thêm.</summary>
+    public MrpAdviceRule? Advice { get; init; }
 }
+
+/// <param name="Tolerance">Lệch dưới số ngày này thì không nhắc.</param>
+/// <param name="Horizon">Chứng từ ghi ngày muộn hơn ngày cần tối đa số ngày này thì nhắc kéo sớm thay cho đề xuất thêm; null = không giới hạn.</param>
+public sealed record MrpAdviceRule(int Tolerance = 0, int? Horizon = null);
+
+/// <summary>
+/// Nhắc điều chỉnh một dòng đơn mua / đề nghị mua / lệnh sản xuất / lệnh gia công đang có. Action: in kéo sớm, out dời muộn, overdue đã quá ngày mà đang cần ngay,
+/// reduce giảm số lượng, cancel không còn cần. Quantity = SL còn phải nhận / làm, NewQuantity = SL còn lại nên giữ.
+/// </summary>
+public sealed record MrpAdvice(int ItemId, string Action, string Kind, int Doc, int Line, decimal Quantity, decimal NewQuantity, DateTime OldDate, DateTime? NewDate, string Reason);
+
+/// <summary>Thiếu trong khoảng không tự đề xuất: ngày cần, số thiếu, ngày đề xuất được dời đến (null = khoảng dài hết kỳ hoạch định).</summary>
+public sealed record MrpHeld(int ItemId, DateTime Need, decimal Short, DateTime? To);
+
+/// <summary>
+/// Một phần nguồn phục vụ một nhu cầu. FromKind như loại nguồn của <see cref="MrpFlow"/> thêm OH tồn kho, PLAN / MPS lệnh dự kiến (FromDoc = số thứ tự), NONE chưa có nguồn;
+/// ToKind như loại nhu cầu, thêm FREE phần nguồn chưa gắn nhu cầu nào.
+/// </summary>
+public sealed record MrpPeg(int ItemId, decimal Quantity, string FromKind, int? FromDoc, string FromSource, DateTime FromDate, string ToKind, int? ToDoc, int? ToLine, string ToSource, DateTime ToDate);
 
 /// <summary>Dòng diễn biến tồn dự kiến của mặt hàng.</summary>
 public sealed record MrpLine(DateTime Date, string Kind, string Source, decimal Demand, decimal Supply, decimal Balance, int? PlannedSeq = null);
@@ -47,7 +73,12 @@ public sealed record MrpLine(DateTime Date, string Kind, string Source, decimal 
 public sealed record MrpItemResult(int ItemId, int Level, decimal OnHand, decimal SafetyStock, decimal Demand, decimal Supply, decimal Planned,
     decimal Ending, int PlannedCount, List<MrpLine> Lines);
 
-public sealed record MrpResult(List<MrpItemResult> Items, List<MrpPlanned> Orders);
+public sealed record MrpResult(List<MrpItemResult> Items, List<MrpPlanned> Orders)
+{
+    public List<MrpAdvice> Advices { get; init; } = [];
+    public List<MrpHeld> Held { get; init; } = [];
+    public List<MrpPeg> Pegs { get; init; } = [];
+}
 
 /// <summary>
 /// Hoạch định nhu cầu vật tư (147): xét mặt hàng theo cấp trong định mức (thành phẩm trước, NVL sau). Mỗi mặt hàng: tồn tại ngày tính, cộng nguồn đã có,
@@ -147,6 +178,11 @@ public static class Mrp
         var bucketOf = options.BucketOf ?? (d => Bucket(d, start, bucket));
         var orders = new List<MrpPlanned>();
         var results = new List<MrpItemResult>();
+        var advices = new List<MrpAdvice>();
+        var held = new List<MrpHeld>();
+        var pegs = new List<MrpPeg>();
+        // Nhu cầu sau kỳ hoạch định không lập lệnh, nhưng chứng từ đang có phục vụ nó thì không coi là thừa.
+        var laterBy = options.Advice is null ? null : demands.Where(d => d.Quantity > 0 && d.Date.Date > end).ToLookup(d => d.ItemId);
 
         foreach (var it in items.Values.OrderBy(i => levels[i.ItemId]).ThenBy(i => i.Code, StringComparer.Ordinal))
         {
@@ -163,6 +199,12 @@ public static class Mrp
             var lines = new List<MrpLine> { new(start, "OH", "Tồn kho tại ngày tính", 0, 0, balance) };
             decimal planned = 0;
             var count = 0;
+            // Thứ tự nguồn vào, nhu cầu ra để truy nguồn nào phục vụ nhu cầu nào.
+            var receipts = new List<MrpFlow>();
+            var needs = new List<MrpFlow>();
+            if (it.OnHand > 0) receipts.Add(new MrpFlow(it.ItemId, start, it.OnHand, "OH", "Tồn kho"));
+            if (it.OnHand < 0) needs.Add(new MrpFlow(it.ItemId, start, -it.OnHand, "OH", "Tồn kho âm"));
+            var proposed = new List<(DateTime Date, decimal Quantity, bool Cell)>();
 
             // Lập lệnh dự kiến, tính ngày bắt đầu và nhu cầu NVL. Số của kế hoạch chốt: NVL phải có từ đầu kỳ kế hoạch (hoặc sớm hơn nếu thời gian làm dài hơn kỳ).
             void Add(decimal qty, DateTime need, DateTime date, MrpPlanQty? cell, bool postponed)
@@ -177,6 +219,8 @@ public static class Mrp
                 balance += qty;
                 planned += qty;
                 count++;
+                receipts.Add(new MrpFlow(it.ItemId, need, qty, cell is null ? "PLAN" : "MPS", it.Make ? "Lệnh sản xuất dự kiến" : "Mua dự kiến") { Doc = seq });
+                proposed.Add((date, qty, cell is not null));
                 lines.Add(cell is null ? new MrpLine(date, "PLAN", it.Make ? "Lệnh sản xuất dự kiến" : "Mua dự kiến", 0, qty, balance, seq)
                     : new MrpLine(date, "MPS", "Kế hoạch sản xuất đã chốt, chưa ra lệnh", 0, qty, balance, seq));
                 if (!it.Make) return;
@@ -186,7 +230,7 @@ public static class Mrp
                     var q = R3(qty * m.PerUnit + m.Fixed);
                     if (q <= 0) continue;
                     if (!demandBy.TryGetValue(m.MaterialId, out var list)) demandBy[m.MaterialId] = list = [];
-                    list.Add(new MrpFlow(m.MaterialId, release, q, "DEP", $"NVL cho lệnh sản xuất dự kiến {it.Code} ({qty:0.###})"));
+                    list.Add(new MrpFlow(m.MaterialId, release, q, "DEP", $"NVL cho lệnh sản xuất dự kiến {it.Code} ({qty:0.###})") { Doc = seq });
                 }
             }
 
@@ -208,6 +252,7 @@ public static class Mrp
             var planDays = cells.ToLookup(c => bucketOf(c.Need));
             var queue = new SortedSet<DateTime>(days.Keys.Concat(planDays.Select(g => g.Key))) { start };
             var postponed = false;
+            var pulled = new HashSet<MrpFlow>(ReferenceEqualityComparer.Instance);
             while (queue.Count > 0)
             {
                 var date = queue.Min;
@@ -215,14 +260,28 @@ public static class Mrp
                 foreach (var c in planDays[date]) Add(c.Quantity, c.Need.Date, date, c, false);
                 foreach (var e in days.GetValueOrDefault(date) ?? [])
                 {
+                    if (pulled.Contains(e.Flow)) continue;
+                    (e.Supply ? receipts : needs).Add(e.Flow);
                     if (e.Supply) balance += e.Flow.Quantity;
                     else balance -= e.Flow.Quantity;
                     lines.Add(new MrpLine(date, e.Flow.Kind, e.Flow.Source, e.Supply ? 0 : e.Flow.Quantity, e.Supply ? e.Flow.Quantity : 0, balance));
                 }
+                // Nhắc điều chỉnh: thiếu thì dùng chứng từ đang có ghi ngày muộn hơn trước, chưa đủ mới đề xuất thêm.
+                if (balance < safety && options.Advice is { } rule)
+                    foreach (var e in events.Where(e => e.Supply && e.Date > date && Mrp.CanAdjust(e.Flow) && !pulled.Contains(e.Flow)
+                                 && (rule.Horizon is null || (e.Flow.Date.Date - date).Days <= rule.Horizon)))
+                    {
+                        pulled.Add(e.Flow);
+                        receipts.Add(e.Flow);
+                        balance += e.Flow.Quantity;
+                        lines.Add(new MrpLine(date, e.Flow.Kind, $"{e.Flow.Source} (ghi ngày {e.Flow.Date:dd'/'MM'/'yyyy}, cần từ ngày này)", 0, e.Flow.Quantity, balance));
+                        if (balance >= safety) break;
+                    }
                 if (balance >= safety) { postponed = false; continue; }
                 var open = Open(date);
                 if (open > date)
                 {
+                    if (!postponed) held.Add(new MrpHeld(it.ItemId, date, safety - balance, open <= end ? open : null));
                     postponed = true;
                     if (open <= end) queue.Add(open);
                     continue;
@@ -233,7 +292,105 @@ public static class Mrp
             }
             results.Add(new MrpItemResult(it.ItemId, levels[it.ItemId], it.OnHand, safety, ds.Sum(d => d.Quantity), ss.Sum(s => s.Quantity), planned,
                 balance, count, lines));
+            Peg(pegs, it.ItemId, receipts, needs);
+            if (options.Advice is { } r) Advise(advices, r, it, safety, start, end, bucketOf, ss, ds, laterBy![it.ItemId], proposed);
         }
-        return new MrpResult(results, orders);
+        return new MrpResult(results, orders) { Advices = advices, Held = held, Pegs = pegs };
+    }
+
+    /// <summary>Chứng từ đang có mà người dùng còn đổi được ngày, số lượng.</summary>
+    private static bool CanAdjust(MrpFlow f) => f.Kind is "PO" or "PR" or "MO" or "SC" && f.Doc is not null && f.Line is not null;
+
+    /// <summary>Gắn nguồn với nhu cầu theo thứ tự ngày: nguồn vào trước phục vụ nhu cầu đến trước.</summary>
+    private static void Peg(List<MrpPeg> pegs, int itemId, List<MrpFlow> receipts, List<MrpFlow> needs)
+    {
+        var r = 0;
+        var left = receipts.Count > 0 ? receipts[0].Quantity : 0;
+        foreach (var n in needs)
+        {
+            var q = n.Quantity;
+            while (q > 0 && r < receipts.Count)
+            {
+                var take = Math.Min(q, left);
+                if (take > 0)
+                {
+                    var s = receipts[r];
+                    pegs.Add(new MrpPeg(itemId, take, s.Kind, s.Doc, s.Source, s.Date.Date, n.Kind, n.Doc, n.Line, n.Source, n.Date.Date));
+                    q -= take;
+                    left -= take;
+                }
+                if (left <= 0 && ++r < receipts.Count) left = receipts[r].Quantity;
+            }
+            if (q > 0) pegs.Add(new MrpPeg(itemId, q, "NONE", null, "Chưa có nguồn", n.Date.Date, n.Kind, n.Doc, n.Line, n.Source, n.Date.Date));
+        }
+        for (; r < receipts.Count; r++, left = r < receipts.Count ? receipts[r].Quantity : 0)
+            if (left > 0 && receipts[r].Kind != "OH")
+                pegs.Add(new MrpPeg(itemId, left, receipts[r].Kind, receipts[r].Doc, receipts[r].Source, receipts[r].Date.Date, "FREE", null, null, "Chưa gắn nhu cầu nào", receipts[r].Date.Date));
+    }
+
+    /// <summary>
+    /// Nhắc điều chỉnh: chạy lại diễn biến tồn, mỗi chứng từ đang có chỉ đưa vào đúng lúc tồn xuống dưới mức an toàn. Ngày phải đưa vào là ngày nên đổi; chứng từ không
+    /// phải đưa vào là không còn cần; chứng từ cuối cùng đưa vào mà sau đó luôn dư là nên giảm.
+    /// </summary>
+    private static void Advise(List<MrpAdvice> result, MrpAdviceRule rule, MrpItem it, decimal safety, DateTime start, DateTime end, Func<DateTime, DateTime> bucketOf,
+        List<MrpFlow> supplies, List<MrpFlow> demands, IEnumerable<MrpFlow> later, List<(DateTime Date, decimal Quantity, bool Cell)> proposed)
+    {
+        var firm = supplies.Where(CanAdjust).OrderBy(s => bucketOf(s.Date)).ThenBy(s => s.Date).ToList();
+        if (firm.Count == 0) return;
+        var needs = demands.Select(d => (Date: bucketOf(d.Date), Flow: d)).Concat(later.Select(d => (Date: d.Date.Date, Flow: d)))
+            .OrderBy(x => x.Date).ThenBy(x => x.Flow.Date).ToLookup(x => x.Date, x => x.Flow);
+        var other = supplies.Where(s => !CanAdjust(s)).ToLookup(s => bucketOf(s.Date), s => s.Quantity);
+        var plans = proposed.ToLookup(p => p.Date);
+        var balance = it.OnHand;
+        var next = 0;
+        var spare = 0m;   // tồn thấp nhất kể từ khi đưa chứng từ gần nhất vào
+        var last = needs.Select(g => g.Key).DefaultIfEmpty(end).Max();
+        if (last < end) last = end;
+        string Until() => $"hết ngày {last:dd'/'MM'/'yyyy}";
+
+        void Draw(DateTime date, MrpFlow? need)
+        {
+            while (balance < safety && next < firm.Count)
+            {
+                var f = firm[next];
+                if (date <= end && rule.Horizon is int h && (f.Date.Date - date).Days > h) return;
+                var why = need is null ? balance < 0 ? "bù phần đang thiếu" : "giữ đủ tồn tối thiểu" : $"cần cho {need.Source} ngày {need.Date:dd'/'MM'/'yyyy}";
+                next++;
+                balance += f.Quantity;
+                spare = balance;
+                var old = f.Date.Date;
+                var to = need is null ? date : need.Date.Date < start ? start : need.Date.Date;
+                if (old < start)
+                    result.Add(new(it.ItemId, bucketOf(to) > start ? "out" : "overdue", f.Kind, f.Doc!.Value, f.Line!.Value, f.Quantity, f.Quantity, old, to,
+                        $"Đã quá ngày {old:dd'/'MM'/'yyyy} mà chưa xong; {why}"));
+                else if (bucketOf(old) != date && Math.Abs((to - old).Days) is > 0 and var gap && gap >= rule.Tolerance)
+                    result.Add(new(it.ItemId, to < old ? "in" : "out", f.Kind, f.Doc!.Value, f.Line!.Value, f.Quantity, f.Quantity, old, to, char.ToUpper(why[0]) + why[1..]));
+            }
+        }
+
+        foreach (var date in needs.Select(g => g.Key).Concat(other.Select(g => g.Key)).Concat(plans.Select(g => g.Key)).Append(start).Distinct().Order())
+        {
+            balance += other[date].Sum() + plans[date].Where(p => p.Cell).Sum(p => p.Quantity);
+            Draw(date, null);
+            foreach (var n in needs[date])
+            {
+                balance -= n.Quantity;
+                Draw(date, n);
+            }
+            spare = Math.Min(spare, balance);
+            balance += plans[date].Where(p => !p.Cell).Sum(p => p.Quantity);
+        }
+
+        if (next > 0 && spare > safety)
+        {
+            var f = firm[next - 1];
+            var total = f.Total ?? f.Quantity;
+            var less = Math.Min(f.Quantity, total - LotSize(Math.Max(total - (spare - safety), 0), it.MinOrderQty, it.OrderMultiple));
+            if (less > 0 && less < f.Quantity)
+                result.Add(new(it.ItemId, "reduce", f.Kind, f.Doc!.Value, f.Line!.Value, f.Quantity, f.Quantity - less, f.Date.Date, null,
+                    $"Dư {spare - safety:0.###} so với nhu cầu đến {Until()}"));
+        }
+        foreach (var f in firm.Skip(next))
+            result.Add(new(it.ItemId, "cancel", f.Kind, f.Doc!.Value, f.Line!.Value, f.Quantity, 0, f.Date.Date, null, $"Tồn kho và nguồn khác đã đủ cho nhu cầu đến {Until()}"));
     }
 }

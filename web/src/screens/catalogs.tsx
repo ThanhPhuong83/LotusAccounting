@@ -663,6 +663,7 @@ export const itemCatalog: CatalogSpec = {
       options: async () => Object.entries(SUPPLY_TYPE_LABEL).map(([value, label]) => ({ value, label })),
     },
     { key: 'lead_time_days', module: 'planning', label: 'Thời gian mua / sản xuất (ngày)', type: 'int', help: 'Ngày phải đặt mua / bắt đầu sản xuất = ngày cần − số ngày này.' },
+    { key: 'fence_days', module: 'planning', label: 'Số ngày giữ nguyên kế hoạch', type: 'int', help: 'Trong số ngày này tính từ ngày chạy, hoạch định không tự đề xuất mặt hàng này. Để trống: theo đơn vị; 0: không giữ.' },
     { key: 'min_order_qty', module: 'orders', label: 'SL đặt tối thiểu', type: 'money', decimals: 3, help: 'Lệnh dự kiến không nhỏ hơn số này; 0 = đặt đúng số thiếu.' },
     { key: 'order_multiple', module: 'orders', label: 'Bội số đặt', type: 'money', decimals: 3, help: 'Làm tròn lên theo bội số (thùng, kiện…); 0 = không làm tròn.' },
     { key: 'barcode', label: 'Mã vạch' },

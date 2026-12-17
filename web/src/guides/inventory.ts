@@ -562,7 +562,7 @@ Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng c�
 4. Chọn Nhóm hàng; ghi Giá bán, Giá mua, Thuế suất GTGT, Tồn tối thiểu, Tồn tối đa.
 5. Chọn Tính giá xuất kho (mặc định Bình quân).
 6. Tick phần cần theo dõi: hạn dùng theo lô, lô, số serial, Kiểm tra chất lượng khi nhập.
-7. Ghi thông số hoạch định, Mã vạch, các tài khoản nếu không dùng tài khoản mặc định.
+7. Ghi thông số hoạch định (Số ngày giữ nguyên kế hoạch để trống là theo đơn vị, cách dùng ở [[costing/mrp]]), Mã vạch, các tài khoản nếu không dùng tài khoản mặc định.
 8. Bấm Lưu (Ctrl+Enter).
 - Sửa: chọn dòng, bấm Sửa hoặc nhấp đúp. Xoá: bấm Xoá. Nút Lịch sử: xem ai sửa gì, lúc nào.
 

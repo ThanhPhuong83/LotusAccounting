@@ -1,6 +1,6 @@
 # Đề xuất: Kế hoạch sản xuất tổng thể và xếp lịch theo năng lực
 
-Ngày 17/12/2026. Đã duyệt làm cả ba đợt. **Đợt 1 (267) xong 17/12/2026.**
+Ngày 17/12/2026. Đã duyệt làm cả ba đợt. **Đợt 1 (267), đợt 2 (268) xong 17/12/2026.**
 
 Phần này trả lời ba câu hỏi của nhà máy: tháng này, tuần này làm mặt hàng nào, bao nhiêu; máy và người có làm nổi không; đơn gấp chen vào thì đơn nào lùi.
 

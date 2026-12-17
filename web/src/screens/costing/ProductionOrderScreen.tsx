@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, CheckCircle2, ClipboardCheck, ListOrdered, PackageMinus, PackagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, XCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, ClipboardCheck, GitBranch, ListOrdered, PackageMinus, PackagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, XCircle } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -8,7 +8,9 @@ import { useBinStock } from '../../lib/binStock';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
-import { can } from '../../lib/session';
+import { can, moduleOn } from '../../lib/session';
+import { PeggingDialog } from './MrpAdvice';
+import '../../styles/plan.css';
 import { SerialPickDialog } from '../trade/SerialPickDialog';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import type { TradePrefill } from '../trade/TradeEditor';
@@ -55,6 +57,7 @@ export function ProductionOrderScreen() {
   const [rows, setRows] = useState<OrderRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<OrderRow | null>(null);
+  const [peg, setPeg] = useState<{ doc: number; title: string } | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [tab, setTab] = useState<Tab>('lines');
   const prefill = drill?.prefill ?? null;
@@ -272,6 +275,7 @@ export function ProductionOrderScreen() {
             <button className="btn" disabled={!canEdit} onClick={() => setOrderStatus('cancelled')}><XCircle size={14} /> Huỷ lệnh</button>
           </>
           : <button className="btn" disabled={!canEdit || !sel} onClick={() => setOrderStatus('open')}><RotateCcw size={14} /> Mở lại</button>}
+        {moduleOn('planning') && <button className="btn" disabled={sel?.status !== 'open'} onClick={() => sel && setPeg({ doc: sel.id, title: sel.code })} data-testid="po-peg" title="Lệnh này làm cho đơn bán nào, vật tư lấy từ đâu"><GitBranch size={14} /> Phục vụ ai</button>}
         <button className="btn" onClick={() => void refresh()} title="Tải lại"><RefreshCw size={14} /></button>
       </div>
       <div className="split-top">
@@ -326,6 +330,7 @@ export function ProductionOrderScreen() {
         {tab === 'vouchers' && <DataGrid rows={detail?.vouchers ?? []} columns={vCols} rowKey={(r) => r.id} storageKey="costing/production-orders/vouchers"
           onOpen={(r) => openTradeVoucher(r.voucher_type, r.id)} emptyText={sel ? 'Chưa có phiếu kho gắn lệnh' : ''} />}
       </div>
+      {peg && <PeggingDialog kind="MO" {...peg} onClose={() => setPeg(null)} />}
       {editing && <OrderDialog row={editing === 'new' ? null : editing} prefill={editing === 'new' ? prefill : null} onClose={() => setEditing(null)}
         onDone={async (id) => { setEditing(null); await load(); setSel((s) => (s?.id === id ? { ...s } : s)); if (sel?.id === id) await loadDetail(id); }} />}
       {opDlg === 'report' && selOp && <ReportDialog op={selOp} onClose={() => setOpDlg(null)} onDone={async () => { setOpDlg(null); await refresh(); }} />}

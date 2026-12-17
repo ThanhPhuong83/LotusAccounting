@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, ClipboardList, Factory, FileText, Play, RefreshCw, Trash2 } from 'lucide-react';
+import { CalendarClock, ClipboardList, Factory, FileText, GitBranch, Play, RefreshCw, Settings, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { confirmDialog, toast } from '../../components/ui';
@@ -8,6 +8,8 @@ import { useCatalog } from '../../lib/catalog';
 import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
+import { AdviceTab, MrpSettingsDialog, PeggingDialog, type Advice } from './MrpAdvice';
+import '../../styles/plan.css';
 
 // ================================================================ Hoạch định nhu cầu vật tư (MRP, 147)
 
@@ -30,7 +32,7 @@ type MrpLine = { date: string; kind: string; source: string; demand: number; sup
 type ItemSum = { item_id: number; item_code: string; item_name: string; unit: string; make: boolean; level: number; on_hand: number; safety_stock: number;
   demand: number; supply: number; planned: number; ending: number; planned_count: number; substitutes?: string | null; lead_time_days: number; lines: MrpLine[] };
 type RunDetail = { id: number; run_date: string; end_date: string; bucket: Bucket; note: string | null; created_at: string; created_by_name: string | null;
-  items: ItemSum[]; warnings: string[]; orders: Planned[]; options: { warehouse_ids: number[] | null } };
+  items: ItemSum[]; warnings: string[]; orders: Planned[]; advices: Advice[]; options: { warehouse_ids: number[] | null; advice?: boolean; fence_days?: number | null } };
 type Pick = { on: boolean; qty: number | null; price: number | null; supplier: number | null };
 type Filter = 'open' | 'buy' | 'make' | 'all';
 
@@ -39,6 +41,7 @@ const addDays = (iso: string, n: number) => {
   d.setDate(d.getDate() + n);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+const NONE: Advice[] = [];
 const converted = (o: Planned) => o.order_id !== null || o.production_order_id !== null;
 
 export function MrpScreen() {
@@ -53,7 +56,9 @@ export function MrpScreen() {
   const [run, setRun] = useState<RunDetail | null>(null);
   const [pick, setPick] = useState<Record<number, Pick>>({});
   const [filter, setFilter] = useState<Filter>('open');
-  const [tab, setTab] = useState<'items' | 'timeline'>('items');
+  const [tab, setTab] = useState<'items' | 'timeline' | 'advice'>('items');
+  const [settings, setSettings] = useState(false);
+  const [peg, setPeg] = useState<{ kind: string; doc: number; title: string } | null>(null);
   const [selItem, setSelItem] = useState<number | null>(null);
   const [orderDate, setOrderDate] = useState<string | null>(isoToday());
   const [requester, setRequester] = useState<number | null>(null);
@@ -95,7 +100,7 @@ export function MrpScreen() {
       show(d);
       setFilter('open');
       await loadRuns();
-      toast(`Đã chạy MRP: ${d.orders.length} lệnh dự kiến cho ${d.items.filter((i) => i.planned_count > 0).length} mặt hàng.`);
+      toast(`Đã chạy MRP: ${d.orders.length} lệnh dự kiến cho ${d.items.filter((i) => i.planned_count > 0).length} mặt hàng${d.advices.length ? `, ${d.advices.length} nhắc điều chỉnh` : ''}.`);
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -218,6 +223,7 @@ export function MrpScreen() {
         <button className="btn" disabled={!run} onClick={() => run && void open(run.id)} title="Tải lại"><RefreshCw size={14} /></button>
         <button className="btn" disabled={!run || !canEdit} onClick={removeRun}><Trash2 size={14} /> Xoá lần chạy</button>
         <button className="btn" onClick={() => drillTo('costing/mrp-forecasts', {})}><CalendarClock size={14} /> Dự báo, kế hoạch</button>
+        {can('sys.admin') && <button className="btn" onClick={() => setSettings(true)} data-testid="mrp-settings-btn"><Settings size={14} /> Tuỳ chọn</button>}
       </div>
       <div className="split-top">
         <div className="from-inv-wrap">
@@ -281,7 +287,8 @@ export function MrpScreen() {
                       {done ? <div className="num">{fmtMoney(o.quantity, 3)}</div> : <MoneyInput value={k.qty} decimals={3} onChange={(v) => set(o.id, { qty: v, on: (v ?? 0) > 0 })} />}
                     </td>
                     <td className={o.late ? 'text-err' : undefined}>{fmtDate(o.release_date)}{o.late ? ' (trễ)' : ''}</td>
-                    <td>{fmtDate(o.need_date)}</td>
+                    <td>{fmtDate(o.need_date)} <button type="button" className="btn btn-sm" title="Phục vụ đơn bán nào" aria-label={`Phục vụ đơn bán nào: ${o.item_code}`}
+                      onClick={(e) => { e.stopPropagation(); setPeg({ kind: 'PLAN', doc: o.seq, title: `${o.make ? 'sản xuất' : 'mua'} dự kiến ${o.item_code}, ${fmtMoney(o.quantity, 3)} ${o.unit}` }); }}><GitBranch size={12} /></button></td>
                     <td onClick={(e) => e.stopPropagation()}>
                       {o.make ? <span className="muted">—</span> : done ? (o.supplier_name ?? '')
                         : <Combo value={k.supplier ? String(k.supplier) : null} options={supplierOpts} dropdownWidth={380} onChange={(v) => set(o.id, { supplier: v ? Number(v) : null })} />}
@@ -314,13 +321,20 @@ export function MrpScreen() {
           <button className={'tab' + (tab === 'timeline' ? ' on' : '')} onClick={() => setTab('timeline')}>
             Diễn biến tồn dự kiến {item ? `— ${item.item_code} ${item.item_name}` : ''}
           </button>
+          <button className={'tab' + (tab === 'advice' ? ' on' : '')} onClick={() => setTab('advice')} data-testid="mrp-tab-advice">
+            Nhắc điều chỉnh{run?.advices.length ? ` (${run.advices.filter((a) => !a.applied_at).length})` : ''}
+          </button>
         </div>
         {tab === 'items' && <DataGrid rows={run?.items ?? []} columns={itemCols} rowKey={(r) => r.item_id} selectedKey={selItem}
           onSelect={(r) => r && setSelItem(r.item_id)} onOpen={(r) => { setSelItem(r.item_id); setTab('timeline'); }}
           storageKey="costing/mrp/items" exportName={`MRP ${run ? `#${run.id}` : ''}`} emptyText="Chưa có kết quả" />}
         {tab === 'timeline' && <DataGrid rows={timeline} columns={lineCols} rowKey={(r) => r.idx ?? 0}
           storageKey="costing/mrp/lines" exportName={`MRP dien bien ${item?.item_code ?? ''}`} emptyText="Chọn một mặt hàng" />}
+        {tab === 'advice' && <AdviceTab runId={run?.id ?? null} rows={run?.advices ?? NONE} enabled={!!run?.options.advice} onApplied={() => run && void open(run.id, true)}
+          onPeg={(a) => setPeg({ kind: a.doc_kind, doc: a.doc_id, title: a.doc_no ?? '' })} />}
       </div>
+      {settings && <MrpSettingsDialog onClose={() => setSettings(false)} />}
+      {peg && <PeggingDialog {...peg} runId={run?.id} onClose={() => setPeg(null)} />}
     </div>
   );
 }
