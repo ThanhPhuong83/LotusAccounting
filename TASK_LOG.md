@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 17/12/2026 — Xếp lịch theo giờ máy còn trống (269)
+- CSDL: `269_finite_schedule.sql` — `production_orders.priority`, `company_settings.schedule_order`; bảng `routing_operation_alternatives`, `production_operation_alternatives`, `production_operation_days`.
+- `Domain/FiniteSchedule.cs`: lùi từ ngày phải xong trong giờ còn trống, không đủ thì tiến từ hôm nay; công đoạn giữ nguyên chiếm giờ trước. `Routing.Allocate`: giờ từng ngày theo lịch đã xếp, không có thì rải như `Spread`.
+- `Features/ScheduleEndpoints.cs`: `/production-ops/schedule/preview`, `/schedule/save` (dấu bản xem trước, lệch thì 409), `/board`, `/board/materials`, `/{opId}/move`. Vật tư chưa về dùng `Mrp.Run` với ngày lệnh theo lịch.
+- `RoutingStore` chụp trung tâm làm thay, bỏ giờ đã xếp khi lập lại lịch, tải năng lực theo giờ đã xếp; `RoutingEndpoints` nhận `alternatives`, `schedule_order`; `ProductionOrderEndpoints` nhận `priority`, lệnh đã xếp chỉ lập lại lịch khi đổi ngày, thành phẩm, số lượng.
+- Web: `ScheduleBoard.tsx` (bảng lịch, hộp dời công đoạn, hộp xếp lịch), `OperationsScreen.tsx`, `ProductionOrderScreen.tsx`, `plan.css`; hướng dẫn costing/operations, costing/production-orders.
+- Kiểm thử: .NET 1.843 bài; t326, ui/erp-336; hồi quy t147, 150, 162, 176, 209, 280, 290, 317, 319–325: đạt hết. guides-check 369/369.
+
 ## 17/12/2026 — Giữ ổn định, nhắc điều chỉnh, truy nhu cầu (268)
 - CSDL: `268_mrp_fence_advice.sql` — `company_settings.mrp_fence_days`, `mrp_advice`, `mrp_advice_tolerance`, `mrp_advice_horizon`; `items.fence_days`; `mrp_runs.pegs`; bảng `mrp_advices`.
 - `Mrp.Run`: `MrpOptions.Advice` (dùng chứng từ ghi ngày muộn trước khi đề xuất thêm, tính dòng nhắc), trả `Advices`, `Held` (thiếu trong khoảng không đề xuất), `Pegs` (nguồn phục vụ nhu cầu). `MrpFlow` có `Doc`, `Line`, `Total`.

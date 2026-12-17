@@ -339,6 +339,7 @@ CostBookEndpoints.Map(api);
 ProductionOrderEndpoints.Map(api);
 MrpEndpoints.Map(api);
 MrpAdviceEndpoints.Map(api);
+ScheduleEndpoints.Map(api);
 ProductionPlanEndpoints.Map(api);
 BinEndpoints.Map(api);
 FxLedgerEndpoints.Map(api);

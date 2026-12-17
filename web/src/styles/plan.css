@@ -32,3 +32,37 @@
 .mrp-peg p { margin: 6px 0; }
 .mrp-set p { margin: 4px 0 14px; }
 .mrp-set-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* Bảng lịch trung tâm × ngày, hộp xếp lịch (269) */
+.sb-table th:not(.pp-fix) { min-width: 132px; }
+.sb-table td:not(.pp-fix) { vertical-align: top; min-width: 132px; max-width: 170px; padding: 4px; border-right: 1px solid var(--border-light); }
+.sb-table .pp-fix { width: 150px; min-width: 150px; max-width: 150px; border-right: 1px solid var(--border); }
+.sb-table th.sb-today { color: var(--primary); }
+.sb-load { font-size: 11.5px; color: var(--muted-strong); font-variant-numeric: tabular-nums; margin-bottom: 3px; white-space: nowrap; }
+.sb-table td.sb-over { background: var(--err-bg); }
+.sb-over .sb-load { color: var(--err); font-weight: 600; }
+.sb-table td.sb-off { background: var(--panel-soft); }
+.sb-op { display: block; width: 100%; text-align: left; font: inherit; font-size: 12px; color: inherit; background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 3px 6px; margin-bottom: 3px; cursor: pointer; overflow: hidden; }
+.sb-op[draggable='true'] { cursor: grab; }
+.sb-op:hover { border-color: var(--primary); }
+.sb-op-top { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
+.sb-op-top svg { flex: none; }
+.sb-op-sub { display: block; font-size: 11px; color: var(--muted-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-op.sb-run, .sb-key.sb-run { background: var(--primary-soft, var(--row-alt)); }
+.sb-op.sb-late, .sb-key.sb-late { border-color: var(--err); }
+.sb-no td { opacity: .45; }
+.sb-ok td.sb-drop { box-shadow: inset 0 0 0 2px var(--primary); }
+.sb-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 2px 0 8px; font-size: 12.5px; color: var(--muted-strong); }
+.sb-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sb-key { display: inline-block; width: 14px; height: 12px; border: 1px solid var(--border); border-radius: 3px; background: var(--panel); }
+.sb-none { padding: 10px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.sb-gaps { margin: 4px 0 0; padding-left: 18px; }
+.sb-gaps .link-btn, .sp-scroll .link-btn, .sb-none .link-btn { color: var(--primary); }
+.sp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.sp-scroll { max-height: 66vh; overflow: auto; margin-top: 8px; }
+.sp-scroll[aria-busy='true'] { opacity: .6; }
+.sp-scroll h4 { margin: 16px 0 4px; }
+.sp-scroll p { margin: 0 0 6px; }
+.sp-scroll .link-btn.text-warn { color: var(--warn); }
+.sp-more { font-size: 12.5px; background: var(--row-alt); }
+.sp-offer { display: flex; margin: 4px 0; }

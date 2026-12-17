@@ -14,7 +14,8 @@
 - [ ] Nếu đơn vị cần trọn bộ quyết toán hải quan: mẫu 25 (nhập, xuất, tồn vật tư nhập khẩu theo loại hình), mẫu 26 (sản phẩm). Cần thêm loại hình nhập khẩu trên chứng từ kho.
 - [x] Kế hoạch sản xuất tổng thể theo tuần, tháng: [đề xuất](docs/DE_XUAT_KE_HOACH_SAN_XUAT.md) đợt 1 (267).
 - [x] Đợt 2: giữ ổn định kế hoạch, nhắc điều chỉnh đơn mua, lệnh, truy nhu cầu (268).
-- [ ] Đợt 3: xếp lịch theo năng lực thật.
+- [x] Đợt 3: xếp lịch theo giờ máy còn trống, bảng lịch kéo thả (269).
+- [ ] Chưa làm: hoạch định vật tư lấy ngày xong của lệnh theo lịch đã xếp (đang lấy ngày Hoàn thành dự kiến trên lệnh); xếp theo giờ, ca.
 - [ ] Sau đó: nhiều nhà máy, chất lượng, phụ tùng và khuôn, nhận gia công.
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)

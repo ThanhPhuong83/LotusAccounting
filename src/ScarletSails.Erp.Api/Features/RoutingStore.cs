@@ -56,7 +56,11 @@ public static class RoutingStore
         await conn.ExecuteAsync("""
             insert into production_order_operations(order_id, line_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note)
             select @orderId, @lineId, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note
-            from routing_operations where company_id = @companyId and item_id = @itemId order by seq
+            from routing_operations where company_id = @companyId and item_id = @itemId order by seq;
+            insert into production_operation_alternatives(operation_id, work_center_id, setup_hours, run_hours, crew, machines)
+            select p.id, a.work_center_id, a.setup_hours, a.run_hours, a.crew, a.machines
+            from routing_operations r join routing_operation_alternatives a on a.routing_operation_id = r.id join production_order_operations p on p.line_id = @lineId and p.seq = r.seq
+            where r.company_id = @companyId and r.item_id = @itemId
             """, new { companyId, orderId, lineId, itemId }, tx);
     }
 
@@ -83,7 +87,8 @@ public static class RoutingStore
             {
                 if (p.ManualDates && !resetManual) continue;
                 await conn.ExecuteAsync("""
-                    update production_order_operations set start_date = @s::date, end_date = @e::date, late = @late, manual_dates = false where id = @id
+                    update production_order_operations set start_date = @s::date, end_date = @e::date, late = @late, manual_dates = false where id = @id;
+                    delete from production_operation_days where operation_id = @id
                     """, new { s = s.Start, e = s.End, late = r.Late, id = p.Id }, tx);
             }
         }
@@ -133,12 +138,13 @@ public static class RoutingStore
             where o.company_id = @companyId and o.status = 'open' and not p.closed and p.start_date is not null and p.start_date <= @to::date
               and (@workCenterId::int is null or p.work_center_id = @workCenterId)
             """, new { companyId, to, workCenterId }, tx)).ToList();
+        var plans = await ScheduleEndpoints.DaysAsync(conn, tx, ops.Select(p => p.Id).ToArray());
         var rows = new List<LoadRow>();
         foreach (var p in ops)
         {
             var rem = Routing.Remaining(p.Setup, p.Run, p.Planned, p.Good, p.Scrap, p.Reported, p.Closed);
             if (rem <= 0) continue;
-            var days = Window(Routing.Spread(new LoadOp(p.Id, cals[p.WcId], p.Machines, p.Start!.Value, p.End!.Value, rem), a, to, out var overdue));
+            var days = Window(Routing.Allocate(new LoadOp(p.Id, cals[p.WcId], p.Machines, p.Start!.Value, p.End!.Value, rem), plans.GetValueOrDefault(p.Id), a, to, out var overdue));
             if (days.Count == 0) continue;
             rows.Add(new LoadRow("order", p.OrderId, p.Code, p.Id, p.Seq, p.Name, p.WcId, p.ItemCode, p.ItemName, p.Planned, p.Good, p.Start.Value, p.End.Value,
                 rem, p.Late, overdue, days));

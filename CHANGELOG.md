@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 17/12/2026 — Xếp lịch theo giờ máy còn trống, bảng lịch kéo thả
+- Nút **Xếp lịch** ở Công đoạn & năng lực: đặt từng công đoạn vào giờ máy còn trống, lệnh ưu tiên trước. Xem trước lệnh nào đổi ngày, trễ mấy ngày, trung tâm nào thiếu giờ, vật tư nào chưa về, rồi mới lưu.
+- Thẻ **Bảng lịch** trung tâm × ngày: kéo công đoạn sang ngày hoặc trung tâm khác, ô quá tải hiện đỏ ngay.
+- **Trung tâm làm thay** khai trên quy trình, có giờ máy riêng. Lệnh trễ vì máy chính hết giờ thì phần mềm gợi ý, người dùng chọn.
+- **Mức ưu tiên** trên lệnh sản xuất (Gấp, Cao, Thường, Thấp); đơn vị đổi được thứ tự xếp ở Tuỳ chọn.
+- Không bấm Xếp lịch thì lịch công đoạn và tải năng lực chạy như cũ.
+
 ## 17/12/2026 — Nhắc điều chỉnh đơn mua, lệnh sản xuất; giữ kế hoạch ổn định
 - Hoạch định vật tư có thẻ **Nhắc điều chỉnh**: đơn mua, đề nghị mua, lệnh sản xuất, lệnh gia công nào nên kéo sớm, dời muộn, giảm số lượng hoặc không còn cần, kèm lý do, ngày đang ghi, ngày nên đổi. Lệnh sản xuất chọn dòng rồi bấm áp dụng; chứng từ với nhà cung cấp phần mềm không tự sửa.
 - **Số ngày giữ nguyên** cho đơn vị hoặc từng mặt hàng: trong khoảng đó phần mềm không tự thêm đề xuất.

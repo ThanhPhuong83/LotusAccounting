@@ -9,8 +9,10 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record WorkCenterExceptionInput(DateTime Day, decimal Hours, string? Note);
 public sealed record WorkCenterInput(string? Code, string? Name, int Units, decimal HoursPerShift, int Shifts, decimal Efficiency, string? WorkDays, int QueueDays,
     decimal LaborRate, decimal MachineRate, decimal OverheadRate, string? Note, bool IsActive, List<int>? AssetIds, List<WorkCenterExceptionInput>? Exceptions);
+/// <summary>Trung tâm làm thay của công đoạn (269), giờ máy riêng.</summary>
+public sealed record RoutingAltInput(int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew = 1, int Machines = 1);
 public sealed record RoutingOpInput(int Seq, string? Name, int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew, int Machines, int MoveDays,
-    string? Note);
+    string? Note, List<RoutingAltInput>? Alternatives = null);
 public sealed record RoutingInput(List<RoutingOpInput>? Operations);
 public sealed record OrderOpInput(int? Id, int LineId, int Seq, string? Name, int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew, int Machines,
     int MoveDays, string? Note);
@@ -21,7 +23,8 @@ public sealed record OpCloseInput(bool Closed);
 /// <param name="LotNo">Công đoạn cuối: số lô / hạn dùng của lần hoàn thành thành phẩm (159).</param>
 public sealed record OpReportInput(DateTime Date, decimal Good, decimal Scrap, decimal? MachineHours, decimal? LaborHours, string? Worker, string? Note,
     string? LotNo = null, DateTime? ExpiryDate = null, decimal? UnitCost = null, List<string>? Serials = null, int? BinId = null);
-public sealed record CapacitySettingsInput(int HorizonDays);
+/// <param name="ScheduleOrder">Thứ tự xếp lệnh (269); trống = giữ nguyên.</param>
+public sealed record CapacitySettingsInput(int HorizonDays, string? ScheduleOrder = null);
 
 /// <summary>
 /// Công đoạn sản xuất, trung tâm công việc, năng lực máy (162): danh mục trung tâm (năng lực, lịch, ngày ngoại lệ, máy gắn trung tâm, đơn giá giờ), quy
@@ -112,7 +115,8 @@ public static class RoutingEndpoints
             var code = await conn.ExecuteScalarAsync<string?>("select code from work_centers where id = @id and company_id = @companyId for update", new { id, companyId }, tx)
                 ?? throw new ErpException("Không tìm thấy trung tâm công việc.", 404);
             var used = await conn.QuerySingleAsync<(int Routing, int Orders)>("""
-                select (select count(*) from routing_operations where work_center_id = @id)::int, (select count(*) from production_order_operations where work_center_id = @id)::int
+                select ((select count(*) from routing_operations where work_center_id = @id) + (select count(*) from routing_operation_alternatives where work_center_id = @id))::int,
+                       ((select count(*) from production_order_operations where work_center_id = @id) + (select count(*) from production_operation_alternatives where work_center_id = @id))::int
                 """, new { id }, tx);
             if (used.Routing + used.Orders > 0)
                 throw new ErpException($"Trung tâm {code} đang dùng ở {used.Routing} công đoạn quy trình / {used.Orders} công đoạn lệnh sản xuất — chuyển sang ngừng dùng thay vì xoá.", 409);
@@ -232,12 +236,16 @@ public static class RoutingEndpoints
         g.MapGet("/{itemId:int}", async (HttpContext ctx, Db db, int itemId) =>
         {
             await using var conn = await db.OpenAsync();
-            return Results.Ok(await conn.QueryAsync("""
+            var rows = (await conn.QueryAsync("""
                 select r.seq, r.name, r.work_center_id, w.code as work_center_code, w.name as work_center_name, r.setup_hours, r.run_hours, r.crew, r.machines,
-                       r.move_days, r.note
+                       r.move_days, r.note,
+                       (select coalesce(json_agg(json_build_object('work_center_id', a.work_center_id, 'setup_hours', a.setup_hours, 'run_hours', a.run_hours, 'crew', a.crew, 'machines', a.machines) order by aw.code), '[]'::json)::text
+                        from routing_operation_alternatives a join work_centers aw on aw.id = a.work_center_id where a.routing_operation_id = r.id) as alternatives
                 from routing_operations r join work_centers w on w.id = r.work_center_id
                 where r.company_id = @companyId and r.item_id = @itemId order by r.seq
-                """, new { companyId = ctx.CompanyId(), itemId }));
+                """, new { companyId = ctx.CompanyId(), itemId })).ToList();
+            foreach (var r in rows) r.alternatives = System.Text.Json.Nodes.JsonNode.Parse((string)r.alternatives);
+            return Results.Ok(rows);
         }).RequirePerm(Perm.CatView);
 
         g.MapPut("/{itemId:int}", async (HttpContext ctx, Db db, int itemId, RoutingInput i) =>
@@ -253,11 +261,20 @@ public static class RoutingEndpoints
             await ValidateOpsAsync(conn, tx, companyId, ops.Select(o => (o.Seq, o.Name, o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays)).ToList(), true);
             await conn.ExecuteAsync("delete from routing_operations where company_id = @companyId and item_id = @itemId", new { companyId, itemId }, tx);
             foreach (var o in ops)
-                await conn.ExecuteAsync("""
+            {
+                var alts = o.Alternatives ?? [];
+                if (alts.Any(a => a.WorkCenterId == o.WorkCenterId) || alts.GroupBy(a => a.WorkCenterId).Any(x => x.Count() > 1))
+                    throw new ErpException($"Công đoạn {o.Seq}: trung tâm làm thay phải khác trung tâm chính và không trùng nhau.");
+                await ValidateOpsAsync(conn, tx, companyId, alts.Select((a, n) => (n + 1, (string?)o.Name, a.WorkCenterId, a.SetupHours, a.RunHours, a.Crew, a.Machines, 0)).ToList(), true, $"Công đoạn {o.Seq}, làm thay, ");
+                var rid = await conn.ExecuteScalarAsync<int>("""
                     insert into routing_operations(company_id, item_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note)
-                    values (@companyId, @itemId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note)
+                    values (@companyId, @itemId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note) returning id
                     """, new { companyId, itemId, o.Seq, name = o.Name!.Trim(), o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays,
                         note = Clean(o.Note, 500, "Ghi chú công đoạn") }, tx);
+                await conn.ExecuteAsync("""
+                    insert into routing_operation_alternatives(routing_operation_id, work_center_id, setup_hours, run_hours, crew, machines) values (@rid, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines)
+                    """, alts.Select(a => new { rid, a.WorkCenterId, a.SetupHours, a.RunHours, a.Crew, a.Machines }).ToList(), tx);
+            }
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), ops.Count == 0 ? "delete" : "update", "routings", itemId, $"{item.Code}: {ops.Count} công đoạn");
             await tx.CommitAsync();
             return Results.Ok();
@@ -395,19 +412,21 @@ public static class RoutingEndpoints
         g.MapGet("/settings", async (HttpContext ctx, Db db) =>
         {
             await using var conn = await db.OpenAsync();
-            return Results.Ok(new { horizon_days = await HorizonAsync(conn, null, ctx.CompanyId()) });
+            return Results.Ok(new { horizon_days = await HorizonAsync(conn, null, ctx.CompanyId()),
+                schedule_order = await conn.ExecuteScalarAsync<string?>("select schedule_order from company_settings where company_id = @c", new { c = ctx.CompanyId() }) ?? FiniteSchedule.Orders[0] });
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPut("/settings", async (HttpContext ctx, Db db, CapacitySettingsInput i) =>
         {
             if (i.HorizonDays is < 1 or > 366) throw new ErpException("Số ngày xét quá tải từ 1 đến 366.");
+            if (i.ScheduleOrder is not null && !FiniteSchedule.Orders.Contains(i.ScheduleOrder)) throw new ErpException("Thứ tự xếp lệnh không hợp lệ.");
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("""
-                insert into company_settings(company_id, capacity_horizon_days, updated_by, updated_at) values (@companyId, @h, @u, now())
-                on conflict (company_id) do update set capacity_horizon_days = excluded.capacity_horizon_days, updated_by = excluded.updated_by, updated_at = now()
-                """, new { companyId, h = i.HorizonDays, u = ctx.UserId() });
-            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "settings", companyId, $"Năng lực sản xuất: xét quá tải {i.HorizonDays} ngày tới");
+                insert into company_settings(company_id, capacity_horizon_days, schedule_order, updated_by, updated_at) values (@companyId, @h, coalesce(@o, 'priority,due,order'), @u, now())
+                on conflict (company_id) do update set capacity_horizon_days = excluded.capacity_horizon_days, schedule_order = coalesce(@o, company_settings.schedule_order), updated_by = excluded.updated_by, updated_at = now()
+                """, new { companyId, h = i.HorizonDays, o = i.ScheduleOrder, u = ctx.UserId() });
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "settings", companyId, $"Năng lực sản xuất: xét quá tải {i.HorizonDays} ngày tới{(i.ScheduleOrder is null ? "" : $", thứ tự xếp {i.ScheduleOrder}")}");
             return Results.Ok();
         }).RequirePerm(Perm.SysAdmin);
 
@@ -476,6 +495,11 @@ public static class RoutingEndpoints
                         where id = @oid
                         """, p, tx);
             }
+            // Đổi giờ / trung tâm: bỏ giờ từng ngày đã xếp; trung tâm vừa chọn làm chính thì thôi là trung tâm làm thay.
+            await conn.ExecuteAsync("""
+                delete from production_operation_days d using production_order_operations p where p.id = d.operation_id and p.order_id = @id;
+                delete from production_operation_alternatives a using production_order_operations p where p.id = a.operation_id and p.order_id = @id and a.work_center_id = p.work_center_id
+                """, new { id }, tx);
             await RoutingStore.ScheduleOrderAsync(conn, tx, companyId, id);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "operations", "production_orders", id, $"{code}: {ops.Count} công đoạn");
             await tx.CommitAsync();
@@ -511,7 +535,7 @@ public static class RoutingEndpoints
                 await RoutingStore.ScheduleOrderAsync(conn, tx, companyId, op.OrderId);
             }
             else
-                await conn.ExecuteAsync("update production_order_operations set start_date = @s::date, end_date = @e::date, manual_dates = true where id = @opId",
+                await conn.ExecuteAsync("update production_order_operations set start_date = @s::date, end_date = @e::date, manual_dates = true where id = @opId; delete from production_operation_days where operation_id = @opId",
                     new { opId, s = i.StartDate.Value.Date, e = i.EndDate!.Value.Date }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "op-dates", "production_orders", op.OrderId,
                 i.StartDate is null ? $"{code} công đoạn {op.Seq}: lập lịch tự động" : $"{code} công đoạn {op.Seq}: {i.StartDate:dd'/'MM'/'yyyy} – {i.EndDate:dd'/'MM'/'yyyy}");

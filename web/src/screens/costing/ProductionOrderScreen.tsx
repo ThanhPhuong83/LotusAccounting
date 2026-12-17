@@ -15,12 +15,13 @@ import { SerialPickDialog } from '../trade/SerialPickDialog';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import type { TradePrefill } from '../trade/TradeEditor';
 import { DatesDialog, OrderOpsDialog, ReportDialog, closeOp, useOpColumns, type Op, type OpReport } from './OperationsScreen';
+import { PRIORITY } from './ScheduleBoard';
 
 type Status = 'open' | 'done' | 'cancelled';
 const STATUS: Record<Status, string> = { open: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
 type OrderRow = {
   id: number; code: string; order_date: string; due_date: string | null; job_id: number | null; job_code: string | null; job_name: string | null;
-  warehouse_id: number | null; finished_warehouse_id: number | null; status: Status; description: string | null; products: string;
+  warehouse_id: number | null; finished_warehouse_id: number | null; status: Status; description: string | null; priority: number; products: string;
   planned: number; completed: number; percent: number; overdue: boolean; voucher_count: number;
 };
 type Line = { id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; note: string | null;
@@ -111,6 +112,7 @@ export function ProductionOrderScreen() {
     { key: 'code', title: 'Số lệnh', width: 110 },
     { key: 'order_date', title: 'Ngày lệnh', type: 'date', width: 90 },
     { key: 'due_date', title: 'Hoàn thành dự kiến', type: 'date', width: 110, cellClass: (r) => (r.overdue ? 'text-err' : undefined) },
+    { key: 'priority', title: 'Ưu tiên', width: 74, value: (r) => PRIORITY[r.priority] },
     { key: 'products', title: 'Thành phẩm', width: 260 },
     { key: 'job_code', title: 'Vụ việc (đối tượng tính giá)', width: 150, value: (r) => (r.job_code ? `${r.job_code} - ${r.job_name ?? ''}` : '') },
     { key: 'percent', title: '% hoàn thành', width: 96, align: 'right', value: (r) => `${r.percent.toLocaleString('vi-VN')}%` },
@@ -395,7 +397,7 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
     code: row?.code ?? '', order_date: (row?.order_date?.slice(0, 10) ?? isoToday()) as string | null,
     due_date: (row?.due_date?.slice(0, 10) ?? prefill?.due_date ?? null) as string | null,
     job_id: row?.job_id ?? prefill?.job_id ?? null as number | null, warehouse_id: row?.warehouse_id ?? null as number | null,
-    finished_warehouse_id: row?.finished_warehouse_id ?? null as number | null, description: row?.description ?? prefill?.description ?? '',
+    finished_warehouse_id: row?.finished_warehouse_id ?? null as number | null, description: row?.description ?? prefill?.description ?? '', priority: row?.priority ?? 3,
   });
   const [lines, setLines] = useState<EditLine[]>(row?.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, note: l.note ?? '', bom_id: l.bom_id }))
     ?? prefill?.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, note: '', bom_id: null })) ?? [{ item_id: null, quantity: null, note: '', bom_id: null }]);
@@ -456,7 +458,9 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
         <label className="fld"><span>Kho nhập thành phẩm</span>
           <Combo value={f.finished_warehouse_id ? String(f.finished_warehouse_id) : null} options={whOpts} allowClear
             onChange={(v) => setF((x) => ({ ...x, finished_warehouse_id: v ? Number(v) : null }))} /></label>
-        <label className="fld span3"><span>Diễn giải</span><input className="inp" value={f.description} maxLength={500} onChange={(e) => setF((x) => ({ ...x, description: e.target.value }))} /></label>
+        <label className="fld"><span>Mức ưu tiên khi xếp lịch</span>
+          <select className="inp" value={f.priority} onChange={(e) => setF((x) => ({ ...x, priority: Number(e.target.value) }))} data-testid="po-priority">{Object.entries(PRIORITY).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+        <label className="fld span2"><span>Diễn giải</span><input className="inp" value={f.description} maxLength={500} onChange={(e) => setF((x) => ({ ...x, description: e.target.value }))} /></label>
       </div>
       <table className="mini-table" style={{ marginTop: 10 }}>
         <thead><tr><th style={{ width: 36 }}>#</th><th>Thành phẩm</th><th className="num" style={{ width: 150 }}>Số lượng</th>{pickBom && <th style={{ width: 190 }}>Bộ định mức</th>}<th>Ghi chú</th><th style={{ width: 36 }} /></tr></thead>

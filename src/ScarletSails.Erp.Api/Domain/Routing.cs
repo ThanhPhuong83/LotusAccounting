@@ -249,6 +249,27 @@ public static class Routing
         return r;
     }
 
+    /// <summary>
+    /// Giờ từng ngày của công đoạn: đã xếp vào giờ trống (269) thì theo giờ đã xếp tính từ <paramref name="from"/>, làm chậm hơn lịch thì phần còn thiếu dồn vào ngày cuối;
+    /// chưa xếp hoặc quá hạn thì như <see cref="Spread"/>.
+    /// </summary>
+    public static Dictionary<DateTime, decimal> Allocate(LoadOp op, IEnumerable<KeyValuePair<DateTime, decimal>>? plan, DateTime from, DateTime to, out bool overdue)
+    {
+        var days = plan?.Where(p => p.Key >= from.Date).OrderBy(p => p.Key).ToList();
+        if (days is null || days.Count == 0 || op.End.Date < from.Date || op.Remaining <= 0) return Spread(op, from, to, out overdue);
+        overdue = false;
+        var r = new Dictionary<DateTime, decimal>();
+        var left = op.Remaining;
+        foreach (var (d, h) in days)
+        {
+            var take = d == days[^1].Key ? left : Math.Min(left, h);
+            if (take <= 0) break;
+            r[d] = take;
+            left -= take;
+        }
+        return r.Where(x => x.Key <= to.Date).ToDictionary(x => x.Key, x => x.Value);
+    }
+
     /// <summary>Giờ còn phải làm: chưa báo lần nào thì gồm giờ chuẩn bị; SL còn = kế hoạch − (đạt + hỏng) đã báo; công đoạn đã kết thúc = 0.</summary>
     public static decimal Remaining(decimal setupHours, decimal runHours, decimal planned, decimal good, decimal scrap, bool reported, bool closed)
     {

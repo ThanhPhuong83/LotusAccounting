@@ -110,7 +110,7 @@ Lập lệnh sản xuất, xuất nguyên vật liệu theo lệnh, báo số l�
 
 # Lập lệnh
 1. Bấm Thêm lệnh. Số lệnh để trống thì tự cấp.
-2. Nhập Ngày lệnh, Hoàn thành dự kiến, Vụ việc (nếu có), Kho xuất NVL, Kho nhập thành phẩm.
+2. Nhập Ngày lệnh, Hoàn thành dự kiến, Vụ việc (nếu có), Kho xuất NVL, Kho nhập thành phẩm. Mức ưu tiên (Gấp, Cao, Thường, Thấp) quyết định lệnh nào giữ máy trước khi bấm Xếp lịch ở [[costing/operations]]; đổi mức không tự đổi lịch.
 3. Nhập Thành phẩm, Số lượng; mỗi thành phẩm một dòng. Sản phẩm có nhiều bộ định mức thì chọn ở ô Bộ định mức, để Mặc định nếu không cần bộ riêng. Bấm Lưu.
 
 Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lệnh sản xuất) hoặc từ [[costing/mrp]].
@@ -173,6 +173,7 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 2. Muốn tính giá định mức: nhập Đơn giá giờ công, Đơn giá giờ máy, Sản xuất chung / giờ máy.
 3. Gắn máy (tài sản) vào trung tâm để giờ dừng máy bảo trì tự trừ năng lực. Ngày làm thêm, nghỉ riêng ghi ở bảng Ngày ngoại lệ (0 giờ là nghỉ).
 4. Thẻ Quy trình công nghệ: chọn Thành phẩm, bấm Khai quy trình, bấm Thêm công đoạn. Mỗi công đoạn có thứ tự, tên, trung tâm, Giờ chuẩn bị / lệnh, Giờ máy / sp, Số người, Số máy, Ngày chuyển.
+5. Công đoạn có máy khác làm được: bấm nút Thêm trung tâm làm thay ở cuối dòng, chọn trung tâm và ghi giờ máy riêng của nó. Lệnh lập sau đó mới có trung tâm làm thay.
 
 # Báo cáo công đoạn hằng ngày
 1. Thẻ Công việc theo trung tâm: chọn Trung tâm, lọc Chưa xong hoặc Quá hạn.
@@ -183,9 +184,31 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 
 # Lịch và năng lực
 - Lịch công đoạn lập lùi từ ngày Hoàn thành dự kiến của lệnh; không kịp thì lập tiến và ghi lịch trễ.
-- Dời ngày: tự đặt ngày bắt đầu, kết thúc; ngày dời tay được giữ khi lập lại lịch. Bấm Lịch tự động để trả về.
+- Dời ngày: tự đặt ngày bắt đầu, kết thúc, giờ rải đều trong khoảng; ngày dời tay được giữ khi lập lại lịch. Bấm Lịch tự động để trả về.
+- Đổi ngày, thành phẩm hoặc số lượng của lệnh, hay sửa công đoạn của lệnh: lịch lệnh đó lập lại theo cách tự động, cần bấm Xếp lịch lại.
 - Kết thúc công đoạn: ngừng tính tải dù chưa đủ số lượng.
 - Thẻ Tải năng lực: mỗi ô là giờ tải / giờ năng lực, ô đỏ là quá tải. Bấm ô để xem công đoạn gây tải. Tích Tính cả lệnh dự kiến MRP để xem trước cả kế hoạch.
+
+# Xếp lịch theo giờ máy còn trống
+Lịch lập tự động khi lưu lệnh không xét máy đã kín giờ chưa. Bấm Xếp lịch để phần mềm đặt từng công đoạn vào giờ còn trống, lệnh đứng trước giữ máy trước.
+1. Thẻ Bảng lịch, bấm Xếp lịch. Bảng hiện từng lệnh: lịch cũ, lịch mới, trễ mấy ngày, vật tư nào chưa về. Chưa có gì được lưu.
+2. Chọn Sát ngày phải xong (mặc định, không làm sớm quá cần) hoặc Sớm nhất có thể.
+3. Bỏ chọn lệnh muốn giữ nguyên lịch. Giờ máy của lệnh đó vẫn được giữ chỗ.
+4. Mục Trung tâm làm thay nêu công đoạn nào chuyển máy thì lệnh xong sớm hơn. Chọn dòng nào thì bảng xếp lại theo dòng đó.
+5. Bấm số lệnh để xem từng công đoạn; bấm Phục vụ ai ở lệnh trễ để biết khách nào nhận hàng muộn.
+6. Bấm Lưu lịch. Nếu có người vừa sửa lệnh hoặc báo cáo công đoạn, phần mềm tính lại và yêu cầu xem trước lần nữa.
+
+- Công đoạn đang làm và công đoạn đã dời tay đứng yên. Riêng công đoạn đã quá ngày kết thúc mà chưa xong thì phần còn lại được xếp lại từ hôm nay.
+- Thứ tự mặc định: mức ưu tiên, ngày phải xong, ngày lệnh. Đổi ở nút Tuỳ chọn. Mức ưu tiên đặt trên lệnh ở [[costing/production-orders]].
+- Lịch xếp theo ngày, không chia theo giờ hay ca trong ngày.
+
+# Bảng lịch
+1. Mỗi hàng là một trung tâm, mỗi cột một ngày. Đầu ô ghi giờ đã xếp / giờ có; ô đỏ là quá tải.
+2. Kéo công đoạn sang ngày khác: công đoạn bắt đầu từ ngày được thả, ngày xong tính theo giờ làm của trung tâm. Kéo sang hàng khác: chỉ được trung tâm đã khai làm thay.
+3. Không kéo được chuột thì bấm vào công đoạn, chọn Bắt đầu ngày và Trung tâm rồi bấm Dời công đoạn.
+4. Phần mềm vẫn cho dời khi quá tải, chồng công đoạn trước sau hoặc trễ hạn, và báo ngay các điều đó.
+
+Biểu tượng hộp hàng có dấu x trên công đoạn đầu của lệnh: vật tư chưa về vào ngày bắt đầu. Bấm vào để xem thiếu gì, đơn nào, ngày nào về.
 
 # Tính thử trong quy trình
 - Thời gian sản xuất: nhập số lượng, ngày phải xong để biết phải bắt đầu ngày nào.
@@ -199,7 +222,8 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 
 # Lưu ý
 ! Sửa quy trình chỉ áp dụng cho lệnh lập sau đó. Lệnh đã lập sửa ở [[costing/production-orders]], thẻ Công đoạn, nút Sửa công đoạn.
-- Quyền: lập / sửa chứng từ để báo cáo; sửa danh mục để khai trung tâm, quy trình; quản trị hệ thống để đặt số ngày xét quá tải ở nút Tuỳ chọn.
+- Quyền: lập / sửa chứng từ để báo cáo; sửa danh mục để khai trung tâm, quy trình; quản trị hệ thống để đặt số ngày xét quá tải, thứ tự xếp lệnh ở nút Tuỳ chọn.
+- [[costing/mrp]] vẫn lấy ngày xong của lệnh theo Hoàn thành dự kiến, không theo lịch đã xếp. Lệnh trễ thì sửa ngày trên lệnh để hoạch định tính đúng.
 
 # Liên quan
 - [[costing/run]], [[costing/mrp]], [[assets/maintenance]].
