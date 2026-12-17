@@ -87,9 +87,10 @@ public static class QcCheckEndpoints
             await conn.ExecuteAsync("update qc_checks set sample_qty = @SampleQty, inspector = @who, inspected_date = @InspectedDate::date, result_note = @note, defectives = @Defectives, updated_by = @u, updated_at = now() where id = @id",
                 new { id, i.SampleQty, who = Clean(i.Inspector), i.InspectedDate, note = Clean(i.ResultNote), i.Defectives, u = ctx.UserId() }, tx);
             await QcEndpoints.CheckDefectivesAsync(conn, tx, "qc_checks", id);
+            var signals = await SpcSignals.EvaluateAsync(conn, tx, companyId, "check", id);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "qc_checks", id, $"{c.No}: ghi kết quả kiểm");
             await tx.CommitAsync();
-            return Results.Ok();
+            return Results.Ok(new { spc_signals = signals });
         }).RequirePerm(Perm.QcEdit);
 
         g.MapPost("/{id:int}/decide", async (HttpContext ctx, Db db, int id, QcCheckDecisionInput i) =>

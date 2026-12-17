@@ -159,6 +159,43 @@ if step == "run":
     call("DELETE", f"/qc/spc/limits/{b}")
     check([l["id"] for l in Q("Đường kính")["limits"]] == [a], "xoá bộ giới hạn")
 
+    # ---- Điểm bất thường lúc ghi kết quả (284): chỉ xét nhóm con thuộc bộ giới hạn đã chốt (bộ a từ 21/11, phép kiểm 1, 2, 5, 6)
+    sg = lambda k, **kw: res(lots[k], k, kw.get("dia", DIA[k]), THK[k], DEF[k]) or {}
+    r = sg(22)
+    check([(x["criterion"], x["tests"]) for x in r["spc_signals"]] == [("Đường kính", [1])] and "ngoài giới hạn kiểm soát" in r["spc_signals"][0]["message"], "ghi lại lô 22: báo điểm bất thường đường kính, phép kiểm 1")
+    check(sg(21)["spc_signals"] == [] and sg(5)["spc_signals"] == [], "lô 21 trong giới hạn, lô 5 chưa có bộ giới hạn chốt: không báo")
+    check(sql(f"select count(*) from qc_spc_signals where company_id = {cid}") == "1", "một điểm bất thường đang mở")
+    check(sg(22, dia=DIA[21])["spc_signals"] == [] and sql(f"select count(*) from qc_spc_signals where company_id = {cid}") == "0", "sửa số đo về bình thường: điểm bất thường tự xoá")
+    sg(22)
+    todo = [t for t in call("GET", "/todo")["items"] if t["key"] == "spc-open"]
+    check(len(todo) == 1 and todo[0]["count"] == 1 and todo[0]["route"] == "inventory/spc", "việc cần làm: 1 điểm bất thường chưa xử lý")
+    sl = call("GET", "/qc/spc/signals?status=open")["rows"]
+    no22 = ins(lots[22])["inspection"]["insp_no"]
+    check(len(sl) == 1 and sl[0]["doc_no"] == no22 and sl[0]["tests"] == [1] and sl[0]["chart"] == "xbar_r", "danh sách điểm bất thường: phiếu lô 22")
+    sid = sl[0]["id"]
+    NCR = lambda insp: call("POST", "/qc/ncrs", {"source": "receipt", "title": "Đường kính lệch tâm", "item_id": it, "quantity": None, "production_order_id": None, "operation_id": None, "qc_check_id": None,
+        "partner_id": ncc, "treatment": None, "date": D0, "description": None, "severity": "major", "lot_no": None, "reason_id": None, "qc_inspection_id": insp, "crm_case_id": None,
+        "rework_order_id": None, "treatment_note": None, "root_cause": None, "no_action_reason": None, "owner_id": None})["id"]
+    n22, n21 = NCR(lots[22]), NCR(lots[21])
+    check([x["id"] for x in call("GET", f"/qc/spc/signals/{sid}/ncrs")] == [n22], "phiếu không phù hợp gắn được: chỉ phiếu lập từ lô 22")
+    SG = lambda e=200, **kw: call("PUT", f"/qc/spc/signals/{sid}", dict({"cause_group": "machine", "cause": "Nhà cung cấp đổi khuôn", "action": "Yêu cầu hiệu chỉnh khuôn, kiểm 100% lô kế tiếp", "ncr_id": None, "close": True}, **kw), e)
+    SG(400, cause=" "); SG(400, cause_group="x"); SG(400, ncr_id=n21)
+    SG(close=False, cause_group=None, action=None)
+    check(sql(f"select status || ':' || cause from qc_spc_signals where id = {sid}") == "open:Nhà cung cấp đổi khuôn", "ghi nguyên nhân, chưa đóng")
+    SG(ncr_id=n22)
+    check(sql(f"select status || ':' || cause_group || ':' || ncr_id from qc_spc_signals where id = {sid}") == f"closed:machine:{n22}", "đóng: nhóm máy móc, gắn phiếu không phù hợp")
+    pt = Q("Đường kính")["points"][22]["signal"]
+    check(pt["status"] == "closed" and pt["cause_group_name"] == "Máy móc, thiết bị" and pt["ncr_no"], "biểu đồ: điểm lô 22 ghi đã xử lý, nguyên nhân, phiếu không phù hợp")
+    check(not [t for t in call("GET", "/todo")["items"] if t["key"] == "spc-open"], "hết việc cần làm khi đã đóng")
+    sg(22)
+    check(sql(f"select status || ':' || cause_group from qc_spc_signals where id = {sid}") == "closed:machine", "ghi lại kết quả vẫn vi phạm: giữ tình trạng đã đóng")
+    c3 = FZ(effective_from=DAY(24), note="Thử bộ tạm")["id"]
+    r = sg(24)
+    check([x["criterion"] for x in r["spc_signals"]] == ["Đường kính"] and sql(f"select limit_id from qc_spc_signals where inspection_id = {lots[24]}") == str(c3), "lô 24 theo bộ tạm từ 25/11: báo điểm bất thường")
+    call("DELETE", f"/qc/spc/limits/{c3}")
+    check(sql(f"select count(*) from qc_spc_signals where inspection_id = {lots[24]}") == "0" and sql(f"select status from qc_spc_signals where id = {sid}") == "closed",
+          "xoá bộ giới hạn: điểm đang mở của bộ đó bị xoá, điểm đã đóng giữ lại")
+
     # ---- I-MR: độ dày
     s = Q("Độ dày", tests="1")
     mr = [abs(THK[k] - THK[k - 1]) for k in range(1, 25)]; mrb = sum(mr) / 24; m = sum(THK) / 25
@@ -196,12 +233,13 @@ if step == "run":
     check(len(s["points"]) == 1 and s["points"][0]["source"] == "delivery" and s["points"][0]["partner_code"] == "KH" and s["trial"] is None, "biểu đồ của kế hoạch giao hàng: 1 nhóm con, chưa đủ để tính giới hạn")
     call("POST", "/qc/spc/limits", {"plan_id": kg, "criterion": "Đường kính", "item_id": None, "effective_from": D0, "data_from": D0, "data_to": D0, "excluded": [], "tests": [1], "note": "Thử"}, expect=400)
     if len(sys.argv) > 2 and sys.argv[2] == "ui":
-        save(); print(f"UI cid={cid}|KONG", flush=True); input(); sys.exit(0)
+        sg(24)   # điểm bất thường chưa xử lý cho màn hình
+        save(); print(f"UI cid={cid}|KONG|{ins(lots[24])['inspection']['insp_no']}", flush=True); input(); sys.exit(0)
     print("XONG")
 elif step == "clean":
     cid = st.get("cid")
     if cid:
-        print(sql(f"delete from qc_level_events where company_id = {cid}; delete from qc_spc_limits where company_id = {cid}; " + "".join(f"delete from {t} where company_id = {cid}; "
+        print(sql(f"delete from qc_level_events where company_id = {cid}; delete from ncrs where company_id = {cid}; delete from qc_spc_signals where company_id = {cid}; delete from qc_spc_limits where company_id = {cid}; " + "".join(f"delete from {t} where company_id = {cid}; "
               for t in ("qc_checks", "qc_inspections", "vouchers", "qc_plans", "items", "partners", "warehouses", "audit_log")) + f"delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"))
     if sql("select count(*) from companies where code = 'T337'") == "0" and os.path.exists(SP):

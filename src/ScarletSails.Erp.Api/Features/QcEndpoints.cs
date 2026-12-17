@@ -119,6 +119,7 @@ public static class QcEndpoints
 
         QcSampling.Map(g);
         SpcEndpoints.Map(g);
+        SpcSignals.Map(g);
 
         g.MapGet("/plans/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
@@ -281,9 +282,10 @@ public static class QcEndpoints
                     updated_by = @u, updated_at = now() where id = @id
                 """, new { i.SampleQty, inspector = Clean(i.Inspector), i.InspectedDate, note = Clean(i.ResultNote), i.Defectives, u = ctx.UserId(), id }, tx);
             await CheckDefectivesAsync(conn, tx, "qc_inspections", id);
+            var signals = await SpcSignals.EvaluateAsync(conn, tx, companyId, "inspection", id);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "qc_inspection", id, $"{q.InspNo}: ghi kết quả kiểm");
             await tx.CommitAsync();
-            return Results.Ok();
+            return Results.Ok(new { spc_signals = signals });
         }).RequirePerm(Perm.QcEdit);
 
         g.MapPost("/inspections/{id:int}/decide", async (HttpContext ctx, Db db, int id, QcDecisionInput i) =>

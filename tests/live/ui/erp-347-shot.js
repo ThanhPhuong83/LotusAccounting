@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 const E = process.env.WEB || 'http://localhost:5180';
 (async () => {
-  const [cidText, planCode] = process.argv[2].split('|'); const cid = Number(cidText); const dir = process.argv[3];
+  const [cidText, planCode, sigNo] = process.argv[2].split('|'); const cid = Number(cidText); const dir = process.argv[3];
   const browser = await chromium.launch(process.env.CHANNEL ? { channel: process.env.CHANNEL } : {});
   const errs = []; let ok = true;
   const say = (cond, msg) => { console.log((cond ? 'OK  ' : 'BAD ') + msg); if (!cond) ok = false; };
@@ -64,6 +64,22 @@ const E = process.env.WEB || 'http://localhost:5180';
     await shot('chot');
     await id('spc-freeze-save').click(); await p.waitForTimeout(2000);
     say((flat(await id('spc-limits').innerText()).match(/nhóm con/g) || []).length === 2, 'đã chốt thêm một bộ giới hạn');
+
+    // ---- Điểm bất thường (284): danh sách, ghi nguyên nhân, đóng
+    const lst = flat(await id('spc-signal-list').innerText());
+    say(lst.includes(sigNo) && /Chưa xử lý/.test(lst), 'bảng điểm bất thường: phiếu ' + sigNo + ' chưa xử lý');
+    await id(`spc-sig-row-${sigNo}`).click(); await p.waitForTimeout(800);
+    await id('spc-sig-close').click(); await p.waitForTimeout(600);
+    say(/Đóng điểm bất thường phải ghi/.test(flat(await p.locator('.form-error').innerText())), 'đóng khi chưa ghi nguyên nhân: báo lỗi');
+    await id('spc-sig-group').selectOption('measurement');
+    await id('spc-sig-cause').fill('Thước cặp lệch 0,1 mm'); await id('spc-sig-action').fill('Hiệu chuẩn lại thước, đo lại lô');
+    await shot('diem-bat-thuong');
+    await id('spc-sig-close').click(); await p.waitForTimeout(1500);
+    say(!flat(await id('spc-signal-list').innerText()).includes(sigNo), 'đã đóng: hết trong danh sách chưa xử lý');
+    say(/Đã xử lý: Đo lường/.test(flat(await id('spc-signals').innerText())), 'bảng điểm có dấu hiệu: lô 24 đã xử lý, nhóm đo lường');
+    await id('spc-signal-list').getByRole('button', { name: 'Đã xử lý' }).first().click(); await p.waitForTimeout(1000);
+    say(/Đo lường 1/.test(flat(await id('spc-signal-list').innerText())) && /Máy móc, thiết bị 1/.test(flat(await id('spc-signal-list').innerText())), 'thống kê nhóm nguyên nhân: đo lường 1, máy móc 1');
+    await shot('da-xu-ly');
 
     // ---- Biểu đồ p
     await id('spc-crit').selectOption({ label: 'Tỷ lệ đơn vị không phù hợp của lô (p)' }); await p.waitForTimeout(2000);

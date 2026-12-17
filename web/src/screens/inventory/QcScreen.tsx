@@ -157,6 +157,11 @@ export function resultBody(r: QcResult, e: ResultEdit | undefined) {
   return { seq: r.seq, measured: r.kind === 'measure' && !multi ? e?.measured ?? null : null, passed: r.kind === 'check' ? e?.passed ?? null : null, note: e?.note || null,
     values: multi && vals.length > 0 ? vals : null };
 }
+/** Lưu kết quả mà nhóm con vi phạm giới hạn kiểm soát đã chốt (284): báo người kiểm ngay. */
+export function warnSpc(res: unknown) {
+  const sig = (res as { spc_signals?: { message: string }[] } | null)?.spc_signals ?? [];
+  if (sig.length) toast(`Điểm bất thường trên biểu đồ kiểm soát — ${sig.map((s) => s.message).join(' | ')}. Tìm nguyên nhân và ghi ở màn Biểu đồ kiểm soát.`, 'warn');
+}
 const inSpec = (r: QcResult, v: number) => (r.min_value == null || v >= Number(r.min_value)) && (r.max_value == null || v <= Number(r.max_value));
 
 function limitText(r: { min_value: number | null; max_value: number | null; unit: string | null }) {
@@ -268,10 +273,11 @@ function InspectionDialog({ id, onClose, onChanged }: { id: number; onClose: () 
     if (!d) return false;
     setBusy(true); setErr('');
     try {
-      await put(`/qc/inspections/${id}/results`, {
+      const res = await put(`/qc/inspections/${id}/results`, {
         sample_qty: head.sample_qty, inspector: head.inspector || null, inspected_date: head.inspected_date, result_note: head.result_note || null, defectives,
         results: d.results.map((r) => resultBody(r, edits[r.seq])),
       });
+      warnSpc(res);
       if (!silent) toast('Đã lưu kết quả kiểm');
       await load(); onChanged();
       return true;

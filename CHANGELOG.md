@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 17/12/2026 — Điểm bất thường trên biểu đồ kiểm soát
+- Đã chốt giới hạn kiểm soát thì mỗi lần lưu kết quả kiểm, phần mềm xét ngay; vi phạm thì **cảnh báo người kiểm** và ghi một điểm bất thường, hiện ở chuông thông báo và Việc cần làm.
+- Ghi **nhóm nguyên nhân** (con người, máy móc, nguyên vật liệu, phương pháp, đo lường, môi trường), nguyên nhân, hành động khắc phục, gắn phiếu không phù hợp rồi đóng; thống kê số điểm theo nhóm nguyên nhân.
+- Biểu đồ kiểm soát bật sẵn phép kiểm 1, 2, 5, 6.
+
 ## 17/12/2026 — Biểu đồ kiểm soát (SPC)
 - Chỉ tiêu định lượng của kế hoạch kiểm có **cỡ nhóm con**: phiếu kiểm ghi từng giá trị đo (ví dụ đo 5 ống mỗi lô), phần mềm lấy trung bình và chỉ cho đạt khi mọi giá trị trong giới hạn.
 - Màn mới **Biểu đồ kiểm soát**: tự chọn biểu đồ giá trị đơn lẻ, trung bình – độ rộng hoặc trung bình – độ lệch chuẩn theo cỡ nhóm con; biểu đồ tỷ lệ không phù hợp cho lô kiểm theo AQL. Đánh dấu điểm bất thường theo 8 phép kiểm, tính Cp, Cpk, Pp, Ppk.

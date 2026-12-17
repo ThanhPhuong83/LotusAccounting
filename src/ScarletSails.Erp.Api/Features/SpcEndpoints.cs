@@ -68,7 +68,16 @@ public static class SpcEndpoints
             var subs = await SubgroupsAsync(conn, null, companyId, c, from, to, partnerId, source, workCenterId);
             var sets = await LimitSetsAsync(conn, null, c);
             var testSet = ParseTests(tests) ?? sets.LastOrDefault()?.Tests.Select(t => (int)t).ToList() ?? [.. Spc.DefaultTests];
-            return Results.Ok(Build(c, subs, sets, testSet));
+            var (body, points) = Build(c, subs, sets, testSet);
+            // Điểm bất thường đã ghi nhận lúc ghi kết quả (284): tình trạng xử lý, nguyên nhân.
+            var signals = (await conn.QueryAsync<(string Key, int Id, string Status, string? CauseGroup, string? Cause, string? Action, string? NcrNo)>("""
+                select case when s.inspection_id is not null then 'I' || s.inspection_id else 'C' || s.check_id end, s.id, s.status, s.cause_group, s.cause, s.action, n.ncr_no
+                from qc_spc_signals s left join ncrs n on n.id = s.ncr_id where s.plan_id = @PlanId and s.criterion = @Criterion
+                """, new { c.PlanId, c.Criterion })).ToDictionary(x => x.Key);
+            foreach (var pt in points)
+                if (signals.TryGetValue((string)pt["key"]!, out var sg))
+                    pt["signal"] = new { id = sg.Id, status = sg.Status, cause_group = sg.CauseGroup, cause_group_name = SpcSignals.CauseGroupName(sg.CauseGroup), cause = sg.Cause, action = sg.Action, ncr_no = sg.NcrNo };
+            return Results.Ok(body);
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPost("/spc/limits", async (HttpContext ctx, Db db, SpcFreezeInput i) =>
@@ -113,6 +122,8 @@ public static class SpcEndpoints
             var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
+            // Điểm bất thường chưa xử lý của bộ giới hạn bị xoá không còn căn cứ; điểm đã đóng giữ lại làm hồ sơ.
+            await conn.ExecuteAsync("delete from qc_spc_signals where limit_id = @id and status = 'open' and company_id = @companyId", new { id, companyId }, tx);
             var eff = await conn.ExecuteScalarAsync<DateTime?>("delete from qc_spc_limits where id = @id and company_id = @companyId returning effective_from::timestamp", new { id, companyId }, tx)
                 ?? throw new ErpException("Không tìm thấy bộ giới hạn.", 404);
             await Audit.WriteAsync(conn, tx, companyId, userId, "delete", "qc_spc_limits", id, $"Xoá bộ giới hạn hiệu lực từ {eff:dd'/'MM'/'yyyy}");
@@ -210,7 +221,28 @@ public static class SpcEndpoints
     private static SpcLimits? PTrial(IReadOnlyList<Sub> subs)
         => Spc.PBar(subs.Select(s => (s.Defectives ?? 0, (double)(s.SampleQty ?? 0))).ToList()) is double pbar ? new SpcLimits(pbar, null, null, null, null, null, null) : null;
 
-    private static object Build(Ctx c, List<Sub> all, List<LimitRow> sets, List<int> tests)
+    /// <summary>
+    /// Dựng biểu đồ của một chỉ tiêu (hoặc biểu đồ p) theo phạm vi mặt hàng: đọc toàn bộ nhóm con và các bộ giới hạn. Dùng cho phát hiện điểm bất thường
+    /// khi ghi kết quả (284): trả các điểm kèm khoá, phép kiểm vi phạm, bộ giới hạn áp dụng.
+    /// </summary>
+    internal static async Task<(List<Dictionary<string, object?>> Points, List<int> Tests)> ChartAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int planId,
+        string criterion, int? itemId, DateTime date)
+    {
+        var c = await ContextAsync(conn, tx, companyId, planId, criterion, itemId);
+        var sets = await LimitSetsAsync(conn, tx, c);
+        var set = sets.LastOrDefault(l => l.EffectiveFrom <= date);
+        if (set is null) return ([], []);
+        var tests = set.Tests.Select(t => (int)t).ToList();
+        var subs = await SubgroupsAsync(conn, tx, companyId, c, null, null, null, null, null);
+        return (Build(c, subs, sets, tests).Points, tests);
+    }
+
+    /// <summary>Có bộ giới hạn riêng cho mặt hàng thì giám sát theo bộ đó, không thì theo bộ chung của kế hoạch.</summary>
+    internal static async Task<int?> ScopeItemAsync(IDbConnection conn, IDbTransaction? tx, int planId, string criterion, int itemId)
+        => await conn.ExecuteScalarAsync<bool>("select exists(select 1 from qc_spc_limits where plan_id = @planId and criterion = @criterion and item_id = @itemId)",
+            new { planId, criterion, itemId }, tx) ? itemId : null;
+
+    private static (object Body, List<Dictionary<string, object?>> Points) Build(Ctx c, List<Sub> all, List<LimitRow> sets, List<int> tests)
     {
         var n = Math.Max(1, c.N);
         var subs = c.Chart == "p" ? all : all.Where(s => ValuesOf(c, s).Length == n).ToList();
@@ -271,7 +303,7 @@ public static class SpcEndpoints
             if (cap is not null)
                 capability = new { mean = cap.Mean, sigma_within = cap.SigmaWithin, sigma_overall = cap.SigmaOverall, cp = cap.Cp, cpk = cap.Cpk, pp = cap.Pp, ppk = cap.Ppk, values = cap.Values, out_of_spec = cap.OutOfSpec };
         }
-        return new
+        return (new
         {
             chart = c.Chart, chart_name = Spc.ChartName(c.Chart), subgroup_size = c.Chart == "p" ? (int?)null : n, criterion = c.Criterion, unit = c.Unit, min_value = c.Min, max_value = c.Max,
             item_id = c.ItemId, tests, skipped, trial = trial is null ? null : new { center = trial.Center, ucl = trial.Ucl, lcl = trial.Lcl, disp_center = trial.DispCenter, disp_ucl = trial.DispUcl, disp_lcl = trial.DispLcl, sigma = trial.Sigma, subgroups = noSet.Count },
@@ -279,6 +311,6 @@ public static class SpcEndpoints
                 excluded = JsonSerializer.Deserialize<JsonElement>(l.Excluded), tests = l.Tests, l.Note, l.CreatedByName, l.CreatedAt }),
             points, capability,
             test_names = Spc.AllTests.Select(t => new { test = t, name = Spc.TestName(t) }),
-        };
+        }, points);
     }
 }

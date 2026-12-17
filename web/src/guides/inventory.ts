@@ -865,6 +865,7 @@ Kiểm tra chất lượng hàng nhập kho: ghi kết quả từng chỉ tiêu,
 # Kiểm và kết luận
 1. Ghi sổ phiếu nhập: phần mềm tự lập mỗi dòng hàng phải kiểm một phiếu kiểm, hiện ở thẻ Phiếu kiểm tra, mục Chờ kiểm.
 2. Nhấp đúp phiếu. Ghi Cỡ mẫu, Người kiểm, Ngày kiểm, kết quả từng chỉ tiêu; bấm Lưu kết quả. Bấm Biên bản, tệp để đính kèm biên bản.
+   Đã chốt giới hạn kiểm soát ở [[inventory/spc]] mà kết quả vi phạm thì phần mềm cảnh báo ngay khi lưu.
    Chỉ tiêu có cỡ nhóm con lớn hơn 1: ghi đủ từng giá trị đo (ô ngoài giới hạn hiện đỏ). Giá trị đo của chỉ tiêu là trung bình; chỉ tiêu đạt khi mọi giá trị đều trong giới hạn. Để trống cả nhóm để xoá kết quả.
    Kế hoạch có AQL: phiếu ghi sẵn chữ mã, mức độ kiểm, cỡ mẫu, số chấp nhận Ac và số loại bỏ Re theo cỡ lô. Lấy đúng số mẫu, ghi Số đơn vị không phù hợp trong mẫu: không quá Ac là lô đạt, từ Re là lô không đạt (xử lý cả lô). Cỡ mẫu không nhỏ hơn cỡ lô thì kiểm 100%.
 3. Ghi Số đạt, Số không đạt, Ngày kết luận; có hàng không đạt thì ghi Lý do không đạt (hàng theo serial: chọn đúng serial không đạt).
@@ -974,12 +975,20 @@ Khi chưa chốt, giới hạn là giới hạn thử tính từ chính dữ li�
 2. Tích các nhóm con cần loại (đã tìm ra và khắc phục nguyên nhân đặc biệt). Bấm Chốt.
 3. Các lần kiểm từ ngày áp dụng được so với giới hạn đã chốt. Quá trình thay đổi (đổi máy, đổi nguyên liệu) thì chốt bộ mới từ ngày đổi. Chốt nhầm: bấm Xoá ở dòng bộ giới hạn.
 
+# Điểm bất thường
+Khi đã chốt giới hạn, mỗi lần bấm Lưu kết quả ở phiếu kiểm, phần mềm xét nhóm con đó theo các phép kiểm của bộ giới hạn. Vi phạm thì người kiểm thấy cảnh báo ngay và phần mềm ghi một điểm bất thường; sửa số đo hết vi phạm thì điểm tự mất.
+1. Bảng Điểm bất thường (cuối màn) liệt kê điểm chưa xử lý của mọi kế hoạch, hoặc của kế hoạch đang chọn. Điểm chưa xử lý cũng hiện ở chuông thông báo và [[overview/todo]].
+2. Bấm Chưa xử lý ở dòng (hoặc ở cột Xử lý của bảng Điểm có dấu hiệu). Chọn Nhóm nguyên nhân: con người, máy móc thiết bị, nguyên vật liệu, phương pháp, đo lường, môi trường; ghi Nguyên nhân, Hành động khắc phục.
+3. Lỗi cần xử lý hàng, giao việc: bấm Lập phiếu không phù hợp, lập xong quay lại chọn phiếu ở ô Phiếu không phù hợp.
+4. Bấm Đóng điểm. Bấm Lưu nếu chưa xong; điểm đã đóng bấm Mở lại để sửa. Dòng trên bảng thống kê số điểm đã xử lý theo nhóm nguyên nhân.
+
 # Các ô / cột chính
 - CL, UCL, LCL: đường tâm, giới hạn kiểm soát trên, dưới (±3σ). Đây không phải giới hạn yêu cầu của chỉ tiêu.
 - Cp, Cpk: năng lực quá trình theo σ trong nhóm (từ R̄, s̄ hoặc MR̄). Pp, Ppk: theo độ lệch chuẩn của mọi giá trị. Chỉ tiêu chỉ có một giới hạn thì không có Cp, Pp; Cpk, Ppk tính theo phía có giới hạn.
 
 # Phần mềm tự kiểm tra
 - Chốt giới hạn phải có căn cứ, ít nhất 2 nhóm con được tính; nhóm con loại ra phải nằm trong khoảng dữ liệu. Mỗi ngày áp dụng một bộ giới hạn.
+- Điểm bất thường chỉ ghi nhận khi lưu kết quả lúc đã có giới hạn chốt; chốt bộ mới không xét lại các phiếu đã lưu trước đó. Đóng điểm phải đủ nhóm nguyên nhân, nguyên nhân, hành động khắc phục; phiếu không phù hợp gắn được phải lập từ chính phiếu kiểm đó. Xoá bộ giới hạn thì điểm chưa xử lý của bộ đó mất theo, điểm đã đóng giữ lại.
 - Chỉ vẽ các lần kiểm có đủ n giá trị theo cỡ nhóm con hiện tại; số nhóm con khác cỡ được báo ở ô Số nhóm con.
 
 # Lưu ý

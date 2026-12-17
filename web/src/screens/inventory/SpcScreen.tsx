@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Lock, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileWarning, Lock, RefreshCw, Trash2 } from 'lucide-react';
 import { Combo, DateInput } from '../../components/inputs';
 import { confirmDialog, Dialog, toast } from '../../components/ui';
-import { del, errorText, get, post } from '../../lib/api';
+import { del, errorText, get, post, put } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
 import { fmtDate, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
@@ -23,7 +23,14 @@ type Point = {
   work_center_code: string | null; values: number[]; x: number; disp: number | null; sample: number | null; defectives: number | null;
   cl: number | null; ucl: number | null; lcl: number | null; dcl: number | null; ducl: number | null; dlcl: number | null;
   limit_id: number | null; excluded_in: number | null; tests: number[]; disp_out: boolean;
+  signal?: { id: number; status: 'open' | 'closed'; cause_group: string | null; cause_group_name: string | null; cause: string | null; action: string | null; ncr_no: string | null };
 };
+type Signal = {
+  id: number; plan_id: number; plan_code: string; plan_name: string; criterion: string; item_code: string; item_name: string; doc: 'inspection' | 'check'; doc_id: number; doc_no: string;
+  subgroup_date: string; value: number; tests: number[]; test_names: string[]; disp_out: boolean; status: 'open' | 'closed'; cause_group: string | null; cause_group_name: string | null;
+  cause: string | null; action: string | null; ncr_id: number | null; ncr_no: string | null; closed_at: string | null; closed_by_name: string | null; chart: string | null;
+};
+type SignalList = { rows: Signal[]; cause_groups: { code: string; name: string }[] };
 type LimitSet = {
   id: number; effective_from: string; center: number; ucl: number | null; lcl: number | null; disp_center: number | null; disp_ucl: number | null; disp_lcl: number | null;
   sigma: number | null; data_from: string; data_to: string; subgroups: number; excluded: { key: string; no: string }[]; tests: number[]; note: string; created_by_name: string | null; created_at: string;
@@ -59,15 +66,21 @@ export function SpcScreen() {
   const [r, setR] = useState<Result | null>(null);
   const [table, setTable] = useState(false);
   const [freeze, setFreeze] = useState(false);
+  const [sigStatus, setSigStatus] = useState<'open' | 'closed' | ''>('open');
+  const [sigs, setSigs] = useState<SignalList | null>(null);
+  const [sigOpen, setSigOpen] = useState<number | null>(null);
   const canApprove = can('qc.approve');
+  const loadSigs = () => get<SignalList>('/qc/spc/signals', { status: sigStatus || undefined, planId: planId ?? undefined }).then(setSigs, (e) => toast(errorText(e), 'error'));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void loadSigs(); }, [sigStatus, planId]);
 
   useEffect(() => { get<Plan[]>('/qc/plans').then(setPlans, (e) => toast(errorText(e), 'error')); }, []);
   useEffect(() => {
-    setOpt(null); setR(null); setCrit(null); setItemId(null); setTests(null);
+    setOpt(null); setR(null); setItemId(null); setTests(null);
     if (planId == null) return;
     get<Options>('/qc/spc/options', { planId }).then((o) => {
       setOpt(o);
-      setCrit(o.criteria[0]?.name ?? (o.p_available ? P_KEY : null));
+      setCrit((cur) => cur ?? o.criteria[0]?.name ?? (o.p_available ? P_KEY : null));
     }, (e) => toast(errorText(e), 'error'));
   }, [planId]);
   const plan = plans.find((p) => p.id === planId);
@@ -89,7 +102,7 @@ export function SpcScreen() {
     <div className="page-pad overview" data-testid="spc">
       <div className="toolbar" style={{ padding: 0, marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
         <span className="muted small">Kế hoạch kiểm</span>
-        <div style={{ width: 280 }}><Combo id="spc-plan" value={planId ? String(planId) : null} options={planOpts} dropdownWidth={380} onChange={(v) => setPlanId(v ? Number(v) : null)} placeholder="Chọn kế hoạch kiểm" /></div>
+        <div style={{ width: 280 }}><Combo id="spc-plan" value={planId ? String(planId) : null} options={planOpts} dropdownWidth={380} onChange={(v) => { setCrit(null); setPlanId(v ? Number(v) : null); }} placeholder="Chọn kế hoạch kiểm" /></div>
         <span className="muted small">Chỉ tiêu</span>
         <select className="inp" style={{ width: 260 }} value={crit ?? ''} data-testid="spc-crit" disabled={!opt} onChange={(e) => { setCrit(e.target.value || null); setTests(null); }}>
           {opt && opt.criteria.length === 0 && !opt.p_available && <option value="">Kế hoạch không có chỉ tiêu định lượng</option>}
@@ -155,13 +168,17 @@ export function SpcScreen() {
               <div className="card-title"><span><AlertTriangle size={15} /> Điểm có dấu hiệu nguyên nhân đặc biệt</span></div>
               {flagged.length === 0 ? <div className="chart-empty">Không có.</div> : (
                 <table className="mini-table">
-                  <thead><tr><th>Ngày</th><th>Phiếu kiểm</th><th className="num">Giá trị</th><th>Dấu hiệu</th></tr></thead>
+                  <thead><tr><th>Ngày</th><th>Phiếu kiểm</th><th className="num">Giá trị</th><th>Dấu hiệu</th><th>Xử lý</th></tr></thead>
                   <tbody>{flagged.map((p) => (
                     <tr key={p.key}>
                       <td>{fmtDate(p.date)}</td>
                       <td><button type="button" className="link-btn" onClick={() => openDoc(p)}>{p.no}</button></td>
                       <td className="num">{fmtV(p.x)}</td>
                       <td className="small">{[...p.tests.map((t) => `Phép ${t}: ${testName(t)}`), ...(p.disp_out ? [`${DISP[r.chart] ?? ''} ngoài giới hạn`] : [])].join('; ')}</td>
+                      <td className="small">{p.signal
+                        ? <button type="button" className="link-btn" onClick={() => setSigOpen(p.signal!.id)} data-testid={`spc-sig-${p.no}`}>
+                            {p.signal.status === 'closed' ? `Đã xử lý: ${p.signal.cause_group_name ?? ''}` : 'Chưa xử lý — ghi nguyên nhân'}</button>
+                        : <span className="muted" title="Chỉ ghi nhận khi lưu kết quả lúc đã có giới hạn chốt">{p.limit_id ? 'chưa ghi nhận' : 'giới hạn thử'}</span>}</td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -194,6 +211,10 @@ export function SpcScreen() {
           </div>
         </>
       )}
+      <SignalCard list={sigs} status={sigStatus} setStatus={setSigStatus} planCode={plan?.code ?? null} onOpen={setSigOpen}
+        onPick={(x) => { if (x.plan_id !== planId) setPlanId(x.plan_id); setCrit(x.criterion === '' ? P_KEY : x.criterion); setTests(null); }} />
+      {sigOpen != null && sigs && <SignalDialog id={sigOpen} groups={sigs.cause_groups} row={sigs.rows.find((x) => x.id === sigOpen)}
+        onClose={() => setSigOpen(null)} onDone={() => { setSigOpen(null); void loadSigs(); load(); }} />}
       {freeze && r && planId && <FreezeDialog r={r} planId={planId} itemId={itemId} tests={tests ?? r.tests} fmtV={fmtV} testName={testName}
         onClose={() => setFreeze(false)} onDone={() => { setFreeze(false); load(); }} />}
     </div>
@@ -298,6 +319,7 @@ function ControlChart({ r, which, fmtV, testName }: { r: Result; which: 'loc' | 
           {loc && r.chart !== 'p' && h.p.values.length > 1 && <div className="muted">Giá trị: {h.p.values.map((v) => num(v)).join('; ')}</div>}
           {h.cl != null && <div className="muted">CL {fmtV(h.cl)} · LCL {fmtV(h.lcl)} · UCL {fmtV(h.ucl)}{h.p.limit_id ? ' (đã chốt)' : ' (thử)'}</div>}
           {h.p.excluded_in && loc && <div className="muted">Đã loại khỏi tính giới hạn</div>}
+          {h.p.signal && loc && <div className="muted">{h.p.signal.status === 'closed' ? `Đã xử lý — ${h.p.signal.cause_group_name}: ${h.p.signal.cause}` : 'Điểm bất thường chưa xử lý'}{h.p.signal.ncr_no ? ` · ${h.p.signal.ncr_no}` : ''}</div>}
           {h.flag.map((t) => <div key={t} style={{ color: 'var(--err)' }}>{loc ? `Phép ${t}: ${testName(t)}` : 'Ngoài giới hạn'}</div>)}
         </div>
       )}
@@ -375,6 +397,96 @@ function FreezeDialog({ r, planId, itemId, tests, fmtV, testName, onClose, onDon
             </tr>
           ))}</tbody>
         </table>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Điểm bất thường ghi nhận lúc lưu kết quả (284): chưa xử lý / đã xử lý; thống kê nhóm nguyên nhân của các điểm đã xử lý. */
+function SignalCard({ list, status, setStatus, planCode, onOpen, onPick }: { list: SignalList | null; status: string; setStatus: (s: 'open' | 'closed' | '') => void;
+  planCode: string | null; onOpen: (id: number) => void; onPick: (x: Signal) => void }) {
+  const rows = list?.rows ?? [];
+  const groups = Object.entries(rows.filter((x) => x.status === 'closed').reduce<Record<string, number>>((a, x) => { const k = x.cause_group_name ?? ''; a[k] = (a[k] ?? 0) + 1; return a; }, {}))
+    .sort((a, b) => b[1] - a[1]);
+  return (
+    <div className="card" style={{ marginTop: 10 }} data-testid="spc-signal-list">
+      <div className="card-title">
+        <span><AlertTriangle size={15} /> Điểm bất thường {planCode ? `của kế hoạch ${planCode}` : 'của mọi kế hoạch'}</span>
+        <span className="seg">
+          {([['open', 'Chưa xử lý'], ['closed', 'Đã xử lý'], ['', 'Tất cả']] as const).map(([k, t]) => <button key={k} className={status === k ? 'on' : ''} onClick={() => setStatus(k)}>{t}</button>)}
+        </span>
+      </div>
+      {groups.length > 0 && <div className="small muted" style={{ marginBottom: 6 }}>Nhóm nguyên nhân: {groups.map(([g, n]) => `${g} ${n}`).join(' · ')}</div>}
+      {rows.length === 0 ? <div className="chart-empty">Không có. Điểm bất thường được ghi nhận khi lưu kết quả kiểm vi phạm giới hạn kiểm soát đã chốt.</div> : (
+        <div style={{ maxHeight: 320, overflow: 'auto' }}>
+          <table className="mini-table">
+            <thead><tr><th>Ngày</th><th>Kế hoạch</th><th>Chỉ tiêu</th><th>Mặt hàng</th><th>Phiếu kiểm</th><th>Dấu hiệu</th><th>Nguyên nhân</th><th>Tình trạng</th></tr></thead>
+            <tbody>{rows.map((x) => (
+              <tr key={x.id}>
+                <td>{fmtDate(x.subgroup_date)}</td>
+                <td><button type="button" className="link-btn" title="Xem biểu đồ" onClick={() => onPick(x)}>{x.plan_code}</button></td>
+                <td>{x.criterion || 'Tỷ lệ không phù hợp (p)'}</td>
+                <td>{x.item_code}</td>
+                <td><button type="button" className="link-btn" onClick={() => drillTo(x.doc === 'inspection' ? 'inventory/quality' : 'inventory/quality-checks', { open: x.doc_id })}>{x.doc_no}</button></td>
+                <td className="small">{[...x.tests.map((t) => `Phép ${t}`), ...(x.disp_out ? ['độ phân tán'] : [])].join(', ')}</td>
+                <td className="small">{x.cause_group_name ? `${x.cause_group_name}: ${x.cause ?? ''}` : x.cause ?? ''}{x.ncr_no ? ` · ${x.ncr_no}` : ''}</td>
+                <td><button type="button" className="link-btn" onClick={() => onOpen(x.id)} data-testid={`spc-sig-row-${x.doc_no}`}>
+                  {x.status === 'closed' ? <span className="badge badge-ok"><CheckCircle2 size={11} /> Đã xử lý</span> : <span className="badge badge-err"><AlertTriangle size={11} /> Chưa xử lý</span>}</button></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Ghi nguyên nhân, hành động khắc phục của một điểm bất thường; gắn phiếu không phù hợp lập từ chính phiếu kiểm đó; đóng / mở lại. */
+function SignalDialog({ id, groups, row, onClose, onDone }: { id: number; groups: { code: string; name: string }[]; row: Signal | undefined; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState({ cause_group: row?.cause_group ?? '', cause: row?.cause ?? '', action: row?.action ?? '', ncr_id: row?.ncr_id ?? null as number | null });
+  const [ncrs, setNcrs] = useState<{ id: number; ncr_no: string; title: string; status: string }[]>([]);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const canEdit = can('qc.edit');
+  useEffect(() => { get<typeof ncrs>(`/qc/spc/signals/${id}/ncrs`).then(setNcrs, () => setNcrs([])); }, [id]);
+  async function save(close: boolean) {
+    setBusy(true); setErr('');
+    try {
+      await put(`/qc/spc/signals/${id}`, { cause_group: f.cause_group || null, cause: f.cause || null, action: f.action || null, ncr_id: f.ncr_id, close });
+      toast(close ? 'Đã đóng điểm bất thường' : 'Đã lưu');
+      onDone();
+    } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
+  }
+  const closed = row?.status === 'closed';
+  return (
+    <Dialog title={`Điểm bất thường — ${row ? `${row.doc_no}, ${row.criterion || 'tỷ lệ không phù hợp'}` : ''}`} onClose={onClose} width={640}
+      footer={<>
+        {canEdit && row && <button className="btn" onClick={() => drillTo('inventory/ncr', { prefill: row.doc === 'inspection' ? { inspectionId: row.doc_id } : { checkId: row.doc_id } })}>
+          <FileWarning size={14} /> Lập phiếu không phù hợp</button>}
+        <span className="grow" />
+        <button className="btn" onClick={onClose}>Huỷ</button>
+        {canEdit && <button className="btn" disabled={busy} onClick={() => save(false)} data-testid="spc-sig-save">{closed ? 'Mở lại' : 'Lưu'}</button>}
+        {canEdit && <button className="btn btn-primary" disabled={busy} onClick={() => save(true)} data-testid="spc-sig-close"><CheckCircle2 size={14} /> Đóng điểm</button>}
+      </>}>
+      {err && <div className="form-error" style={{ marginBottom: 8 }}>{err}</div>}
+      {row && <div className="small" style={{ marginBottom: 8 }}>
+        {fmtDate(row.subgroup_date)} · {row.plan_code} · {row.item_code} — {row.test_names.join('; ')}{row.disp_out ? (row.test_names.length ? '; ' : '') + 'độ phân tán ngoài giới hạn' : ''}
+        {closed && <div className="muted">Đóng bởi {row.closed_by_name ?? ''} lúc {fmtDate(row.closed_at)}</div>}
+      </div>}
+      <div className="form-grid">
+        <label className="fld span3"><span>Nhóm nguyên nhân<i className="req">*</i></span>
+          <select className="inp" value={f.cause_group} disabled={!canEdit} data-testid="spc-sig-group" onChange={(e) => setF({ ...f, cause_group: e.target.value })}>
+            <option value="">— chọn —</option>{groups.map((g) => <option key={g.code} value={g.code}>{g.name}</option>)}
+          </select></label>
+        <label className="fld span3"><span>Nguyên nhân<i className="req">*</i></span>
+          <textarea className="inp" rows={2} maxLength={1000} value={f.cause} disabled={!canEdit} data-testid="spc-sig-cause" onChange={(e) => setF({ ...f, cause: e.target.value })} /></label>
+        <label className="fld span3"><span>Hành động khắc phục<i className="req">*</i></span>
+          <textarea className="inp" rows={2} maxLength={1000} value={f.action} disabled={!canEdit} data-testid="spc-sig-action" onChange={(e) => setF({ ...f, action: e.target.value })} /></label>
+        <label className="fld span3"><span>Phiếu không phù hợp</span>
+          <select className="inp" value={f.ncr_id ?? ''} disabled={!canEdit} data-testid="spc-sig-ncr" onChange={(e) => setF({ ...f, ncr_id: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">{ncrs.length ? '— không gắn —' : 'Chưa có phiếu lập từ phiếu kiểm này'}</option>
+            {ncrs.map((n) => <option key={n.id} value={n.id}>{n.ncr_no} — {n.title}</option>)}
+          </select></label>
       </div>
     </Dialog>
   );

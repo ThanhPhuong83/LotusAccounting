@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 17/12/2026 — Điểm bất thường trên biểu đồ kiểm soát (284)
+- Căn cứ: hệ thống quản lý chất lượng phổ biến — mẫu vượt giới hạn hành động của biểu đồ kiểm soát khi ghi kết quả thì lập bản ghi khuyết tật / thông báo chất lượng; phần mềm SPC thời gian thực báo động khi phép kiểm vi phạm và yêu cầu ghi nguyên nhân đặc biệt, hành động khắc phục, phân tích Pareto theo nguyên nhân. Nhóm nguyên nhân theo 6M của biểu đồ nhân quả. Giữ cách xét đạt theo giới hạn yêu cầu (không loại mẫu vì vượt giới hạn kiểm soát).
+- CSDL: `284_qc_spc_signals.sql` — `qc_spc_signals` (một dòng / phiếu kiểm / chỉ tiêu; phép kiểm vi phạm, bộ giới hạn, nhóm nguyên nhân, nguyên nhân, hành động, phiếu không phù hợp, đóng); mặc định `qc_spc_limits.tests` = 1, 2, 5, 6.
+- `SpcSignals.EvaluateAsync` gọi khi lưu kết quả phiếu kiểm nhập kho và phiếu kiểm công đoạn / giao hàng: nhóm con có bộ giới hạn chốt tại ngày kiểm (bộ riêng của mặt hàng nếu có, không thì bộ chung) được xét theo phép kiểm của bộ đó (`SpcEndpoints.ChartAsync`); vi phạm thì lập / cập nhật (giữ tình trạng đã đóng), hết vi phạm thì xoá; trả `spc_signals` để web cảnh báo. Xoá bộ giới hạn xoá điểm đang mở của bộ; lập lại chỉ tiêu phiếu kiểm nhập xoá điểm của phiếu.
+- API `GET /qc/spc/signals`, `GET /qc/spc/signals/{id}/ncrs`, `PUT /qc/spc/signals/{id}` (đóng phải đủ nhóm nguyên nhân, nguyên nhân, hành động; phiếu không phù hợp phải lập từ chính phiếu kiểm). Việc cần làm `spc-open` (cũng lên chuông thông báo).
+- Web: màn Biểu đồ kiểm soát thêm bảng Điểm bất thường (mọi kế hoạch / kế hoạch đang chọn, lọc tình trạng, thống kê nhóm nguyên nhân), cột Xử lý, tooltip ghi nguyên nhân, hộp ghi nguyên nhân / lập phiếu không phù hợp / đóng / mở lại; phiếu kiểm cảnh báo khi lưu. Hướng dẫn inventory/spc, inventory/quality.
+- Kiểm thử: t337 thêm 20 bước (báo khi lưu, không báo khi chưa chốt, tự xoá khi sửa số, việc cần làm, gắn phiếu không phù hợp, đóng, giữ tình trạng khi lưu lại, xoá bộ giới hạn); ui/erp-347 19/19; .NET 1.936 bài; hồi quy t205, t319, t330, t335, t336; guides-check 379/379.
+
 ## 17/12/2026 — Biểu đồ kiểm soát: phép kiểm bật sẵn 1, 2, 5, 6
 - Người dùng chọn: chưa chốt giới hạn (và khi chốt không gửi bộ phép kiểm) thì áp phép 1, 2, 5, 6 (`Spc.DefaultTests`). Đã chốt thì dùng bộ của lần chốt gần nhất như trước. Mặc định `qc_spc_limits.tests` trong CSDL không dùng tới (API luôn ghi).
 - Kiểm thử: SpcTests 12 bài; t337 thêm kiểm mặc định; guides-check.

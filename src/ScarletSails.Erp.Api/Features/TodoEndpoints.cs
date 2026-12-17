@@ -435,6 +435,13 @@ public static class TodoEndpoints
             if (r.Late > 0) items.Add(new("ncr-late", "warn", $"{r.Late} phiếu không phù hợp có việc quá hạn", "Nhắc người làm hoặc ghi việc đã xong.", r.Late, null, "inventory/ncr"));
         });
 
+        // Điểm bất thường trên biểu đồ kiểm soát chưa ghi nguyên nhân, hành động khắc phục (284).
+        await Try("spc-signals", async () =>
+        {
+            var n = await conn.ExecuteScalarAsync<int>("select count(*)::int from qc_spc_signals where company_id = @companyId and status = 'open'", new { companyId });
+            if (n > 0) items.Add(new("spc-open", "warn", $"{n} điểm bất thường trên biểu đồ kiểm soát chưa xử lý", "Tìm nguyên nhân, ghi hành động khắc phục rồi đóng.", n, null, "inventory/spc"));
+        });
+
         // Thu hồi sản phẩm (159): hồ sơ đang mở còn khách chưa liên hệ / chưa thu hồi xong.
         await Try("lot-recalls", async () =>
         {

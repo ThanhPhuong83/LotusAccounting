@@ -9,7 +9,7 @@ import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can, moduleOn } from '../../lib/session';
 import { openVoucher } from '../cash/CashScreens';
 import { DefectTable, defectBody, useDefectReasons, type DefectLine } from '../costing/QualityParts';
-import { editOf, passOf, resultBody, ResultsTable, type QcResult, type ResultEdit } from './QcScreen';
+import { editOf, passOf, resultBody, ResultsTable, warnSpc, type QcResult, type ResultEdit } from './QcScreen';
 import { AqlBlock, type AqlFields } from './QcAql';
 import '../../styles/plan.css';
 
@@ -93,7 +93,7 @@ function CheckDialog({ id, onClose, onChanged }: { id: number; onClose: () => vo
   const failed = d ? d.results.filter((r) => passOf(r, edits[r.seq]) === false).length : 0;
   async function run(fn: () => Promise<unknown>, ok: string) { setBusy(true); setErr(''); try { await fn(); if (ok) toast(ok); await load(); onChanged(); return true; } catch (e) { setErr(errorText(e)); return false; } finally { setBusy(false); } }
   const saveResults = () => put(`/qc/checks/${id}/results`, { sample_qty: head.sample_qty, inspector: head.inspector || null, inspected_date: head.inspected_date, result_note: head.result_note || null, defectives,
-    results: d!.results.map((r) => resultBody(r, edits[r.seq])) });
+    results: d!.results.map((r) => resultBody(r, edits[r.seq])) }).then(warnSpc);
   const decide = () => run(async () => {
     if (can('qc.edit')) await saveResults();
     await post(`/qc/checks/${id}/decide`, { accepted, scrap: dec.scrap ?? 0, rework: dec.rework ?? 0, rejected: dec.rejected ?? 0, decided_date: dec.date, reason: dec.reason || null, defects: defectBody(defects) });

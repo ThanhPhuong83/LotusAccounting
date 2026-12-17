@@ -101,6 +101,7 @@ public static class QcStore
             order by (p.item_id is null), p.id limit 1
             """, new { companyId, itemId }, tx);
         await conn.ExecuteAsync("delete from qc_inspection_results where inspection_id = @inspectionId", new { inspectionId }, tx);
+        await conn.ExecuteAsync("delete from qc_spc_signals where inspection_id = @inspectionId", new { inspectionId }, tx);
         await conn.ExecuteAsync("update qc_inspections set plan_id = @planId where id = @inspectionId", new { planId, inspectionId }, tx);
         await QcSampling.ApplyAsync(conn, tx, "qc_inspections", inspectionId);
         if (planId is null) return;
