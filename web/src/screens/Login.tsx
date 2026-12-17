@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Building2, Fingerprint, KeyRound, LogIn, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Building2, Eye, EyeOff, Fingerprint, KeyRound, LockKeyhole, LogIn, Sailboat, ShieldCheck, UserRound } from 'lucide-react';
 import { ApiError, LOGOUT_REASON_KEY, errorText, get, post } from '../lib/api';
 import { setSession, type Company, type User } from '../lib/session';
 import { AppCredit, SupportLinks } from '../components/AppFooter';
@@ -38,6 +38,7 @@ export function Login() {
   const support = useSupport();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [forgotPassword, setForgotPassword] = useState(false);
   const [err, setErr] = useState('');
   // Lý do phiên trước kết thúc (bị thu hồi, đăng nhập nơi khác, không thao tác…) — hiện một lần.
@@ -93,6 +94,7 @@ export function Login() {
     setCode('');
     setInfo('');
     setErr(msg);
+    setShowPassword(false);
   }
 
   async function run(fn: () => Promise<void>) {
@@ -124,6 +126,7 @@ export function Login() {
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    setShowPassword(false);
     void run(async () => {
       await next(await post<Step>('/auth/login', {
         username, password, device_token: localStorage.getItem(deviceKey(username)),
@@ -257,19 +260,35 @@ export function Login() {
           <button type="button" className="btn btn-block" onClick={() => back()}><ArrowLeft size={16} /> Quay lại</button>
         </form>
       ) : (
-      <form className="login-card" onSubmit={submit}>
-        <h2>Đăng nhập</h2>
+      <form className="login-card login-account-card" onSubmit={submit} aria-labelledby="login-heading">
+        <div className="login-card-heading">
+          <span className="login-card-icon"><LogIn size={24} aria-hidden="true" /></span>
+          <h2 id="login-heading">Đăng nhập</h2>
+          <p>Sử dụng tài khoản Scarlet Sails ERP để tiếp tục.</p>
+        </div>
         {notice && <div className="check-strip warn" data-testid="login-notice">{notice}</div>}
-        <label className="fld">
-          <span>Tên đăng nhập</span>
-          <input className="inp" autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
-        </label>
-        <label className="fld">
-          <span>Mật khẩu</span>
-          <input className="inp" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </label>
+        <div className="fld login-account-field">
+          <label htmlFor="login-username">Tên đăng nhập</label>
+          <div className="login-input">
+            <UserRound className="login-input-icon" size={17} aria-hidden="true" />
+            <input className="inp" id="login-username" name="username" autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false}
+              value={username} onChange={(e) => setUsername(e.target.value)} />
+          </div>
+        </div>
+        <div className="fld login-account-field">
+          <label htmlFor="login-password">Mật khẩu</label>
+          <div className="login-input">
+            <LockKeyhole className="login-input-icon" size={17} aria-hidden="true" />
+            <input className="inp" id="login-password" name="password" type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <button type="button" className="login-password-visibility" aria-controls="login-password"
+              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} onClick={() => setShowPassword((visible) => !visible)}>
+              {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
         <button type="button" className="login-forgot" aria-haspopup="dialog" onClick={() => setForgotPassword(true)}>Quên mật khẩu?</button>
-        {err && <div className="form-error">{err}</div>}
+        {err && <div className="form-error" role="alert">{err}</div>}
         <button className="btn btn-primary btn-block" disabled={busy || ssoBusy || !username || !password}>
           <LogIn size={16} /> {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </button>
@@ -291,14 +310,12 @@ export function Login() {
         )}
       </form>
       )}
-      <div className="login-side">
-        <div className="brand login-brand">
-          <span className="brand-mark">S</span>
-          <span className="brand-text">Scarlet Sails <b>ERP</b></span>
-        </div>
-        <LoginFactory />
-        <div className="login-foot"><SupportLinks info={support} className="login-foot-item" showNote /><AppCredit /></div>
-      </div>
+      <header className="brand login-brand">
+        <span className="brand-mark"><Sailboat size={22} aria-hidden="true" /></span>
+        <span className="brand-text">Scarlet Sails <b>ERP</b></span>
+      </header>
+      <LoginFactory />
+      <footer className="login-foot"><AppCredit /><SupportLinks info={support} className="login-foot-item" showNote /></footer>
       {forgotPassword && <ForgotPasswordDialog username={username} support={support} onClose={() => setForgotPassword(false)} />}
     </div>
   );

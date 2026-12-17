@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 17/12/2026 — Phối cảnh nhà máy chuyển động và giao diện đăng nhập
+- Phối cảnh nhà máy trải ngang với hiệu ứng chuyển động nhẹ. Kéo để nghiêng ảnh, chọn sáu phân khu, tạm dừng hoặc về góc nhìn ban đầu.
+- Form đăng nhập có nút hiện, ẩn mật khẩu và hiện phía trên mô hình trên điện thoại. Mục Quên mật khẩu mở thông tin liên hệ hỗ trợ.
+
 ## 17/12/2026 — Kế hoạch sản xuất theo tuần, tháng
 - Màn **Kế hoạch sản xuất**: phần mềm điền số đề xuất từng kỳ từ đơn bán, dự báo, tồn kho; người lập sửa số và thấy ngay tồn cuối kỳ, giờ máy cần so với giờ có.
 - Chốt kế hoạch, sửa thành bản mới có lý do, giữ bản cũ. Bắt buộc người khác duyệt là tuỳ chọn, mặc định tắt.

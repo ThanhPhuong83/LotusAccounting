@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 17/12/2026 — Hoàn thiện trang đăng nhập và chuyển động phối cảnh
+- `LoginFactory` dùng lại phối cảnh WebP, áp hiệu ứng nghiêng cho ảnh và sáu điểm chọn cùng lúc. Có kéo, phím mũi tên, tạm dừng và đặt lại góc nhìn.
+- `Login` dùng form nổi phía phải trên màn hình rộng, form đặt trước mô hình trên điện thoại. Thêm hiện, ẩn mật khẩu và giữ mục liên hệ hỗ trợ.
+- Đã kiểm tra trên trình duyệt. Web build đạt và bộ kiểm thử .NET đạt 1.821 bài với thư mục build riêng để tránh xung đột với API đang chạy.
+
 ## 17/12/2026 — Kế hoạch sản xuất tổng thể (267)
 - CSDL: `267_production_plans.sql` — `production_plans`, `production_plan_versions`, `production_plan_lines`, view `production_plan_orders`; `plan_id` + `plan_period` ở `production_order_lines`, `mrp_planned_orders`; `company_settings.plan_approval`.
 - `Mrp.Run` nhận `MrpOptions`: số kế hoạch lấy đúng, khoảng ngày không tự đề xuất (thiếu thì dời ra sau khoảng, đánh dấu trễ), gộp kỳ riêng. Không truyền thì như cũ. `MrpEndpoints.InputsAsync` nạp số liệu dùng chung cho hoạch định và bảng kế hoạch.
