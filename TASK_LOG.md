@@ -9,6 +9,7 @@
 
 ## 17/12/2026 — Hoàn thiện trang đăng nhập và chuyển động phối cảnh
 - `LoginFactory` dùng lại phối cảnh WebP, áp hiệu ứng nghiêng cho ảnh và sáu điểm chọn cùng lúc. Có kéo, phím mũi tên, tạm dừng và đặt lại góc nhìn.
+- Chuyển cụm điều khiển và mô tả sang bên phải, ngay dưới form. Đã kiểm tra bố cục rộng, hẹp và nút Nhân sự, TypeScript đạt, .NET đạt 1.843 bài.
 - `Login` dùng form nổi phía phải trên màn hình rộng, form đặt trước mô hình trên điện thoại. Thêm hiện, ẩn mật khẩu và giữ mục liên hệ hỗ trợ.
 - Đã kiểm tra trên trình duyệt. Web build đạt và bộ kiểm thử .NET đạt 1.821 bài với thư mục build riêng để tránh xung đột với API đang chạy.
 

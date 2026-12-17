@@ -10,7 +10,7 @@
   min-height: 100svh;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--login-card-width);
-  grid-template-rows: auto auto minmax(375px, 1fr) auto auto;
+  grid-template-rows: auto minmax(82px, 1fr) auto auto minmax(16px, 1fr) auto;
   column-gap: 26px;
   padding-inline: var(--login-gutter);
   position: relative;
@@ -33,7 +33,7 @@
 }
 
 .login .login-card {
-  grid-area: 2 / 2 / 5 / 3; z-index: 2; width: 100%; margin: 22px 0 32px;
+  grid-area: 3 / 2; z-index: 2; width: 100%;
   gap: 16px; padding: clamp(25px, 2.75vw, 41px); border: 1px solid var(--border);
   border-radius: 24px; color: var(--text); background: var(--panel);
   box-shadow: 0 24px 54px #314d651a, 0 5px 15px #314d650b;
@@ -84,7 +84,7 @@
 .login-factory-heading p, .login-factory-detail p { margin: 0; color: var(--login-muted); line-height: 1.45; }
 .login-factory-heading p { font-size: clamp(13px, 1.2vw, 16px); }
 .login-factory-stage {
-  grid-area: 2 / 1 / 5 / -1; min-height: 0; position: relative; margin-inline: calc(-1 * var(--login-gutter));
+  grid-area: 2 / 1 / 6 / -1; min-height: 0; position: relative; margin-inline: calc(-1 * var(--login-gutter));
   perspective: 1200px; perspective-origin: 36% 51%; mix-blend-mode: multiply;
 }
 .login-factory-stage::before {
@@ -94,8 +94,8 @@
   mask-image: linear-gradient(transparent, #000 15%, #000 80%, transparent);
 }
 .login-factory-surface {
-  position: absolute; width: min(calc(100% - var(--login-card-width) - 92px), 1140px, 113svh);
-  aspect-ratio: 3 / 2; left: calc((100% - var(--login-card-width) - 92px) / 2 + 18px); top: 51%;
+  position: absolute; width: min(calc(100% - var(--login-card-width) - 2 * var(--login-gutter) - 34px), 1140px, 113svh);
+  aspect-ratio: 3 / 2; left: calc((100% - var(--login-card-width) - var(--login-gutter)) / 2); top: 51%;
   translate: -50% -50%; transform: rotateX(var(--factory-pitch)) rotateY(var(--factory-yaw)); transform-style: preserve-3d;
   cursor: grab; touch-action: pan-y; user-select: none;
 }
@@ -125,7 +125,7 @@
   outline: 2px solid #26374e; outline-offset: 3px;
 }
 .login-factory-surface:focus-visible { outline: 2px solid #26374e; outline-offset: -4px; }
-.login-factory-panel { grid-area: 4 / 1; z-index: 1; width: min(100%, 620px); padding-block: 0 17px; }
+.login-factory-panel { grid-area: 4 / 2; z-index: 1; min-width: 0; margin-top: 16px; }
 .login-factory-controls { width: fit-content; display: flex; align-items: center; gap: 5px; margin-bottom: 9px; color: var(--login-muted); }
 .login-factory-controls > svg { margin-inline: 4px 2px; }
 .login-factory-controls button, .login-factory-zones button {
@@ -145,7 +145,7 @@
 .login-factory-zones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
 .login-foot {
-  grid-area: 5 / 1 / 6 / -1; z-index: 1; display: flex; flex-wrap: wrap; gap: 7px 18px; align-items: center;
+  grid-area: 6 / 1 / 7 / -1; z-index: 1; display: flex; flex-wrap: wrap; gap: 7px 18px; align-items: center;
   padding: 16px 0 20px; border-top: 1px solid var(--login-line); color: var(--login-muted); font-size: 12px;
 }
 .login-foot .foot-credit { margin-right: auto; }
@@ -162,6 +162,6 @@
   .login-factory-heading { grid-area: auto; }
   .login-factory-stage { grid-area: auto; height: clamp(260px, 69vw, 500px); margin-top: 10px; perspective-origin: center; }
   .login-factory-surface { width: min(95%, 690px); left: 50%; }
-  .login-factory-panel { grid-area: auto; margin-top: 10px; }
+  .login-factory-panel { grid-area: auto; margin: 10px 0 17px; }
   .login-foot { grid-area: auto; }
 }
