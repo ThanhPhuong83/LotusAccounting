@@ -30,7 +30,8 @@
 - [ ] SPC, chưa làm: biểu đồ c / u (số khuyết tật), biểu đồ tỷ lệ hỏng từ báo cáo công đoạn; xét lại phiếu đã lưu khi chốt bộ giới hạn mới; giá trị chuẩn cho trước (giới hạn nhập tay); đo tại trạm theo số sản phẩm (mỗi N cái, cần bộ đếm máy) và khi thay dao ngoài khuôn; đọc thước đo điện tử qua cổng nối; đối chiếu nguyên văn TCVN 9945-2 (các phép kiểm, số nhóm con khuyến nghị).
 - [x] Đợt 4: nhân công, chi phí chung cố định trên mức bình thường (273).
 - [x] Công suất bình thường theo phân xưởng (vụ việc + trung tâm), từng tháng (gợi ý theo lịch trung tâm); TK 623 cố định vượt mức (286).
-- [ ] Chi phí vượt mức, chưa làm: phân bổ chi phí chung của phân xưởng chỉ cho lệnh có công đoạn tại phân xưởng đó (hiện vụ việc phân xưởng không chọn tính giá thành thì chia như chi phí chung cả đơn vị); nhật trình máy thi công để gợi ý 623 vượt mức.
+- [x] Phân xưởng tập hợp chi phí chung: trung tâm gắn vụ việc, chia chi phí phân xưởng theo giờ tại phân xưởng (287).
+- [ ] Chi phí vượt mức, chưa làm: nhật trình máy thi công để gợi ý 623 vượt mức; phân bổ chi phí phân xưởng khi tính giá thành giản đơn (hiện chỉ cách theo vụ việc).
 - [ ] Nhiều nhà máy, chưa làm: khả năng đáp ứng đơn bán; in phiếu xuất kho kiêm vận chuyển nội bộ cho cả lệnh điều chuyển (in từng phiếu chuyển kho).
 - [x] MES đợt 1: màn hình tại trạm, dừng máy, andon, ca, OEE (274), theo [đề xuất](docs/DE_XUAT_MES.md) duyệt 17/12.
 - [x] MES đợt 1, việc còn lại: đã xong hoặc đã đối chiếu không làm (280) — sửa giờ: đúng cách các hệ thống làm; chia giờ đều: không hệ thống nào có; TV so ca: có chỉ tiêu ca; lệnh bảo trì từ lần dừng: người dùng bấm; quét thẻ bằng camera: có.

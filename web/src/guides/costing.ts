@@ -46,6 +46,7 @@ Tính giá thành sản phẩm của một tháng: gom chi phí 621, 622, 623, 6
 # Chọn phương pháp
 - Giản đơn (cả kỳ): toàn bộ chi phí của tháng là một giỏ, chia cho các thành phẩm.
 - Theo vụ việc: mỗi vụ việc (đơn hàng, công trình, hợp đồng) một giỏ. Chi phí có ghi vụ việc tính thẳng; chi phí không ghi vụ việc là chi phí chung, được phân bổ.
+- Chi phí ghi vụ việc chi phí chung của phân xưởng (gắn ở trung tâm công việc, [[costing/operations]]) chỉ chia cho các vụ việc có báo cáo công đoạn trong tháng tại các trung tâm của phân xưởng: TK 622 theo giờ công, TK khác theo giờ máy tại phân xưởng, không theo căn cứ chung đã chọn. Không vụ việc nào có giờ tại phân xưởng thì phần mềm báo lỗi.
 - Phân bước (bán thành phẩm): mỗi bước là một vụ việc, cần ít nhất 2 bước; giá thành bước trước chuyển sang bước sau, chỉ bước cuối nhập kho.
 - Chia giá thành theo hệ số: nhập Hệ số quy đổi từng sản phẩm. Theo định mức: chia theo Giá ĐM / SP; để trống thì lấy ở [[costing/standard-costs]].
 - Dở dang cuối kỳ: Nhập số tiền (theo kiểm kê), hoặc Theo NVL trực tiếp (nhập số lượng dở dang, phần mềm tính).
@@ -62,7 +63,7 @@ Ví dụ: lệnh định mức 100 kg thép, mức chấp nhận 5%, thực xu�
 1. Nhân công: khai Giờ công vượt giờ chuẩn còn coi là bình thường (%) ở [[sys/settings]]. Giờ chuẩn tính từ quy trình công nghệ và số đã báo ở [[costing/operations]]; giờ làm lại không có giờ chuẩn.
 2. Chi phí chung cố định: bấm Công suất bình thường trên thẻ, đánh dấu TK 627 cố định (khấu hao, thuê xưởng…) và TK 623 cố định nếu có máy thi công. Thêm dòng công suất, chọn Áp cho:
    - Cả đơn vị, hoặc Nhà máy (khi bật nhiều nhà máy): giờ thực tế là mọi báo cáo công đoạn của đơn vị / nhà máy.
-   - Phân xưởng: chọn vụ việc tập hợp chi phí chung của phân xưởng (TK 627 của phân xưởng ghi vụ việc này) và các trung tâm công việc thuộc phân xưởng; giờ thực tế là báo cáo công đoạn tại các trung tâm đó. Mỗi trung tâm thuộc một phân xưởng.
+   - Phân xưởng: chọn vụ việc tập hợp chi phí chung của phân xưởng (TK 627 của phân xưởng ghi vụ việc này). Không chọn trung tâm thì lấy các trung tâm đã gắn vụ việc này ở [[costing/operations]]; muốn khác thì chọn trung tâm. Giờ thực tế là báo cáo công đoạn tại các trung tâm đó. Mỗi trung tâm thuộc một phân xưởng.
    Ghi Giờ một tháng (giờ máy hoặc giờ công). Tháng có số ngày làm khác (Tết, nghỉ lễ, mùa vụ): bấm Khai từng tháng, ghi số riêng; bấm Gợi ý theo lịch trung tâm để lấy giờ năng lực theo ngày làm việc, ngày lễ, ngày ngoại lệ đã khai ở [[costing/operations]] (chưa trừ bảo trì — nên trừ thời gian bảo trì theo kế hoạch), rồi Lấy cả năm theo gợi ý và sửa. Tháng để trống dùng số chung.
 3. Thẻ nêu từng khoản 622, 627 / 623 cố định của tháng, căn cứ (phạm vi, giờ thực tế, công suất của tháng) và số tiền gợi ý. Chi phí ghi vụ việc của phân xưởng so với phân xưởng; ghi vụ việc chung của nhà máy so với nhà máy; còn lại so với cả đơn vị. TK 623 chỉ có gợi ý khi so với phân xưởng (giờ máy thi công chưa theo dõi trong phần mềm), không thì kế toán tự ghi số tiền theo nhật trình máy. Bấm Lấy theo gợi ý, sửa số nếu cần, ghi Lý do.
 4. Để trống số tiền thì cả khoản vào giá thành. Không khai gì thì giá thành tính như trước.
@@ -196,6 +197,7 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 # Khai lần đầu
 1. Thẻ Trung tâm công việc: bấm Thêm trung tâm. Nhập Mã, Tên, Số máy / người, Giờ mỗi ca, Số ca / ngày, Hiệu suất %, ngày làm việc trong tuần.
 2. Muốn tính giá định mức: nhập Đơn giá giờ công, Đơn giá giờ máy, Sản xuất chung / giờ máy.
+   Chi phí chung tập hợp theo phân xưởng: chọn Vụ việc chi phí chung (phân xưởng) — vụ việc riêng (không phải vụ việc của lệnh) mà kế toán ghi trên chi phí 627 của phân xưởng. Các trung tâm cùng vụ việc là một phân xưởng. Khi tính giá thành theo vụ việc, chi phí ghi vụ việc này chỉ chia cho đơn hàng có báo cáo công đoạn tại các trung tâm đó, theo giờ máy (giờ công với TK 622).
 3. Gắn máy (tài sản) vào trung tâm để giờ dừng máy bảo trì tự trừ năng lực. Ngày làm thêm, nghỉ riêng ghi ở bảng Ngày ngoại lệ (0 giờ là nghỉ).
 4. Thẻ Quy trình công nghệ: chọn Thành phẩm, bấm Khai quy trình, bấm Thêm công đoạn. Mỗi công đoạn có thứ tự, tên, trung tâm, Giờ chuẩn bị / lệnh, Giờ máy / sp, Số người, Số máy, Ngày chuyển.
 5. Đơn vị có nhiều nhà máy: chọn nhà máy ở ô Quy trình chung trước khi bấm Khai quy trình để khai riêng. Nhà máy không khai riêng thì dùng quy trình chung, với điều kiện các trung tâm trong đó thuộc nhà máy ấy.

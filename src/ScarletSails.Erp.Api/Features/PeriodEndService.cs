@@ -615,7 +615,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         var abnormal = await AbnormalCostStore.LinesAsync(conn, tx, companyId, input.Abnormal, entries.Costs, input.ExcessAccount);
         var net = entries.Costs.Concat(excess.Select(x => new CostEntry(x.Account, x.JobId, -x.Amount))).Concat(abnormal.Select(x => new CostEntry(x.Account, x.JobId, -x.Amount))).GroupBy(c => (c.Account, c.JobId)).Select(g => new CostEntry(g.Key.Account, g.Key.JobId, g.Sum(c => c.Amount))).ToList();
         var recovered = await RecoveredAsync(conn, tx, companyId, y, m, exclude);
-        var pools = PeriodEndRules.CostPools(net, entries.Wip, specs, byJob, basis, steps, hours, recovered, byJob ? await PlantStore.CostScopeAsync(conn, tx, companyId) : null);
+        var pools = PeriodEndRules.CostPools(net, entries.Wip, specs, byJob, basis, steps, hours, recovered, byJob ? await PlantStore.CostScopeAsync(conn, tx, companyId) : null,
+            byJob ? await ShopHoursAsync(conn, tx, companyId, y, m) : null);
         // Khoản mục (110): dở dang đầu kỳ theo tỷ lệ dở dang cuối kỳ của lần tính giá thành gần nhất trước tháng này.
         var prevClose = (await conn.QueryAsync<(int? JobId, string Element, decimal WipClose)>("""
             select job_id, element, wip_close from costing_elements
@@ -743,6 +744,24 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
     }
 
     private sealed record CostEntries2(List<CostEntry> Costs, List<CostEntry> Wip);
+
+    /// <summary>
+    /// Phân xưởng (287): vụ việc chi phí chung của trung tâm → giờ công, giờ máy báo cáo công đoạn trong tháng tại các trung tâm đó theo vụ việc của lệnh.
+    /// Có mọi vụ việc phân xưởng (kể cả tháng không có giờ) để chi phí của nó không bị chia như chi phí chung cả đơn vị.
+    /// </summary>
+    internal static async Task<Dictionary<int, IReadOnlyDictionary<int, (decimal Labor, decimal Machine)>>> ShopHoursAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int y, int m)
+    {
+        var from = new DateTime(y, m, 1);
+        var rows = (await conn.QueryAsync<(int Shop, int Job, decimal Labor, decimal Machine)>("""
+            select w.cost_job_id, o.job_id, sum(r.labor_hours), sum(r.machine_hours)
+            from production_operation_reports r join production_orders o on o.id = r.order_id join production_order_operations p on p.id = r.operation_id
+                 join work_centers w on w.id = p.work_center_id
+            where o.company_id = @companyId and w.cost_job_id is not null and o.job_id is not null and r.report_date between @from::date and @to::date
+            group by w.cost_job_id, o.job_id
+            """, new { companyId, from, to = from.AddMonths(1).AddDays(-1) }, tx)).ToLookup(x => x.Shop);
+        var shops = await conn.QueryAsync<int>("select distinct cost_job_id from work_centers where company_id = @companyId and cost_job_id is not null", new { companyId }, tx);
+        return shops.ToDictionary(s => s, s => (IReadOnlyDictionary<int, (decimal Labor, decimal Machine)>)rows[s].ToDictionary(x => x.Job, x => (x.Labor, x.Machine)));
+    }
 
     /// <summary>Số dư cuối tháng của TK chi phí sản xuất (621/622/623/627) và dở dang 154 theo vụ việc.</summary>
     private static async Task<CostEntries2> CostEntries(IDbConnection conn, IDbTransaction tx, int companyId, int y, int m, long[] exclude)

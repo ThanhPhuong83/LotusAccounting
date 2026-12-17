@@ -347,10 +347,12 @@ public static class PeriodEndRules
     /// <param name="recovered">Thu hồi phụ phẩm, phế liệu trong kỳ theo vụ việc (số dương): đã làm giảm số dư <paramref name="wip154"/> nên được cộng trả lại vào dở
     /// dang đầu kỳ và trừ vào chi phí NVL trong kỳ (266).</param>
     /// <param name="scope">Vụ việc chung của nhà máy → các vụ việc của nhà máy đó (270): chi phí chung ghi vào vụ việc chung chỉ phân bổ trong nhà máy.</param>
+    /// <param name="shops">Vụ việc chi phí chung của phân xưởng → giờ (công, máy) tại trung tâm của phân xưởng theo vụ việc (287): chi phí ghi vụ việc phân xưởng
+    /// (không chọn tính) chỉ phân bổ cho vụ việc có giờ tại phân xưởng, theo giờ công (TK 622) hoặc giờ máy (TK khác), không theo căn cứ chung.</param>
     public static List<CostPoolResult> CostPools(IReadOnlyList<CostEntry> costs, IReadOnlyList<CostEntry> wip154,
         IReadOnlyList<CostPoolSpec> pools, bool byJob, string basis = "direct", bool steps = false,
         IReadOnlyDictionary<int, (decimal Labor, decimal Machine)>? hours = null, IReadOnlyList<CostEntry>? recovered = null,
-        IReadOnlyDictionary<int, HashSet<int>>? scope = null)
+        IReadOnlyDictionary<int, HashSet<int>>? scope = null, IReadOnlyDictionary<int, IReadOnlyDictionary<int, (decimal Labor, decimal Machine)>>? shops = null)
     {
         if (steps && !byJob) throw new ErpException("Giá thành phân bước cần mỗi bước là một vụ việc.");
         if (steps && pools.Count < 2) throw new ErpException("Giá thành phân bước cần ít nhất hai bước.");
@@ -408,13 +410,18 @@ public static class PeriodEndRules
                 _ => costs.Where(c => c.JobId == j && (kind == "direct" || c.Account.StartsWith(kind, StringComparison.Ordinal))).Sum(c => c.Amount),
             }).ToArray();
             var common = costs.Where(c => c.Amount != 0 && (c.JobId is null || !jobs.Contains(c.JobId.Value))).OrderBy(c => c.Account, StringComparer.Ordinal).ToList();
-            foreach (var g in common.GroupBy(c => (Kind: KindOf(c.Account), Plant: Within(c.JobId) is null ? null : c.JobId)))
+            bool IsShop(int? job) => job is int k && shops is not null && shops.ContainsKey(k);
+            decimal[] ShopBasis(int shop, string account) => jobs.Select(j => shops![shop].TryGetValue(j, out var h) ? (account.StartsWith("622", StringComparison.Ordinal) ? h.Labor : h.Machine) : 0).ToArray();
+            foreach (var g in common.Where(c => IsShop(c.JobId)).GroupBy(c => (Shop: c.JobId!.Value, Labor: c.Account.StartsWith("622", StringComparison.Ordinal))))
+                if (ShopBasis(g.Key.Shop, g.Key.Labor ? "622" : "627").Sum() <= 0)
+                    throw new ErpException($"Có chi phí {FinancialReports.Fmt(g.Sum(c => c.Amount))} của một phân xưởng nhưng các vụ việc tính giá thành chưa có {(g.Key.Labor ? "giờ công" : "giờ máy")} báo cáo công đoạn trong tháng tại trung tâm của phân xưởng đó.");
+            foreach (var g in common.Where(c => !IsShop(c.JobId)).GroupBy(c => (Kind: KindOf(c.Account), Plant: Within(c.JobId) is null ? null : c.JobId)))
                 if (BasisOf(g.Key.Kind, Within(g.Key.Plant)).Sum() <= 0)
                     throw new ErpException($"Có chi phí chung {FinancialReports.Fmt(g.Sum(c => c.Amount))}{(g.Key.Plant is null ? "" : " của một nhà máy")} nhưng các vụ việc{(g.Key.Plant is null ? "" : " của nhà máy đó")} chưa có {BasisLabel(g.Key.Kind)} để làm căn cứ phân bổ"
                         + (g.Key.Kind.EndsWith("hours", StringComparison.Ordinal) ? " (báo cáo công đoạn trong tháng của lệnh sản xuất thuộc vụ việc)." : "."));
             foreach (var c in common)
             {
-                var basisOf = BasisOf(KindOf(c.Account), Within(c.JobId));
+                var basisOf = IsShop(c.JobId) ? ShopBasis(c.JobId!.Value, c.Account) : BasisOf(KindOf(c.Account), Within(c.JobId));
                 var basisTotal = basisOf.Sum();
                 var last = Array.FindLastIndex(basisOf, b => b > 0);
                 decimal used = 0;

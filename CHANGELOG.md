@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 17/12/2026 — Chi phí chung theo phân xưởng
+- Trung tâm công việc có ô **Vụ việc chi phí chung (phân xưởng)**; các trung tâm cùng vụ việc là một phân xưởng.
+- Tính giá thành theo vụ việc: chi phí ghi vụ việc của phân xưởng **chỉ chia cho đơn hàng có công đoạn làm tại phân xưởng**, theo giờ máy (nhân công theo giờ công) tại đó. Phân xưởng không có giờ trong tháng thì phần mềm báo, không chia bừa.
+- Công suất bình thường của phân xưởng tự lấy các trung tâm đã gắn.
+
 ## 17/12/2026 — Công suất bình thường theo phân xưởng, từng tháng
 - Khai công suất bình thường cho từng **phân xưởng** (vụ việc chi phí chung của phân xưởng + các trung tâm công việc), bên cạnh cả đơn vị và từng nhà máy. Giờ thực tế lấy từ báo cáo công đoạn tại các trung tâm đó.
 - Khai **công suất riêng từng tháng** (Tết, nghỉ lễ, mùa vụ); nút gợi ý theo lịch làm việc của trung tâm.

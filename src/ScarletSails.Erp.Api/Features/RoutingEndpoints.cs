@@ -8,7 +8,7 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record WorkCenterExceptionInput(DateTime Day, decimal Hours, string? Note);
 public sealed record WorkCenterInput(string? Code, string? Name, int Units, decimal HoursPerShift, int Shifts, decimal Efficiency, string? WorkDays, int QueueDays,
-    decimal LaborRate, decimal MachineRate, decimal OverheadRate, string? Note, bool IsActive, List<int>? AssetIds, List<WorkCenterExceptionInput>? Exceptions);
+    decimal LaborRate, decimal MachineRate, decimal OverheadRate, string? Note, bool IsActive, List<int>? AssetIds, List<WorkCenterExceptionInput>? Exceptions, int? CostJobId = null);
 /// <summary>Trung tâm làm thay của công đoạn (269), giờ máy riêng.</summary>
 public sealed record RoutingAltInput(int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew = 1, int Machines = 1);
 public sealed record RoutingOpInput(int Seq, string? Name, int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew, int Machines, int MoveDays,
@@ -63,6 +63,7 @@ public static class RoutingEndpoints
     private const string WcSelect = """
         select w.id, w.code, w.name, w.units, w.hours_per_shift, w.shifts, w.efficiency, w.work_days, w.queue_days, w.labor_rate, w.machine_rate,
                w.overhead_rate, w.note, w.is_active, w.plant_id, (select pl.code from plants pl where pl.id = w.plant_id) as plant_code,
+               w.cost_job_id, (select j.code from jobs j where j.id = w.cost_job_id) as cost_job_code,
                round(w.units * w.hours_per_shift * w.shifts * w.efficiency / 100, 2) as daily_hours,
                (select string_agg(f.code, ', ' order by f.code) from work_center_assets a join fixed_assets f on f.id = a.asset_id where a.work_center_id = w.id) as assets,
                (select count(*) from routing_operations r where r.work_center_id = w.id)::int as routing_count
@@ -198,19 +199,27 @@ public static class RoutingEndpoints
         foreach (var x in ex)
             if (x.Hours < 0 || x.Hours > 24m * i.Units || decimal.Round(x.Hours, 2) != x.Hours)
                 throw new ErpException($"Ngày {x.Day:dd'/'MM'/'yyyy}: giờ năng lực từ 0 đến {24 * i.Units} (24 giờ × số máy).");
+        // Phân xưởng (287): vụ việc tập hợp chi phí chung của trung tâm.
+        if (i.CostJobId is int cj)
+        {
+            if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from jobs where id = @cj and company_id = @companyId)", new { cj, companyId }, tx))
+                throw new ErpException("Vụ việc chi phí chung không thuộc đơn vị.");
+            if (await conn.ExecuteScalarAsync<string?>("select code from production_orders where job_id = @cj and company_id = @companyId limit 1", new { cj, companyId }, tx) is { } po)
+                throw new ErpException($"Vụ việc này là vụ việc của lệnh sản xuất {po} — chọn vụ việc riêng để tập hợp chi phí chung của phân xưởng.");
+        }
         var p = new { companyId, code, name, i.Units, hps = i.HoursPerShift, i.Shifts, eff = i.Efficiency, workDays, q = i.QueueDays, lr = i.LaborRate,
-            mr = i.MachineRate, or = i.OverheadRate, note, active = i.IsActive, id };
+            mr = i.MachineRate, or = i.OverheadRate, note, active = i.IsActive, id, i.CostJobId };
         var wid = id ?? 0;
         if (id is null)
             wid = await conn.ExecuteScalarAsync<int>("""
                 insert into work_centers(company_id, code, name, units, hours_per_shift, shifts, efficiency, work_days, queue_days, labor_rate, machine_rate,
-                    overhead_rate, note, is_active)
-                values (@companyId, @code, @name, @Units, @hps, @Shifts, @eff, @workDays, @q, @lr, @mr, @or, @note, @active) returning id
+                    overhead_rate, note, is_active, cost_job_id)
+                values (@companyId, @code, @name, @Units, @hps, @Shifts, @eff, @workDays, @q, @lr, @mr, @or, @note, @active, @CostJobId) returning id
                 """, p, tx);
         else
             await conn.ExecuteAsync("""
                 update work_centers set code = @code, name = @name, units = @Units, hours_per_shift = @hps, shifts = @Shifts, efficiency = @eff, work_days = @workDays,
-                    queue_days = @q, labor_rate = @lr, machine_rate = @mr, overhead_rate = @or, note = @note, is_active = @active
+                    queue_days = @q, labor_rate = @lr, machine_rate = @mr, overhead_rate = @or, note = @note, is_active = @active, cost_job_id = @CostJobId
                 where id = @id
                 """, p, tx);
         await conn.ExecuteAsync("delete from work_center_assets where work_center_id = @wid", new { wid }, tx);

@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 17/12/2026 — Phân xưởng tập hợp chi phí chung (287)
+- Căn cứ: TK 627 tập hợp theo phân xưởng rồi phân bổ cho đối tượng (TT 99/2025 giữ bản chất TK 627 như TT 200); hệ thống ERP phổ biến gắn mỗi trung tâm công việc với một trung tâm chi phí (một trung tâm chi phí phục vụ nhiều trung tâm công việc), chi phí vào lệnh theo số giờ hoạt động xác nhận tại công đoạn.
+- CSDL: `287_work_center_cost_job.sql` — `work_centers.cost_job_id`.
+- Trung tâm công việc: ô vụ việc chi phí chung (không được là vụ việc của lệnh sản xuất). `PeriodEndService.ShopHoursAsync`: giờ công / máy tháng tại trung tâm của từng phân xưởng theo vụ việc của lệnh; `PeriodEndRules.CostPools(shops:)`: chi phí ghi vụ việc phân xưởng (không chọn tính) chia theo giờ tại phân xưởng (622 giờ công, còn lại giờ máy), không theo căn cứ chung; không có giờ → lỗi. Công suất phân xưởng (286) không chọn trung tâm thì lấy trung tâm gắn vụ việc (`derived_center_ids`).
+- Web: hộp trung tâm công việc có ô Vụ việc chi phí chung (phân xưởng), danh sách có cột; hộp công suất hiện trung tâm lấy theo vụ việc; sửa lưới hai cột khối máy gắn / ngày ngoại lệ bị bóp hẹp. Hướng dẫn costing/operations, costing/run.
+- Kiểm thử: PlantTests thêm 2 bài, .NET 1.944 bài; t340 (gắn vụ việc, chặn vụ việc của lệnh, phân bổ 6 : 2 giờ máy và 2 : 6 giờ công, đơn không qua phân xưởng không nhận, bút toán Có 6274 vụ việc PXH / Nợ 154 vụ việc đơn hàng, không có giờ → lỗi, bỏ gắn → chi phí chung cả đơn vị, công suất lấy trung tâm đã gắn); ui/erp-350; hồi quy t328, t331, t339, t336, t205, t209, t326, t327.
+
 ## 17/12/2026 — Công suất bình thường theo phân xưởng, từng tháng; TK 623 (286)
 - Căn cứ: VAS 02 đoạn 08 (chi phí sản xuất chung cố định phân bổ theo công suất bình thường của máy móc; thấp hơn thì phần không phân bổ ghi chi phí trong kỳ), TT 99/2025 (Nợ 632 / Có 627, 623 phần cố định vượt mức bình thường); TK 627 theo dõi chi tiết theo phân xưởng theo thông lệ. Hệ thống ERP phổ biến khai công suất theo trung tâm chi phí, loại hoạt động và từng kỳ, chỉ phần cố định tính theo công suất.
 - CSDL: `286_capacity_centers_months.sql` — `normal_capacities.job_id` (phân xưởng), `normal_capacity_centers`, `normal_capacity_months`; TK 623 nhận là chi phí cố định.

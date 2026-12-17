@@ -52,4 +52,25 @@ public class PlantTests
     public void Plant_overhead_without_a_basis_names_the_plant()
         => Assert.Contains("nhà máy", Assert.Throws<ErpException>(() => PeriodEndRules.CostPools([new("621", 1, 100), new("627", 91, 80), new("622", 2, 5)], [],
             [new(1, "manual", 0, 0, 1), new(2, "manual", 0, 0, 1)], true, "621", scope: new Dictionary<int, HashSet<int>> { [91] = [91, 2] })).Message);
+
+    [Fact]
+    public void Shop_overhead_goes_by_hours_at_the_shop()
+    {
+        // Phân xưởng (287): vụ việc 70 là chi phí chung của phân xưởng hàn; vụ việc 1 có 6 giờ máy, 2 giờ công tại phân xưởng, vụ việc 2 có 2 giờ máy, 6 giờ công,
+        // vụ việc 3 không qua phân xưởng. 627 theo giờ máy, 622 theo giờ công; 50 không vụ việc vẫn theo căn cứ chung (621).
+        var shops = new Dictionary<int, IReadOnlyDictionary<int, (decimal Labor, decimal Machine)>> { [70] = new Dictionary<int, (decimal, decimal)> { [1] = (2, 6), [2] = (6, 2) } };
+        var r = PeriodEndRules.CostPools([new("621", 1, 100), new("621", 2, 300), new("621", 3, 100), new("627", 70, 80), new("622", 70, 40), new("627", null, 50)], [],
+            [new(1, "manual", 0, 0, 1), new(2, "manual", 0, 0, 1), new(3, "manual", 0, 0, 1)], true, "621", shops: shops);
+        Assert.Equal([60m + 10m + 10m, 20m + 30m + 30m, 10m], r.Select(p => p.Shared));
+        Assert.Contains(r[0].Lines, l => l.Credit == "627" && l.Amount == 60m && l.CreditJobId == 70);
+    }
+
+    [Fact]
+    public void Shop_overhead_without_hours_is_an_error()
+    {
+        var shops = new Dictionary<int, IReadOnlyDictionary<int, (decimal Labor, decimal Machine)>> { [70] = new Dictionary<int, (decimal, decimal)> { [1] = (2, 0) } };
+        var ex = Assert.Throws<ErpException>(() => PeriodEndRules.CostPools([new("621", 1, 100), new("627", 70, 80)], [], [new(1, "manual", 0, 0, 1)], true, "621", shops: shops));
+        Assert.Contains("phân xưởng", ex.Message);
+        Assert.Contains("giờ máy", ex.Message);
+    }
 }

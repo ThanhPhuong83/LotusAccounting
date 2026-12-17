@@ -32,7 +32,7 @@ export type OpReport = {
 type WorkCenter = {
   id: number; code: string; name: string; units: number; hours_per_shift: number; shifts: number; efficiency: number; work_days: string; queue_days: number;
   labor_rate: number; machine_rate: number; overhead_rate: number; note: string | null; is_active: boolean; daily_hours: number; assets: string | null;
-  routing_count: number; plant_id?: number | null; plant_code?: string | null;
+  routing_count: number; plant_id?: number | null; plant_code?: string | null; cost_job_id?: number | null; cost_job_code?: string | null;
 };
 
 export const OP_STATE: Record<Op['state'], [string, string]> = {
@@ -479,6 +479,7 @@ function CentersTab() {
     { key: 'queue_days', title: 'Ngày chờ', type: 'number', width: 70 },
     { key: 'labor_rate', title: 'Đơn giá giờ công', type: 'money', width: 104 }, { key: 'machine_rate', title: 'Đơn giá giờ máy', type: 'money', width: 104 },
     { key: 'overhead_rate', title: 'SXC / giờ máy', type: 'money', width: 100 }, { key: 'assets', title: 'Máy (TSCĐ)', width: 160 },
+    { key: 'cost_job_code', title: 'Phân xưởng (vụ việc chi phí chung)', width: 150 },
     { key: 'is_active', title: 'Đang dùng', width: 74, value: (r) => (r.is_active ? '✓' : '') },
   ], [multi.enabled]);
   async function remove() {
@@ -510,7 +511,10 @@ function CenterDialog({ row, onClose, onDone }: { row: WorkCenter | null; onClos
     shifts: row?.shifts ?? 1 as number | null, efficiency: row?.efficiency ?? 100 as number | null, work_days: row?.work_days ?? '1111100',
     queue_days: row?.queue_days ?? 0 as number | null, labor_rate: row?.labor_rate ?? 0 as number | null, machine_rate: row?.machine_rate ?? 0 as number | null,
     overhead_rate: row?.overhead_rate ?? 0 as number | null, note: row?.note ?? '', is_active: row?.is_active ?? true,
+    cost_job_id: row?.cost_job_id ?? null as number | null,
   });
+  const jobs = useCatalog('jobs');
+  const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active || j.id === f.cost_job_id).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs, f.cost_job_id]);
   const [assets, setAssets] = useState<number[]>([]);
   const [ex, setEx] = useState<{ day: string | null; hours: number | null; note: string }[]>([]);
   const [all, setAll] = useState<AssetLite[]>([]);
@@ -559,10 +563,13 @@ function CenterDialog({ row, onClose, onDone }: { row: WorkCenter | null; onClos
         <label className="fld"><span>Đơn giá giờ công</span><MoneyInput value={f.labor_rate} decimals={2} onChange={(v) => setF({ ...f, labor_rate: v })} /></label>
         <label className="fld"><span>Đơn giá giờ máy</span><MoneyInput value={f.machine_rate} decimals={2} onChange={(v) => setF({ ...f, machine_rate: v })} /></label>
         <label className="fld"><span>Sản xuất chung / giờ máy</span><MoneyInput value={f.overhead_rate} decimals={2} onChange={(v) => setF({ ...f, overhead_rate: v })} /></label>
+        <label className="fld span2" title="Vụ việc tập hợp chi phí sản xuất chung (TK 627) của phân xưởng chứa trung tâm này. Nhiều trung tâm cùng vụ việc là một phân xưởng."><span>Vụ việc chi phí chung (phân xưởng)</span>
+          <Combo id="wc-cost-job" value={f.cost_job_id ? String(f.cost_job_id) : null} options={jobOpts} allowClear dropdownWidth={360} placeholder="Không — chi phí chung theo cả đơn vị"
+            onChange={(v) => setF({ ...f, cost_job_id: v ? Number(v) : null })} /></label>
         <label className="fld span2"><span>Ghi chú</span><input className="inp" value={f.note} maxLength={500} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
         <label className="chk"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Đang dùng</label>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12, marginTop: 10 }}>
         <div>
           <div className="muted small">Máy gắn trung tâm (giờ dừng máy của lệnh bảo trì trừ vào năng lực)</div>
           <div data-testid="wc-assets" style={{ margin: '4px 0' }}>{assets.map((id) => { const a = all.find((x) => x.id === id); return (

@@ -70,8 +70,8 @@ export function AbnormalCard({ info, rows, setRows, off, onSettings }: { info: A
 }
 
 type CapMonth = { year: number; month: number; hours: number };
-type CapRow = { plant_id: number | null; job_id: number | null; center_ids: number[]; basis: 'machine' | 'labor'; hours: number | null; note: string; months: CapMonth[]; scope: 'all' | 'plant' | 'shop' };
-type CenterOpt = { id: number; code: string; name: string; is_active: boolean };
+type CapRow = { plant_id: number | null; job_id: number | null; center_ids: number[]; derived?: number[]; basis: 'machine' | 'labor'; hours: number | null; note: string; months: CapMonth[]; scope: 'all' | 'plant' | 'shop' };
+type CenterOpt = { id: number; code: string; name: string; is_active: boolean; cost_job_id?: number | null };
 
 /** Khai TK chi phí cố định (627, 623) và công suất bình thường: cả đơn vị, nhà máy hoặc phân xưởng (vụ việc + trung tâm), số chung và số riêng từng tháng (286). */
 export function CapacityDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
@@ -85,8 +85,8 @@ export function CapacityDialog({ onClose, onDone }: { onClose: () => void; onDon
   const [err, setErr] = useState('');
   const canEdit = can('sys.admin');
   useEffect(() => {
-    get<{ fixed_accounts: string[]; capacities: { plant_id: number | null; job_id: number | null; center_ids: number[]; basis: 'machine' | 'labor'; hours: number; note: string | null; months: CapMonth[] }[] }>('/costing/capacity')
-      .then((r) => { setFixed(r.fixed_accounts); setCaps(r.capacities.map((c) => ({ ...c, hours: Number(c.hours), note: c.note ?? '', months: c.months.map((m) => ({ ...m, hours: Number(m.hours) })),
+    get<{ fixed_accounts: string[]; capacities: { plant_id: number | null; job_id: number | null; center_ids: number[]; derived_center_ids: number[]; basis: 'machine' | 'labor'; hours: number; note: string | null; months: CapMonth[] }[] }>('/costing/capacity')
+      .then((r) => { setFixed(r.fixed_accounts); setCaps(r.capacities.map(({ derived_center_ids, ...c }) => ({ ...c, derived: derived_center_ids, hours: Number(c.hours), note: c.note ?? '', months: c.months.map((m) => ({ ...m, hours: Number(m.hours) })),
         scope: c.job_id ? 'shop' : c.plant_id ? 'plant' : 'all' }))); }, (e) => setErr(errorText(e)));
     get<CenterOpt[]>('/work-centers').then(setCenters, () => undefined);
   }, []);
@@ -116,6 +116,7 @@ export function CapacityDialog({ onClose, onDone }: { onClose: () => void; onDon
               <select className="inp" value={c.job_id ?? ''} disabled={!canEdit} data-testid={`cap-job-${k}`} onChange={(e) => set(k, { job_id: e.target.value ? Number(e.target.value) : null })} title="Vụ việc tập hợp chi phí chung của phân xưởng (TK 627 ghi vụ việc này)">
                 <option value="">Vụ việc chi phí chung của phân xưởng…</option>{jobs.filter((j) => j.is_active || j.id === c.job_id).map((j) => <option key={j.id} value={j.id}>{j.code} — {j.name}</option>)}</select>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }} data-testid={`cap-centers-${k}`}>
+                {c.center_ids.length === 0 && c.job_id && <span className="muted small" data-testid={`cap-derived-${k}`}>Theo trung tâm gắn vụ việc: {centers.filter((x) => x.cost_job_id === c.job_id).map((x) => x.code).join(', ') || 'chưa có'}</span>}
                 {c.center_ids.map((w) => <span key={w} className="chip-sm">{centers.find((x) => x.id === w)?.code ?? w}{canEdit && <button className="icon-btn" title="Bỏ trung tâm" onClick={() => set(k, { center_ids: c.center_ids.filter((x) => x !== w) })}>×</button>}</span>)}
                 {canEdit && <select className="inp" style={{ width: 150 }} value="" aria-label="Thêm trung tâm" data-testid={`cap-center-add-${k}`} onChange={(e) => e.target.value && set(k, { center_ids: [...c.center_ids, Number(e.target.value)] })}>
                   <option value="">+ trung tâm</option>{centers.filter((x) => x.is_active && !c.center_ids.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{x.code} {x.name}</option>)}</select>}
@@ -148,7 +149,7 @@ function MonthsDialog({ row, canEdit, centers, onClose, onSave }: { row: CapRow;
   const setVal = (m: number, v: number | null) => setAll([...all.filter((x) => !(x.year === year && x.month === m)), ...(v ? [{ year, month: m, hours: v }] : [])]);
   async function suggest() {
     try {
-      const r = await get<NonNullable<typeof cal>>('/costing/capacity/calendar', { year, plantId: row.scope === 'plant' ? row.plant_id ?? undefined : undefined, centerIds: row.scope === 'shop' ? row.center_ids.join(',') : undefined });
+      const r = await get<NonNullable<typeof cal>>('/costing/capacity/calendar', { year, plantId: row.scope === 'plant' ? row.plant_id ?? undefined : undefined, centerIds: row.scope === 'shop' ? (row.center_ids.length ? row.center_ids : centers.filter((x) => x.cost_job_id === row.job_id).map((x) => x.id)).join(',') : undefined });
       setCal(r); setErr('');
     } catch (e) { setErr(errorText(e)); }
   }
@@ -158,7 +159,7 @@ function MonthsDialog({ row, canEdit, centers, onClose, onSave }: { row: CapRow;
         <button className="btn" onClick={onClose}>Huỷ</button>{canEdit && <button className="btn btn-primary" onClick={() => onSave(all.sort((a, b) => a.year - b.year || a.month - b.month))} data-testid="capm-ok">Đồng ý</button>}</>}>
       <div className="toolbar" style={{ padding: 0, marginBottom: 8 }}>
         <button className="btn btn-sm" onClick={() => { setYear(year - 1); setCal(null); }}>‹</button><b>{year}</b><button className="btn btn-sm" onClick={() => { setYear(year + 1); setCal(null); }}>›</button>
-        <button className="btn btn-sm" onClick={() => void suggest()} data-testid="capm-suggest" disabled={row.scope === 'shop' && row.center_ids.length === 0}>Gợi ý theo lịch trung tâm</button>
+        <button className="btn btn-sm" onClick={() => void suggest()} data-testid="capm-suggest" disabled={row.scope === 'shop' && row.center_ids.length === 0 && !centers.some((x) => x.cost_job_id === row.job_id)}>Gợi ý theo lịch trung tâm</button>
         {cal && canEdit && <button className="btn btn-sm" data-testid="capm-apply" onClick={() => setAll([...all.filter((x) => x.year !== year), ...cal.months.filter((m) => m.hours > 0).map((m) => ({ year, month: m.month, hours: m.hours }))])}>Lấy cả năm theo gợi ý</button>}
       </div>
       {cal && <div className="small muted" style={{ marginBottom: 6 }}>Theo lịch năng lực của {cal.centers.length ? cal.centers.join(', ') : 'không trung tâm nào'}: số máy × giờ ca × số ca × hiệu suất trên ngày làm việc, ngày ngoại lệ thay giờ; chưa trừ dừng máy, bảo trì. Công suất bình thường nên trừ thời gian bảo trì theo kế hoạch.{row.basis === 'labor' ? ' Dòng này tính theo giờ công: lịch trung tâm là giờ máy / người, sửa lại nếu khác.' : ''}</div>}

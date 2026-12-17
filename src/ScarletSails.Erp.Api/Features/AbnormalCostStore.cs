@@ -46,6 +46,8 @@ public static class AbnormalCostStore
         public int Id { get; init; } public int? PlantId { get; init; } public int? JobId { get; init; } public string Basis { get; init; } = "machine"; public decimal Hours { get; init; }
         public string? Note { get; init; } public string? JobCode { get; init; }
         public List<int> Centers { get; set; } = [];
+        /// <summary>Trung tâm lấy theo vụ việc chi phí chung của trung tâm (không lưu ở dòng công suất).</summary>
+        public bool Derived { get; set; }
         public Dictionary<(int Year, int Month), decimal> Months { get; set; } = [];
     }
 
@@ -57,9 +59,13 @@ public static class AbnormalCostStore
         var ids = caps.Select(c => c.Id).ToArray();
         var centers = (await conn.QueryAsync<(int Cap, int Wc)>("select capacity_id, work_center_id from normal_capacity_centers where capacity_id = any(@ids)", new { ids }, tx)).ToLookup(x => x.Cap, x => x.Wc);
         var months = (await conn.QueryAsync<(int Cap, int Year, int Month, decimal Hours)>("select capacity_id, year, month, hours from normal_capacity_months where capacity_id = any(@ids)", new { ids }, tx)).ToLookup(x => x.Cap);
+        // Phân xưởng không chọn trung tâm: lấy các trung tâm gắn vụ việc chi phí chung này (287).
+        var byCostJob = (await conn.QueryAsync<(int Job, int Wc)>("select cost_job_id, id from work_centers where company_id = @companyId and cost_job_id is not null", new { companyId }, tx)).ToLookup(x => x.Job, x => x.Wc);
         foreach (var c in caps)
         {
             c.Centers = [.. centers[c.Id].Order()];
+            c.Derived = c.JobId is int dj && c.Centers.Count == 0;
+            if (c.Derived) c.Centers = [.. byCostJob[c.JobId!.Value].Order()];
             c.Months = months[c.Id].ToDictionary(x => (x.Year, x.Month), x => x.Hours);
         }
         return ((await conn.QueryAsync<string>("select account from overhead_fixed_accounts where company_id = @companyId order by account", new { companyId }, tx)).ToList(), caps);
@@ -158,7 +164,7 @@ public static class AbnormalCostStore
             await using var conn = await db.OpenAsync();
             var (f, caps) = await SettingsAsync(conn, null, ctx.CompanyId());
             return Results.Ok(new { fixed_accounts = f, capacities = caps.Select(x => new { plant_id = x.PlantId, job_id = x.JobId, job_code = x.JobCode, basis = x.Basis, hours = x.Hours, note = x.Note,
-                center_ids = x.Centers, months = x.Months.OrderBy(k => k.Key).Select(k => new { year = k.Key.Year, month = k.Key.Month, hours = k.Value }) }) });
+                center_ids = x.Derived ? [] : x.Centers, derived_center_ids = x.Derived ? x.Centers : [], months = x.Months.OrderBy(k => k.Key).Select(k => new { year = k.Key.Year, month = k.Key.Month, hours = k.Value }) }) });
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPut("", async (HttpContext ctx, Db db, CapacitySettingsBody i) =>
@@ -185,7 +191,8 @@ public static class AbnormalCostStore
                     if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from jobs where id = @jid and company_id = @companyId)", new { jid, companyId }, tx))
                         throw new ErpException("Vụ việc của phân xưởng không thuộc đơn vị.");
                     var wcs = (c.CenterIds ?? []).Distinct().ToArray();
-                    if (wcs.Length == 0) throw new ErpException("Phân xưởng phải chọn ít nhất một trung tâm công việc để lấy giờ thực tế.");
+                    if (wcs.Length == 0 && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from work_centers where company_id = @companyId and cost_job_id = @jid)", new { companyId, jid }, tx))
+                        throw new ErpException("Phân xưởng phải chọn trung tâm công việc, hoặc gắn vụ việc này làm Vụ việc chi phí chung ở các trung tâm (Công đoạn & năng lực, thẻ Trung tâm công việc).");
                     if (wcs.Length != await conn.ExecuteScalarAsync<int>("select count(*)::int from work_centers where company_id = @companyId and id = any(@wcs)", new { companyId, wcs }, tx))
                         throw new ErpException("Trung tâm công việc không thuộc đơn vị.");
                 }
