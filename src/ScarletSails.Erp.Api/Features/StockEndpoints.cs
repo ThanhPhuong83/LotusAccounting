@@ -340,24 +340,25 @@ public static class StockEndpoints
         var r = api.MapGroup("/reports").RequireAuthorization().CompanyScope();
 
         // Tồn kho từng mặt hàng × kho tại ngày (web xoay thành bảng mỗi kho một cột).
-        r.MapGet("/stock-by-warehouse", async (HttpContext ctx, Db db, DateTime? date, int? groupId) =>
+        // Nhiều nhà máy (270): lọc theo nhà máy (kho thuộc nhà máy), mỗi dòng kèm nhà máy của kho để gộp theo nhà máy.
+        r.MapGet("/stock-by-warehouse", async (HttpContext ctx, Db db, DateTime? date, int? groupId, int? plantId) =>
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
                 select x.item_id, i.code as item_code, i.name as item_name, i.unit, g.name as group_name, item_min_stock(i.id, null) as min_stock,
-                       max(x.wmin) as warehouse_min, x.warehouse_id, w.code as warehouse_code, w.name as warehouse_name, sum(x.q) as quantity, sum(x.v) as value
+                       max(x.wmin) as warehouse_min, x.warehouse_id, w.code as warehouse_code, w.name as warehouse_name, w.plant_id, pl.code as plant_code, sum(x.q) as quantity, sum(x.v) as value
                 from (
                     select item_id, warehouse_id, quantity as q, value as v, 0::numeric as wmin from item_openings where company_id = @companyId
                     union all
                     select item_id, warehouse_id, qty_in - qty_out, value_in - value_out, 0 from stock_entries where company_id = @companyId and posting_date <= @d::date
                     union all
                     select item_id, warehouse_id, 0, 0, min_stock from item_warehouse_levels where company_id = @companyId
-                ) x join items i on i.id = x.item_id join warehouses w on w.id = x.warehouse_id left join item_groups g on g.id = i.group_id
-                where (@groupId::int is null or i.group_id = @groupId)
-                group by x.item_id, i.id, g.name, x.warehouse_id, w.code, w.name
+                ) x join items i on i.id = x.item_id join warehouses w on w.id = x.warehouse_id left join item_groups g on g.id = i.group_id left join plants pl on pl.id = w.plant_id
+                where (@groupId::int is null or i.group_id = @groupId) and (@plantId::int is null or w.plant_id = @plantId)
+                group by x.item_id, i.id, g.name, x.warehouse_id, w.code, w.name, w.plant_id, pl.code
                 having sum(x.q) <> 0 or sum(x.v) <> 0 or max(x.wmin) > 0
                 order by i.code, w.code
-                """, new { companyId = ctx.CompanyId(), d = (date ?? DateTime.Today).Date, groupId }));
+                """, new { companyId = ctx.CompanyId(), d = (date ?? DateTime.Today).Date, groupId, plantId }));
         }).RequirePerm(Perm.ReportView);
 
         // Hàng chậm luân chuyển: còn tồn mà lâu chưa xuất (tính từ lần xuất gần nhất, chưa xuất lần nào thì từ lần nhập gần nhất / ngày bắt đầu).

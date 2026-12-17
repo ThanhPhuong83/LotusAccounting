@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 17/12/2026 — Tồn kho theo nhà máy
+- Màn Tồn kho theo kho lọc được theo nhà máy và gộp cột theo nhà máy (đơn vị dùng nhiều nhà máy).
+
 ## 17/12/2026 — Điều hành xưởng: thẻ nhân viên, giờ nghỉ, ngưỡng dừng theo sản phẩm, nhãn khuôn
 - Đơn vị chọn **đăng nhập ở trạm bằng mã nhân viên + PIN hoặc quét thẻ** (máy đọc thẻ hoặc camera); khai mã thẻ cho từng công nhân, nhập được từ Excel.
 - Ca làm việc khai **giờ nghỉ cụ thể**; OEE và chỉ tiêu ca trừ đúng giờ nghỉ.

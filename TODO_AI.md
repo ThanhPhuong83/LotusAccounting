@@ -9,7 +9,7 @@
 - [x] Kỹ thuật sản phẩm đợt 1: quản lý định mức (263), theo [đề xuất](docs/DE_XUAT_KY_THUAT_SAN_PHAM.md).
 - [x] Đợt 2: vật tư thay thế, hao hụt cố định mỗi lệnh (265).
 - [x] Đợt 3: phụ phẩm, phế liệu thu hồi; vật tư vượt mức bình thường (kế toán xác nhận) (266).
-- [ ] Nhân công, chi phí sản xuất chung vượt mức bình thường: chưa có.
+- [x] Nhân công, chi phí sản xuất chung vượt mức bình thường (273).
 - [x] Hoạch định vật tư tính phụ phẩm thu hồi là nguồn, lấy ngày theo lịch đã xếp (17/12).
 - [x] Định mức thực tế nộp hải quan: tuỳ chọn bật theo đơn vị (264).
 - [ ] Nếu đơn vị cần trọn bộ quyết toán hải quan: mẫu 25 (nhập, xuất, tồn vật tư nhập khẩu theo loại hình), mẫu 26 (sản phẩm). Cần thêm loại hình nhập khẩu trên chứng từ kho.
@@ -24,7 +24,7 @@
 - [ ] Chất lượng, chưa làm: kiểm theo lô lấy mẫu (bảng AQL), biểu đồ kiểm soát (SPC), hạ cấp sản phẩm sang mã khác; bút toán sản phẩm hỏng có người bồi thường (Nợ 1388, 334 / Có 154) còn lập bằng phiếu kế toán.
 - [x] Đợt 4: nhân công, chi phí chung cố định trên mức bình thường (273).
 - [ ] Chi phí vượt mức, chưa làm: công suất bình thường theo từng trung tâm (hiện cả đơn vị hoặc nhà máy), công suất khác nhau từng tháng (hiện một số cho mọi tháng); chi phí máy thi công 623 vượt mức.
-- [ ] Nhiều nhà máy, chưa làm: khả năng đáp ứng đơn bán, báo cáo tồn kho lọc theo nhà máy (hiện lọc theo kho); in phiếu xuất kho kiêm vận chuyển nội bộ cho cả lệnh điều chuyển (in từng phiếu chuyển kho).
+- [ ] Nhiều nhà máy, chưa làm: khả năng đáp ứng đơn bán; in phiếu xuất kho kiêm vận chuyển nội bộ cho cả lệnh điều chuyển (in từng phiếu chuyển kho).
 - [x] MES đợt 1: màn hình tại trạm, dừng máy, andon, ca, OEE (274), theo [đề xuất](docs/DE_XUAT_MES.md) duyệt 17/12.
 - [x] MES đợt 1, việc còn lại: đã xong hoặc đã đối chiếu không làm (280) — sửa giờ: đúng cách các hệ thống làm; chia giờ đều: không hệ thống nào có; TV so ca: có chỉ tiêu ca; lệnh bảo trì từ lần dừng: người dùng bấm; quét thẻ bằng camera: có.
 - [x] MES đợt 2: sản lượng công nhân sang HRM, khuôn, chỉ số máy tự động, truy xuất tại máy (275, 276).

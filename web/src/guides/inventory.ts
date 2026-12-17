@@ -1323,7 +1323,8 @@ Tồn kho từng mặt hàng tại một ngày, mỗi kho một cột số lư�
 # Các bước thực hiện
 1. Chọn Đến ngày (mặc định hôm nay) — tồn tính đến hết ngày này theo ngày hạch toán.
 2. Chọn nhóm hàng ở ô Mọi nhóm hàng nếu chỉ xem một nhóm.
-3. Bấm Xem. Màn tự chạy một lần khi mở.
+3. Đơn vị dùng nhiều nhà máy ([[costing/plants]]): chọn nhà máy để chỉ xem kho của nhà máy đó; đánh dấu Gộp theo nhà máy để mỗi nhà máy một cột (cộng các kho của nhà máy).
+4. Bấm Xem. Màn tự chạy một lần khi mở.
 
 # Các ô / cột chính
 - Mỗi kho một cột (mã kho), chỉ hiện kho có tồn, giá trị khác 0 hoặc có khai tồn tối thiểu; ô trống là kho đó không có hàng. Ô tô đỏ là dưới tồn tối thiểu của kho (khai ở [[inventory/items]]).

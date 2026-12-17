@@ -165,6 +165,8 @@ if step == "run":
 
     # ---- Kế hoạch sản xuất của một nhà máy
     pid = call("POST", "/production-plans", {"name": "KH NM2", "from": D(1), "to": D(28), "bucket": "week", "warehouse_id": None, "item_ids": [khung], "plant_id": n2})["id"]; g = call("GET", f"/production-plans/{pid}"); check(g["plant_id"] == n2 and [z["code"] for z in g["grid"]["centers"]] == ["HAN2"], "kế hoạch NM2: chỉ tải máy của NM2")
+    sb = call("GET", f"/reports/stock-by-warehouse?date={D(30)}&plantId={n2}"); allp = call("GET", f"/reports/stock-by-warehouse?date={D(30)}")
+    check(sb and all(r["plant_id"] == n2 for r in sb) and len(allp) > len(sb), "tồn kho theo kho: lọc theo nhà máy NM2")
     print("XONG")
 elif step == "clean":
     cid = st.get("cid")

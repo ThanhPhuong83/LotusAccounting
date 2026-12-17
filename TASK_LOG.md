@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 17/12/2026 — Tồn kho theo kho: lọc, gộp theo nhà máy
+- `/reports/stock-by-warehouse` nhận `plantId`, trả nhà máy của kho; màn Tồn kho theo kho có ô nhà máy và Gộp theo nhà máy (mỗi nhà máy một cột), như xem tồn theo cấp nhà máy → kho. Hướng dẫn inventory/by-warehouse.
+- Kiểm thử: t328 thêm kiểm lọc theo nhà máy; tsc; guides-check.
+
 ## 17/12/2026 — Điều hành xưởng: các việc còn lại theo cách các hệ thống đang dùng (280)
 - Tra tài liệu các hệ thống ERP, điều hành xưởng đang bán (nguồn trong chat). Kết luận: sửa giờ của lượt làm đã đúng (giờ từng người sửa có lý do; giờ máy xoá báo cáo rồi báo lại); không làm tuỳ chọn chia giờ đều (không hệ thống nào có, đều tính theo giờ vào / ra từng người); duyệt sản lượng giữ ở văn phòng.
 - CSDL: `280_shopfloor_practice.sql` — `shopfloor_shift_breaks` (giờ nghỉ có giờ cụ thể), `routing_operations.stop_seconds` (ngưỡng dừng theo sản phẩm), `shopfloor_workers.badge_no`, `company_settings.station_login` (mã + PIN hoặc quét thẻ).

@@ -8,6 +8,7 @@ import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
 import { can } from '../../lib/session';
 import { openTradeVoucher } from '../trade/tradeTypes';
+import { PlantFilter, usePlants } from '../../lib/plants';
 
 function GroupSelect({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
   const groups = useCatalog('item-groups');
@@ -402,18 +403,22 @@ export function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClos
 type SbwRow = {
   item_id: number; item_code: string; item_name: string; unit: string; group_name: string | null; min_stock: number; warehouse_min: number;
   warehouse_id: number; warehouse_code: string; warehouse_name: string; quantity: number; value: number;
+  plant_id: number | null; plant_code: string | null;
 };
 type Pivot = { item_id: number; item_code: string; item_name: string; unit: string; group_name: string | null; min_stock: number; total: number; value: number; [wh: string]: unknown };
 
 export function StockByWarehouseScreen() {
   const [date, setDate] = useState<string | null>(isoToday());
   const [groupId, setGroupId] = useState<number | null>(null);
+  const [plantId, setPlantId] = useState<number | null>(null);
+  const [byPlant, setByPlant] = useState(false);
+  const multi = usePlants().enabled;
   const [data, setData] = useState<SbwRow[]>([]);
   const [loading, setLoading] = useState(false);
   async function load() {
     setLoading(true);
     try {
-      setData(await get<SbwRow[]>('/reports/stock-by-warehouse', { date, groupId }));
+      setData(await get<SbwRow[]>('/reports/stock-by-warehouse', { date, groupId, plantId: plantId ?? undefined }));
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -424,19 +429,24 @@ export function StockByWarehouseScreen() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const whs = useMemo(() => [...new Map(data.map((r) => [r.warehouse_id, r])).values()].sort((a, b) => a.warehouse_code.localeCompare(b.warehouse_code)), [data]);
+  // Gộp theo nhà máy: mỗi nhà máy một cột (cộng các kho của nhà máy), như xem tồn theo cấp nhà máy → kho.
+  const plantMode = multi && byPlant;
+  const colKey = (r: SbwRow) => (plantMode ? r.plant_id ?? 0 : r.warehouse_id);
+  const whs = useMemo(() => [...new Map(data.map((r) => [colKey(r), { warehouse_id: colKey(r), warehouse_code: plantMode ? r.plant_code ?? '(chưa gắn)' : r.warehouse_code }])).values()]
+    .sort((a, b) => a.warehouse_code.localeCompare(b.warehouse_code)), [data, plantMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo<Pivot[]>(() => {
     const m = new Map<number, Pivot>();
     for (const r of data) {
       const p = m.get(r.item_id) ?? { item_id: r.item_id, item_code: r.item_code, item_name: r.item_name, unit: r.unit, group_name: r.group_name, min_stock: Number(r.min_stock), total: 0, value: 0 };
-      p[`w${r.warehouse_id}`] = Number(r.quantity);
-      p[`m${r.warehouse_id}`] = Number(r.warehouse_min);
+      const k = colKey(r);
+      p[`w${k}`] = Number(p[`w${k}`] ?? 0) + Number(r.quantity);
+      p[`m${k}`] = Number(p[`m${k}`] ?? 0) + Number(r.warehouse_min);
       p.total += Number(r.quantity);
       p.value += Number(r.value);
       m.set(r.item_id, p);
     }
     return [...m.values()];
-  }, [data]);
+  }, [data, plantMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const columns = useMemo<Column<Pivot>[]>(() => [
     { key: 'item_code', title: 'Mã hàng', width: 90 },
     { key: 'item_name', title: 'Tên hàng', width: 220 },
@@ -455,9 +465,11 @@ export function StockByWarehouseScreen() {
       <div className="toolbar">
         <label className="tb-field">Đến ngày <DateInput value={date} onChange={setDate} /></label>
         <GroupSelect value={groupId} onChange={setGroupId} />
+        <PlantFilter value={plantId} onChange={setPlantId} />
+        {multi && <label className="tb-field"><input type="checkbox" checked={byPlant} onChange={(e) => setByPlant(e.target.checked)} data-testid="sbw-by-plant" /> Gộp theo nhà máy</label>}
         <button className="btn btn-primary" onClick={load}><RefreshCw size={14} /> Xem</button>
         <span className="toolbar-sep" />
-        <span className="muted small">Mỗi kho một cột; tô đỏ khi dưới tồn tối thiểu của kho, của cả đơn vị.</span>
+        <span className="muted small">{plantMode ? 'Mỗi nhà máy một cột (cộng các kho của nhà máy);' : 'Mỗi kho một cột;'} tô đỏ khi dưới tồn tối thiểu của kho, của cả đơn vị.</span>
       </div>
       <div className="split-fill">
         <DataGrid rows={rows} columns={columns} rowKey={(r) => r.item_id} totalsOnTop loading={loading} storageKey="inventory/by-warehouse"
