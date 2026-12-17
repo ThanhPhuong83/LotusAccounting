@@ -9,7 +9,7 @@ namespace ScarletSails.Erp.Api.Features;
 /// <summary>Kế hoạch sản xuất chốt (267) — phần dùng chung: số chưa ra lệnh cho hoạch định vật tư, gắn lệnh sản xuất với ô kế hoạch, kiểm phần còn được ra lệnh.</summary>
 public static class ProductionPlanStore
 {
-    public sealed record PlanHead(int Id, string Name, DateTime From, DateTime To, string Bucket, int? WarehouseId);
+    public sealed record PlanHead(int Id, string Name, DateTime From, DateTime To, string Bucket, int? WarehouseId, int? PlantId);
 
     /// <summary>Kế hoạch đang dùng còn hiệu lực từ ngày tính: số chưa ra lệnh từng ô, khoảng ngày không tự đề xuất từng mặt hàng.</summary>
     public sealed class ActivePlans
@@ -18,6 +18,23 @@ public static class ProductionPlanStore
         public Dictionary<int, List<(DateTime From, DateTime To)>> Closed { get; } = [];
         public List<string> Warnings { get; } = [];
         public List<(PlanHead Plan, int ItemId)> Items { get; } = [];
+
+        /// <summary>Đổi mã mặt hàng sang khoá (mặt hàng, nhà máy) của lần hoạch định mọi nhà máy (270).</summary>
+        public ActivePlans ToKeys(Func<int, int?, int> key)
+        {
+            var r = new ActivePlans();
+            r.Warnings.AddRange(Warnings);
+            var plants = Items.ToLookup(x => x.Plan.Id, x => x.Plan.PlantId);
+            r.Cells.AddRange(Cells.Select(c => c with { ItemId = key(c.ItemId, plants[c.PlanId].First()) }));
+            foreach (var (p, item) in Items)
+            {
+                var k = key(item, p.PlantId);
+                r.Items.Add((p, k));
+                if (!r.Closed.TryGetValue(k, out var list)) r.Closed[k] = list = [];
+                list.Add((p.From, p.To));
+            }
+            return r;
+        }
 
         /// <summary>Nhu cầu vượt kế hoạch chốt: tồn dự kiến cuối kỳ âm (nêu kỳ thiếu đầu tiên của mỗi mặt hàng trong mỗi kế hoạch).</summary>
         public IEnumerable<string> Shortages(MrpResult result, IReadOnlyDictionary<int, MrpItem> items, DateTime start, DateTime end)
@@ -44,16 +61,16 @@ public static class ProductionPlanStore
     }
 
     /// <param name="wh">Hoạch định riêng kho: chỉ lấy kế hoạch lập cho kho đó; null = mọi kế hoạch.</param>
-    public static async Task<ActivePlans> ActiveAsync(IDbConnection conn, IDbTransaction? tx, int companyId, DateTime start, DateTime end, int[]? wh, int? except = null)
+    public static async Task<ActivePlans> ActiveAsync(IDbConnection conn, IDbTransaction? tx, int companyId, DateTime start, DateTime end, int[]? wh, int? except = null, int? plant = null)
     {
         var r = new ActivePlans();
         var plans = (await conn.QueryAsync<PlanHead>("""
-            select p.id as "Id", p.name as "Name", p.from_date::timestamp as "From", p.to_date::timestamp as "To", p.bucket as "Bucket", p.warehouse_id as "WarehouseId"
+            select p.id as "Id", p.name as "Name", p.from_date::timestamp as "From", p.to_date::timestamp as "To", p.bucket as "Bucket", p.warehouse_id as "WarehouseId", p.plant_id as "PlantId"
             from production_plans p
-            where p.company_id = @companyId and p.stopped_at is null and p.to_date >= @start::date and p.from_date <= @end::date and p.id <> coalesce(@except::int, 0)
+            where p.company_id = @companyId and (@plant::int is null or p.plant_id = @plant) and p.stopped_at is null and p.to_date >= @start::date and p.from_date <= @end::date and p.id <> coalesce(@except::int, 0)
               and exists(select 1 from production_plan_versions v where v.plan_id = p.id and v.status = 'active')
             order by p.from_date, p.id
-            """, new { companyId, start, end, except }, tx)).ToList();
+            """, new { companyId, start, end, except, plant }, tx)).ToList();
         if (wh is not null)
         {
             var all = plans.Where(p => p.WarehouseId is null).Select(p => $"\"{p.Name}\"").ToList();

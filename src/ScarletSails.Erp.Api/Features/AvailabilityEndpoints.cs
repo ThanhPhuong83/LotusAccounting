@@ -83,7 +83,7 @@ public static class AvailabilityEndpoints
 
         foreach (var s in await conn.QueryAsync<(int ItemId, DateTime Date, decimal In, decimal Out, string No, int Wh)>("""
                 select item_id, posting_date::timestamp, qty_in, qty_out, voucher_type || ' ' || voucher_no, warehouse_id from stock_entries
-                where company_id = @companyId and posting_date > @start::date and (@items::int[] is null or item_id = any(@items))
+                where company_id = @companyId and posting_date > @start::date and (@items::int[] is null or item_id = any(@items)) and not exists(select 1 from warehouses tw where tw.id = warehouse_id and tw.is_transit)
                 """, p))
         {
             if (s.In > 0) flows.Add((s.ItemId, new AtpFlow(s.Date, s.In, true, "IN", $"Nhập kho {s.No}", Warehouse: s.Wh)));
@@ -108,7 +108,7 @@ public static class AvailabilityEndpoints
                 select item_id, warehouse_id, quantity as q from item_openings where company_id = @companyId and (@items::int[] is null or item_id = any(@items))
                 union all
                 select item_id, warehouse_id, qty_in - qty_out from stock_entries where company_id = @companyId and posting_date <= @start::date
-                  and (@items::int[] is null or item_id = any(@items))
+                  and (@items::int[] is null or item_id = any(@items)) and not exists(select 1 from warehouses tw where tw.id = warehouse_id and tw.is_transit)
                 union all
                 select item_id, warehouse_id, -qty from qc_hold_moves where company_id = @companyId and d <= @start::date
                   and (@items::int[] is null or item_id = any(@items)) and (not @pendingOk or stage = 'rejected')

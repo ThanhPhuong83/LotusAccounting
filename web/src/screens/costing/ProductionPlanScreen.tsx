@@ -8,12 +8,13 @@ import { useCatalog } from '../../lib/catalog';
 import { drillTo } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney, isoMonthEnd, isoToday } from '../../lib/format';
 import { can, getSession } from '../../lib/session';
+import { usePlants } from '../../lib/plants';
 import '../../styles/plan.css';
 
 // ================================================================ Kế hoạch sản xuất tổng thể (267)
 
 type VStatus = 'draft' | 'pending' | 'active' | 'replaced';
-type PlanRow = { id: number; name: string; from_date: string; to_date: string; bucket: 'week' | 'month'; warehouse_code: string | null; active_no: number | null; draft_no: number | null; draft_status: VStatus | null;
+type PlanRow = { id: number; name: string; from_date: string; to_date: string; bucket: 'week' | 'month'; warehouse_code: string | null; plant_code: string | null; active_no: number | null; draft_no: number | null; draft_status: VStatus | null;
   status: 'stopped' | VStatus; items: number };
 type Cell = { quantity: number; ordered: number; completed: number; to_order: number; before: number | null; opening: number | null; demand: number | null; supply: number | null; ending: number | null };
 type Flow = { date: string; kind: string; source: string; demand: number; supply: number };
@@ -23,14 +24,14 @@ type Center = { id: number; code: string; name: string; cells: ({ capacity: numb
 type PlanOrder = { item_id: number; period: string; id: number; code: string; status: string; order_date: string; due_date: string | null; quantity: number; completed: number };
 type Grid = { calc_date: string; periods: { start: string; end: string; past: boolean }[]; items: Item[]; centers: Center[]; warnings: string[]; orders: PlanOrder[] };
 type Version = { id: number; version_no: number; status: VStatus; reason: string | null; reject_note: string | null; created_by: number | null; created_by_name: string | null; created_at: string; approved_by_name: string | null; approved_at: string | null };
-type Plan = { id: number; name: string; from_date: string; to_date: string; bucket: 'week' | 'month'; warehouse_id: number | null; stopped_at: string | null; stop_reason: string | null; approval: boolean; version_no: number; status: VStatus;
+type Plan = { id: number; name: string; from_date: string; to_date: string; bucket: 'week' | 'month'; warehouse_id: number | null; plant_id: number | null; stopped_at: string | null; stop_reason: string | null; approval: boolean; version_no: number; status: VStatus;
   versions: Version[]; grid: Grid };
 type Cand = { id: number; code: string; name: string; unit: string; demand: number; short_qty: number };
 type Tab = 'load' | 'detail' | 'progress' | 'versions';
 
 const VSTATUS: Record<VStatus | 'stopped', string> = { draft: 'Đang soạn', pending: 'Chờ duyệt', active: 'Đang dùng', replaced: 'Bản cũ', stopped: 'Ngừng dùng' };
 const BADGE: Record<VStatus | 'stopped', string> = { draft: 'badge', pending: 'badge badge-warn', active: 'badge badge-ok', replaced: 'badge', stopped: 'badge badge-err' };
-const KIND: Record<string, string> = { SO: 'Đơn bán', FC: 'Dự báo', MO: 'Lệnh sản xuất', OUT: 'Xuất kho', DEP: 'Vật tư cho kế hoạch, lệnh dự kiến', PO: 'Đơn mua', PR: 'Đề nghị mua', BY: 'Phụ phẩm lệnh sản xuất', BYP: 'Phụ phẩm lệnh dự kiến', WIP: 'Đã hoàn thành chưa nhập kho', SC: 'Gia công ngoài', IN: 'Nhập kho' };
+const KIND: Record<string, string> = { SO: 'Đơn bán', FC: 'Dự báo', MO: 'Lệnh sản xuất', OUT: 'Xuất kho', DEP: 'Vật tư cho kế hoạch, lệnh dự kiến', PO: 'Đơn mua', PR: 'Đề nghị mua', TR: 'Điều chuyển giữa nhà máy', BY: 'Phụ phẩm lệnh sản xuất', BYP: 'Phụ phẩm lệnh dự kiến', WIP: 'Đã hoàn thành chưa nhập kho', SC: 'Gia công ngoài', IN: 'Nhập kho' };
 const PART: Record<Part['kind'], string> = { plan: 'Kế hoạch này', other: 'Kế hoạch khác', mrp: 'Ngoài kế hoạch, phần mềm dự tính', order: 'Lệnh đang có' };
 const OSTATUS: Record<string, string> = { open: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
 const q = (v: number | null | undefined) => (v === null || v === undefined ? '' : fmtMoney(v, 3));
@@ -224,7 +225,7 @@ export function ProductionPlanScreen() {
       <div className="toolbar from-inv-bar">
         <select className="inp tb-select" style={{ maxWidth: 380 }} aria-label="Kế hoạch" value={plan?.id ?? ''} data-testid="pp-plan" onChange={async (e) => { const id = Number(e.target.value); if (await leave()) await open(id).catch(fail); }}>
           {list.plans.length === 0 && <option value="">Chưa có kế hoạch</option>}
-          {list.plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {dm(p.from_date)}–{fmtDate(p.to_date)}{p.warehouse_code ? ` · kho ${p.warehouse_code}` : ''} · {VSTATUS[p.status].toLowerCase()}</option>)}
+          {list.plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {dm(p.from_date)}–{fmtDate(p.to_date)}{p.plant_code ? ` · ${p.plant_code}` : ''}{p.warehouse_code ? ` · kho ${p.warehouse_code}` : ''} · {VSTATUS[p.status].toLowerCase()}</option>)}
         </select>
         <button className={'btn' + (plan ? '' : ' btn-primary')} disabled={!canEdit} onClick={async () => { if (await leave()) setDlg('new'); }} data-testid="pp-new"><Plus size={14} /> Lập kế hoạch</button>
         {plan && <>
@@ -348,7 +349,7 @@ export function ProductionPlanScreen() {
       {dlg === 'new' && <NewDialog last={list.plans[0]} warehouses={warehouses.filter((w) => w.is_active && !w.is_subcontract).map((w) => ({ value: String(w.id), code: w.code, label: w.name }))} onClose={() => setDlg(null)}
         onDone={async (id) => { setDlg(null); toast('Đã lập kế hoạch với số phần mềm đề xuất.'); try { await loadList(); await open(id); } catch (e) { fail(e); } }} />}
       {dlg === 'items' && plan && grid && <Dialog title="Mặt hàng trong kế hoạch" width={760} onClose={() => setDlg(null)}>
-        <ItemPicker to={day(plan.to_date)} warehouse={plan.warehouse_id} initial={grid.items.map((i) => i.item_id)} okText="Đồng ý" onOk={(ids) => void changeItems(ids)} onClose={() => setDlg(null)} /></Dialog>}
+        <ItemPicker to={day(plan.to_date)} warehouse={plan.warehouse_id} plant={plan.plant_id} initial={grid.items.map((i) => i.item_id)} okText="Đồng ý" onOk={(ids) => void changeItems(ids)} onClose={() => setDlg(null)} /></Dialog>}
       {dlg === 'orders' && plan && grid && <OrdersDialog plan={plan} rows={chosen.map((x) => ({ item: x.i, period: grid.periods[x.k], left: Number(x.c.to_order) }))} warehouses={warehouses.filter((w) => w.is_active && !w.is_subcontract).map((w) => ({ value: String(w.id), code: w.code, label: w.name }))}
         onClose={() => setDlg(null)} onDone={async (codes) => { setDlg(null); toast(`Đã lập ${codes.length} lệnh sản xuất: ${codes.join(', ')}.`); try { await open(plan.id); } catch (e) { fail(e); } }} />}
     </div>
@@ -357,7 +358,7 @@ export function ProductionPlanScreen() {
 
 // ---------------------------------------------------------------- chọn mặt hàng
 
-function ItemPicker({ to, warehouse, initial, okText, busy, onOk, onClose }: { to: string | null; warehouse: number | null; initial: number[] | null; okText: string; busy?: boolean; onOk: (ids: number[]) => void; onClose: () => void }) {
+function ItemPicker({ to, warehouse, plant, initial, okText, busy, onOk, onClose }: { to: string | null; warehouse: number | null; plant: number | null; initial: number[] | null; okText: string; busy?: boolean; onOk: (ids: number[]) => void; onClose: () => void }) {
   const [rows, setRows] = useState<Cand[] | null>(null);
   const [on, setOn] = useState<Set<number>>(new Set(initial ?? []));
   const [text, setText] = useState('');
@@ -365,14 +366,14 @@ function ItemPicker({ to, warehouse, initial, okText, busy, onOk, onClose }: { t
   useEffect(() => {
     if (!to) return;
     let live = true;
-    get<Cand[]>('/production-plans/candidates', { to, warehouseId: warehouse ?? undefined }).then((r) => {
+    get<Cand[]>('/production-plans/candidates', { to, warehouseId: warehouse ?? undefined, plantId: plant ?? undefined }).then((r) => {
       if (!live) return;
       setRows(r);
       // Lập mới: chọn sẵn mặt hàng đang có nhu cầu.
       if (!touched.current) setOn(new Set(r.filter((x) => Number(x.demand) > 0 || Number(x.short_qty) > 0).map((x) => x.id)));
     }, (e) => toast(errorText(e), 'error'));
     return () => { live = false; };
-  }, [to, warehouse]);
+  }, [to, warehouse, plant]);
   const t = text.trim().toLowerCase();
   const shown = (rows ?? []).filter((r) => !t || r.code.toLowerCase().includes(t) || r.name.toLowerCase().includes(t));
   const set = (ids: number[], v: boolean) => { touched.current = true; setOn((s) => { const n = new Set(s); ids.forEach((i) => (v ? n.add(i) : n.delete(i))); return n; }); };
@@ -404,14 +405,17 @@ function NewDialog({ last, warehouses, onClose, onDone }: { last?: PlanRow; ware
   const nextMonth = addDays(isoMonthEnd(today), 1);
   const range = (b: 'week' | 'month') => (b === 'week' ? { from: monday, to: addDays(monday, 27) } : { from: nextMonth, to: isoMonthEnd(addDays(nextMonth, 63)) });
   const first = last?.bucket ?? 'week';
-  const [f, setF] = useState({ name: '', bucket: first, ...range(first) as { from: string | null; to: string | null }, warehouse: null as string | null });
+  const [f, setF] = useState({ name: '', bucket: first, ...range(first) as { from: string | null; to: string | null }, warehouse: null as string | null, plant: null as number | null });
+  const multi = usePlants();
+  const home = f.plant ?? multi.plants.find((p) => p.is_default)?.id ?? null;
+  const mine = multi.plants.find((p) => p.id === home)?.warehouses.map((w) => String(w.id));
   const [busy, setBusy] = useState(false);
   async function go(ids: number[]) {
     if (!f.name.trim()) return toast('Nhập tên kế hoạch.', 'error');
     if (!f.from || !f.to) return toast('Nhập từ ngày, đến ngày.', 'error');
     setBusy(true);
     try {
-      const r = await post<{ id: number }>('/production-plans', { name: f.name, from: f.from, to: f.to, bucket: f.bucket, warehouse_id: f.warehouse ? Number(f.warehouse) : null, item_ids: ids });
+      const r = await post<{ id: number }>('/production-plans', { name: f.name, from: f.from, to: f.to, bucket: f.bucket, warehouse_id: f.warehouse ? Number(f.warehouse) : null, plant_id: home, item_ids: ids });
       onDone(r.id);
     } catch (e) { toast(errorText(e), 'error'); } finally { setBusy(false); }
   }
@@ -422,9 +426,10 @@ function NewDialog({ last, warehouses, onClose, onDone }: { last?: PlanRow; ware
         <label className="fld"><span>Chia theo</span><select className="inp" value={f.bucket} data-testid="pp-new-bucket" onChange={(e) => { const b = e.target.value as 'week' | 'month'; setF({ ...f, bucket: b, ...range(b) }); }}><option value="week">Tuần</option><option value="month">Tháng</option></select></label>
         <label className="fld"><span>Từ ngày</span><DateInput value={f.from} onChange={(v) => setF({ ...f, from: v })} /></label>
         <label className="fld"><span>Đến ngày</span><DateInput value={f.to} onChange={(v) => setF({ ...f, to: v })} /></label>
-        <label className="fld"><span>Kho</span><Combo value={f.warehouse} options={warehouses} placeholder="Mọi kho" allowClear onChange={(v) => setF({ ...f, warehouse: v })} /></label>
+        {multi.enabled && <label className="fld"><span>Nhà máy</span><select className="inp" value={home ?? ''} onChange={(e) => setF({ ...f, plant: Number(e.target.value), warehouse: null })} data-testid="plan-plant">{multi.plants.filter((p) => p.is_active).map((p) => <option key={p.id} value={p.id}>{p.code} – {p.name}</option>)}</select></label>}
+        <label className="fld"><span>Kho</span><Combo value={f.warehouse} options={mine ? warehouses.filter((w) => mine.includes(w.value)) : warehouses} placeholder="Mọi kho" allowClear onChange={(v) => setF({ ...f, warehouse: v })} /></label>
       </div>
-      <ItemPicker to={f.to} warehouse={f.warehouse ? Number(f.warehouse) : null} initial={null} okText="Lập kế hoạch" busy={busy} onOk={(ids) => void go(ids)} onClose={onClose} />
+      <ItemPicker to={f.to} warehouse={f.warehouse ? Number(f.warehouse) : null} plant={home} initial={null} okText="Lập kế hoạch" busy={busy} onOk={(ids) => void go(ids)} onClose={onClose} />
     </Dialog>
   );
 }

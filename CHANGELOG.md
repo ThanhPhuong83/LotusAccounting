@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 17/12/2026 — Nhiều nhà máy (tuỳ chọn, mặc định tắt)
+- Bật ở Phân hệ sử dụng. Màn **Nhà máy**: kho, trung tâm công việc nào thuộc nhà máy nào; mặt hàng làm ở đâu, lấy từ nhà máy nào, đi đường mấy ngày.
+- Lệnh sản xuất, quy trình công nghệ, định mức, kế hoạch, bảng lịch theo từng nhà máy.
+- Hoạch định vật tư tính riêng từng nhà máy. Nhà máy này cần hàng nhà máy kia làm thì đề xuất điều chuyển, không đề xuất mua.
+- Màn **Điều chuyển giữa nhà máy**: xuất đi, đang đi đường, nhận, trả lại, hao hụt có lý do. Hàng đi đường vẫn là tồn kho, không phát sinh doanh thu.
+- Giá thành riêng từng nhà máy, chi phí chung của nhà máy nào chỉ phân bổ trong nhà máy đó; có lựa chọn tính chung.
+- Phạm vi dữ liệu của người dùng giao được theo nhà máy.
+- Không bật thì mọi màn chạy như trước.
+
 ## 17/12/2026 — Hoạch định theo lịch đã xếp, tính cả phụ phẩm thu hồi
 - Lệnh sản xuất đã xếp lịch: hoạch định vật tư, khả năng đáp ứng đơn bán lấy ngày có hàng và ngày cần vật tư theo lịch, không phải sửa ngày trên lệnh bằng tay.
 - Lịch xong sau ngày cần: cảnh báo lệnh nào trễ, không đề xuất làm thêm một lệnh trùng.

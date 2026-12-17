@@ -4,6 +4,7 @@ import { MODULES_CHANGED } from '../../components/Shell';
 import { confirmDialog, Empty, toast } from '../../components/ui';
 import { errorText, get, put } from '../../lib/api';
 import { currentCompany } from '../../lib/session';
+import { plantsChanged, usePlants } from '../../lib/plants';
 
 type Mod = { code: string; name: string; hint: string; requires: string[]; enabled: boolean; has_data: boolean; data: string };
 type Data = { all: boolean; modules: Mod[]; packages: { code: string; name: string; modules: string[] }[] };
@@ -13,6 +14,7 @@ export function ModulesScreen() {
   const [d, setD] = useState<Data | null>(null);
   const [on, setOn] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const plants = usePlants();
   const load = () => get<Data>('/system/modules').then((x) => { setD(x); setOn(x.modules.filter((m) => m.enabled).map((m) => m.code)); }, (e) => toast(errorText(e), 'error'));
   useEffect(() => { void load(); }, []);
   if (!d) return <Empty text="Đang tải…" />;
@@ -47,6 +49,17 @@ export function ModulesScreen() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function multiPlant(enabled: boolean) {
+    if (enabled && !(await confirmDialog('Bật nhiều nhà máy? Phần mềm lập một nhà máy mặc định nhận toàn bộ kho, trung tâm công việc, lệnh sản xuất đang có. Sau đó thêm nhà máy ở Giá thành › Nhà máy.', { okText: 'Bật' }))) return;
+    setBusy(true);
+    try {
+      await put('/plants/settings', { enabled, costing: plants.costing });
+      toast(enabled ? 'Đã bật nhiều nhà máy.' : 'Đã tắt nhiều nhà máy.');
+      plantsChanged();
+      window.dispatchEvent(new Event(MODULES_CHANGED));
+    } catch (e) { toast(errorText(e), 'error'); } finally { setBusy(false); }
   }
 
   return (
@@ -89,6 +102,17 @@ export function ModulesScreen() {
                 </label>
               );
             })}
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-title">Tính năng thêm, mặc định tắt</div>
+          <p className="muted">Bật, tắt có hiệu lực ngay, không cần bấm Lưu.</p>
+          <div className="mod-list">
+            <label className={'fld-check mod-row' + (plants.enabled ? ' is-on' : '')}>
+              <input type="checkbox" checked={plants.enabled} disabled={busy} onChange={(e) => void multiPlant(e.target.checked)} data-testid="mod-multi-plant" />
+              <span><b>Nhiều nhà máy</b><small className="muted">Kho, máy, quy trình, hoạch định, giá thành theo từng nhà máy; điều chuyển hàng giữa các nhà máy. Dùng khi các nhà máy chung một sổ kế toán.</small>
+                {plants.enabled && plants.plants.filter((p) => p.is_active).length > 1 && <small className="mod-lock"><Lock size={11} /> Đang dùng {plants.plants.filter((p) => p.is_active).length} nhà máy, gom về một mới tắt được.</small>}</span>
+            </label>
           </div>
         </div>
       </div>

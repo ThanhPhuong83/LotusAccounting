@@ -17,7 +17,9 @@
 - [x] Đợt 2: giữ ổn định kế hoạch, nhắc điều chỉnh đơn mua, lệnh, truy nhu cầu (268).
 - [x] Đợt 3: xếp lịch theo giờ máy còn trống, bảng lịch kéo thả (269).
 - [ ] Chưa làm: xếp theo giờ, ca.
-- [ ] Chờ duyệt: [nhiều nhà máy, nhận gia công (hai tuỳ chọn), chất lượng trong sản xuất, chi phí vượt mức](docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md).
+- [x] Nhiều nhà máy (270), theo [đề xuất](docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md) đợt 1, duyệt 17/12.
+- [ ] Đợt 2: nhận gia công cho khách (tuỳ chọn). Đợt 3: chất lượng trong sản xuất. Đợt 4: nhân công, chi phí chung vượt mức.
+- [ ] Nhiều nhà máy, chưa làm: khả năng đáp ứng đơn bán, báo cáo tồn kho lọc theo nhà máy (hiện lọc theo kho); in phiếu xuất kho kiêm vận chuyển nội bộ cho cả lệnh điều chuyển (in từng phiếu chuyển kho).
 - [ ] Sau đó: MES, kèm phụ tùng và khuôn.
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)

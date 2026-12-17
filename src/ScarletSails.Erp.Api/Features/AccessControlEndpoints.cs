@@ -5,7 +5,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record DataScopeInput(int[]? WarehouseIds, int[]? StatCodeIds, int[]? JobIds);
+public sealed record DataScopeInput(int[]? WarehouseIds, int[]? StatCodeIds, int[]? JobIds, int[]? PlantIds = null);
 public sealed record SodRuleInput(string Code, string Name, string PermA, string PermB, string? Risk, bool IsActive = true);
 public sealed record SodAcceptInput(int RuleId, int UserId, string Reason, string Mitigation, DateTime? ExpiresOn);
 public sealed record SodRevokeInput(string? Note);
@@ -30,8 +30,8 @@ public static class AccessControlEndpoints
             {
                 restricted = s.Restricted,
                 // Phân hệ đã tắt (262): web ẩn màn, ô nhập theo hai danh sách này.
-                modules_off = AppModules.All.Where(m => !AppModules.IsOn(ctx.Modules(), m.Code)).Select(m => m.Code),
-                hidden_screens = AppModules.ScreenLists(ctx.Modules()).Hidden,
+                modules_off = AppModules.All.Where(m => !AppModules.IsOn(ctx.Modules(), m.Code)).Select(m => m.Code).Concat(await PlantStore.OnAsync(conn, null, ctx.CompanyId()) ? [] : ["multi-plant"]),
+                hidden_screens = await PlantStore.OnAsync(conn, null, ctx.CompanyId()) ? AppModules.ScreenLists(ctx.Modules()).Hidden : [.. AppModules.ScreenLists(ctx.Modules()).Hidden, "costing/plants", "inventory/plant-transfers"],
                 shown_screens = AppModules.ScreenLists(ctx.Modules()).Shown,
                 warehouses = s.Warehouses is null ? null : await conn.QueryAsync("select id, code, name from warehouses where id = any(@ids) order by code", new { ids = s.Warehouses }),
                 stat_codes = s.StatCodes is null ? null : await conn.QueryAsync("select id, code, name from stat_codes where id = any(@ids) order by code", new { ids = s.StatCodes }),
@@ -56,6 +56,8 @@ public static class AccessControlEndpoints
                 select s.user_id, 'stat_code', c.id, c.code, c.name from user_data_scopes s join stat_codes c on c.id = s.stat_code_id where s.company_id = @companyId
                 union all
                 select s.user_id, 'job', j.id, j.code, j.name from user_data_scopes s join jobs j on j.id = s.job_id where s.company_id = @companyId
+                union all
+                select s.user_id, 'plant', p.id, p.code, p.name from user_data_scopes s join plants p on p.id = s.plant_id where s.company_id = @companyId
                 order by 1, 2, 4
                 """, new { companyId })).ToList();
             foreach (var u in users)
@@ -65,6 +67,7 @@ public static class AccessControlEndpoints
                 u["warehouses"] = Dim("warehouse");
                 u["stat_codes"] = Dim("stat_code");
                 u["jobs"] = Dim("job");
+                u["plants"] = Dim("plant");
                 u["restricted"] = items.Any(i => i.UserId == uid);
             }
             return Results.Ok(users);
@@ -82,7 +85,8 @@ public static class AccessControlEndpoints
             var w = (input.WarehouseIds ?? []).Distinct().ToArray();
             var sc = (input.StatCodeIds ?? []).Distinct().ToArray();
             var j = (input.JobIds ?? []).Distinct().ToArray();
-            var any = w.Length + sc.Length + j.Length > 0;
+            var pl = (input.PlantIds ?? []).Distinct().ToArray();
+            var any = w.Length + sc.Length + j.Length + pl.Length > 0;
             if (any && u.IsAdmin) throw new ErpException("Quản trị hệ thống có toàn quyền — không giới hạn phạm vi dữ liệu được. Bỏ quyền quản trị trước.");
             if (any && !u.Member) throw new ErpException("Người dùng chưa được phép làm việc với đơn vị này.");
             if (w.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*)::int from warehouses where company_id = @companyId and id = any(@w)", new { companyId, w }, tx) != w.Length)
@@ -91,6 +95,8 @@ public static class AccessControlEndpoints
                 throw new ErpException("Có mã thống kê không thuộc đơn vị đang làm việc.");
             if (j.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*)::int from jobs where company_id = @companyId and id = any(@j)", new { companyId, j }, tx) != j.Length)
                 throw new ErpException("Có vụ việc không thuộc đơn vị đang làm việc.");
+            if (pl.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*)::int from plants where company_id = @companyId and id = any(@pl)", new { companyId, pl }, tx) != pl.Length)
+                throw new ErpException("Có nhà máy không thuộc đơn vị đang làm việc.");
             var before = await ScopeTextAsync(conn, tx, companyId, userId);
             await conn.ExecuteAsync("delete from user_data_scopes where company_id = @companyId and user_id = @userId", new { companyId, userId }, tx);
             var by = ctx.UserId();
@@ -100,6 +106,8 @@ public static class AccessControlEndpoints
                 await conn.ExecuteAsync("insert into user_data_scopes(company_id, user_id, stat_code_id, created_by) values (@companyId, @userId, @id, @by)", new { companyId, userId, id, by }, tx);
             foreach (var id in j)
                 await conn.ExecuteAsync("insert into user_data_scopes(company_id, user_id, job_id, created_by) values (@companyId, @userId, @id, @by)", new { companyId, userId, id, by }, tx);
+            foreach (var id in pl)
+                await conn.ExecuteAsync("insert into user_data_scopes(company_id, user_id, plant_id, created_by) values (@companyId, @userId, @id, @by)", new { companyId, userId, id, by }, tx);
             var after = await ScopeTextAsync(conn, tx, companyId, userId);
             if (before != after)
                 await Audit.WriteAsync(conn, tx, companyId, by, "data-scope", "user", userId, $"{u.Username}: {(before.Length == 0 ? "không giới hạn" : before)} → {(after.Length == 0 ? "không giới hạn" : after)}");
@@ -310,6 +318,8 @@ public static class AccessControlEndpoints
                 select 'mã thống kê ' || c.code from user_data_scopes s join stat_codes c on c.id = s.stat_code_id where s.company_id = @companyId and s.user_id = @userId
                 union all
                 select 'vụ việc ' || j.code from user_data_scopes s join jobs j on j.id = s.job_id where s.company_id = @companyId and s.user_id = @userId
+                union all
+                select 'nhà máy ' || p.code from user_data_scopes s join plants p on p.id = s.plant_id where s.company_id = @companyId and s.user_id = @userId
             ) t
             """, new { companyId, userId }, tx) ?? "";
 }

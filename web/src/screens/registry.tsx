@@ -68,6 +68,8 @@ import { ProductionOrderScreen } from './costing/ProductionOrderScreen';
 import { MrpScreen } from './costing/MrpScreen';
 import { ProductionPlanScreen } from './costing/ProductionPlanScreen';
 import { OperationsScreen } from './costing/OperationsScreen';
+import { PlantScreen } from './costing/PlantScreen';
+import { PlantTransferScreen } from './inventory/PlantTransferScreen';
 import { CloseChecklistScreen } from './period/CloseChecklistScreen';
 import { IntraScreen } from './period/IntraScreen';
 import { AccessControlScreen } from './system/AccessControlScreen';
@@ -412,6 +414,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/receipts', title: 'Phiếu nhập kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'nk nhap thanh pham kiem ke thua', render: () => <TradeScreen type="NK" /> },
   { key: 'inventory/serials', title: 'Tra cứu serial', module: 'inventory', group: 'Báo cáo', perm: 'voucher.view', keywords: 'serial so may imei tinh trang ton kho da ban khach hang bao hanh lich su', render: () => <SerialScreen /> },
   { key: 'inventory/issues', title: 'Phiếu xuất kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'xk xuat vat tu san xuat', render: () => <TradeScreen type="XK" /> },
+  { key: 'inventory/plant-transfers', title: 'Điều chuyển giữa nhà máy', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'dieu chuyen nha may hang di duong lenh dieu chuyen hao hut van chuyen', render: () => <PlantTransferScreen /> },
   { key: 'inventory/transfers', title: 'Phiếu chuyển kho', module: 'inventory', group: 'Chứng từ', perm: 'voucher.view', keywords: 'ck dieu chuyen', render: () => <TradeScreen type="CK" /> },
   { key: 'inventory/receipt-scans', title: 'Nhập kho từ ảnh phiếu', module: 'inventory', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'anh chup scan quet ocr ai doc phieu nhap kho giao hang viet tay tu dien', render: () => <ReceiptScanScreen /> },
   { key: 'inventory/excel-import', title: 'Nhập phiếu kho, chuyển kho từ Excel', module: 'inventory', group: 'Chứng từ', perm: 'voucher.edit', keywords: 'nhap excel hang loat phieu nhap xuat chuyen kho lo dich danh', render: () => <TradeImportScreen /> },
@@ -445,6 +448,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'costing/run', title: 'Tính giá thành', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'gia thanh 154 621 622 627 do dang thanh pham', render: () => <CostingScreen /> },
   { key: 'costing/production-orders', title: 'Lệnh sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lenh san xuat ke hoach bao hoan thanh xuat nvl dinh muc', render: () => <ProductionOrderScreen /> },
   { key: 'costing/operations', title: 'Công đoạn & năng lực', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'cong doan quy trinh cong nghe routing trung tam cong viec nang luc may tai qua tai lich san xuat bao cao cong doan gio may gio cong ca lam viec', render: () => <OperationsScreen /> },
+  { key: 'costing/plants', title: 'Nhà máy', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'nhieu nha may xuong plant noi lam mat hang kho thuoc nha may gia thanh tung nha may', render: () => <PlantScreen /> },
   { key: 'costing/production-plan', title: 'Kế hoạch sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ke hoach san xuat tong the mps tuan thang chot duyet ban ke hoach nang luc tai may qua tai ra lenh ton cuoi', render: () => <ProductionPlanScreen /> },
   { key: 'costing/mrp', title: 'Hoạch định nhu cầu vật tư (MRP)', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'mrp hoach dinh nhu cau vat tu ke hoach san xuat mua nvl dinh muc nhieu cap don ban du bao lenh du kien thieu hang', render: () => <MrpScreen /> },
   { key: 'costing/mrp-forecasts', title: 'Dự báo nhu cầu', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'du bao ban hang nhu cau du kien mrp', render: () => <CatalogScreen key="mrpfc" spec={mrpForecastCatalog} /> },

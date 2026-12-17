@@ -526,6 +526,7 @@ public sealed class VoucherService(Db db)
             throw new ErpException($"Phiếu này là bút toán khấu trừ thuế TTĐB nguyên liệu tháng {ep:MM'/'yyyy} — lập lại / xoá ở màn Thuế tiêu thụ đặc biệt.");
         await MaintenanceStore.EnsureVoucherFreeAsync(conn, tx, id);
         await SubcontractEndpoints.EnsureVoucherFreeAsync(conn, tx, id);
+        await PlantTransferEndpoints.EnsureVoucherFreeAsync(conn, tx, id);
     }
 
     private sealed record PartnerRef(string Name, string? Address);

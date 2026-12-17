@@ -113,11 +113,12 @@ public static class MrpAdviceEndpoints
     internal static Task<IEnumerable<dynamic>> ListAsync(NpgsqlConnection conn, int runId) => conn.QueryAsync("""
         select a.id, a.item_id, i.code as item_code, i.name as item_name, i.unit, a.action, a.doc_kind, a.doc_id, a.line_id, a.quantity, a.new_quantity, a.old_date, a.new_date, a.reason,
                a.applied_at, u.full_name as applied_by_name, coalesce(o.order_no, po.code, so.order_no) as doc_no, coalesce(o.status, po.status, so.status) as doc_status,
-               coalesce(p.name, sp.name) as partner_name
+               coalesce(p.name, sp.name) as partner_name, a.plant_id, pl.code as plant_code
         from mrp_advices a join items i on i.id = a.item_id left join users u on u.id = a.applied_by
         left join orders o on a.doc_kind in ('PO', 'PR') and o.id = a.doc_id left join partners p on p.id = o.partner_id and a.doc_kind = 'PO'
         left join production_orders po on a.doc_kind = 'MO' and po.id = a.doc_id
         left join subcontract_orders so on a.doc_kind = 'SC' and so.id = a.doc_id left join partners sp on sp.id = so.partner_id
+        left join plants pl on pl.id = a.plant_id
         where a.run_id = @runId
         order by array_position(array['overdue', 'in', 'cancel', 'reduce', 'out'], a.action::text), coalesce(a.new_date, a.old_date), i.code, a.id
         """, new { runId });

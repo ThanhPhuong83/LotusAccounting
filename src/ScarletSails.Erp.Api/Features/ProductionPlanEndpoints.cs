@@ -6,7 +6,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record PlanCellInput(int ItemId, DateTime Period, decimal Quantity);
-public sealed record PlanCreateInput(string? Name, DateTime From, DateTime To, string? Bucket, int? WarehouseId, int[]? ItemIds);
+public sealed record PlanCreateInput(string? Name, DateTime From, DateTime To, string? Bucket, int? WarehouseId, int[]? ItemIds, int? PlantId = null);
 public sealed record PlanSaveInput(string? Name, int[]? ItemIds, List<PlanCellInput>? Cells);
 /// <param name="Suggest">Mặt hàng cần phần mềm tính lại số đề xuất; mặt hàng khác giữ số trong Cells.</param>
 public sealed record PlanPreviewInput(int[]? ItemIds, List<PlanCellInput>? Cells, int[]? Suggest);
@@ -31,7 +31,7 @@ public static class ProductionPlanEndpoints
     private static async Task<bool> ApprovalAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId)
         => await conn.ExecuteScalarAsync<bool?>("select plan_approval from company_settings where company_id = @companyId", new { companyId }, tx) ?? false;
 
-    private sealed record PlanRow(int Id, string Name, DateTime From, DateTime To, string Bucket, int? WarehouseId, DateTime? StoppedAt, string? StopReason)
+    private sealed record PlanRow(int Id, string Name, DateTime From, DateTime To, string Bucket, int? WarehouseId, DateTime? StoppedAt, string? StopReason, int? PlantId)
     {
         public List<PlanPeriod> Periods => ProductionPlans.Periods(From, To, Bucket);
     }
@@ -39,7 +39,7 @@ public static class ProductionPlanEndpoints
     private static async Task<PlanRow> PlanAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, int id)
         => await conn.QuerySingleOrDefaultAsync<PlanRow>("""
             select id as "Id", name as "Name", from_date::timestamp as "From", to_date::timestamp as "To", bucket as "Bucket", warehouse_id as "WarehouseId",
-                   stopped_at::timestamp as "StoppedAt", stop_reason as "StopReason"
+                   stopped_at::timestamp as "StoppedAt", stop_reason as "StopReason", plant_id as "PlantId"
             from production_plans where id = @id and company_id = @companyId
             """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy kế hoạch sản xuất.", 404);
 
@@ -135,8 +135,8 @@ public static class ProductionPlanEndpoints
         if (open)
         {
             int[]? wh = plan.WarehouseId is int w ? [w] : null;
-            var others = await ProductionPlanStore.ActiveAsync(conn, tx, companyId, today, plan.To, wh, plan.Id);
-            var x = await MrpEndpoints.InputsAsync(conn, tx, companyId, today, plan.To, Options, wh, items.Concat(others.Closed.Keys));
+            var others = await ProductionPlanStore.ActiveAsync(conn, tx, companyId, today, plan.To, wh, plan.Id, plan.PlantId);
+            var x = await MrpEndpoints.InputsAsync(conn, tx, companyId, today, plan.To, Options, wh, items.Concat(others.Closed.Keys).Select(k => (k, plan.PlantId)), plan.PlantId);
             warnings.AddRange(x.Warnings);
             var fixedCells = others.Cells.ToList();
             var closed = others.Closed.ToDictionary(kv => kv.Key, kv => kv.Value.ToList());
@@ -180,10 +180,10 @@ public static class ProductionPlanEndpoints
 
             // Tải trung tâm: số kế hoạch tính gọn vào kỳ của nó; lệnh đang có theo lịch công đoạn.
             var loads = new List<LoadPart>();
-            var make = result.Orders.Where(o => o.Make).ToList();
+            var make = result.Orders.Where(o => o.Make && !x.TransferFrom.ContainsKey(o.ItemId)).ToList();
             var ids = make.Select(o => o.ItemId).Distinct().ToArray();
             var steps = (await conn.QueryAsync<(int ItemId, int Wc, decimal Setup, decimal Run)>(
-                "select item_id, work_center_id, setup_hours, run_hours from routing_operations where company_id = @companyId and item_id = any(@ids)", new { companyId, ids }, tx))
+                $"select r.item_id, r.work_center_id, r.setup_hours, r.run_hours from routing_operations r where r.company_id = @companyId and r.item_id = any(@ids) and {PlantStore.RoutingAt("r", "@plant")}", new { companyId, ids, plant = plan.PlantId }, tx))
                 .ToLookup(s => s.ItemId, s => new PlanStep(s.Wc, s.Setup, s.Run));
             int PeriodOf(DateTime d) => periods.FindIndex(p => p.Start <= d && p.End >= d);
             foreach (var o in make)
@@ -201,8 +201,8 @@ public static class ProductionPlanEndpoints
                 foreach (var g in r.Days.GroupBy(kv => PeriodOf(kv.Key)).Where(g => g.Key >= 0))
                     loads.Add(new LoadPart(g.Key, r.WorkCenterId, "order", r.ItemCode, r.ItemName, r.Planned, r.OrderCode, g.Sum(kv => kv.Value)));
             var wcs = await conn.QueryAsync<(int Id, string Code, string Name)>(
-                "select id, code, name from work_centers where company_id = @companyId and (is_active or id = any(@used)) order by code",
-                new { companyId, used = loads.Select(l => l.WorkCenterId).Distinct().ToArray() }, tx);
+                "select id, code, name from work_centers where company_id = @companyId and (is_active or id = any(@used)) and (@plant::int is null or plant_id = @plant) order by code",
+                new { companyId, plant = plan.PlantId, used = loads.Select(l => l.WorkCenterId).Distinct().ToArray() }, tx);
             foreach (var c in wcs)
                 centers.Add(new
                 {
@@ -311,11 +311,11 @@ public static class ProductionPlanEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             var plans = await conn.QueryAsync("""
-                select p.id, p.name, p.from_date, p.to_date, p.bucket, p.warehouse_id, w.code as warehouse_code, p.stopped_at, u.full_name as created_by_name,
+                select p.id, p.name, p.from_date, p.to_date, p.bucket, p.warehouse_id, w.code as warehouse_code, p.plant_id, pl.code as plant_code, p.stopped_at, u.full_name as created_by_name,
                        a.version_no as active_no, d.version_no as draft_no, d.status as draft_status, d.reject_note,
                        (select count(distinct l.item_id)::int from production_plan_lines l where l.version_id = coalesce(a.id, d.id)) as items,
                        case when p.stopped_at is not null then 'stopped' when a.id is not null then 'active' else coalesce(d.status, 'draft') end as status
-                from production_plans p left join warehouses w on w.id = p.warehouse_id left join users u on u.id = p.created_by
+                from production_plans p left join plants pl on pl.id = p.plant_id left join warehouses w on w.id = p.warehouse_id left join users u on u.id = p.created_by
                 left join production_plan_versions a on a.plan_id = p.id and a.status = 'active'
                 left join production_plan_versions d on d.plan_id = p.id and d.status in ('draft', 'pending')
                 where p.company_id = @companyId order by p.from_date desc, p.id desc
@@ -334,7 +334,7 @@ public static class ProductionPlanEndpoints
         }).RequirePerm(Perm.SysAdmin);
 
         // Mặt hàng tự sản xuất để chọn vào kế hoạch, kèm nhu cầu đến hết khoảng (gồm nhu cầu của thành phẩm dùng nó) và số thiếu.
-        g.MapGet("/candidates", async (HttpContext ctx, Db db, DateTime to, int? warehouseId) =>
+        g.MapGet("/candidates", async (HttpContext ctx, Db db, DateTime to, int? warehouseId, int? plantId) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
@@ -345,7 +345,8 @@ public static class ProductionPlanEndpoints
             if (to.Date >= today && to.Date <= today.AddYears(2) && rows.Count > 0)
             {
                 int[]? wh = warehouseId is int w ? [w] : null;
-                var x = await MrpEndpoints.InputsAsync(conn, null, companyId, today, to.Date, Options, wh, []);
+                var plant = wh is null && await PlantStore.ContextAsync(conn, null, companyId) is { } ps ? plantId ?? ps.Default.Id : (int?)null;
+                var x = await MrpEndpoints.InputsAsync(conn, null, companyId, today, to.Date, Options, wh, [], plant);
                 foreach (var r in Mrp.Run(today, to.Date, "day", x.Items, x.Bom, x.Demands, x.Supplies, x.Release, x.Options(today, [], new Dictionary<int, List<(DateTime From, DateTime To)>>())).Items) need[r.ItemId] = (r.Demand, r.Planned);
             }
             return Results.Ok(rows.Select(r => new { id = r.Id, code = r.Code, name = r.Name, unit = r.Unit, demand = need.GetValueOrDefault(r.Id).Demand, short_qty = need.GetValueOrDefault(r.Id).Short }));
@@ -369,7 +370,7 @@ public static class ProductionPlanEndpoints
             Dictionary<(int, DateTime), decimal>? before = prev is null ? null : await CellsAsync(conn, null, (int)prev.id);
             return Results.Ok(new
             {
-                id = plan.Id, name = plan.Name, from_date = plan.From, to_date = plan.To, bucket = plan.Bucket, warehouse_id = plan.WarehouseId, stopped_at = plan.StoppedAt, stop_reason = plan.StopReason,
+                id = plan.Id, name = plan.Name, from_date = plan.From, to_date = plan.To, bucket = plan.Bucket, warehouse_id = plan.WarehouseId, plant_id = plan.PlantId, stopped_at = plan.StoppedAt, stop_reason = plan.StopReason,
                 approval = await ApprovalAsync(conn, null, companyId), version_no = (int)shown.version_no, status = (string)shown.status, versions,
                 grid = await GridAsync(conn, null, companyId, plan, cells.Keys.Select(k => k.ItemId).Distinct().ToArray(), cells, [], before),
             });
@@ -380,7 +381,7 @@ public static class ProductionPlanEndpoints
             var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
             var name = Clean(i.Name, 200, "Tên kế hoạch") ?? throw new ErpException("Nhập tên kế hoạch.");
             var bucket = (i.Bucket ?? "week").Trim().ToLowerInvariant();
-            var plan = new PlanRow(0, name, i.From.Date, i.To.Date, bucket, i.WarehouseId, null, null);
+            var plan = new PlanRow(0, name, i.From.Date, i.To.Date, bucket, i.WarehouseId, null, null, null);
             _ = plan.Periods;   // kiểm khoảng ngày, cách chia kỳ
             if (plan.To < DateTime.Today) throw new ErpException("Đến ngày đã qua, không lập kế hoạch được.");
             if (plan.To > DateTime.Today.AddYears(2)) throw new ErpException("Kế hoạch tối đa 2 năm tới.");
@@ -389,11 +390,17 @@ public static class ProductionPlanEndpoints
             await ProductionPlanStore.LockAsync(conn, tx, companyId);
             if (i.WarehouseId is int wh && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @wh and company_id = @companyId)", new { wh, companyId }, tx))
                 throw new ErpException("Kho không thuộc đơn vị đang làm việc.");
+            if (await PlantStore.ContextAsync(conn, tx, companyId) is { } plants)
+            {
+                var at = plants.Get(i.PlantId ?? (i.WarehouseId is int pw ? plants.WarehousePlant.GetValueOrDefault(pw, plants.Default.Id) : plants.Default.Id));
+                if (i.WarehouseId is int own && plants.WarehousePlant.GetValueOrDefault(own) != at.Id) throw new ErpException($"Kho đã chọn không thuộc nhà máy {at.Code}.");
+                plan = plan with { PlantId = at.Id };
+            }
             var items = await ItemsAsync(conn, tx, companyId, i.ItemIds);
             var id = await conn.ExecuteScalarAsync<int>("""
-                insert into production_plans(company_id, name, from_date, to_date, bucket, warehouse_id, created_by)
-                values (@companyId, @name, @From::date, @To::date, @bucket, @WarehouseId, @userId) returning id
-                """, new { companyId, name, plan.From, plan.To, bucket, plan.WarehouseId, userId }, tx);
+                insert into production_plans(company_id, name, from_date, to_date, bucket, warehouse_id, plant_id, created_by)
+                values (@companyId, @name, @From::date, @To::date, @bucket, @WarehouseId, @PlantId, @userId) returning id
+                """, new { companyId, name, plan.From, plan.To, bucket, plan.WarehouseId, plan.PlantId, userId }, tx);
             var version = await conn.ExecuteScalarAsync<int>("insert into production_plan_versions(company_id, plan_id, version_no, created_by) values (@companyId, @id, 1, @userId) returning id",
                 new { companyId, id, userId }, tx);
             var cells = new Dictionary<(int ItemId, DateTime Period), decimal>();
@@ -532,10 +539,10 @@ public static class ProductionPlanEndpoints
             {
                 // Ngày lệnh = đầu kỳ, sớm hơn nếu thời gian làm dài hơn kỳ; không trước ngày lập.
                 var due = periods[c.Period].End < min ? min : periods[c.Period].End;
-                var begin = release(c.ItemId, c.Quantity, due) ?? due.AddDays(-lead[c.ItemId]);
+                var begin = release(c.ItemId, plan.PlantId, c.Quantity, due) ?? due.AddDays(-lead[c.ItemId]);
                 if (begin > c.Period) begin = c.Period;
                 var (oid, code) = await ProductionOrderEndpoints.CreateInTxAsync(conn, tx, companyId, userId, new ProductionOrderInput(null, begin < min ? min : begin, due, null,
-                    i.WarehouseId ?? plan.WarehouseId, i.FinishedWarehouseId ?? plan.WarehouseId, $"Theo kế hoạch sản xuất {plan.Name}", [new ProductionLineInput(c.ItemId, c.Quantity, null)]));
+                    i.WarehouseId ?? plan.WarehouseId, i.FinishedWarehouseId ?? plan.WarehouseId, $"Theo kế hoạch sản xuất {plan.Name}", [new ProductionLineInput(c.ItemId, c.Quantity, null)], PlantId: plan.PlantId));
                 await ProductionPlanStore.LinkAsync(conn, tx, oid, id, c.Period);
                 created.Add(new { id = oid, code });
             }

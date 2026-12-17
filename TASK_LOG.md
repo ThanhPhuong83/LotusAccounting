@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 17/12/2026 — Nhiều nhà máy (270)
+- CSDL: `270_plants.sql` — `plants`, `item_plants`, `plant_transfers` (+ `_lines`, `_moves`); `plant_id` ở kho, trung tâm, lệnh, kế hoạch, quy trình, phạm vi dữ liệu; `warehouses.is_transit`; trigger `plant_fill` điền nhà máy mặc định khi đơn vị bật; `user_scope_ids` hiểu nhà máy.
+- `PlantStore` (ngữ cảnh, quy trình theo nhà máy, điền lệnh sản xuất, phạm vi phân bổ chi phí, khoá mặt hàng × nhà máy), `PlantEndpoints`, `PlantTransferEndpoints`.
+- Hoạch định: mỗi cặp (mặt hàng, nhà máy) là một khoá của `Mrp.Run`; điều chuyển là định mức 1 : 1 sang nhà máy cấp với thời gian vận chuyển. `InputsAsync` nhận nhà máy, trả `Keys` để đổi ngược. Hàng đi đường không tính vào tồn, là nguồn ngày phải đến.
+- Giá thành: `CostPools` có `scope` để chi phí ghi vào vụ việc chung của nhà máy chỉ phân bổ trong nhà máy.
+- Web: PlantScreen, PlantTransferScreen, `lib/plants.tsx`; ô nhà máy ở hoạch định, kế hoạch, lệnh sản xuất, bảng lịch, quy trình, phạm vi dữ liệu, phân hệ; hướng dẫn hai màn mới và sáu màn đổi.
+- Kiểm thử: PlantTests (4), .NET 1.857 bài; t328, ui/erp-338; hồi quy 29 kịch bản t147–t327 đạt (t319 sửa kỳ vọng: hai màn mới ẩn mặc định); guides-check 371/371.
+
 ## 17/12/2026 — Đề xuất phần còn lại của lõi sản xuất
 - `docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md`: bốn đợt, chờ duyệt. Chưa sửa mã.
 

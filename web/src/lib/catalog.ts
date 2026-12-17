@@ -34,6 +34,8 @@ export type Warehouse = {
   require_bin?: boolean; bin_count?: number;
   /** Kho tại bên gia công (161): partner_id = bên gia công. */
   is_subcontract?: boolean; partner_id?: number | null;
+  /** Nhà máy (270); is_transit = kho hàng đi đường của lệnh điều chuyển. */
+  plant_id?: number | null; plant_code?: string | null; is_transit?: boolean;
 };
 /** Vị trí (ngăn / kệ) trong kho (148). */
 export type WarehouseBin = {

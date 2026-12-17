@@ -51,17 +51,17 @@ public static class RoutingStore
     }
 
     /// <summary>Chụp quy trình công nghệ hiện hành của thành phẩm vào công đoạn của dòng lệnh.</summary>
-    public static async Task SnapshotAsync(IDbConnection conn, IDbTransaction tx, int companyId, int orderId, int lineId, int itemId)
+    public static async Task SnapshotAsync(IDbConnection conn, IDbTransaction tx, int companyId, int orderId, int lineId, int itemId, int? plantId = null)
     {
-        await conn.ExecuteAsync("""
+        await conn.ExecuteAsync($"""
             insert into production_order_operations(order_id, line_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note)
             select @orderId, @lineId, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note
-            from routing_operations where company_id = @companyId and item_id = @itemId order by seq;
+            from routing_operations r where company_id = @companyId and item_id = @itemId and {PlantStore.RoutingAt("r", "@plantId")} order by seq;
             insert into production_operation_alternatives(operation_id, work_center_id, setup_hours, run_hours, crew, machines)
             select p.id, a.work_center_id, a.setup_hours, a.run_hours, a.crew, a.machines
             from routing_operations r join routing_operation_alternatives a on a.routing_operation_id = r.id join production_order_operations p on p.line_id = @lineId and p.seq = r.seq
-            where r.company_id = @companyId and r.item_id = @itemId
-            """, new { companyId, orderId, lineId, itemId }, tx);
+            where r.company_id = @companyId and r.item_id = @itemId and {PlantStore.RoutingAt("r", "@plantId")}
+            """, new { companyId, orderId, lineId, itemId, plantId }, tx);
     }
 
     /// <summary>
@@ -95,16 +95,19 @@ public static class RoutingStore
     }
 
     /// <summary>Ngày bắt đầu sản xuất (gồm ngày chờ) để xong <paramref name="qty"/> trước ngày cần — dùng cho MRP; mặt hàng không có quy trình trả null.</summary>
-    public static async Task<Func<int, decimal, DateTime, DateTime?>> MrpReleaseAsync(IDbConnection conn, IDbTransaction? tx, int companyId)
+    public static async Task<Func<int, int?, decimal, DateTime, DateTime?>> MrpReleaseAsync(IDbConnection conn, IDbTransaction? tx, int companyId)
     {
-        var steps = (await conn.QueryAsync<(int ItemId, int Seq, int WcId, decimal Setup, decimal Run, int Machines, int Move)>("""
-            select item_id, seq, work_center_id, setup_hours, run_hours, machines, move_days from routing_operations where company_id = @companyId order by item_id, seq
-            """, new { companyId }, tx)).ToLookup(x => x.ItemId);
-        if (steps.Count == 0) return (_, _, _) => null;
+        var rows = (await conn.QueryAsync<(int ItemId, int? PlantId, int? WcPlant, int Seq, int WcId, decimal Setup, decimal Run, int Machines, int Move)>("""
+            select r.item_id, r.plant_id, w.plant_id, r.seq, r.work_center_id, r.setup_hours, r.run_hours, r.machines, r.move_days
+            from routing_operations r join work_centers w on w.id = r.work_center_id where r.company_id = @companyId order by r.item_id, r.seq
+            """, new { companyId }, tx)).ToLookup(x => (x.ItemId, x.PlantId));
+        if (rows.Count == 0) return (_, _, _, _) => null;
         var cals = await CalendarsAsync(conn, tx, companyId);
-        return (itemId, qty, need) =>
+        return (itemId, plantId, qty, need) =>
         {
-            var ops = steps[itemId].ToList();
+            // Quy trình riêng của nhà máy; không có thì quy trình chung nếu chạy trên trung tâm của nhà máy đó (như PlantStore.RoutingAt).
+            var ops = rows[(itemId, plantId)].ToList();
+            if (ops.Count == 0 && plantId is not null) { ops = rows[(itemId, null)].ToList(); if (ops.Any(x => x.WcPlant != plantId)) return null; }
             if (ops.Count == 0) return null;
             Routing.Backward(ops.Select(x => new ScheduleOp(x.Seq, cals[x.WcId], Routing.Load(x.Setup, x.Run, qty), x.Machines, x.Move)).ToList(), need, out var first);
             return first;
@@ -168,20 +171,22 @@ public static class RoutingStore
         }
         if (includePlanned)
         {
-            var planned = (await conn.QueryAsync<(int Seq, int ItemId, string ItemCode, string ItemName, decimal Qty, DateTime Release, DateTime Need, DateTime RunDate)>("""
-                select p.seq, p.item_id, i.code, i.name, p.quantity, p.release_date::timestamp, p.need_date::timestamp, r.run_date::timestamp
+            var planned = (await conn.QueryAsync<(int Seq, int ItemId, string ItemCode, string ItemName, decimal Qty, DateTime Release, DateTime Need, DateTime RunDate, int? PlantId)>("""
+                select p.seq, p.item_id, i.code, i.name, p.quantity, p.release_date::timestamp, p.need_date::timestamp, r.run_date::timestamp, p.plant_id
                 from mrp_planned_orders p join mrp_runs r on r.id = p.run_id join items i on i.id = p.item_id
                 where p.run_id = (select id from mrp_runs where company_id = @companyId order by created_at desc, id desc limit 1)
-                  and p.make and p.production_order_id is null
+                  and p.make and p.source_plant_id is null and p.production_order_id is null
                 """, new { companyId }, tx)).ToList();
-            var ids = planned.Select(p => p.ItemId).Distinct().ToArray();
-            var steps = (await conn.QueryAsync<(int ItemId, int Seq, string Name, int WcId, decimal Setup, decimal Run, int Machines, int Move)>("""
-                select item_id, seq, name, work_center_id, setup_hours, run_hours, machines, move_days from routing_operations
-                where company_id = @companyId and item_id = any(@ids) order by item_id, seq
-                """, new { companyId, ids }, tx)).ToLookup(x => x.ItemId);
+            var steps = new Dictionary<(int, int?), List<(int ItemId, int Seq, string Name, int WcId, decimal Setup, decimal Run, int Machines, int Move)>>();
+            foreach (var g in planned.GroupBy(p => p.PlantId))
+                foreach (var s in (await conn.QueryAsync<(int ItemId, int Seq, string Name, int WcId, decimal Setup, decimal Run, int Machines, int Move)>($"""
+                    select r.item_id, r.seq, r.name, r.work_center_id, r.setup_hours, r.run_hours, r.machines, r.move_days from routing_operations r
+                    where r.company_id = @companyId and r.item_id = any(@ids) and {PlantStore.RoutingAt("r", "@plant")} order by r.item_id, r.seq
+                    """, new { companyId, ids = g.Select(p => p.ItemId).Distinct().ToArray(), plant = g.Key }, tx)).GroupBy(x => x.ItemId))
+                    steps[(s.Key, g.Key)] = [.. s];
             foreach (var p in planned)
             {
-                var st = steps[p.ItemId].ToList();
+                var st = steps.GetValueOrDefault((p.ItemId, p.PlantId)) ?? [];
                 if (st.Count == 0) continue;
                 var sched = Routing.Schedule(st.Select(x => new ScheduleOp(x.Seq, cals[x.WcId], Routing.Load(x.Setup, x.Run, p.Qty), x.Machines, x.Move)).ToList(),
                     p.RunDate, p.Need);

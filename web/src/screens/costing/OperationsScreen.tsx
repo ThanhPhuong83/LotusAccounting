@@ -8,6 +8,7 @@ import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { BoardTab, SCHEDULE_ORDERS } from './ScheduleBoard';
+import { PlantFilter, usePlants } from '../../lib/plants';
 
 // ================================================================ Công đoạn sản xuất, trung tâm công việc, năng lực máy (162)
 
@@ -27,7 +28,7 @@ export type OpReport = {
 type WorkCenter = {
   id: number; code: string; name: string; units: number; hours_per_shift: number; shifts: number; efficiency: number; work_days: string; queue_days: number;
   labor_rate: number; machine_rate: number; overhead_rate: number; note: string | null; is_active: boolean; daily_hours: number; assets: string | null;
-  routing_count: number;
+  routing_count: number; plant_id?: number | null; plant_code?: string | null;
 };
 
 export const OP_STATE: Record<Op['state'], [string, string]> = {
@@ -423,11 +424,12 @@ function CapacityTab() {
 function CentersTab() {
   const [reload, setReload] = useState(0);
   const rows = useCenters(reload);
+  const multi = usePlants();
   const [editing, setEditing] = useState<WorkCenter | 'new' | null>(null);
   const [sel, setSel] = useState<WorkCenter | null>(null);
   const canEdit = can('cat.edit');
   const cols = useMemo<Column<WorkCenter>[]>(() => [
-    { key: 'code', title: 'Mã', width: 90 }, { key: 'name', title: 'Tên trung tâm', width: 200 },
+    { key: 'code', title: 'Mã', width: 90 }, { key: 'name', title: 'Tên trung tâm', width: 200 }, ...(multi.enabled ? [{ key: 'plant_code', title: 'Nhà máy', width: 80 } as Column<WorkCenter>] : []),
     { key: 'units', title: 'Số máy / người', type: 'number', width: 90 }, { key: 'hours_per_shift', title: 'Giờ / ca', type: 'number', decimals: 2, width: 70 },
     { key: 'shifts', title: 'Số ca', type: 'number', width: 60 }, { key: 'efficiency', title: 'Hiệu suất %', type: 'number', decimals: 2, width: 80 },
     { key: 'daily_hours', title: 'Giờ năng lực / ngày', type: 'number', decimals: 2, width: 110 },
@@ -436,7 +438,7 @@ function CentersTab() {
     { key: 'labor_rate', title: 'Đơn giá giờ công', type: 'money', width: 104 }, { key: 'machine_rate', title: 'Đơn giá giờ máy', type: 'money', width: 104 },
     { key: 'overhead_rate', title: 'SXC / giờ máy', type: 'money', width: 100 }, { key: 'assets', title: 'Máy (TSCĐ)', width: 160 },
     { key: 'is_active', title: 'Đang dùng', width: 74, value: (r) => (r.is_active ? '✓' : '') },
-  ], []);
+  ], [multi.enabled]);
   async function remove() {
     if (!sel || !(await confirmDialog(`Xoá trung tâm ${sel.code}?`, { danger: true }))) return;
     try { await del(`/work-centers/${sel.id}`); toast('Đã xoá.'); setSel(null); setReload((x) => x + 1); } catch (e) { toast(errorText(e), 'error'); }
@@ -554,7 +556,7 @@ function CenterDialog({ row, onClose, onDone }: { row: WorkCenter | null; onClos
 
 // ---------------------------------------------------------------- quy trình công nghệ
 
-type RoutingRow = { item_id: number; item_code: string; item_name: string; unit: string; operations: number; setup_hours: number; run_hours: number; centers: string };
+type RoutingRow = { plant_id: number | null; plant_code: string | null; item_id: number; item_code: string; item_name: string; unit: string; operations: number; setup_hours: number; run_hours: number; centers: string };
 type RoutingOp = { seq: number | null; name: string; work_center_id: number | null; setup_hours: number | null; run_hours: number | null; crew: number | null;
   machines: number | null; move_days: number | null; note: string; alternatives: RoutingAlt[] };
 type RoutingAlt = { work_center_id: number | null; setup_hours: number | null; run_hours: number | null; crew: number | null; machines: number | null };
@@ -563,7 +565,9 @@ function RoutingsTab() {
   const items = useCatalog('items');
   const [rows, setRows] = useState<RoutingRow[]>([]);
   const [reload, setReload] = useState(0);
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<{ item: number; plant: number | null } | null>(null);
+  const multi = usePlants();
+  const [plant, setPlant] = useState<number | null>(null);
   const [pick, setPick] = useState<number | null>(null);
   const canEdit = can('cat.edit');
   useEffect(() => { get<RoutingRow[]>('/routings').then(setRows, (e) => toast(errorText(e), 'error')); }, [reload]);
@@ -571,30 +575,34 @@ function RoutingsTab() {
     .map((i) => ({ value: String(i.id), code: i.code, label: i.name, sub: i.unit })), [items]);
   const cols = useMemo<Column<RoutingRow>[]>(() => [
     { key: 'item_code', title: 'Mã', width: 100 }, { key: 'item_name', title: 'Thành phẩm', width: 240 }, { key: 'unit', title: 'ĐVT', width: 60 },
+    ...(multi.enabled ? [{ key: 'plant_code', title: 'Nhà máy', width: 90, value: (r) => r.plant_code ?? 'Chung' } as Column<RoutingRow>] : []),
     { key: 'operations', title: 'Số công đoạn', type: 'number', width: 90 }, { key: 'setup_hours', title: 'Giờ chuẩn bị', type: 'number', decimals: 3, width: 90 },
     { key: 'run_hours', title: 'Giờ máy / sp', type: 'number', decimals: 5, width: 100 }, { key: 'centers', title: 'Trung tâm', width: 200 },
-  ], []);
+  ], [multi.enabled]);
   return (
     <>
       <div className="toolbar">
         <label className="tb-field" style={{ minWidth: 360 }}>Thành phẩm <Combo value={pick ? String(pick) : null} options={itemOpts} allowClear dropdownWidth={420}
           placeholder="Chọn thành phẩm để khai quy trình…" onChange={(v) => setPick(v ? Number(v) : null)} /></label>
-        <button className="btn btn-primary" disabled={!pick} onClick={() => setOpen(pick)} data-testid="rt-open"><Pencil size={14} /> Khai quy trình</button>
+        <PlantFilter value={plant} onChange={setPlant} all="Quy trình chung" />
+        <button className="btn btn-primary" disabled={!pick} onClick={() => pick && setOpen({ item: pick, plant })} data-testid="rt-open"><Pencil size={14} /> Khai quy trình</button>
         <span className="grow" />
         <button className="icon-btn" onClick={() => setReload((x) => x + 1)} title="Làm tươi"><RefreshCw size={16} /></button>
       </div>
       <div className="muted small pad">Quy trình công nghệ: các công đoạn theo thứ tự; lệnh sản xuất lập từ nay chụp quy trình này và lập lịch theo năng lực trung tâm. MRP lấy thời gian sản xuất từ quy trình.{!canEdit ? ' (Chỉ xem.)' : ''}</div>
-      <DataGrid rows={rows} columns={cols} rowKey={(r) => r.item_id} onOpen={(r) => setOpen(r.item_id)} storageKey="costing/operations/routings"
+      <DataGrid rows={rows} columns={cols} rowKey={(r) => `${r.item_id}-${r.plant_id ?? 0}`} onOpen={(r) => setOpen({ item: r.item_id, plant: r.plant_id })} storageKey="costing/operations/routings"
         exportName="Quy trinh cong nghe" emptyText="Chưa khai quy trình công nghệ" />
-      {open && <RoutingDialog itemId={open} item={items.find((i) => i.id === open)} onClose={() => setOpen(null)}
+      {open && <RoutingDialog itemId={open.item} plantId={open.plant} item={items.find((i) => i.id === open.item)} onClose={() => setOpen(null)}
         onDone={() => { setOpen(null); setReload((x) => x + 1); }} />}
     </>
   );
 }
 
-function RoutingDialog({ itemId, item, onClose, onDone }: { itemId: number; item?: { code: string; name: string; unit: string }; onClose: () => void; onDone: () => void }) {
+function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: number; plantId: number | null; item?: { code: string; name: string; unit: string }; onClose: () => void; onDone: () => void }) {
   const centers = useCenters();
-  const wcOpts = useMemo<ComboOption[]>(() => centers.filter((c) => c.is_active).map((c) => ({ value: String(c.id), code: c.code, label: c.name })), [centers]);
+  const { plants } = usePlants();
+  const at = plantId ? `?plantId=${plantId}` : '';
+  const wcOpts = useMemo<ComboOption[]>(() => centers.filter((c) => c.is_active && (!plantId || c.plant_id === plantId)).map((c) => ({ value: String(c.id), code: c.code, label: c.name })), [centers, plantId]);
   const [ops, setOps] = useState<RoutingOp[]>([]);
   const [err, setErr] = useState('');
   const [qty, setQty] = useState<number | null>(100);
@@ -605,13 +613,13 @@ function RoutingDialog({ itemId, item, onClose, onDone }: { itemId: number; item
   const [stdFrom, setStdFrom] = useState<string | null>(isoToday());
   const canEdit = can('cat.edit');
   useEffect(() => {
-    get<(RoutingOp & { work_center_code: string })[]>(`/routings/${itemId}`).then((r) => setOps(r.map((o) => ({ ...o, note: o.note ?? '' }))), (e) => setErr(errorText(e)));
-  }, [itemId]);
+    get<(RoutingOp & { work_center_code: string })[]>(`/routings/${itemId}${at}`).then((r) => setOps(r.map((o) => ({ ...o, note: o.note ?? '' }))), (e) => setErr(errorText(e)));
+  }, [itemId, at]);
   const set = (k: number, p: Partial<RoutingOp>) => setOps((rs) => rs.map((r, i) => (i === k ? { ...r, ...p } : r)));
   const setAlt = (k: number, n: number, p: Partial<RoutingAlt>) => set(k, { alternatives: ops[k].alternatives.map((a, i) => (i === n ? { ...a, ...p } : a)) });
   async function save() {
     try {
-      await put(`/routings/${itemId}`, { operations: ops.map((o) => ({ seq: o.seq ?? 0, name: o.name, work_center_id: o.work_center_id ?? 0, setup_hours: o.setup_hours ?? 0,
+      await put(`/routings/${itemId}${at}`, { operations: ops.map((o) => ({ seq: o.seq ?? 0, name: o.name, work_center_id: o.work_center_id ?? 0, setup_hours: o.setup_hours ?? 0,
         run_hours: o.run_hours ?? 0, crew: o.crew ?? 0, machines: o.machines ?? 1, move_days: o.move_days ?? 0, note: o.note || null,
         alternatives: o.alternatives.map((a) => ({ work_center_id: a.work_center_id ?? 0, setup_hours: a.setup_hours ?? 0, run_hours: a.run_hours ?? 0, crew: a.crew ?? 0, machines: a.machines ?? 1 })) })) });
       toast(ops.length ? 'Đã lưu quy trình công nghệ.' : 'Đã xoá quy trình công nghệ.');
@@ -621,10 +629,10 @@ function RoutingDialog({ itemId, item, onClose, onDone }: { itemId: number; item
     }
   }
   async function calcLead() {
-    try { setLead(await get(`/routings/${itemId}/lead-time`, { quantity: qty ?? 0, due: due ?? undefined })); setErr(''); } catch (e) { setErr(errorText(e)); }
+    try { setLead(await get(`/routings/${itemId}/lead-time`, { quantity: qty ?? 0, due: due ?? undefined, plantId: plantId ?? undefined })); setErr(''); } catch (e) { setErr(errorText(e)); }
   }
   async function calcStd() {
-    try { setStd(await get(`/routings/${itemId}/standard-cost`, { lotSize: lot ?? 0 })); setErr(''); } catch (e) { setErr(errorText(e)); }
+    try { setStd(await get(`/routings/${itemId}/standard-cost`, { lotSize: lot ?? 0, plantId: plantId ?? undefined })); setErr(''); } catch (e) { setErr(errorText(e)); }
   }
   async function saveStd() {
     if (!std || !stdFrom) return;
@@ -638,7 +646,7 @@ function RoutingDialog({ itemId, item, onClose, onDone }: { itemId: number; item
     }
   }
   return (
-    <Dialog title={`Quy trình công nghệ — ${item ? `${item.code} ${item.name}` : itemId}`} onClose={onClose} width={1180}
+    <Dialog title={`Quy trình công nghệ — ${item ? `${item.code} ${item.name}` : itemId}${plantId ? `, ${plants.find((p) => p.id === plantId)?.code ?? ''}` : ''}`} onClose={onClose} width={1180}
       footer={<>{err ? <div className="form-error grow" data-testid="rt-err">{err}</div> : <span className="muted small grow">Áp dụng cho lệnh sản xuất lập từ nay; lệnh đã lập giữ công đoạn đã chụp.</span>}
         <button className="btn" onClick={onClose}>{canEdit ? 'Huỷ' : 'Đóng'}</button>{canEdit && <button className="btn btn-primary" onClick={save} data-testid="rt-save">Lưu</button>}</>}>
       <table className="lines-table" data-testid="rt-ops">

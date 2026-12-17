@@ -52,9 +52,9 @@ public static class SubcontractEndpoints
     private sealed record ReceiptRow(int Id, int OrderId, int ReceiptNo, DateTime ReceiptDate, int WarehouseId, long? OutVoucherId, long? InVoucherId,
         long? FeeVoucherId, long? CostVoucherId);
     private sealed record SettlementRow(int Id, int OrderId, DateTime SettleDate, long? ReturnVoucherId, long? ClaimVoucherId, long? OutVoucherId, long? CostVoucherId);
-    private sealed record ItemRow(int Id, string Code, string Name, string Unit, string ItemType, bool TrackSerial, bool Specific);
+    internal sealed record ItemRow(int Id, string Code, string Name, string Unit, string ItemType, bool TrackSerial, bool Specific);
     /// <summary>Dòng xuất / chuyển kho trước khi lập phiếu; Tag = chỉ số dòng gốc (chia lô giữ Tag).</summary>
-    private sealed record StockLine(int ItemId, decimal Quantity, int WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null,
+    internal sealed record StockLine(int ItemId, decimal Quantity, int WarehouseId, long? SourceLineId = null, int? SourceOpeningId = null,
         List<string>? Serials = null, int? BinId = null, int Tag = 0, int? ToBinId = null);
     private sealed record CostRow(string? Description, string Account, int? PartnerId, decimal Amount);
 
@@ -248,7 +248,7 @@ public static class SubcontractEndpoints
             from subcontract_order_materials m join subcontract_order_lines l on l.id = m.line_id where l.order_id = @orderId order by l.line_no, m.line_no
             """, new { orderId }, tx)).ToList();
 
-    private static async Task<Dictionary<int, ItemRow>> ItemsAsync(IDbConnection conn, IDbTransaction? tx, int companyId, IEnumerable<int> ids)
+    internal static async Task<Dictionary<int, ItemRow>> ItemsAsync(IDbConnection conn, IDbTransaction? tx, int companyId, IEnumerable<int> ids)
         => (await conn.QueryAsync<ItemRow>("""
             select id as "Id", code as "Code", name as "Name", unit as "Unit", item_type as "ItemType", track_serial as "TrackSerial",
                    (cost_method = 'specific' or track_lot) as "Specific"
@@ -1315,7 +1315,7 @@ public static class SubcontractEndpoints
     /// Dòng hàng đích danh / theo dõi lô chưa chọn lô → chia vào các lô còn hàng ở kho xuất theo nhập trước xuất trước (tách dòng, giữ Tag),
     /// trừ phần các dòng khác đã chọn cùng lô và phần <paramref name="reserved"/>. Không đủ hàng trong các lô → báo lỗi.
     /// </summary>
-    private static async Task<List<StockLine>> AutoLotsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, List<StockLine> lines, DateTime date,
+    internal static async Task<List<StockLine>> AutoLotsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, List<StockLine> lines, DateTime date,
         Dictionary<int, ItemRow> items, List<StockLine>? reserved = null)
     {
         if (!lines.Any(l => items[l.ItemId].Specific && l.SourceLineId is null && l.SourceOpeningId is null)) return lines;

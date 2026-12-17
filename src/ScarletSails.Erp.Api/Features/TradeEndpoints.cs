@@ -82,8 +82,8 @@ public static class TradeEndpoints
         ],
         """
         select w.id, w.code, w.name, w.address, w.keeper, w.is_active, w.inventory_account, w.partner_id, p.code as partner_code, p.name as partner_name,
-               w.require_bin, (select count(*) from warehouse_bins b where b.warehouse_id = w.id)::int as bin_count, w.is_subcontract
-        from warehouses w left join partners p on p.id = w.partner_id where w.company_id = @company_id order by w.code
+               w.require_bin, (select count(*) from warehouse_bins b where b.warehouse_id = w.id)::int as bin_count, w.is_subcontract, w.is_transit, w.plant_id, pl.code as plant_code
+        from warehouses w left join partners p on p.id = w.partner_id left join plants pl on pl.id = w.plant_id where w.company_id = @company_id order by w.code
         """, ValidateWarehouse);
 
     /// <summary>Khai báo danh mục dùng chung cho màn nhập tay và nhập Excel.</summary>
@@ -255,6 +255,8 @@ public static class TradeEndpoints
             if (!await conn.ExecuteScalarAsync<bool>("select cost_by_warehouse from companies where id = @companyId", new { companyId }))
                 throw new ErpException("Kho có TK kho riêng cần bật \"Tính giá xuất theo từng kho\" ở thông tin đơn vị — để giá trị hàng ở kho này khớp TK riêng.");
         }
+        if (v.TryGetValue("id", out var tv) && tv is int tid && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @tid and is_transit)", new { tid }))
+            throw new ErpException("Kho hàng đi đường do phần mềm lập cho lệnh điều chuyển, không sửa.");
         if (v.TryGetValue("id", out var idv) && idv is int id)
         {
             var old = await conn.ExecuteScalarAsync<string?>("select nullif(trim(inventory_account), '') from warehouses where id = @id and company_id = @companyId", new { id, companyId });

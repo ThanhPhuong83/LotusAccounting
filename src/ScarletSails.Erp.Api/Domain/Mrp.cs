@@ -3,7 +3,11 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Domain;
 
 /// <summary>Thông số hoạch định của mặt hàng: tồn tại ngày tính, tồn an toàn, thời gian mua / sản xuất, SL đặt tối thiểu, bội số đặt, sản xuất hay mua.</summary>
-public sealed record MrpItem(int ItemId, string Code, decimal OnHand, decimal SafetyStock, int LeadTimeDays, decimal MinOrderQty, decimal OrderMultiple, bool Make);
+public sealed record MrpItem(int ItemId, string Code, decimal OnHand, decimal SafetyStock, int LeadTimeDays, decimal MinOrderQty, decimal OrderMultiple, bool Make)
+{
+    /// <summary>Nhà máy cấp hàng (270): lệnh dự kiến của mặt hàng ở nhà máy này là điều chuyển, không phải sản xuất hay mua. Null = tự sản xuất hoặc mua.</summary>
+    public string? TransferFrom { get; init; }
+}
 
 /// <summary>Định mức: SL NVL cho 1 thành phẩm (đã gồm hao hụt) + hao cố định mỗi lệnh (265), hiệu lực From – To (null = không giới hạn, 263).</summary>
 public sealed record MrpBom(int ProductId, int MaterialId, decimal PerUnit, DateTime? From = null, DateTime? To = null, decimal Fixed = 0);
@@ -12,7 +16,7 @@ public sealed record MrpBom(int ProductId, int MaterialId, decimal PerUnit, Date
 /// Một luồng hàng theo ngày: nhu cầu (cần xuất) hoặc nguồn đã có (sẽ nhập); Quantity luôn dương.
 /// Kind — nhu cầu: SO đơn bán, FC dự báo / kế hoạch, MO NVL của lệnh sản xuất, OUT xuất kho ngày sau, DEP NVL cho lệnh sản xuất dự kiến;
 /// nguồn: PO đơn mua, PR đề nghị mua, MO thành phẩm của lệnh sản xuất, WIP đã hoàn thành chưa nhập kho, IN nhập kho ngày sau,
-/// BY phụ phẩm còn phải thu của lệnh sản xuất, BYP phụ phẩm của lệnh sản xuất dự kiến.
+/// BY phụ phẩm còn phải thu của lệnh sản xuất, BYP phụ phẩm của lệnh sản xuất dự kiến, TR lệnh điều chuyển giữa nhà máy (cả nhu cầu ở kho đi).
 /// </summary>
 public sealed record MrpFlow(int ItemId, DateTime Date, decimal Quantity, string Kind, string Source)
 {
@@ -30,6 +34,9 @@ public sealed record MrpFlow(int ItemId, DateTime Date, decimal Quantity, string
 /// <summary>Lệnh dự kiến: cần có hàng vào ngày NeedDate, phải đặt / bắt đầu sản xuất ngày ReleaseDate (= NeedDate − thời gian; trễ thì là ngày tính).</summary>
 public sealed record MrpPlanned(int Seq, int ItemId, bool Make, decimal Quantity, DateTime ReleaseDate, DateTime NeedDate, bool Late)
 {
+    /// <summary>Nhà máy cần hàng, nhà máy cấp hàng (270); SourcePlantId khác null = điều chuyển.</summary>
+    public int? PlantId { get; init; }
+    public int? SourcePlantId { get; init; }
     /// <summary>Lấy từ ô kế hoạch sản xuất đã chốt (267); null = phần mềm tự đề xuất.</summary>
     public int? PlanId { get; init; }
     public DateTime? Period { get; init; }
@@ -67,7 +74,10 @@ public sealed record MrpAdviceRule(int Tolerance = 0, int? Horizon = null);
 /// Nhắc điều chỉnh một dòng đơn mua / đề nghị mua / lệnh sản xuất / lệnh gia công đang có. Action: in kéo sớm, out dời muộn, overdue đã quá ngày mà đang cần ngay,
 /// reduce giảm số lượng, cancel không còn cần. Quantity = SL còn phải nhận / làm, NewQuantity = SL còn lại nên giữ.
 /// </summary>
-public sealed record MrpAdvice(int ItemId, string Action, string Kind, int Doc, int Line, decimal Quantity, decimal NewQuantity, DateTime OldDate, DateTime? NewDate, string Reason);
+public sealed record MrpAdvice(int ItemId, string Action, string Kind, int Doc, int Line, decimal Quantity, decimal NewQuantity, DateTime OldDate, DateTime? NewDate, string Reason)
+{
+    public int? PlantId { get; init; }
+}
 
 /// <summary>Thiếu trong khoảng không tự đề xuất: ngày cần, số thiếu, ngày đề xuất được dời đến (null = khoảng dài hết kỳ hoạch định).</summary>
 public sealed record MrpHeld(int ItemId, DateTime Need, decimal Short, DateTime? To);
@@ -82,7 +92,13 @@ public sealed record MrpPeg(int ItemId, decimal Quantity, string FromKind, int? 
 public sealed record MrpLine(DateTime Date, string Kind, string Source, decimal Demand, decimal Supply, decimal Balance, int? PlannedSeq = null);
 
 public sealed record MrpItemResult(int ItemId, int Level, decimal OnHand, decimal SafetyStock, decimal Demand, decimal Supply, decimal Planned,
-    decimal Ending, int PlannedCount, List<MrpLine> Lines);
+    decimal Ending, int PlannedCount, List<MrpLine> Lines)
+{
+    /// <summary>Nhà máy (270) và nhà máy cấp hàng; null = không tính theo nhà máy / tự làm hoặc mua.</summary>
+    public int? PlantId { get; init; }
+    public int? SourcePlantId { get; init; }
+    public bool Make { get; init; }
+}
 
 public sealed record MrpResult(List<MrpItemResult> Items, List<MrpPlanned> Orders)
 {
@@ -234,6 +250,8 @@ public static class Mrp
             if (it.OnHand < 0) needs.Add(new MrpFlow(it.ItemId, start, -it.OnHand, "OH", "Tồn kho âm"));
             var proposed = new List<(DateTime Date, decimal Quantity, bool Cell)>();
 
+            var proposal = it.TransferFrom is { } from ? $"Điều chuyển dự kiến từ {from}" : it.Make ? "Lệnh sản xuất dự kiến" : "Mua dự kiến";
+
             // Lập lệnh dự kiến, tính ngày bắt đầu và nhu cầu NVL. Số của kế hoạch chốt: NVL phải có từ đầu kỳ kế hoạch (hoặc sớm hơn nếu thời gian làm dài hơn kỳ).
             void Add(decimal qty, DateTime need, DateTime date, MrpPlanQty? cell, bool postponed)
             {
@@ -247,9 +265,9 @@ public static class Mrp
                 balance += qty;
                 planned += qty;
                 count++;
-                receipts.Add(new MrpFlow(it.ItemId, need, qty, cell is null ? "PLAN" : "MPS", it.Make ? "Lệnh sản xuất dự kiến" : "Mua dự kiến") { Doc = seq });
+                receipts.Add(new MrpFlow(it.ItemId, need, qty, cell is null ? "PLAN" : "MPS", proposal) { Doc = seq });
                 proposed.Add((date, qty, cell is not null));
-                lines.Add(cell is null ? new MrpLine(date, "PLAN", it.Make ? "Lệnh sản xuất dự kiến" : "Mua dự kiến", 0, qty, balance, seq)
+                lines.Add(cell is null ? new MrpLine(date, "PLAN", proposal, 0, qty, balance, seq)
                     : new MrpLine(date, "MPS", "Kế hoạch sản xuất đã chốt, chưa ra lệnh", 0, qty, balance, seq));
                 if (!it.Make) return;
                 // Định mức có hiệu lực vào ngày bắt đầu sản xuất.
@@ -258,7 +276,7 @@ public static class Mrp
                     var q = R3(qty * m.PerUnit + m.Fixed);
                     if (q <= 0) continue;
                     if (!demandBy.TryGetValue(m.MaterialId, out var list)) demandBy[m.MaterialId] = list = [];
-                    list.Add(new MrpFlow(m.MaterialId, release, q, "DEP", $"NVL cho lệnh sản xuất dự kiến {it.Code} ({qty:0.###})") { Doc = seq });
+                    list.Add(new MrpFlow(m.MaterialId, release, q, "DEP", it.TransferFrom is null ? $"NVL cho lệnh sản xuất dự kiến {it.Code} ({qty:0.###})" : $"Điều chuyển dự kiến đi {it.Code} ({qty:0.###})") { Doc = seq });
                 }
                 foreach (var b in yields[it.ItemId].Where(b => need <= end && (b.From is null || b.From <= release) && (b.To is null || b.To >= release)))
                 {
@@ -337,7 +355,7 @@ public static class Mrp
                 postponed = false;
             }
             results.Add(new MrpItemResult(it.ItemId, levels[it.ItemId], it.OnHand, safety, ds.Sum(d => d.Quantity), ss.Sum(s => s.Quantity), planned,
-                balance, count, lines));
+                balance, count, lines) { Make = it.Make });
             Peg(pegs, it.ItemId, receipts, needs);
             if (options.Advice is { } r) Advise(advices, r, it, safety, start, end, bucketOf, ss, ds, laterBy![it.ItemId], proposed);
         }

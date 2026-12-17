@@ -42,6 +42,9 @@ Chọn phân hệ mà đơn vị đang làm việc dùng. Đơn vị chỉ làm 
 2. Đánh dấu thêm hoặc bỏ bớt từng phân hệ.
 3. Bấm Lưu. Menu đổi ngay; người dùng khác thấy thay đổi khi mở lại trang.
 
+# Tính năng thêm, mặc định tắt
+- Nhiều nhà máy: kho, máy, quy trình, hoạch định, giá thành theo từng nhà máy. Đánh dấu là bật ngay, rồi khai ở [[costing/plants]]. Muốn tắt thì gom về một nhà máy trước.
+
 # Các ô / cột chính
 - Cần bật cả …: bật phân hệ này thì phân hệ kia bật theo; tắt phân hệ kia thì phân hệ này tắt theo.
 - Không tắt được: phân hệ đã có số liệu (đơn hàng, thẻ tài sản, lệnh sản xuất…). Muốn tắt thì phải xoá hết số liệu đó.
@@ -223,6 +226,7 @@ Hai việc kiểm soát nội bộ: giới hạn phạm vi dữ liệu của t�
 - Chấp nhận hết hiệu lực thì vi phạm trở lại trạng thái "Hết hạn".
 
 # Lưu ý
+- Đơn vị có nhiều nhà máy: giao theo Nhà máy thì người dùng làm được với mọi kho của nhà máy, kể cả kho thêm sau.
 ! Phạm vi dữ liệu áp dụng cho đơn vị đang làm việc; để trống một chiều nghĩa là không giới hạn chiều đó. Chọn mã thống kê cha là gồm cả các mã con.
 ! Người bị giới hạn phạm vi chỉ dùng được phiếu thu / chi, phiếu kế toán, chứng từ mua / bán / kho, đơn hàng, đề nghị thu chi, tổng hợp tồn kho và thẻ kho. Sổ sách, báo cáo tài chính, thuế, giá thành và báo cáo toàn đơn vị chỉ dành cho người không bị giới hạn.
 - Người chỉ bị giới hạn theo kho thì không lập được phiếu thu / chi, phiếu kế toán, đề nghị thu chi.

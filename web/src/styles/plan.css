@@ -66,3 +66,11 @@
 .sp-scroll .link-btn.text-warn { color: var(--warn); }
 .sp-more { font-size: 12.5px; background: var(--row-alt); }
 .sp-offer { display: flex; margin: 4px 0; }
+
+/* Nhà máy (270) */
+.pl-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.pl-picks { border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px 10px; max-height: 240px; overflow: auto; min-width: 0; }
+.pl-picks legend { font-weight: 600; padding: 0 4px; }
+.pl-picks .chk { display: block; padding: 3px 0; }
+@media (max-width: 700px) { .pl-two { grid-template-columns: 1fr; } }
+.pt-detail { overflow: auto; }

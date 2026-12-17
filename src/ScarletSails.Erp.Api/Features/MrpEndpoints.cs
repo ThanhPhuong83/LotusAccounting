@@ -9,9 +9,9 @@ namespace ScarletSails.Erp.Api.Features;
 /// <param name="To">Hết kỳ hoạch định: nhu cầu / nguồn sau ngày này bỏ qua; mặc định ngày tính + 90 ngày.</param>
 /// <param name="WarehouseIds">Kho hoạch định: tồn, đơn, lệnh ghi các kho này; trống = mọi kho (gồm cả đơn, lệnh chưa ghi kho).</param>
 public sealed record MrpRunInput(DateTime? Date, DateTime? To, string? Bucket, bool UseSafetyStock = true, bool IncludeForecasts = true,
-    bool ConsumeForecasts = true, bool IncludeRequests = true, int[]? WarehouseIds = null, string? Note = null, bool IncludeByproducts = true);
+    bool ConsumeForecasts = true, bool IncludeRequests = true, int[]? WarehouseIds = null, string? Note = null, bool IncludeByproducts = true, int? PlantId = null);
 public sealed record MrpConvertLine(int Id, decimal? Quantity, int? SupplierId, decimal? UnitPrice);
-/// <param name="Kind">PO = đơn mua hàng (mỗi nhà cung cấp một đơn), PR = một đề nghị mua hàng, MO = lệnh sản xuất (mỗi lệnh dự kiến một lệnh).</param>
+/// <param name="Kind">PO = đơn mua hàng (mỗi nhà cung cấp một đơn), PR = một đề nghị mua hàng, MO = lệnh sản xuất (mỗi lệnh dự kiến một lệnh), TR = lệnh điều chuyển (mỗi cặp nhà máy một lệnh).</param>
 public sealed record MrpConvertInput(string Kind, List<MrpConvertLine> Lines, DateTime? OrderDate = null, int? RequesterId = null, string? Description = null,
     int? WarehouseId = null, int? FinishedWarehouseId = null);
 
@@ -46,11 +46,10 @@ public static class MrpEndpoints
             throw new ErpException("Mặt hàng phải là hàng tồn kho của đơn vị (không phải dịch vụ).");
     }
 
-    private sealed record ItemRow(int Id, string Code, string Name, string Unit, decimal MinStock, int LeadTimeDays, decimal MinOrderQty, decimal OrderMultiple,
-        string SupplyType, bool HasBom, int? FenceDays);
+    private sealed record ItemRow(int Id, string Code, string Name, string Unit, int LeadTimeDays, decimal MinOrderQty, decimal OrderMultiple, string SupplyType, int? FenceDays);
     private sealed record PoLine(int OrderId, string Code, DateTime OrderDate, DateTime Due, int LineId, int ItemId, decimal Quantity, decimal Completed, int? Wh, int? FinishedWh);
     private sealed record PlannedRow(int Id, int Seq, int ItemId, string ItemCode, bool Make, decimal Quantity, DateTime ReleaseDate, DateTime NeedDate,
-        int? SupplierId, decimal? UnitPrice, int? OrderId, int? ProductionOrderId, decimal? VatRate, int? PlanId, DateTime? Period);
+        int? SupplierId, decimal? UnitPrice, int? OrderId, int? ProductionOrderId, decimal? VatRate, int? PlanId, DateTime? Period, int? PlantId, int? SourcePlantId, int? TransferId);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -64,7 +63,7 @@ public static class MrpEndpoints
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
                 select r.id, r.run_date, r.end_date, r.bucket, r.note, r.created_at, u.full_name as created_by_name,
-                       count(p.id)::int as planned, count(p.id) filter (where p.order_id is not null or p.production_order_id is not null)::int as converted,
+                       count(p.id)::int as planned, count(p.id) filter (where p.order_id is not null or p.production_order_id is not null or p.transfer_id is not null)::int as converted,
                        count(p.id) filter (where p.late)::int as late
                 from mrp_runs r left join mrp_planned_orders p on p.run_id = r.id left join users u on u.id = r.created_by
                 where r.company_id = @companyId
@@ -103,17 +102,21 @@ public static class MrpEndpoints
             if (wh is not null && await conn.ExecuteScalarAsync<int>("select count(*) from warehouses where company_id = @companyId and id = any(@wh)",
                     new { companyId, wh }, tx) != wh.Length)
                 throw new ErpException("Kho không thuộc đơn vị đang làm việc.");
+            var plants = await PlantStore.ContextAsync(conn, tx, companyId);
+            if (i.PlantId is int only && (plants is null || wh is not null)) throw new ErpException(plants is null ? "Đơn vị chưa bật nhiều nhà máy." : "Chọn nhà máy hoặc chọn kho, không chọn cả hai.");
+            else if (i.PlantId is int one) plants!.Get(one);
 
             var (result, items, warnings) = await ComputeAsync(conn, tx, companyId, start, end, bucket, i, wh);
+            string? PlantCode(int? id) => id is int p ? plants!.Get(p).Code : null;
             var settings = await SettingsAsync(conn, tx, companyId);
-            var supply = await SupplierDefaultsAsync(conn, tx, companyId, result.Orders.Where(o => !o.Make).Select(o => o.ItemId).Distinct().ToArray());
+            var supply = await SupplierDefaultsAsync(conn, tx, companyId, result.Orders.Where(o => !o.Make && o.SourcePlantId is null).Select(o => o.ItemId).Distinct().ToArray());
             var notes = await SubstituteNotesAsync(conn, tx, companyId, start, wh, result.Items.Where(r => r.PlannedCount > 0).Select(r => r.ItemId).ToArray());
             var payload = new
             {
                 items = result.Items.Select(r => new
                 {
                     item_id = r.ItemId, item_code = items[r.ItemId].Code, item_name = items[r.ItemId].Name, unit = items[r.ItemId].Unit,
-                    make = items[r.ItemId].Make, level = r.Level, on_hand = r.OnHand, safety_stock = r.SafetyStock, demand = r.Demand, supply = r.Supply,
+                    plant_id = r.PlantId, plant_code = PlantCode(r.PlantId), source_plant_code = PlantCode(r.SourcePlantId), make = r.Make, level = r.Level, on_hand = r.OnHand, safety_stock = r.SafetyStock, demand = r.Demand, supply = r.Supply,
                     planned = r.Planned, ending = r.Ending, planned_count = r.PlannedCount, substitutes = notes.GetValueOrDefault(r.ItemId), lead_time_days = items[r.ItemId].LeadTimeDays,
                     lines = r.Lines.Select(l => new { date = l.Date, kind = l.Kind, source = l.Source, demand = l.Demand, supply = l.Supply, balance = l.Balance, seq = l.PlannedSeq }),
                 }),
@@ -125,23 +128,23 @@ public static class MrpEndpoints
                 """, new
             {
                 companyId, start, end, bucket, note = string.IsNullOrWhiteSpace(i.Note) ? null : i.Note.Trim()[..Math.Min(300, i.Note.Trim().Length)],
-                options = JsonSerializer.Serialize(new { i.UseSafetyStock, i.IncludeForecasts, i.ConsumeForecasts, i.IncludeRequests, i.IncludeByproducts, warehouse_ids = wh, advice = settings.Advice, fence_days = settings.FenceDays }, Json),
+                options = JsonSerializer.Serialize(new { i.UseSafetyStock, i.IncludeForecasts, i.ConsumeForecasts, i.IncludeRequests, i.IncludeByproducts, warehouse_ids = wh, i.PlantId, by_plant = plants is not null && wh is null, advice = settings.Advice, fence_days = settings.FenceDays }, Json),
                 result = JsonSerializer.Serialize(payload, Json), pegs = JsonSerializer.Serialize(result.Pegs, Json), userId = ctx.UserId(),
             }, tx);
             foreach (var o in result.Orders)
             {
-                var s = supply.GetValueOrDefault(o.ItemId);
+                var s = o.SourcePlantId is null ? supply.GetValueOrDefault(o.ItemId) : default;
                 await conn.ExecuteAsync("""
-                    insert into mrp_planned_orders(run_id, seq, item_id, make, quantity, release_date, need_date, late, supplier_id, unit_price, plan_id, plan_period)
-                    values (@runId, @Seq, @ItemId, @Make, @Quantity, @ReleaseDate::date, @NeedDate::date, @Late, @sup, @price, @PlanId, @Period::date)
+                    insert into mrp_planned_orders(run_id, seq, item_id, make, quantity, release_date, need_date, late, supplier_id, unit_price, plan_id, plan_period, plant_id, source_plant_id)
+                    values (@runId, @Seq, @ItemId, @Make, @Quantity, @ReleaseDate::date, @NeedDate::date, @Late, @sup, @price, @PlanId, @Period::date, @PlantId, @SourcePlantId)
                     """, new { runId, o.Seq, o.ItemId, o.Make, o.Quantity, o.ReleaseDate, o.NeedDate, o.Late, sup = o.Make ? null : s.SupplierId,
-                        price = o.Make ? null : s.Price, o.PlanId, o.Period }, tx);
+                        price = o.Make ? null : s.Price, o.PlanId, o.Period, o.PlantId, o.SourcePlantId }, tx);
             }
             if (result.Advices.Count > 0)
                 await conn.ExecuteAsync("""
-                    insert into mrp_advices(run_id, item_id, action, doc_kind, doc_id, line_id, quantity, new_quantity, old_date, new_date, reason)
-                    values (@runId, @ItemId, @Action, @Kind, @Doc, @Line, @Quantity, @NewQuantity, @OldDate::date, @NewDate::date, left(@Reason, 500))
-                    """, result.Advices.Select(a => new { runId, a.ItemId, a.Action, a.Kind, a.Doc, a.Line, a.Quantity, a.NewQuantity, a.OldDate, a.NewDate, a.Reason }), tx);
+                    insert into mrp_advices(run_id, item_id, action, doc_kind, doc_id, line_id, quantity, new_quantity, old_date, new_date, reason, plant_id)
+                    values (@runId, @ItemId, @Action, @Kind, @Doc, @Line, @Quantity, @NewQuantity, @OldDate::date, @NewDate::date, left(@Reason, 500), @PlantId)
+                    """, result.Advices.Select(a => new { runId, a.ItemId, a.Action, a.Kind, a.Doc, a.Line, a.Quantity, a.NewQuantity, a.OldDate, a.NewDate, a.Reason, a.PlantId }), tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "run", "mrp_runs", runId, $"{start:dd'/'MM'/'yyyy} – {end:dd'/'MM'/'yyyy}: {result.Orders.Count} lệnh dự kiến");
             await tx.CommitAsync();
             return Results.Ok(await DetailAsync(conn, companyId, runId));
@@ -153,7 +156,7 @@ public static class MrpEndpoints
             var companyId = ctx.CompanyId();
             var userId = ctx.UserId();
             var kind = (i.Kind ?? "").Trim().ToUpperInvariant();
-            if (kind is not ("PO" or "PR" or "MO")) throw new ErpException("Chỉ chuyển thành đơn mua hàng, đề nghị mua hoặc lệnh sản xuất.");
+            if (kind is not ("PO" or "PR" or "MO" or "TR")) throw new ErpException("Chỉ chuyển thành đơn mua hàng, đề nghị mua, lệnh sản xuất hoặc lệnh điều chuyển.");
             var picks = (i.Lines ?? []).ToList();
             if (picks.Count == 0) throw new ErpException("Chưa chọn lệnh dự kiến nào.");
             if (picks.Select(p => p.Id).Distinct().Count() != picks.Count) throw new ErpException("Mỗi lệnh dự kiến chỉ chọn một lần.");
@@ -167,32 +170,54 @@ public static class MrpEndpoints
                 select p.id as "Id", p.seq as "Seq", p.item_id as "ItemId", i.code as "ItemCode", p.make as "Make", p.quantity as "Quantity",
                        p.release_date::timestamp as "ReleaseDate", p.need_date::timestamp as "NeedDate", p.supplier_id as "SupplierId", p.unit_price as "UnitPrice",
                        p.order_id as "OrderId", p.production_order_id as "ProductionOrderId", i.vat_rate as "VatRate",
-                       p.plan_id as "PlanId", p.plan_period::timestamp as "Period"
+                       p.plan_id as "PlanId", p.plan_period::timestamp as "Period", p.plant_id as "PlantId", p.source_plant_id as "SourcePlantId", p.transfer_id as "TransferId"
                 from mrp_planned_orders p join items i on i.id = p.item_id
                 where p.run_id = @id and p.id = any(@ids) for update of p
                 """, new { id, ids = picks.Select(p => p.Id).ToArray() }, tx)).ToDictionary(r => r.Id);
             if (rows.Count != picks.Count) throw new ErpException("Có lệnh dự kiến không thuộc lần chạy này.");
-            var done = rows.Values.Where(r => r.OrderId is not null || r.ProductionOrderId is not null).Select(r => r.ItemCode).ToList();
+            var done = rows.Values.Where(r => r.OrderId is not null || r.ProductionOrderId is not null || r.TransferId is not null).Select(r => r.ItemCode).ToList();
             if (done.Count > 0) throw new ErpException($"Lệnh dự kiến đã chuyển thành chứng từ: {string.Join(", ", done)}.", 409);
+            if (rows.Values.Any(r => r.SourcePlantId is not null != (kind == "TR"))) throw new ErpException(kind == "TR" ? "Chỉ dòng Điều chuyển mới lập được lệnh điều chuyển." : "Dòng Điều chuyển chỉ lập được lệnh điều chuyển.");
             if (kind == "MO" && rows.Values.Any(r => !r.Make)) throw new ErpException("Chỉ lệnh sản xuất dự kiến mới lập được lệnh sản xuất.");
-            if (kind != "MO" && rows.Values.Any(r => r.Make)) throw new ErpException("Lệnh sản xuất dự kiến không lập được đơn mua / đề nghị mua.");
+            if (kind is "PO" or "PR" && rows.Values.Any(r => r.Make)) throw new ErpException("Lệnh sản xuất dự kiến không lập được đơn mua / đề nghị mua.");
             decimal Qty(MrpConvertLine p) => decimal.Round(p.Quantity ?? rows[p.Id].Quantity, 3);
             var desc = string.IsNullOrWhiteSpace(i.Description) ? $"Theo hoạch định nhu cầu vật tư (MRP) lần chạy #{id}" : i.Description.Trim();
             // Hoạch định cho đúng một kho thì đơn mua, đề nghị mua nhận về kho đó.
             var only = await conn.ExecuteScalarAsync<int?>("select (options->'warehouse_ids'->>0)::int from mrp_runs where id = @id and jsonb_typeof(options->'warehouse_ids') = 'array' and jsonb_array_length(options->'warehouse_ids') = 1", new { id }, tx);
             var created = new List<object>();
+            // Nhiều nhà máy (270): hàng mua về kho vật tư của nhà máy cần hàng.
+            var plants = rows.Values.Any(r => r.PlantId is not null) ? await PlantStore.ContextAsync(conn, tx, companyId) : null;
+            int? BuyWh(int? plantId) => plantId is int p && plants is not null ? plants.Get(p).MaterialWh ?? plants.Warehouses(p).Order().Cast<int?>().FirstOrDefault() : only;
 
-            if (kind == "MO")
+            if (kind == "TR")
+            {
+                foreach (var g in picks.GroupBy(p => (From: rows[p.Id].SourcePlantId!.Value, To: rows[p.Id].PlantId!.Value)))
+                {
+                    var x = plants ?? throw new ErpException("Đơn vị không còn bật nhiều nhà máy. Chạy lại hoạch định.", 409);
+                    int Wh(int plantId, int? chosen, int? preset) => chosen is int c && x.WarehousePlant.GetValueOrDefault(c) == plantId ? c : preset ?? x.Warehouses(plantId).Order().Cast<int?>().FirstOrDefault()
+                        ?? throw new ErpException($"Nhà máy {x.Get(plantId).Code} chưa có kho. Gán kho cho nhà máy trước.");
+                    var ls = g.ToList();
+                    var ship = ls.Min(p => rows[p.Id].ReleaseDate) is var s && s < orderDate ? orderDate : s;
+                    var due = ls.Min(p => rows[p.Id].NeedDate) is var d && d < ship ? ship : d;
+                    var (tid, no) = await PlantTransferEndpoints.CreateInTxAsync(conn, tx, companyId, userId, new PlantTransferInput(null, orderDate, ship, due, Wh(g.Key.From, i.WarehouseId, x.Get(g.Key.From).FinishedWh),
+                        Wh(g.Key.To, i.FinishedWarehouseId, x.Get(g.Key.To).MaterialWh), desc, [.. ls.GroupBy(p => rows[p.Id].ItemId).Select(l => new PlantTransferLineInput(l.Key, l.Sum(Qty)))]));
+                    await conn.ExecuteAsync("update mrp_planned_orders set transfer_id = @tid, converted_by = @userId, converted_at = now() where id = any(@ids)", new { tid, userId, ids = ls.Select(p => p.Id).ToArray() }, tx);
+                    created.Add(new { kind, id = tid, no, items = ls.Count });
+                }
+            }
+            else if (kind == "MO")
             {
                 // Dòng lấy từ kế hoạch sản xuất chốt: từ lúc chạy đến giờ có thể đã ra lệnh ở màn kế hoạch, hoặc kế hoạch đã đổi.
                 await ProductionPlanStore.CheckAsync(conn, tx, companyId, picks.Where(p => rows[p.Id].PlanId is not null)
                     .Select(p => (rows[p.Id].PlanId!.Value, rows[p.Id].ItemId, rows[p.Id].Period!.Value, Qty(p))).ToList());
+                // Kho chọn chung cho nhiều dòng: dòng của nhà máy khác dùng kho khai ở nhà máy đó.
+                int? OwnWh(int? w, int? plantId) => w is int id2 && plantId is int p2 && plants is not null && plants.WarehousePlant.GetValueOrDefault(id2) != p2 ? null : w;
                 foreach (var p in picks.OrderBy(p => rows[p.Id].ReleaseDate).ThenBy(p => rows[p.Id].Seq))
                 {
                     var r = rows[p.Id];
                     var od = r.ReleaseDate < orderDate ? orderDate : r.ReleaseDate;
                     var (poId, code) = await ProductionOrderEndpoints.CreateInTxAsync(conn, tx, companyId, userId, new ProductionOrderInput(null, od,
-                        r.NeedDate < od ? od : r.NeedDate, null, i.WarehouseId, i.FinishedWarehouseId, desc, [new ProductionLineInput(r.ItemId, Qty(p), null)]));
+                        r.NeedDate < od ? od : r.NeedDate, null, OwnWh(i.WarehouseId, r.PlantId), OwnWh(i.FinishedWarehouseId, r.PlantId), desc, [new ProductionLineInput(r.ItemId, Qty(p), null)], PlantId: r.PlantId));
                     await MarkAsync(conn, tx, userId, [r.Id], null, poId);
                     if (r.PlanId is int planId && r.Period is DateTime period) await ProductionPlanStore.LinkAsync(conn, tx, poId, planId, period);
                     created.Add(new { kind, id = poId, no = code, items = 1 });
@@ -210,7 +235,7 @@ public static class MrpEndpoints
                 {
                     if (i.RequesterId is not int requester) throw new ErpException("Hãy chọn người đề nghị (đối tượng được đánh dấu nhân viên).");
                     var lines = picks.Select(p => new OrderLineInput(rows[p.Id].ItemId, null, Qty(p), p.UnitPrice ?? rows[p.Id].UnitPrice ?? 0, null, null,
-                        rows[p.Id].VatRate, WarehouseId: only)).ToList();
+                        rows[p.Id].VatRate, WarehouseId: BuyWh(rows[p.Id].PlantId))).ToList();
                     var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, userId, null,
                         new OrderInput("PR", null, od, Delivery(picks), requester, desc, "open", lines));
                     await MarkAsync(conn, tx, userId, picks.Select(p => p.Id).ToArray(), oid, null);
@@ -227,8 +252,8 @@ public static class MrpEndpoints
                             throw new ErpException("Có nhà cung cấp không hợp lệ.");
                         var ls = grp.ToList();
                         // Cùng mặt hàng nhiều ngày cần: gộp một dòng; ngày giao của đơn = ngày cần sớm nhất.
-                        var lines = ls.GroupBy(p => rows[p.Id].ItemId).Select(x => new OrderLineInput(x.Key, null, x.Sum(Qty),
-                            x.First().UnitPrice ?? rows[x.First().Id].UnitPrice ?? 0, null, null, rows[x.First().Id].VatRate, WarehouseId: only)).ToList();
+                        var lines = ls.GroupBy(p => (rows[p.Id].ItemId, rows[p.Id].PlantId)).Select(x => new OrderLineInput(x.Key.ItemId, null, x.Sum(Qty),
+                            x.First().UnitPrice ?? rows[x.First().Id].UnitPrice ?? 0, null, null, rows[x.First().Id].VatRate, WarehouseId: BuyWh(x.Key.PlantId))).ToList();
                         var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, userId, null,
                             new OrderInput("PO", null, od, Delivery(ls), grp.Key, desc, "open", lines));
                         await MarkAsync(conn, tx, userId, ls.Select(p => p.Id).ToArray(), oid, null);
@@ -248,7 +273,7 @@ public static class MrpEndpoints
             where id = any(@ids)
             """, new { ids, orderId, productionOrderId, userId }, tx);
 
-    internal sealed record ItemInfo(string Code, string Name, string Unit, bool Make, int LeadTimeDays);
+    internal sealed record ItemInfo(string Code, string Name, string Unit, int LeadTimeDays);
 
     /// <summary>
     /// Luồng hàng của lệnh sản xuất đang thực hiện (dùng chung MRP / khả năng đáp ứng): nguồn = thành phẩm còn phải làm (ngày hoàn thành dự kiến) và thành phẩm
@@ -313,6 +338,11 @@ public static class MrpEndpoints
             group by l.item_id, to_char(c.completion_date, 'MM/YYYY'), o.finished_warehouse_id
             """, p, tx)).Select(r => new MrpFlow(r.ItemId, r.Date, r.Qty, "WIP", r.Source) { Warehouse = r.Wh }));
 
+        // Điều chuyển giữa nhà máy (270).
+        var (ts, td) = await PlantTransferEndpoints.FlowsAsync(conn, tx, companyId);
+        supplies.AddRange(ts);
+        demands.AddRange(td);
+
         // Gia công ngoài (161): thành phẩm còn phải nhận của lệnh gia công đang mở (ngày phải trả), NVL theo định mức cho phần còn phải gia công (ngày lệnh).
         var (ss, sd) = await SubcontractEndpoints.FlowsAsync(conn, tx, companyId);
         supplies.AddRange(ss);
@@ -325,6 +355,10 @@ public static class MrpEndpoints
         HashSet<int> HasBom, Func<int, decimal, DateTime, DateTime?> Release, List<string> Warnings)
     {
         public List<MrpByproduct> Byproducts { get; init; } = [];
+        /// <summary>Khoá của lần hoạch định mọi nhà máy (270); mặt hàng lấy từ nhà máy khác → nhà máy cấp.</summary>
+        public PlantStore.Keys Keys { get; init; } = new(false);
+        public int? Plant { get; init; }
+        public Dictionary<int, int> TransferFrom { get; init; } = [];
         /// <summary>Số ngày giữ nguyên của từng mặt hàng (268), chỉ ghi mặt hàng có giữ.</summary>
         public Dictionary<int, int> Fence { get; init; } = [];
         public MrpSettingsRow Settings { get; init; } = new(null, false, 0, null);
@@ -374,8 +408,9 @@ public static class MrpEndpoints
     internal static async Task<(MrpResult Result, Dictionary<int, ItemInfo> Items, List<string> Warnings)> ComputeAsync(Npgsql.NpgsqlConnection conn,
         Npgsql.NpgsqlTransaction? tx, int companyId, DateTime start, DateTime end, string bucket, MrpRunInput i, int[]? wh)
     {
-        var plans = await ProductionPlanStore.ActiveAsync(conn, tx, companyId, start, end, wh);
-        var x = await InputsAsync(conn, tx, companyId, start, end, i, wh, plans.Closed.Keys);
+        var plans = await ProductionPlanStore.ActiveAsync(conn, tx, companyId, start, end, wh, plant: i.PlantId);
+        var x = await InputsAsync(conn, tx, companyId, start, end, i, wh, plans.Items.Select(p => (p.ItemId, p.Plan.PlantId)), i.PlantId);
+        plans = plans.ToKeys((item, plant) => x.Keys.Of(item, plant ?? 0));
         var warnings = x.Warnings;
         var result = Mrp.Run(start, end, bucket, x.Items, x.Bom, x.Demands, x.Supplies, x.Release, x.Options(start, plans.Cells, plans.Closed));
         warnings.AddRange(plans.Warnings);
@@ -385,17 +420,25 @@ public static class MrpEndpoints
         NoBomWarning(warnings, result, x);
         var late = result.Orders.Count(o => o.Late);
         if (late > 0) warnings.Add($"{late} lệnh dự kiến đã trễ (ngày cần − thời gian mua / sản xuất trước ngày tính) — cần đặt / sản xuất ngay hoặc dời ngày giao.");
-        return (result, x.Info, warnings);
+        (int Item, int? Plant) At(int key) => x.Keys.Back(key) is var (item, plant) ? (item, plant ?? x.Plant) : default;
+        int? From(int key) => x.TransferFrom.TryGetValue(key, out var f) ? f : null;
+        return (result with
+        {
+            Items = [.. result.Items.Select(r => r with { ItemId = At(r.ItemId).Item, PlantId = At(r.ItemId).Plant, SourcePlantId = From(r.ItemId), Make = r.Make && From(r.ItemId) is null })],
+            Orders = [.. result.Orders.Select(o => o with { ItemId = At(o.ItemId).Item, PlantId = At(o.ItemId).Plant, SourcePlantId = From(o.ItemId), Make = o.Make && From(o.ItemId) is null })],
+            Advices = [.. result.Advices.Select(a => a with { ItemId = At(a.ItemId).Item, PlantId = At(a.ItemId).Plant })],
+            Pegs = [.. result.Pegs.Select(p => p with { ItemId = At(p.ItemId).Item })],
+        }, x.Info, warnings);
     }
 
     internal static void NoBomWarning(List<string> warnings, MrpResult result, Inputs x)
     {
-        var noBom = result.Orders.Where(o => o.Make && !x.HasBom.Contains(o.ItemId)).Select(o => x.Items[o.ItemId].Code).Distinct().ToList();
+        var noBom = result.Orders.Where(o => o.Make && !x.TransferFrom.ContainsKey(o.ItemId) && !x.HasBom.Contains(o.ItemId)).Select(o => x.Items[o.ItemId].Code).Distinct().ToList();
         if (noBom.Count > 0) warnings.Add($"Sản xuất nhưng chưa khai định mức NVL (không tính được NVL cần): {string.Join(", ", noBom)}.");
     }
 
     internal static async Task<Inputs> InputsAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction? tx, int companyId, DateTime start, DateTime end,
-        MrpRunInput i, int[]? wh, IEnumerable<int> extra)
+        MrpRunInput i, int[]? wh, IEnumerable<(int ItemId, int? PlantId)> extra, int? plant = null)
     {
         var p = new { companyId, start, end, wh };
         // Đơn bán còn phải giao / đơn mua còn phải nhận (chứng từ đã ghi sổ gắn dòng đơn; dòng hoá đơn lập từ phiếu giao không tính lại).
@@ -456,72 +499,176 @@ public static class MrpEndpoints
         }
 
         // Chứng từ kho ghi sổ với ngày sau ngày tính.
-        foreach (var s in await conn.QueryAsync<(int ItemId, DateTime Date, decimal In, decimal Out, string No)>("""
-                select item_id, posting_date::timestamp, qty_in, qty_out, voucher_type || ' ' || voucher_no from stock_entries
+        foreach (var s in await conn.QueryAsync<(int ItemId, DateTime Date, decimal In, decimal Out, string No, int Wh)>("""
+                select item_id, posting_date::timestamp, qty_in, qty_out, voucher_type || ' ' || voucher_no, warehouse_id from stock_entries
                 where company_id = @companyId and posting_date > @start::date and posting_date <= @end::date and (@wh::int[] is null or warehouse_id = any(@wh))
+                  and not exists(select 1 from warehouses tw where tw.id = warehouse_id and tw.is_transit)
                 """, p, tx))
         {
-            if (s.In > 0) supplies.Add(new MrpFlow(s.ItemId, s.Date, s.In, "IN", $"Nhập kho {s.No}"));
-            if (s.Out > 0) demands.Add(new MrpFlow(s.ItemId, s.Date, s.Out, "OUT", $"Xuất kho {s.No}"));
+            if (s.In > 0) supplies.Add(new MrpFlow(s.ItemId, s.Date, s.In, "IN", $"Nhập kho {s.No}") { Warehouse = s.Wh });
+            if (s.Out > 0) demands.Add(new MrpFlow(s.ItemId, s.Date, s.Out, "OUT", $"Xuất kho {s.No}") { Warehouse = s.Wh });
         }
 
+        // Nhiều nhà máy (270): không chọn kho thì mỗi cặp (mặt hàng, nhà máy) tính riêng; chọn một nhà máy thì chỉ giữ phần của nhà máy đó.
+        var all = await PlantStore.ContextAsync(conn, tx, companyId);
+        var plants = wh is null ? all : null;
+        var keys = new PlantStore.Keys(plants is not null && plant is null);
+        // Quy trình theo nhà máy: nhà máy đang chọn, hoặc nhà máy của kho đang chọn.
+        var routePlant = plant ?? (all is not null && wh is [var firstWh, ..] && all.WarehousePlant.TryGetValue(firstWh, out var wp) ? wp : null);
+        if (plants is not null)
+        {
+            var loose = demands.Concat(supplies).Where(f => f.Warehouse is null).Select(f => f.Doc is int d ? $"{f.Kind}{d}" : f.Source).Distinct().Count();
+            if (loose > 0)
+                warnings.Add($"{loose} chứng từ, dự báo chưa ghi kho: tính vào nhà máy khai là nơi sản xuất mặt hàng đó, không khai thì nhà máy mặc định {plants.Default.Code}.");
+            List<MrpFlow> Assign(List<MrpFlow> list) => [.. list.Select(f => (Flow: f, Plant: plants.Of(f.Warehouse, f.ItemId))).Where(x => plant is null || x.Plant == plant).Select(x => x.Flow with { ItemId = keys.Of(x.Flow.ItemId, x.Plant) })];
+            demands = Assign(demands);
+            supplies = Assign(supplies);
+        }
+        (int Item, int Plant) At(int key) => keys.Back(key) is var (item, p2) ? (item, p2 ?? plant ?? 0) : default;
+
         // Mặt hàng cần xét: có nhu cầu / nguồn, có tồn an toàn, và NVL (nhiều cấp) của chúng.
-        var bom = (await conn.QueryAsync<(int ProductId, int MaterialId, decimal Quantity, decimal LossRate, DateTime? From, DateTime? To, decimal Fixed)>("""
+        var norms = (await conn.QueryAsync<(int ProductId, int MaterialId, decimal Quantity, decimal LossRate, DateTime? From, DateTime? To, decimal Fixed)>("""
             select product_id, material_id, quantity, loss_rate, valid_from::timestamp, valid_to::timestamp, fixed_loss from bom_norms
             where company_id = @companyId and kind = 'production' and (valid_to is null or valid_to >= @start::date)
-            """, p, tx)).Select(b => new MrpBom(b.ProductId, b.MaterialId, ProductionOrders.PerUnit(b.Quantity, b.LossRate), b.From, b.To, b.Fixed)).ToList();
-        var ids = demands.Select(d => d.ItemId).Concat(supplies.Where(s => s.Kind != "BY").Select(s => s.ItemId)).Concat(extra).ToHashSet();
+            """, p, tx)).Select(b => new MrpBom(b.ProductId, b.MaterialId, ProductionOrders.PerUnit(b.Quantity, b.LossRate), b.From, b.To, b.Fixed)).ToLookup(b => b.ProductId);
+        // Bộ định mức riêng của nhà máy: các bản đang dùng theo ngày hiệu lực, như view bom_norms.
+        var ownBoms = plants?.Sources.Values.Select(s => s.BomId).OfType<int>().Distinct().ToArray() ?? [];
+        var own = (await conn.QueryAsync<(int BomId, int MaterialId, decimal Quantity, decimal LossRate, DateTime? From, DateTime? To, decimal Fixed)>("""
+            with v as (select id, bom_id, base_quantity, valid_from, lead(valid_from) over (partition by bom_id order by valid_from nulls first) - 1 as valid_to from bom_versions where status = 'active' and bom_id = any(@ownBoms))
+            select v.bom_id, l.material_id, round(l.quantity / v.base_quantity, 10), l.loss_rate, v.valid_from::timestamp, v.valid_to::timestamp, l.fixed_loss
+            from v join bom_lines l on l.version_id = v.id where v.valid_to is null or v.valid_to >= @start::date
+            """, new { ownBoms, start }, tx)).ToLookup(b => b.BomId, b => new MrpBom(0, b.MaterialId, ProductionOrders.PerUnit(b.Quantity, b.LossRate), b.From, b.To, b.Fixed));
+        IEnumerable<MrpBom> NormsOf(int item, int at) => plants?.Source(item, at)?.BomId is int b ? own[b] : norms[item];
+
+        var safety = new Dictionary<int, decimal>();
         if (i.UseSafetyStock)
-            ids.UnionWith(await conn.QueryAsync<int>(
-                "select id from items where company_id = @companyId and is_active and item_type <> 'service' and item_min_stock(id, @wh::int[]) > 0", p, tx));
-        var byProduct = bom.ToLookup(b => b.ProductId);
+        {
+            if (plants is null)
+                safety = (await conn.QueryAsync<(int Id, decimal Min)>("""
+                    select id, item_min_stock(id, @wh::int[]) from items where company_id = @companyId and is_active and item_type <> 'service' and item_min_stock(id, @wh::int[]) > 0
+                    """, p, tx)).ToDictionary(x => x.Id, x => x.Min);
+            else
+            {
+                // Tồn tối thiểu khai theo kho thì cộng các kho của nhà máy; chỉ khai chung thì giữ ở nhà máy làm mặt hàng (không có thì nhà máy mặc định), không nhân lên từng nhà máy.
+                var levels = (await conn.QueryAsync<(int Item, int Wh, decimal Min)>("""
+                    select l.item_id, l.warehouse_id, l.min_stock from item_warehouse_levels l join items i on i.id = l.item_id where i.company_id = @companyId and i.is_active and i.item_type <> 'service'
+                    """, p, tx)).ToList();
+                var leveled = levels.Select(l => l.Item).ToHashSet();
+                void Keep(int item, int at, decimal min)
+                {
+                    if (min > 0 && (plant is null || plant == at)) safety[keys.Of(item, at)] = safety.GetValueOrDefault(keys.Of(item, at)) + min;
+                }
+                foreach (var l in levels.Where(l => plants.WarehousePlant.ContainsKey(l.Wh))) Keep(l.Item, plants.WarehousePlant[l.Wh], l.Min);
+                foreach (var (id, min) in await conn.QueryAsync<(int, decimal)>("select id, min_stock from items where company_id = @companyId and is_active and item_type <> 'service' and min_stock > 0", p, tx))
+                    if (!leveled.Contains(id)) Keep(id, plants.Home(id), min);
+            }
+        }
+
+        var bom = new List<MrpBom>();
+        var transferFrom = new Dictionary<int, int>();
+        var ids = demands.Select(d => d.ItemId).Concat(supplies.Where(s => s.Kind != "BY").Select(s => s.ItemId)).Concat(safety.Keys)
+            .Concat(extra.Select(x => keys.Of(x.ItemId, x.PlantId ?? plant ?? plants?.Default.Id ?? 0))).ToHashSet();
         var stack = new Stack<int>(ids);
         while (stack.Count > 0)
-            foreach (var b in byProduct[stack.Pop()])
+        {
+            var key = stack.Pop();
+            var (item, at) = At(key);
+            void Use(MrpBom b)
+            {
+                bom.Add(b);
                 if (ids.Add(b.MaterialId)) stack.Push(b.MaterialId);
+            }
+            var source = plants?.Source(item, at);
+            if (source is { Source: "transfer", FromPlantId: int from })
+            {
+                transferFrom[key] = from;
+                // Tính mọi nhà máy: điều chuyển dự kiến là nhu cầu 1 : 1 ở nhà máy cấp. Tính một nhà máy: chỉ nêu số cần điều chuyển đến.
+                if (plant is null) Use(new MrpBom(key, keys.Of(item, from), 1));
+            }
+            else if (source?.Source != "buy")
+                foreach (var n in NormsOf(item, at)) Use(n with { ProductId = key, MaterialId = keys.Of(n.MaterialId, at) });
+        }
         // Phụ phẩm không ai cần đến thì không đưa vào bảng kết quả.
         supplies.RemoveAll(s => s.Kind == "BY" && !ids.Contains(s.ItemId));
-        var idArr = ids.ToArray();
-        var byproducts = i.IncludeByproducts ? (await conn.QueryAsync<MrpByproduct>("""
-            select n.product_id as "ProductId", b.item_id as "ItemId", round(b.quantity / v.base_quantity, 10) as "PerUnit", n.valid_from::timestamp as "From", n.valid_to::timestamp as "To"
-            from (select distinct product_id, version_id, valid_from, valid_to from bom_norms where company_id = @companyId and kind = 'production' and (valid_to is null or valid_to >= @start::date)) n
-            join bom_versions v on v.id = n.version_id join bom_byproducts b on b.version_id = v.id where b.item_id = any(@idArr)
-            """, new { companyId, start, idArr }, tx)).ToList() : [];
+        var idArr = ids.Select(k => At(k).Item).Distinct().ToArray();
         var rows = (await conn.QueryAsync<ItemRow>("""
-            select i.id as "Id", i.code as "Code", i.name as "Name", i.unit as "Unit", item_min_stock(i.id, @wh::int[]) as "MinStock", i.lead_time_days as "LeadTimeDays",
-                   i.min_order_qty as "MinOrderQty", i.order_multiple as "OrderMultiple", i.supply_type as "SupplyType",
-                   i.id = any(@withBom) as "HasBom", i.fence_days as "FenceDays"
+            select i.id as "Id", i.code as "Code", i.name as "Name", i.unit as "Unit", i.lead_time_days as "LeadTimeDays", i.min_order_qty as "MinOrderQty", i.order_multiple as "OrderMultiple",
+                   i.supply_type as "SupplyType", i.fence_days as "FenceDays"
             from items i where i.company_id = @companyId and i.id = any(@idArr) and i.item_type <> 'service'
-            """, new { companyId, idArr, wh, withBom = byProduct.Select(b => b.Key).ToArray() }, tx)).ToList();
-        var onHand = (await conn.QueryAsync<(int ItemId, decimal Qty)>("""
-            select item_id, sum(q) from (
-                select item_id, quantity as q from item_openings where company_id = @companyId and item_id = any(@idArr) and (@wh::int[] is null or warehouse_id = any(@wh))
+            """, new { companyId, idArr }, tx)).ToDictionary(r => r.Id);
+        var stock = await conn.QueryAsync<(int ItemId, int Wh, decimal Qty)>("""
+            select item_id, coalesce(warehouse_id, 0), sum(q) from (
+                select item_id, warehouse_id, quantity as q from item_openings where company_id = @companyId and item_id = any(@idArr) and (@wh::int[] is null or warehouse_id = any(@wh))
                 union all
-                select item_id, qty_in - qty_out from stock_entries where company_id = @companyId and item_id = any(@idArr) and posting_date <= @start::date
+                select item_id, warehouse_id, qty_in - qty_out from stock_entries where company_id = @companyId and item_id = any(@idArr) and posting_date <= @start::date
                   and (@wh::int[] is null or warehouse_id = any(@wh))
                 union all
                 -- Hàng khoá kiểm tra chất lượng (158): không đạt chưa xử lý luôn trừ; chờ kiểm trừ trừ khi đơn vị chọn tính vào tồn dùng được.
-                select item_id, -qty from qc_hold_moves where company_id = @companyId and item_id = any(@idArr) and d <= @start::date
+                select item_id, warehouse_id, -qty from qc_hold_moves where company_id = @companyId and item_id = any(@idArr) and d <= @start::date
                   and (@wh::int[] is null or warehouse_id = any(@wh)) and (not @pendingOk or stage = 'rejected')
                 union all
                 -- Lô đang thu hồi có chặn (159): không đưa vào sản xuất / bán được — trừ tồn của lô đến ngày tính.
-                select m.item_id, -m.quantity from lot_moves m left join vouchers v on v.id = m.move_voucher_id
+                select m.item_id, m.warehouse_id, -m.quantity from lot_moves m left join vouchers v on v.id = m.move_voucher_id
                 where m.company_id = @companyId and m.item_id = any(@idArr) and (@wh::int[] is null or m.warehouse_id = any(@wh))
                   and (v.id is null or v.posting_date <= @start::date)
                   and exists(select 1 from lot_recall_blocked b where b.company_id = m.company_id and (b.lot_line_id = m.lot_line_id or b.lot_opening_id = m.lot_opening_id))
-            ) x group by item_id
-            """, new { companyId, idArr, start, wh, pendingOk = await AvailabilityEndpoints.QcPendingAvailableAsync(conn, tx, companyId) }, tx))
-            .ToDictionary(x => x.ItemId, x => x.Qty);
+            ) x where not exists(select 1 from warehouses tw where tw.id = x.warehouse_id and tw.is_transit) -- hàng đi đường là nguồn ngày phải đến (270)
+            group by 1, 2
+            """, new { companyId, idArr, start, wh, pendingOk = await AvailabilityEndpoints.QcPendingAvailableAsync(conn, tx, companyId) }, tx);
+        var onHand = new Dictionary<int, decimal>();
+        foreach (var s in stock)
+        {
+            var at = plants?.Of(s.Wh, s.ItemId) ?? 0;
+            if (plants is not null && plant is not null && at != plant) continue;
+            var key = keys.Of(s.ItemId, at);
+            onHand[key] = onHand.GetValueOrDefault(key) + s.Qty;
+        }
 
-        var items = rows.ToDictionary(r => r.Id, r => new MrpItem(r.Id, r.Code, onHand.GetValueOrDefault(r.Id), i.UseSafetyStock ? r.MinStock : 0,
-            r.LeadTimeDays, r.MinOrderQty, r.OrderMultiple, r.SupplyType == "make" || (r.SupplyType == "auto" && r.HasBom)));
+        var items = new Dictionary<int, MrpItem>();
+        var hasBom = new HashSet<int>();
+        var fenced = new Dictionary<int, int>();
+        var settings = await SettingsAsync(conn, tx, companyId);
+        foreach (var key in ids)
+        {
+            var (item, at) = At(key);
+            if (!rows.TryGetValue(item, out var r)) continue;
+            var from = transferFrom.TryGetValue(key, out var f) ? plants!.Get(f).Code : null;
+            var made = NormsOf(item, at).Any();
+            if (made && from is null) hasBom.Add(key);
+            var source = plants?.Source(item, at)?.Source;
+            var make = from is not null ? plant is null : source == "make" || source != "buy" && (r.SupplyType == "make" || r.SupplyType == "auto" && made);
+            var code = plants is not null && plant is null ? $"{r.Code} ({plants.Get(at).Code})" : r.Code;
+            items[key] = from is not null
+                ? new MrpItem(key, code, onHand.GetValueOrDefault(key), safety.GetValueOrDefault(key), plants!.Source(item, at)!.TransferDays, 0, 0, make) { TransferFrom = from }
+                : new MrpItem(key, code, onHand.GetValueOrDefault(key), safety.GetValueOrDefault(key), r.LeadTimeDays, r.MinOrderQty, r.OrderMultiple, make);
+            if ((r.FenceDays ?? settings.FenceDays ?? 0) is > 0 and var fence) fenced[key] = fence;
+        }
+
+        var byproducts = new List<MrpByproduct>();
+        if (i.IncludeByproducts)
+        {
+            var yields = (await conn.QueryAsync<(int ProductId, int? BomId, int ItemId, decimal PerUnit, DateTime? From, DateTime? To)>("""
+                select n.product_id, null::int, b.item_id, round(b.quantity / v.base_quantity, 10), n.valid_from::timestamp, n.valid_to::timestamp
+                from (select distinct product_id, version_id, valid_from, valid_to from bom_norms where company_id = @companyId and kind = 'production' and (valid_to is null or valid_to >= @start::date)) n
+                join bom_versions v on v.id = n.version_id join bom_byproducts b on b.version_id = v.id where b.item_id = any(@idArr)
+                union all
+                select s.product_id, v.bom_id, b.item_id, round(b.quantity / v.base_quantity, 10), v.valid_from::timestamp, v.valid_to::timestamp
+                from (select id, bom_id, base_quantity, valid_from, lead(valid_from) over (partition by bom_id order by valid_from nulls first) - 1 as valid_to from bom_versions where status = 'active' and bom_id = any(@ownBoms)) v
+                join boms s on s.id = v.bom_id join bom_byproducts b on b.version_id = v.id where b.item_id = any(@idArr)
+                """, new { companyId, start, idArr, ownBoms }, tx)).ToLookup(y => (y.ProductId, y.BomId));
+            foreach (var key in items.Keys.Where(k => !transferFrom.ContainsKey(k)).ToList())
+            {
+                var (item, at) = At(key);
+                byproducts.AddRange(yields[(item, plants?.Source(item, at)?.BomId)].Select(y => new MrpByproduct(key, keys.Of(y.ItemId, at), y.PerUnit, y.From, y.To)));
+            }
+        }
+
         // Sản xuất có quy trình công nghệ (162): ngày bắt đầu lập lịch lùi theo công đoạn / lịch năng lực thay cho số ngày sản xuất cố định.
         var release = await RoutingStore.MrpReleaseAsync(conn, tx, companyId);
-        var settings = await SettingsAsync(conn, tx, companyId);
-        return new Inputs(demands, supplies, bom, items, rows.ToDictionary(r => r.Id, r => new ItemInfo(r.Code, r.Name, r.Unit, items[r.Id].Make, r.LeadTimeDays)),
-            rows.Where(r => r.HasBom).Select(r => r.Id).ToHashSet(), release, warnings)
+        return new Inputs(demands, supplies, bom, items, rows.Values.ToDictionary(r => r.Id, r => new ItemInfo(r.Code, r.Name, r.Unit, r.LeadTimeDays)), hasBom,
+            (key, qty, need) => transferFrom.ContainsKey(key) ? null : release(At(key).Item, plants is not null ? At(key).Plant : routePlant, qty, need), warnings)
         {
-            Settings = settings, Byproducts = byproducts, Fence = rows.Where(r => (r.FenceDays ?? settings.FenceDays ?? 0) > 0).ToDictionary(r => r.Id, r => r.FenceDays ?? settings.FenceDays!.Value),
+            Settings = settings, Byproducts = byproducts, Fence = fenced, Keys = keys, Plant = plant, TransferFrom = transferFrom,
         };
     }
 
@@ -572,8 +719,10 @@ public static class MrpEndpoints
             select p.id, p.seq, p.item_id, i.code as item_code, i.name as item_name, i.unit, p.make, p.quantity, p.release_date, p.need_date, p.late,
                    p.supplier_id, s.code as supplier_code, s.name as supplier_name, p.unit_price, i.lead_time_days,
                    p.order_id, o.kind as order_kind, o.order_no, o.status as order_status,
-                   p.production_order_id, po.code as production_order_code, po.status as production_order_status, p.converted_at, p.plan_id, p.plan_period, pp.name as plan_name
+                   p.production_order_id, po.code as production_order_code, po.status as production_order_status, p.converted_at, p.plan_id, p.plan_period, pp.name as plan_name,
+                   p.plant_id, pl.code as plant_code, p.source_plant_id, sp.code as source_plant_code, p.transfer_id, pt.transfer_no, pt.status as transfer_status
             from mrp_planned_orders p join items i on i.id = p.item_id left join partners s on s.id = p.supplier_id
+            left join plants pl on pl.id = p.plant_id left join plants sp on sp.id = p.source_plant_id left join plant_transfers pt on pt.id = p.transfer_id
             left join orders o on o.id = p.order_id left join production_orders po on po.id = p.production_order_id left join production_plans pp on pp.id = p.plan_id
             where p.run_id = @id order by p.make desc, p.release_date, i.code, p.seq
             """, new { id });

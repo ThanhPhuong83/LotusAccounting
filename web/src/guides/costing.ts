@@ -110,8 +110,9 @@ Lập lệnh sản xuất, xuất nguyên vật liệu theo lệnh, báo số l�
 
 # Lập lệnh
 1. Bấm Thêm lệnh. Số lệnh để trống thì tự cấp.
-2. Nhập Ngày lệnh, Hoàn thành dự kiến, Vụ việc (nếu có), Kho xuất NVL, Kho nhập thành phẩm. Mức ưu tiên (Gấp, Cao, Thường, Thấp) quyết định lệnh nào giữ máy trước khi bấm Xếp lịch ở [[costing/operations]]; đổi mức không tự đổi lịch.
-3. Nhập Thành phẩm, Số lượng; mỗi thành phẩm một dòng. Sản phẩm có nhiều bộ định mức thì chọn ở ô Bộ định mức, để Mặc định nếu không cần bộ riêng. Bấm Lưu.
+2. Đơn vị có nhiều nhà máy thì chọn Nhà máy trước: kho, quy trình, định mức lấy theo nhà máy đó. Đã có phiếu kho thì không đổi nhà máy được.
+3. Nhập Ngày lệnh, Hoàn thành dự kiến, Vụ việc (nếu có), Kho xuất NVL, Kho nhập thành phẩm. Mức ưu tiên (Gấp, Cao, Thường, Thấp) quyết định lệnh nào giữ máy trước khi bấm Xếp lịch ở [[costing/operations]]; đổi mức không tự đổi lịch.
+4. Nhập Thành phẩm, Số lượng; mỗi thành phẩm một dòng. Sản phẩm có nhiều bộ định mức thì chọn ở ô Bộ định mức, để Mặc định nếu không cần bộ riêng. Bấm Lưu.
 
 Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lệnh sản xuất) hoặc từ [[costing/mrp]].
 
@@ -173,7 +174,8 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 2. Muốn tính giá định mức: nhập Đơn giá giờ công, Đơn giá giờ máy, Sản xuất chung / giờ máy.
 3. Gắn máy (tài sản) vào trung tâm để giờ dừng máy bảo trì tự trừ năng lực. Ngày làm thêm, nghỉ riêng ghi ở bảng Ngày ngoại lệ (0 giờ là nghỉ).
 4. Thẻ Quy trình công nghệ: chọn Thành phẩm, bấm Khai quy trình, bấm Thêm công đoạn. Mỗi công đoạn có thứ tự, tên, trung tâm, Giờ chuẩn bị / lệnh, Giờ máy / sp, Số người, Số máy, Ngày chuyển.
-5. Công đoạn có máy khác làm được: bấm nút Thêm trung tâm làm thay ở cuối dòng, chọn trung tâm và ghi giờ máy riêng của nó. Lệnh lập sau đó mới có trung tâm làm thay.
+5. Đơn vị có nhiều nhà máy: chọn nhà máy ở ô Quy trình chung trước khi bấm Khai quy trình để khai riêng. Nhà máy không khai riêng thì dùng quy trình chung, với điều kiện các trung tâm trong đó thuộc nhà máy ấy.
+6. Công đoạn có máy khác làm được: bấm nút Thêm trung tâm làm thay ở cuối dòng, chọn trung tâm và ghi giờ máy riêng của nó. Lệnh lập sau đó mới có trung tâm làm thay.
 
 # Báo cáo công đoạn hằng ngày
 1. Thẻ Công việc theo trung tâm: chọn Trung tâm, lọc Chưa xong hoặc Quá hạn.
@@ -229,6 +231,45 @@ Biểu tượng hộp hàng có dấu x trên công đoạn đầu của lệnh:
 - [[costing/run]], [[costing/mrp]], [[assets/maintenance]].
 `;
 
+g['costing/plants'] = `
+# Màn này dùng để làm gì
+Khai các nhà máy của đơn vị, kho và trung tâm công việc nào thuộc nhà máy nào, mặt hàng làm ở đâu hoặc lấy từ nhà máy nào. Dùng khi các nhà máy chung một sổ kế toán. Công ty con, chi nhánh có sổ riêng thì lập đơn vị riêng.
+
+# Trước khi bắt đầu
+- Quản trị bật Nhiều nhà máy ở [[sys/modules]]. Khi bật, phần mềm lập sẵn nhà máy NM1 và đưa toàn bộ kho, trung tâm, lệnh sản xuất đang có vào đó.
+- Khai kho ở [[inventory/warehouses]], trung tâm công việc ở [[costing/operations]].
+- Quyền: sửa danh mục để khai; quản trị hệ thống để đổi cách tính giá thành.
+
+# Thêm nhà máy
+1. Thẻ Nhà máy, bấm Thêm nhà máy. Nhập Mã, Tên nhà máy.
+2. Đánh dấu Kho thuộc nhà máy, Trung tâm công việc. Kho đang ở nhà máy khác thì có ghi chú bên cạnh, đánh dấu là chuyển sang.
+3. Chọn Kho vật tư mặc định, Kho thành phẩm mặc định: lệnh sản xuất, đơn mua lập từ hoạch định tự điền theo đây.
+4. Bấm Lưu. Vụ việc tập hợp chi phí để trống thì phần mềm tự lập theo mã nhà máy.
+
+# Khai nơi làm của mặt hàng
+1. Thẻ Nơi làm của mặt hàng, chọn Mặt hàng, bấm Khai nơi làm.
+2. Mỗi nhà máy chọn cách lấy hàng: Tự động (có định mức thì sản xuất, không có thì mua), Sản xuất, Mua, hoặc Điều chuyển.
+3. Điều chuyển: chọn nhà máy cấp hàng và số ngày vận chuyển. [[costing/mrp]] sẽ đề xuất điều chuyển, không đề xuất mua.
+4. Sản phẩm có nhiều bộ định mức thì chọn được bộ riêng cho từng nhà máy.
+
+# Giá thành từng nhà máy
+- Riêng từng nhà máy (mặc định): mỗi nhà máy một vụ việc. Lệnh sản xuất không ghi vụ việc thì tự lấy vụ việc của nhà máy. Khi tính ở [[costing/run]], chọn cách tính Theo vụ việc.
+- Chi phí chung của một nhà máy (điện, khấu hao xưởng): ghi sổ kèm vụ việc của nhà máy đó, phần mềm chỉ phân bổ cho các lệnh của nhà máy đó. Chi phí không ghi vụ việc là chi phí chung cả đơn vị.
+- Tính chung: như khi chưa có nhiều nhà máy.
+
+# Phần mềm tự kiểm tra
+- Không chuyển kho, trung tâm sang nhà máy khác khi còn lệnh sản xuất hoặc lệnh điều chuyển đang dùng.
+- Không để hai nhà máy lấy cùng một mặt hàng của nhau.
+- Mỗi vụ việc chỉ gom chi phí của một nhà máy khi tính giá thành riêng.
+
+# Lưu ý
+! Chỉ tắt được Nhiều nhà máy khi còn một nhà máy đang dùng và không còn lệnh điều chuyển mở.
+- Kho, trung tâm thêm mới vào nhà máy mặc định cho đến khi được chọn ở nhà máy khác.
+
+# Liên quan
+- [[inventory/plant-transfers]], [[costing/production-orders]], [[costing/operations]], [[costing/mrp]], [[costing/run]].
+`;
+
 g['costing/mrp'] = `
 # Màn này dùng để làm gì
 Tính xem từ nay đến cuối kỳ kế hoạch cần mua gì, sản xuất gì, bao nhiêu và phải đặt ngày nào để đủ hàng giao, rồi lập luôn đơn mua, đề nghị mua hoặc lệnh sản xuất từ kết quả.
@@ -268,6 +309,14 @@ Dòng đã lập hiện số chứng từ ở cột Đã lập và không lập 
 - Nhu cầu vượt số đã chốt: có dòng cảnh báo nêu mặt hàng, số thiếu. Phần thiếu được đề xuất vào ngày ngay sau kế hoạch và đánh dấu trễ.
 - Lập lệnh sản xuất từ dòng này được tính vào phần đã ra lệnh của kế hoạch; không lập quá phần còn lại.
 - Kế hoạch lập cho mọi kho không dùng khi hoạch định riêng một kho.
+
+# Nhiều nhà máy
+Chỉ có khi đơn vị bật Nhiều nhà máy ở [[costing/plants]].
+- Để Mọi nhà máy: tồn kho, nhu cầu, nguồn tính riêng từng nhà máy. Nhà máy này thừa không tự bù cho nhà máy kia.
+- Mặt hàng khai lấy từ nhà máy khác: có dòng Điều chuyển, nhà máy cấp hàng thấy nhu cầu sớm hơn số ngày vận chuyển. Đánh dấu rồi bấm Lập lệnh điều chuyển.
+- Chọn một nhà máy: chỉ tính nhà máy đó, số cần điều chuyển đến được nêu ra nhưng không tính tiếp ở nhà máy cấp.
+- Lệnh sản xuất, đơn mua lập ra ghi kho khai mặc định của nhà máy cần hàng.
+- Chứng từ, dự báo chưa ghi kho: tính vào nhà máy khai là nơi sản xuất mặt hàng, không khai thì nhà máy mặc định. Phần mềm cảnh báo số chứng từ như vậy.
 
 # Nhắc điều chỉnh đơn mua, lệnh đang có
 Bật ở nút Tuỳ chọn (quyền quản trị), mặc định tắt. Khi bật, thiếu hàng mà đã có đơn hoặc lệnh ghi ngày muộn hơn thì phần mềm nhắc kéo sớm, chưa đủ mới đề xuất đặt thêm.
@@ -369,6 +418,9 @@ Bấm một ô rồi mở thẻ Nhu cầu, nguồn của ô để xem đơn bán
 - Không ra lệnh quá phần chưa ra lệnh của ô. Muốn làm thêm thì sửa kế hoạch.
 - Kỳ đã qua không sửa được. Khoảng ngày, cách chia kỳ, kho không đổi được sau khi lập; cần đổi thì lập kế hoạch khác.
 - Chỉ nhận thành phẩm, hàng hoá tự sản xuất. Tối đa 300 mặt hàng, 60 kỳ, 2 năm tới.
+
+# Nhiều nhà máy
+Đơn vị bật Nhiều nhà máy thì mỗi kế hoạch lập cho một nhà máy: tồn kho, nhu cầu, tải máy và lệnh lập ra đều của nhà máy đó.
 
 # Lưu ý
 ! Kế hoạch chưa chốt không ảnh hưởng gì đến hoạch định vật tư.

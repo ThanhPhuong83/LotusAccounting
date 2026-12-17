@@ -43,7 +43,12 @@ public sealed record TradeInput(
     bool Delivery = false,
     int? ServiceTicketId = null,
     int? MaintenanceOrderId = null,
-    bool Recovery = false);
+    bool Recovery = false)
+{
+    /// <summary>Phiếu của lệnh điều chuyển giữa nhà máy (270), chỉ mã nguồn đặt: được dùng kho hàng đi đường.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? PlantTransferId { get; init; }
+}
 
 /// <summary>Chi phí mua (VND) phân bổ vào giá kho: của hoá đơn mua (TK riêng), hoặc chứng từ chi phí mua về sau (có thuế suất).</summary>
 /// <param name="InCurrency">Chi phí trên hoá đơn mua ngoại tệ nhập theo loại tiền của hoá đơn (quy đổi theo tỷ giá hoá đơn); false = VND.
@@ -117,6 +122,7 @@ public sealed class TradeService(Db db)
             throw new ErpException($"Phiếu này do biên bản kiểm kê {kk} lập — hãy Huỷ xử lý ở màn Kiểm kê kho.", 409);
         // Gia công ngoài (161): chứng từ do lệnh gia công lập chỉ sửa / xoá qua màn Gia công ngoài.
         await SubcontractEndpoints.EnsureVoucherFreeAsync(conn, tx, id);
+        await PlantTransferEndpoints.EnsureVoucherFreeAsync(conn, tx, id);
         // Nhập kho thành phẩm theo lần báo hoàn thành (242).
         await CompletionReceipts.EnsureVoucherFreeAsync(conn, tx, id);
     }
@@ -522,7 +528,7 @@ public sealed class TradeService(Db db)
         // Kiểm sớm dòng hàng (mặt hàng, kho thuộc đơn vị, số lượng, giá) trước khi ghi.
         var items = await LoadItems(conn, tx, companyId, inputLines.Select(l => l.ItemId));
         inputLines = await ResolveUnitsAsync(conn, tx, companyId, inputLines, items);
-        await EnsureWarehouses(conn, tx, companyId, inputLines);
+        await EnsureWarehouses(conn, tx, companyId, inputLines, input.PlantTransferId is not null || input.VoucherType == "CP" || id is long vid0 && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from plant_transfer_moves where voucher_id = @vid0)", new { vid0 }, tx));
         var defaultWh = await conn.ExecuteScalarAsync<int?>(
             "select id from warehouses where company_id = @companyId and is_active order by code limit 1", new { companyId }, tx);
         var whAccounts = await WarehouseAccountsAsync(conn, tx, companyId);
@@ -1718,13 +1724,15 @@ public sealed class TradeService(Db db)
         return dict;
     }
 
-    private static async Task EnsureWarehouses(IDbConnection conn, IDbTransaction tx, int companyId, IEnumerable<TradeLineInput> lines)
+    private static async Task EnsureWarehouses(IDbConnection conn, IDbTransaction tx, int companyId, IEnumerable<TradeLineInput> lines, bool transfer)
     {
         var ids = lines.SelectMany(l => new[] { l.WarehouseId, l.ToWarehouseId }).OfType<int>().Distinct().ToArray();
         if (ids.Length == 0) return;
         var n = await conn.ExecuteScalarAsync<int>(
             "select count(*) from warehouses where company_id = @companyId and id = any(@ids)", new { companyId, ids }, tx);
         if (n != ids.Length) throw new ErpException("Có kho không thuộc đơn vị đang làm việc.");
+        if (!transfer && await conn.ExecuteScalarAsync<string?>("select code from warehouses where id = any(@ids) and is_transit limit 1", new { ids }, tx) is { } road)
+            throw new ErpException($"Kho {road} là hàng đang đi đường, chỉ lệnh điều chuyển giữa nhà máy dùng.");
     }
 
     private sealed record PartnerRef(string Name, string? Address);

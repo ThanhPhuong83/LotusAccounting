@@ -528,6 +528,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         var mode = input.Mode ?? "simple";
         if (mode is not ("simple" or "job" or "step")) throw new ErpException("Cách tính giá thành phải là giản đơn, theo vụ việc hoặc phân bước.");
         var byJob = mode != "simple";
+        if (!byJob && await PlantStore.ContextAsync(conn, tx, companyId) is { Costing: true } plantCtx && plantCtx.Plants.Count(p => p.IsActive) > 1)
+            throw new ErpException("Đơn vị tính giá thành riêng từng nhà máy. Chọn cách tính Theo vụ việc, mỗi nhà máy một vụ việc; muốn tính gộp thì đổi ở màn Nhà máy.");
         var steps = mode == "step";
         var alloc = input.AllocMethod ?? "coefficient";
         if (alloc is not ("coefficient" or "norm")) throw new ErpException("Cách phân bổ giá thành phải là theo hệ số hoặc theo định mức.");
@@ -574,7 +576,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         var excess = await ExcessLinesAsync(conn, tx, companyId, input, entries.Costs);
         var net = entries.Costs.Concat(excess.Select(x => new CostEntry(x.Account, x.JobId, -x.Amount))).GroupBy(c => (c.Account, c.JobId)).Select(g => new CostEntry(g.Key.Account, g.Key.JobId, g.Sum(c => c.Amount))).ToList();
         var recovered = await RecoveredAsync(conn, tx, companyId, y, m, exclude);
-        var pools = PeriodEndRules.CostPools(net, entries.Wip, specs, byJob, basis, steps, hours, recovered);
+        var pools = PeriodEndRules.CostPools(net, entries.Wip, specs, byJob, basis, steps, hours, recovered, byJob ? await PlantStore.CostScopeAsync(conn, tx, companyId) : null);
         // Khoản mục (110): dở dang đầu kỳ theo tỷ lệ dở dang cuối kỳ của lần tính giá thành gần nhất trước tháng này.
         var prevClose = (await conn.QueryAsync<(int? JobId, string Element, decimal WipClose)>("""
             select job_id, element, wip_close from costing_elements

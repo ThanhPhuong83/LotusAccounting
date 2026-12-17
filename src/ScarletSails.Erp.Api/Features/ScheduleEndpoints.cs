@@ -14,7 +14,8 @@ public sealed record ScheduleSwitch(int OperationId, int WorkCenterId);
 /// <param name="Keep">Lệnh giữ nguyên lịch hiện tại (vẫn chiếm giờ máy).</param>
 /// <param name="Switches">Công đoạn chuyển sang trung tâm làm thay.</param>
 /// <param name="Token">Dấu của bản xem trước; khi lưu phải khớp để không lưu một lịch khác bản người dùng đã xem.</param>
-public sealed record ScheduleInput(bool Early = false, int[]? Keep = null, List<ScheduleSwitch>? Switches = null, string? Token = null);
+/// <param name="PlantId">Chỉ xếp lệnh của nhà máy này (270).</param>
+public sealed record ScheduleInput(bool Early = false, int[]? Keep = null, List<ScheduleSwitch>? Switches = null, string? Token = null, int? PlantId = null);
 public sealed record OpMoveInput(DateTime Date, int? WorkCenterId = null);
 
 /// <summary>
@@ -83,7 +84,7 @@ public static class ScheduleEndpoints
         }).RequirePerm(Perm.VoucherEdit);
 
         // Bảng lịch: giờ có / giờ đã xếp từng trung tâm từng ngày và các công đoạn trong ô.
-        g.MapGet("/board", async (HttpContext ctx, Db db, DateTime? from, int? days) =>
+        g.MapGet("/board", async (HttpContext ctx, Db db, DateTime? from, int? days, int? plantId) =>
         {
             var companyId = ctx.CompanyId();
             var today = DateTime.Today;
@@ -92,7 +93,7 @@ public static class ScheduleEndpoints
             var f = from is DateTime x && x.Date > today ? x.Date : today;
             var t = f.AddDays(n - 1);
             await using var conn = await db.OpenAsync();
-            var d = await LoadAsync(conn, null, companyId);
+            var d = await LoadAsync(conn, null, companyId, plantId);
             var cells = d.Ops.Where(o => o.Start is not null).ToDictionary(o => o.Id, o => Routing.Allocate(Load(d, o), d.Days.GetValueOrDefault(o.Id), today, t, out _)
                 .Where(kv => kv.Key >= f).ToDictionary(kv => kv.Key, kv => kv.Value));
             var byCenter = d.Ops.ToLookup(o => o.CenterId);
@@ -184,7 +185,7 @@ public static class ScheduleEndpoints
 
     // ================================================================ nạp, ghi
 
-    private static async Task<Data> LoadAsync(IDbConnection conn, IDbTransaction? tx, int companyId)
+    private static async Task<Data> LoadAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int? plantId = null)
     {
         var ops = (await conn.QueryAsync<OpRow>("""
             select p.id as "Id", p.order_id as "OrderId", p.line_id as "LineId", o.code as "Code", o.priority::int as "Priority", o.order_date::timestamp as "OrderDate", o.due_date::timestamp as "Due",
@@ -193,8 +194,8 @@ public static class ScheduleEndpoints
                    p.manual_dates as "Manual", p.late as "Late", coalesce(r.good, 0) as "Good", coalesce(r.scrap, 0) as "Scrap", r.op is not null as "Reported"
             from production_order_operations p join production_orders o on o.id = p.order_id join production_order_lines l on l.id = p.line_id join items i on i.id = l.item_id
             left join (select operation_id as op, sum(good_qty) as good, sum(scrap_qty) as scrap from production_operation_reports group by operation_id) r on r.op = p.id
-            where o.company_id = @companyId and o.status = 'open' and not p.closed order by o.code, l.line_no, p.seq
-            """, new { companyId }, tx)).Where(o => o.Good + o.Scrap < o.Quantity).ToList();
+            where o.company_id = @companyId and o.status = 'open' and not p.closed and (@plantId::int is null or o.plant_id = @plantId) order by o.code, l.line_no, p.seq
+            """, new { companyId, plantId }, tx)).Where(o => o.Good + o.Scrap < o.Quantity).ToList();
         var ids = ops.Select(o => o.Id).ToArray();
         return new Data
         {
@@ -205,7 +206,7 @@ public static class ScheduleEndpoints
                 """, new { ids }, tx)).ToLookup(a => a.OperationId),
             Calendars = await RoutingStore.CalendarsAsync(conn, tx, companyId),
             Days = await DaysAsync(conn, tx, ids),
-            Centers = (await conn.QueryAsync<(int Id, string Code, string Name, bool Active)>("select id, code, name, is_active from work_centers where company_id = @companyId", new { companyId }, tx))
+            Centers = (await conn.QueryAsync<(int Id, string Code, string Name, bool Active)>("select id, code, name, is_active from work_centers where company_id = @companyId and (@plantId::int is null or plant_id = @plantId)", new { companyId, plantId }, tx))
                 .ToDictionary(c => c.Id, c => (c.Code, c.Name, c.Active)),
         };
     }
@@ -248,7 +249,7 @@ public static class ScheduleEndpoints
     private static async Task<Built> BuildAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, ScheduleInput i)
     {
         var today = DateTime.Today;
-        var d = await LoadAsync(conn, tx, companyId);
+        var d = await LoadAsync(conn, tx, companyId, i.PlantId);
         var keep = (i.Keep ?? []).ToHashSet();
         var switched = new List<(OpRow, int)>();
         if ((i.Switches ?? []).GroupBy(s => s.OperationId).Any(x => x.Count() > 1)) throw new ErpException("Mỗi công đoạn chỉ chọn một trung tâm làm thay.");
@@ -358,6 +359,7 @@ public static class ScheduleEndpoints
         supplies = [.. supplies.Select(f => f.Kind == "BY" && f.Doc is int o && done.TryGetValue(o, out var e) ? f with { Date = Day(e) } : f)];
         var r = Mrp.Run(today, end, "day", x.Items, x.Bom, demands, supplies, x.Release, new MrpOptions { Advice = new() });
         var planned = r.Orders.ToDictionary(o => o.Seq);
+        int Real(int key) => x.Keys.Back(key).ItemId;
         var gaps = new List<MaterialGap>();
         foreach (var p in r.Pegs.Where(p => p.ToKind == "MO" && p.ToDoc is int o && starts.ContainsKey(o) && p.FromKind is not ("OH" or "WIP")))
         {
@@ -366,12 +368,13 @@ public static class ScheduleEndpoints
             {
                 var o = planned[p.FromDoc!.Value];
                 // Chưa có đơn mua / lệnh: đặt hôm nay thì về sau số ngày mua; hàng sản xuất không kịp thì chưa biết ngày.
-                DateTime? arrive = !o.Late ? o.NeedDate : o.Make ? null : today.AddDays(x.Items[p.ItemId].LeadTimeDays);
-                gaps.Add(new(order, p.ItemId, p.Quantity, "PLAN", null, o.Make ? "Chưa có lệnh sản xuất" : "Chưa đặt mua", arrive, o.Late));
+                var transfer = x.Items[p.ItemId].TransferFrom;
+                DateTime? arrive = !o.Late ? o.NeedDate : o.Make && transfer is null ? null : today.AddDays(x.Items[p.ItemId].LeadTimeDays);
+                gaps.Add(new(order, Real(p.ItemId), p.Quantity, "PLAN", null, transfer is not null ? $"Chưa điều chuyển từ {transfer}" : o.Make ? "Chưa có lệnh sản xuất" : "Chưa đặt mua", arrive, o.Late));
             }
-            else if (p.FromKind == "NONE") gaps.Add(new(order, p.ItemId, p.Quantity, "NONE", null, "Chưa có nguồn", null, true));
-            else if (p.FromDate < today) gaps.Add(new(order, p.ItemId, p.Quantity, p.FromKind, p.FromDoc, p.FromSource, null, true));
-            else if (p.FromDate > need) gaps.Add(new(order, p.ItemId, p.Quantity, p.FromKind, p.FromDoc, p.FromSource, p.FromDate, false));
+            else if (p.FromKind == "NONE") gaps.Add(new(order, Real(p.ItemId), p.Quantity, "NONE", null, "Chưa có nguồn", null, true));
+            else if (p.FromDate < today) gaps.Add(new(order, Real(p.ItemId), p.Quantity, p.FromKind, p.FromDoc, p.FromSource, null, true));
+            else if (p.FromDate > need) gaps.Add(new(order, Real(p.ItemId), p.Quantity, p.FromKind, p.FromDoc, p.FromSource, p.FromDate, false));
         }
         return gaps;
     }

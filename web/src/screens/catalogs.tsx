@@ -710,6 +710,7 @@ export const warehouseCatalog: CatalogSpec = {
   columns: [
     { key: 'code', title: 'Mã kho', width: 100 },
     { key: 'name', title: 'Tên kho', width: 260 },
+    { key: 'plant_code', module: 'multi-plant', title: 'Nhà máy', width: 90 },
     { key: 'address', title: 'Địa chỉ', width: 300 },
     { key: 'keeper', title: 'Thủ kho', width: 160 },
     { key: 'inventory_account', title: 'TK kho riêng', width: 96, align: 'center' },

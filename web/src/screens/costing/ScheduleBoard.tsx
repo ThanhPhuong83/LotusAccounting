@@ -5,6 +5,7 @@ import { Dialog, toast } from '../../components/ui';
 import { errorText, get, post, put } from '../../lib/api';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
+import { PlantFilter } from '../../lib/plants';
 import { PeggingDialog, openMrpDoc } from './MrpAdvice';
 import '../../styles/plan.css';
 
@@ -62,14 +63,15 @@ export function BoardTab() {
   const [over, setOver] = useState('');
   const [open, setOpen] = useState<BoardOp | null>(null);
   const [plan, setPlan] = useState(false);
+  const [plant, setPlant] = useState<number | null>(null);
   const canEdit = can('voucher.edit');
 
   function load() {
-    get<Board>('/production-ops/board', { from, days }).then(setData, (e) => toast(errorText(e), 'error'));
+    get<Board>('/production-ops/board', { from, days, plantId: plant ?? undefined }).then(setData, (e) => toast(errorText(e), 'error'));
     get<OrderGaps[]>('/production-ops/board/materials').then((r) => setGaps(new Map(r.map((x) => [x.order_id, x.items]))), (e) => toast(errorText(e), 'error'));
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(load, [from, days]);
+  useEffect(load, [from, days, plant]);
 
   const { cells, first, none } = useMemo(() => {
     const c = new Map<string, { op: BoardOp; hours: number }[]>();
@@ -114,6 +116,7 @@ export function BoardTab() {
         <label className="tb-field">Từ ngày <DateInput value={from} onChange={(v) => setFrom(v && v > isoToday() ? v : isoToday())} /></label>
         <button className="icon-btn" title="Tới" aria-label="Tới" onClick={() => setFrom((f) => addDays(f, days))}><ChevronRight size={16} /></button>
         <div className="seg">{[7, 14, 28].map((n) => <button key={n} className={days === n ? 'on' : ''} onClick={() => setDays(n)}>{n} ngày</button>)}</div>
+        <PlantFilter value={plant} onChange={setPlant} />
         <span className="grow" />
         <button className="btn btn-primary" onClick={() => setPlan(true)} data-testid="sb-plan"><CalendarRange size={14} /> Xếp lịch</button>
         <button className="icon-btn" onClick={load} title="Làm tươi"><RefreshCw size={16} /></button>
@@ -154,7 +157,7 @@ export function BoardTab() {
         {none.length > 0 && <div className="sb-none"><b>Chưa có ngày:</b> {none.map((o) => <button key={o.id} className="link-btn" onClick={() => setOpen(o)}>{o.order_code} {o.name}</button>)}</div>}
       </div>
       {open && data && <MoveDialog op={open} center={data.centers.find((c) => c.id === open.work_center_id)} gaps={short(open)} canEdit={canEdit} onClose={() => setOpen(null)} onMove={move} onReload={() => { setOpen(null); load(); }} />}
-      {plan && <ScheduleDialog onClose={() => setPlan(false)} onSaved={() => { setPlan(false); load(); }} />}
+      {plan && <ScheduleDialog plant={plant} onClose={() => setPlan(false)} onSaved={() => { setPlan(false); load(); }} />}
     </>
   );
 }
@@ -202,7 +205,7 @@ type Preview = {
   centers: { code: string; name: string; capacity: number; load: number; full_days: number; wait_days: number; late_orders: number }[];
 };
 
-export function ScheduleDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+export function ScheduleDialog({ plant, onClose, onSaved }: { plant: number | null; onClose: () => void; onSaved: () => void }) {
   const [early, setEarly] = useState(false);
   const [keep, setKeep] = useState<number[]>([]);
   const [chosen, setChosen] = useState<Offer[]>([]);
@@ -212,7 +215,7 @@ export function ScheduleDialog({ onClose, onSaved }: { onClose: () => void; onSa
   const [tick, setTick] = useState(0);
   const [more, setMore] = useState<number | null>(null);
   const [peg, setPeg] = useState<PlanLine | null>(null);
-  const body = { early, keep, switches: chosen.map((c) => ({ operation_id: c.operation_id, work_center_id: c.work_center_id })) };
+  const body = { early, keep, switches: chosen.map((c) => ({ operation_id: c.operation_id, work_center_id: c.work_center_id })), plant_id: plant };
   useEffect(() => {
     let live = true;
     setBusy(true);

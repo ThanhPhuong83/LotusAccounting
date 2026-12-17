@@ -165,12 +165,51 @@ Lập, sửa, ghi sổ và in phiếu xuất kho (XK): xuất nguyên vật li�
 # Liên quan
 - [[inventory/receipts]], [[inventory/transfers]], [[inventory/excel-import]], [[inventory/item-ledger]], [[costing/material-usage]].`;
 
+g['inventory/plant-transfers'] = `# Màn này dùng để làm gì
+Theo dõi hàng chuyển từ nhà máy này sang nhà máy khác: đã xuất chưa, đang đi đường bao nhiêu, đã nhận đủ chưa, hao hụt bao nhiêu. Mỗi lần xuất, nhận tự lập một phiếu chuyển kho; không phát sinh doanh thu.
+
+# Trước khi bắt đầu
+- Đơn vị bật Nhiều nhà máy và có ít nhất hai nhà máy ở [[costing/plants]].
+- Hai kho cùng một nhà máy thì dùng [[inventory/transfers]].
+- Quyền: lập / sửa chứng từ; thêm quyền ghi sổ để xuất, nhận hàng.
+
+# Lập lệnh và xuất hàng
+1. Bấm Thêm lệnh. Chọn Kho xuất, Kho nhận, Ngày xuất, Phải đến ngày; nhập mặt hàng, số lượng. Lệnh cũng lập được từ [[costing/mrp]].
+2. Khi hàng rời kho: chọn lệnh, bấm Xuất đi, sửa số thực xuất nếu cần, bấm Ghi. Hàng sang kho Hàng đi đường.
+3. Xuất nhiều chuyến thì bấm Xuất đi nhiều lần.
+
+# Nhận hàng
+1. Bấm Nhận hàng, nhập số thực nhận.
+2. Nhận thiếu: phần còn lại vẫn là đang đi đường. Hàng về sau thì nhận tiếp.
+3. Hàng mất, hỏng: bấm Ghi hao hụt, nhập lý do và chọn tài khoản ghi nhận.
+4. Hàng trả về nơi xuất: bấm Trả lại, nhập lý do. Số này tính là còn phải xuất.
+5. Hết hàng đi đường thì bấm Kết thúc. Phần chưa xuất bị bỏ.
+
+# Hạch toán phần mềm tự sinh
+- Xuất, nhận, trả lại: hai kho cùng tài khoản hàng thì không có bút toán. Hàng đi đường vẫn nằm trong tồn kho của đơn vị.
+- Hao hụt: Nợ tài khoản đã chọn (giá vốn 632, phải thu 1388, tài sản thiếu chờ xử lý 1381…) / Có tài khoản hàng, theo giá xuất kho.
+
+# Phần mềm tự kiểm tra
+- Không xuất quá số còn phải xuất, không nhận quá số đang đi đường, ngày nhận không trước ngày xuất.
+- Phiếu kho do lệnh lập chỉ xoá được ở đây, bằng nút xoá ở dòng xuất, nhận.
+- Kho Hàng đi đường do phần mềm tự lập, không chọn được ở phiếu khác.
+
+# Lưu ý
+- Mặt hàng theo dõi serial: khi xuất ghi serial; nhận hết số đang đi đường thì để trống.
+- Đã xuất hàng thì không đổi kho, không huỷ lệnh: nhận, trả lại hoặc ghi hao hụt hết rồi kết thúc.
+- Người bị giới hạn theo kho hoặc nhà máy chỉ xuất ở kho của mình và nhận ở kho của mình.
+
+# Liên quan
+- [[costing/plants]], [[costing/mrp]], [[inventory/stock-summary]].
+`;
+
 g['inventory/transfers'] = `# Màn này dùng để làm gì
 Lập, sửa, ghi sổ và in phiếu chuyển kho (CK) khi đưa hàng từ kho này sang kho khác trong cùng đơn vị, kể cả chuyển sang kho gửi bán đại lý. Phiếu giảm tồn kho xuất, tăng tồn kho nhận theo giá xuất, không làm thay đổi tổng giá trị hàng của đơn vị. Danh sách cũng có phiếu chuyển do [[inventory/subcontract]] lập khi giao, nhận lại nguyên vật liệu.
 
 # Trước khi bắt đầu
 - Khai cả hai kho ở [[inventory/warehouses]]. Kho gửi bán đại lý khai TK kho riêng 157.
 - Chuyển giữa các ngăn, kệ trong cùng một kho: dùng [[inventory/bin-moves]], không lập phiếu chuyển kho.
+- Chuyển sang nhà máy khác, cần theo dõi hàng đi đường: dùng [[inventory/plant-transfers]].
 - Quyền: lập / sửa chứng từ; ghi sổ chứng từ để ghi sổ.
 
 # Thêm phiếu chuyển kho

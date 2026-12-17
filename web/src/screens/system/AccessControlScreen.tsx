@@ -4,13 +4,14 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
+import { usePlants } from '../../lib/plants';
 import { fmtDate, fmtDateTime } from '../../lib/format';
 import { getSession } from '../../lib/session';
 
 type Ref = { id: number; code: string; name: string };
 type ScopeUser = {
   id: number; username: string; full_name: string; is_admin: boolean; is_active: boolean; role_name: string | null;
-  warehouses: Ref[]; stat_codes: Ref[]; jobs: Ref[]; restricted: boolean;
+  warehouses: Ref[]; stat_codes: Ref[]; jobs: Ref[]; plants?: Ref[]; restricted: boolean;
 };
 type Rule = {
   id: number; code: string; name: string; perm_a: string; perm_b: string; risk: string | null; is_active: boolean; is_default: boolean;
@@ -69,7 +70,7 @@ function ScopeTab() {
     { key: 'full_name', title: 'Họ tên', width: 180 },
     { key: 'role_name', title: 'Vai trò', width: 150, value: (r) => (r.is_admin ? 'Quản trị hệ thống' : r.role_name ?? '') },
     { key: 'restricted', title: 'Phạm vi', width: 120, value: (r) => (r.is_admin ? 'Toàn quyền' : r.restricted ? 'Giới hạn' : 'Không giới hạn') },
-    { key: 'warehouses', title: 'Kho', width: 180, value: (r) => refs(r.warehouses) },
+    { key: 'warehouses', title: 'Kho', width: 180, value: (r) => refs([...(r.plants ?? []).map((p) => ({ ...p, code: `nhà máy ${p.code}` })), ...r.warehouses]) },
     { key: 'stat_codes', title: 'Bộ phận (mã thống kê)', width: 200, value: (r) => refs(r.stat_codes) },
     { key: 'jobs', title: 'Dự án (vụ việc)', width: 200, value: (r) => refs(r.jobs) },
     { key: 'is_active', title: 'Hoạt động', width: 80, align: 'center', value: (r) => (r.is_active ? 'Có' : 'Khoá') },
@@ -122,6 +123,8 @@ function ScopeDialog({ user, onClose, onSaved }: { user: ScopeUser; onClose: () 
   const [w, setW] = useState(user.warehouses.map((x) => x.id));
   const [s, setS] = useState(user.stat_codes.map((x) => x.id));
   const [j, setJ] = useState(user.jobs.map((x) => x.id));
+  const [pl, setPl] = useState((user.plants ?? []).map((x) => x.id));
+  const multi = usePlants();
   const [err, setErr] = useState('');
   useEffect(() => {
     get<Ref[]>('/warehouses').then(setWh, () => setWh([]));
@@ -130,7 +133,7 @@ function ScopeDialog({ user, onClose, onSaved }: { user: ScopeUser; onClose: () 
   }, []);
   async function save() {
     try {
-      await put(`/data-scope/users/${user.id}`, { warehouse_ids: w, stat_code_ids: s, job_ids: j });
+      await put(`/data-scope/users/${user.id}`, { warehouse_ids: w, stat_code_ids: s, job_ids: j, plant_ids: pl });
       toast('Đã lưu phạm vi dữ liệu — áp dụng ngay từ thao tác kế tiếp của người dùng.');
       onSaved();
     } catch (e) {
@@ -140,9 +143,10 @@ function ScopeDialog({ user, onClose, onSaved }: { user: ScopeUser; onClose: () 
   return (
     <Dialog title={`Phạm vi dữ liệu — ${user.full_name} (${user.username})`} onClose={onClose} width={980}
       footer={<>{err ? <div className="form-error grow" data-testid="ds-err">{err}</div> : <span className="grow" />}
-        <button className="btn" onClick={() => { setW([]); setS([]); setJ([]); }}>Bỏ giới hạn</button>
+        <button className="btn" onClick={() => { setW([]); setS([]); setJ([]); setPl([]); }}>Bỏ giới hạn</button>
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={save} data-testid="ds-save">Lưu</button></>}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${multi.enabled ? 4 : 3}, minmax(0, 1fr))`, gap: 12 }}>
+        {multi.enabled && <CheckList title="Nhà máy (mọi kho của nhà máy)" items={multi.plants} value={pl} onChange={setPl} testid="ds-plant" />}
         <CheckList title="Kho" items={wh} value={w} onChange={setW} testid="ds-wh" />
         <CheckList title="Bộ phận (mã thống kê)" items={sc} value={s} onChange={setS} testid="ds-sc" />
         <CheckList title="Dự án (vụ việc)" items={jb} value={j} onChange={setJ} testid="ds-job" />

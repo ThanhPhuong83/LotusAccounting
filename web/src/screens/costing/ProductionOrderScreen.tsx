@@ -16,12 +16,13 @@ import { openTradeVoucher } from '../trade/tradeTypes';
 import type { TradePrefill } from '../trade/TradeEditor';
 import { DatesDialog, OrderOpsDialog, ReportDialog, closeOp, useOpColumns, type Op, type OpReport } from './OperationsScreen';
 import { PRIORITY } from './ScheduleBoard';
+import { PlantFilter, usePlants } from '../../lib/plants';
 
 type Status = 'open' | 'done' | 'cancelled';
 const STATUS: Record<Status, string> = { open: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
 type OrderRow = {
   id: number; code: string; order_date: string; due_date: string | null; job_id: number | null; job_code: string | null; job_name: string | null;
-  warehouse_id: number | null; finished_warehouse_id: number | null; status: Status; description: string | null; priority: number; products: string;
+  warehouse_id: number | null; finished_warehouse_id: number | null; status: Status; description: string | null; priority: number; plant_id: number | null; plant_code: string | null; products: string;
   planned: number; completed: number; percent: number; overdue: boolean; voucher_count: number;
 };
 type Line = { id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; note: string | null;
@@ -54,6 +55,8 @@ export type ProductionPrefill = { job_id: number | null; description: string; du
 export function ProductionOrderScreen() {
   const [drill] = useState(() => takeDrill<{ prefill?: ProductionPrefill; open?: number }>('costing/production-orders'));
   const openId = useRef(drill?.open ?? null);
+  const multi = usePlants();
+  const [plant, setPlant] = useState<number | null>(null);
   const [status, setStatus] = useState<Status | ''>(drill?.open ? '' : 'open');
   const [rows, setRows] = useState<OrderRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -113,6 +116,7 @@ export function ProductionOrderScreen() {
     { key: 'order_date', title: 'Ngày lệnh', type: 'date', width: 90 },
     { key: 'due_date', title: 'Hoàn thành dự kiến', type: 'date', width: 110, cellClass: (r) => (r.overdue ? 'text-err' : undefined) },
     { key: 'priority', title: 'Ưu tiên', width: 74, value: (r) => PRIORITY[r.priority] },
+    ...(multi.enabled ? [{ key: 'plant_code', title: 'Nhà máy', width: 80 } as Column<OrderRow>] : []),
     { key: 'products', title: 'Thành phẩm', width: 260 },
     { key: 'job_code', title: 'Vụ việc (đối tượng tính giá)', width: 150, value: (r) => (r.job_code ? `${r.job_code} - ${r.job_name ?? ''}` : '') },
     { key: 'percent', title: '% hoàn thành', width: 96, align: 'right', value: (r) => `${r.percent.toLocaleString('vi-VN')}%` },
@@ -120,7 +124,7 @@ export function ProductionOrderScreen() {
     { key: 'status', title: 'Trạng thái', width: 110, value: (r) => STATUS[r.status] + (r.overdue ? ' (trễ hạn)' : ''),
       cellClass: (r) => (r.overdue ? 'text-err' : undefined) },
     { key: 'description', title: 'Diễn giải', width: 220 },
-  ], []);
+  ], [multi.enabled]);
   const lineCols = useMemo<Column<Line>[]>(() => [
     { key: 'item_code', title: 'Mã', width: 90 },
     { key: 'item_name', title: 'Thành phẩm', width: 240, value: (r) => r.item_name + (r.has_norm ? '' : ' (chưa có định mức NVL)') },
@@ -263,6 +267,7 @@ export function ProductionOrderScreen() {
             <button key={s || 'all'} className={status === s ? 'on' : ''} onClick={() => setStatus(s)}>{s ? STATUS[s] : 'Tất cả'}</button>
           ))}
         </div>
+        <PlantFilter value={plant} onChange={setPlant} />
         <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditing('new')}><Plus size={14} /> Thêm lệnh</button>
         <button className="btn" disabled={!canEdit || !detail || detail.status === 'cancelled'} onClick={() => detail && setEditing(detail)}><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={remove}><Trash2 size={14} /> Xoá</button>
@@ -281,7 +286,7 @@ export function ProductionOrderScreen() {
         <button className="btn" onClick={() => void refresh()} title="Tải lại"><RefreshCw size={14} /></button>
       </div>
       <div className="split-top">
-        <DataGrid rows={rows} columns={cols} rowKey={(r) => r.id} loading={loading} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)}
+        <DataGrid rows={plant ? rows.filter((r) => r.plant_id === plant) : rows} columns={cols} rowKey={(r) => r.id} loading={loading} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)}
           onOpen={(r) => canEdit && r.status !== 'cancelled' && get<Detail>(`/production-orders/${r.id}`).then(setEditing, (e) => toast(errorText(e), 'error'))}
           storageKey="costing/production-orders" exportName="Lenh san xuat" emptyText="Chưa có lệnh sản xuất" />
       </div>
@@ -393,6 +398,8 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
   const items = useCatalog('items');
   const jobs = useCatalog('jobs');
   const warehouses = useCatalog('warehouses');
+  const multi = usePlants();
+  const [plant, setPlant] = useState<number | null>(row?.plant_id ?? null);
   const [f, setF] = useState({
     code: row?.code ?? '', order_date: (row?.order_date?.slice(0, 10) ?? isoToday()) as string | null,
     due_date: (row?.due_date?.slice(0, 10) ?? prefill?.due_date ?? null) as string | null,
@@ -412,12 +419,24 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
   const itemOpts = useMemo<ComboOption[]>(() => items.filter((i) => i.is_active && (i.item_type === 'finished' || i.item_type === 'goods'))
     .map((i) => ({ value: String(i.id), code: i.code, label: i.name, sub: i.unit })), [items]);
   const jobOpts = useMemo<ComboOption[]>(() => jobs.filter((j) => j.is_active || j.id === f.job_id).map((j) => ({ value: String(j.id), code: j.code, label: j.name })), [jobs, f.job_id]);
-  const whOpts = useMemo<ComboOption[]>(() => warehouses.filter((w) => w.is_active).map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [warehouses]);
+  const whOpts = useMemo<ComboOption[]>(() => warehouses.filter((w) => w.is_active && (!plant || w.plant_id === plant)).map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [warehouses, plant]);
+  // Nhiều nhà máy: chọn nhà máy thì điền kho khai ở nhà máy đó.
+  function pickPlant(id: number) {
+    const p = multi.plants.find((x) => x.id === id);
+    setPlant(id);
+    setF((x) => ({ ...x, warehouse_id: p?.material_warehouse_id ?? p?.warehouses[0]?.id ?? null, finished_warehouse_id: p?.finished_warehouse_id ?? p?.warehouses[0]?.id ?? null, job_id: multi.plants.some((y) => y.job_id === x.job_id) ? null : x.job_id }));
+  }
+  useEffect(() => {
+    if (row || plant || !multi.enabled) return;
+    const p = multi.plants.find((x) => x.is_default);
+    if (p) pickPlant(p.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [multi]);
   // Kho mặc định: kho đầu tiên.
   useEffect(() => {
-    if (row || whOpts.length === 0) return;
+    if (row || whOpts.length === 0 || multi.enabled) return;
     setF((x) => ({ ...x, warehouse_id: x.warehouse_id ?? Number(whOpts[0].value), finished_warehouse_id: x.finished_warehouse_id ?? Number(whOpts[0].value) }));
-  }, [whOpts, row]);
+  }, [whOpts, row, multi.enabled]);
   const setLine = (i: number, p: Partial<EditLine>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
 
   async function save() {
@@ -427,7 +446,7 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
     setBusy(true);
     setErr('');
     try {
-      const body = { ...f, code: f.code.trim() || null, description: f.description || null,
+      const body = { ...f, code: f.code.trim() || null, description: f.description || null, plant_id: plant,
         lines: clean.map((l) => ({ item_id: l.item_id, quantity: l.quantity, note: l.note || null, bom_id: l.bom_id })) };
       const r = row ? await put<{ id: number; code: string }>(`/production-orders/${row.id}`, body) : await post<{ id: number; code: string }>('/production-orders', body);
       toast(row ? 'Đã lưu lệnh sản xuất.' : `Đã lập lệnh ${r.code}.`);
@@ -450,8 +469,9 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
         <label className="fld"><span>Số lệnh</span><input className="inp" value={f.code} placeholder="Để trống: tự cấp" onChange={(e) => setF((x) => ({ ...x, code: e.target.value }))} /></label>
         <label className="fld"><span>Ngày lệnh<i className="req">*</i></span><DateInput value={f.order_date} onChange={(v) => setF((x) => ({ ...x, order_date: v }))} /></label>
         <label className="fld"><span>Hoàn thành dự kiến</span><DateInput value={f.due_date} onChange={(v) => setF((x) => ({ ...x, due_date: v }))} /></label>
+        {multi.enabled && <label className="fld"><span>Nhà máy<i className="req">*</i></span><select className="inp" value={plant ?? ''} onChange={(e) => pickPlant(Number(e.target.value))} data-testid="po-plant">{multi.plants.filter((p) => p.is_active || p.id === plant).map((p) => <option key={p.id} value={p.id}>{p.code} – {p.name}</option>)}</select></label>}
         <label className="fld"><span>Vụ việc (đối tượng tính giá thành)</span>
-          <Combo value={f.job_id ? String(f.job_id) : null} options={jobOpts} allowClear dropdownWidth={360} placeholder="Không theo vụ việc"
+          <Combo value={f.job_id ? String(f.job_id) : null} options={jobOpts} allowClear dropdownWidth={360} placeholder={multi.enabled && multi.costing ? 'Theo nhà máy' : 'Không theo vụ việc'}
             onChange={(v) => setF((x) => ({ ...x, job_id: v ? Number(v) : null }))} /></label>
         <label className="fld"><span>Kho xuất NVL</span>
           <Combo value={f.warehouse_id ? String(f.warehouse_id) : null} options={whOpts} allowClear onChange={(v) => setF((x) => ({ ...x, warehouse_id: v ? Number(v) : null }))} /></label>
@@ -460,7 +480,7 @@ function OrderDialog({ row, prefill, onClose, onDone }: { row: Detail | null; pr
             onChange={(v) => setF((x) => ({ ...x, finished_warehouse_id: v ? Number(v) : null }))} /></label>
         <label className="fld"><span>Mức ưu tiên khi xếp lịch</span>
           <select className="inp" value={f.priority} onChange={(e) => setF((x) => ({ ...x, priority: Number(e.target.value) }))} data-testid="po-priority">{Object.entries(PRIORITY).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
-        <label className="fld span2"><span>Diễn giải</span><input className="inp" value={f.description} maxLength={500} onChange={(e) => setF((x) => ({ ...x, description: e.target.value }))} /></label>
+        <label className={'fld ' + (multi.enabled ? 'span3' : 'span2')}><span>Diễn giải</span><input className="inp" value={f.description} maxLength={500} onChange={(e) => setF((x) => ({ ...x, description: e.target.value }))} /></label>
       </div>
       <table className="mini-table" style={{ marginTop: 10 }}>
         <thead><tr><th style={{ width: 36 }}>#</th><th>Thành phẩm</th><th className="num" style={{ width: 150 }}>Số lượng</th>{pickBom && <th style={{ width: 190 }}>Bộ định mức</th>}<th>Ghi chú</th><th style={{ width: 36 }} /></tr></thead>

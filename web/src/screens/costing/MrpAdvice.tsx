@@ -19,11 +19,11 @@ const ACTION: Record<Advice['action'], [string, string]> = {
 };
 const DOC: Record<string, string> = { PO: 'Đơn mua', PR: 'Đề nghị mua', MO: 'Lệnh sản xuất', SC: 'Lệnh gia công', SO: 'Đơn bán' };
 const KIND: Record<string, string> = {
-  ...DOC, OH: 'Tồn kho', FC: 'Dự báo', OUT: 'Xuất kho', DEP: 'Lệnh dự kiến', PLAN: 'Lệnh dự kiến', MPS: 'Kế hoạch đã chốt', WIP: 'Đã hoàn thành, chưa nhập kho', IN: 'Nhập kho', BY: 'Phụ phẩm lệnh sản xuất', BYP: 'Phụ phẩm lệnh dự kiến', NONE: 'Chưa có nguồn', FREE: 'Không có nhu cầu',
+  ...DOC, OH: 'Tồn kho', FC: 'Dự báo', OUT: 'Xuất kho', DEP: 'Lệnh dự kiến', PLAN: 'Lệnh dự kiến', MPS: 'Kế hoạch đã chốt', WIP: 'Đã hoàn thành, chưa nhập kho', IN: 'Nhập kho', TR: 'Điều chuyển giữa nhà máy', BY: 'Phụ phẩm lệnh sản xuất', BYP: 'Phụ phẩm lệnh dự kiến', NONE: 'Chưa có nguồn', FREE: 'Không có nhu cầu',
 };
 
 export function openMrpDoc(kind: string, id: number) {
-  const path = { PO: 'purchase/orders', PR: 'purchase/requests', SO: 'sales/orders', MO: 'costing/production-orders', BY: 'costing/production-orders', SC: 'inventory/subcontract' }[kind];
+  const path = { PO: 'purchase/orders', PR: 'purchase/requests', SO: 'sales/orders', MO: 'costing/production-orders', BY: 'costing/production-orders', TR: 'inventory/plant-transfers', SC: 'inventory/subcontract' }[kind];
   if (path) drillTo(path, { open: id });
 }
 

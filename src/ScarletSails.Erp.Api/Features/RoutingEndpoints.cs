@@ -57,7 +57,7 @@ public static class RoutingEndpoints
 
     private const string WcSelect = """
         select w.id, w.code, w.name, w.units, w.hours_per_shift, w.shifts, w.efficiency, w.work_days, w.queue_days, w.labor_rate, w.machine_rate,
-               w.overhead_rate, w.note, w.is_active,
+               w.overhead_rate, w.note, w.is_active, w.plant_id, (select pl.code from plants pl where pl.id = w.plant_id) as plant_code,
                round(w.units * w.hours_per_shift * w.shifts * w.efficiency / 100, 2) as daily_hours,
                (select string_agg(f.code, ', ' order by f.code) from work_center_assets a join fixed_assets f on f.id = a.asset_id where a.work_center_id = w.id) as assets,
                (select count(*) from routing_operations r where r.work_center_id = w.id)::int as routing_count
@@ -226,14 +226,15 @@ public static class RoutingEndpoints
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
-                select i.id as item_id, i.code as item_code, i.name as item_name, i.unit, count(*)::int as operations, sum(r.setup_hours) as setup_hours,
+                select i.id as item_id, i.code as item_code, i.name as item_name, i.unit, r.plant_id, pl.code as plant_code, count(*)::int as operations, sum(r.setup_hours) as setup_hours,
                        sum(r.run_hours) as run_hours, string_agg(distinct w.code, ', ') as centers
-                from routing_operations r join items i on i.id = r.item_id join work_centers w on w.id = r.work_center_id
-                where r.company_id = @companyId group by i.id, i.code, i.name, i.unit order by i.code
+                from routing_operations r join items i on i.id = r.item_id join work_centers w on w.id = r.work_center_id left join plants pl on pl.id = r.plant_id
+                where r.company_id = @companyId group by i.id, i.code, i.name, i.unit, r.plant_id, pl.code order by i.code, pl.code nulls first
                 """, new { companyId = ctx.CompanyId() }));
         }).RequirePerm(Perm.CatView);
 
-        g.MapGet("/{itemId:int}", async (HttpContext ctx, Db db, int itemId) =>
+        // plantId trống = quy trình chung.
+        g.MapGet("/{itemId:int}", async (HttpContext ctx, Db db, int itemId, int? plantId) =>
         {
             await using var conn = await db.OpenAsync();
             var rows = (await conn.QueryAsync("""
@@ -242,13 +243,13 @@ public static class RoutingEndpoints
                        (select coalesce(json_agg(json_build_object('work_center_id', a.work_center_id, 'setup_hours', a.setup_hours, 'run_hours', a.run_hours, 'crew', a.crew, 'machines', a.machines) order by aw.code), '[]'::json)::text
                         from routing_operation_alternatives a join work_centers aw on aw.id = a.work_center_id where a.routing_operation_id = r.id) as alternatives
                 from routing_operations r join work_centers w on w.id = r.work_center_id
-                where r.company_id = @companyId and r.item_id = @itemId order by r.seq
-                """, new { companyId = ctx.CompanyId(), itemId })).ToList();
+                where r.company_id = @companyId and r.item_id = @itemId and r.plant_id is not distinct from @plantId order by r.seq
+                """, new { companyId = ctx.CompanyId(), itemId, plantId })).ToList();
             foreach (var r in rows) r.alternatives = System.Text.Json.Nodes.JsonNode.Parse((string)r.alternatives);
             return Results.Ok(rows);
         }).RequirePerm(Perm.CatView);
 
-        g.MapPut("/{itemId:int}", async (HttpContext ctx, Db db, int itemId, RoutingInput i) =>
+        g.MapPut("/{itemId:int}", async (HttpContext ctx, Db db, int itemId, int? plantId, RoutingInput i) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
@@ -259,7 +260,15 @@ public static class RoutingEndpoints
             if (item.Type is not ("finished" or "goods")) throw new ErpException("Quy trình công nghệ chỉ khai cho thành phẩm / hàng hoá sản xuất.");
             var ops = i.Operations ?? [];
             await ValidateOpsAsync(conn, tx, companyId, ops.Select(o => (o.Seq, o.Name, o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays)).ToList(), true);
-            await conn.ExecuteAsync("delete from routing_operations where company_id = @companyId and item_id = @itemId", new { companyId, itemId }, tx);
+            // Nhiều nhà máy (270): quy trình riêng chỉ dùng trung tâm của nhà máy đó.
+            if (plantId is int plant)
+            {
+                var x = await PlantStore.ContextAsync(conn, tx, companyId) ?? throw new ErpException("Đơn vị chưa bật nhiều nhà máy.");
+                var used = ops.Select(o => o.WorkCenterId).Concat(ops.SelectMany(o => o.Alternatives ?? []).Select(a => a.WorkCenterId)).Distinct().ToArray();
+                if (await conn.ExecuteScalarAsync<string?>("select string_agg(code, ', ' order by code) from work_centers where id = any(@used) and plant_id is distinct from @plant", new { used, plant }, tx) is { } far)
+                    throw new ErpException($"Trung tâm {far} không thuộc nhà máy {x.Get(plant).Code}.");
+            }
+            await conn.ExecuteAsync("delete from routing_operations where company_id = @companyId and item_id = @itemId and plant_id is not distinct from @plantId", new { companyId, itemId, plantId }, tx);
             foreach (var o in ops)
             {
                 var alts = o.Alternatives ?? [];
@@ -267,9 +276,9 @@ public static class RoutingEndpoints
                     throw new ErpException($"Công đoạn {o.Seq}: trung tâm làm thay phải khác trung tâm chính và không trùng nhau.");
                 await ValidateOpsAsync(conn, tx, companyId, alts.Select((a, n) => (n + 1, (string?)o.Name, a.WorkCenterId, a.SetupHours, a.RunHours, a.Crew, a.Machines, 0)).ToList(), true, $"Công đoạn {o.Seq}, làm thay, ");
                 var rid = await conn.ExecuteScalarAsync<int>("""
-                    insert into routing_operations(company_id, item_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note)
-                    values (@companyId, @itemId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note) returning id
-                    """, new { companyId, itemId, o.Seq, name = o.Name!.Trim(), o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays,
+                    insert into routing_operations(company_id, item_id, plant_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note)
+                    values (@companyId, @itemId, @plantId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note) returning id
+                    """, new { companyId, itemId, plantId, o.Seq, name = o.Name!.Trim(), o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays,
                         note = Clean(o.Note, 500, "Ghi chú công đoạn") }, tx);
                 await conn.ExecuteAsync("""
                     insert into routing_operation_alternatives(routing_operation_id, work_center_id, setup_hours, run_hours, crew, machines) values (@rid, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines)
@@ -281,15 +290,15 @@ public static class RoutingEndpoints
         }).RequirePerm(Perm.CatEdit);
 
         // Gợi ý giá thành định mức (nhân công / máy / sản xuất chung) một sản phẩm theo cỡ lô; NVL lấy từ giá định mức hiện hành nếu có.
-        g.MapGet("/{itemId:int}/standard-cost", async (HttpContext ctx, Db db, int itemId, decimal lotSize) =>
+        g.MapGet("/{itemId:int}/standard-cost", async (HttpContext ctx, Db db, int itemId, decimal lotSize, int? plantId) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             var steps = (await conn.QueryAsync<RoutingStep>("""
                 select r.setup_hours as "SetupHours", r.run_hours as "RunHours", r.crew as "Crew", w.labor_rate as "LaborRate", w.machine_rate as "MachineRate",
                        w.overhead_rate as "OverheadRate"
-                from routing_operations r join work_centers w on w.id = r.work_center_id where r.company_id = @companyId and r.item_id = @itemId order by r.seq
-                """, new { companyId, itemId })).ToList();
+                from routing_operations r join work_centers w on w.id = r.work_center_id where r.company_id = @companyId and r.item_id = @itemId and r.plant_id is not distinct from @plantId order by r.seq
+                """, new { companyId, itemId, plantId })).ToList();
             if (steps.Count == 0) throw new ErpException("Mặt hàng chưa có quy trình công nghệ.");
             var c = Routing.StandardCost(steps, lotSize);
             var current = await conn.QuerySingleOrDefaultAsync("""
@@ -300,15 +309,15 @@ public static class RoutingEndpoints
         }).RequirePerm(Perm.CatView);
 
         // Thời gian sản xuất: lập lịch thử quy trình cho SL, lùi từ ngày cần; không kịp / không có ngày cần thì tiến từ ngày sớm nhất (mặc định hôm nay).
-        g.MapGet("/{itemId:int}/lead-time", async (HttpContext ctx, Db db, int itemId, decimal quantity, DateTime? due, DateTime? start) =>
+        g.MapGet("/{itemId:int}/lead-time", async (HttpContext ctx, Db db, int itemId, decimal quantity, DateTime? due, DateTime? start, int? plantId) =>
         {
             if (quantity <= 0) throw new ErpException("Số lượng phải lớn hơn 0.");
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             var ops = (await conn.QueryAsync<(int Seq, string Name, int WcId, string WcCode, decimal Setup, decimal Run, int Machines, int Move)>("""
                 select r.seq, r.name, r.work_center_id, w.code, r.setup_hours, r.run_hours, r.machines, r.move_days
-                from routing_operations r join work_centers w on w.id = r.work_center_id where r.company_id = @companyId and r.item_id = @itemId order by r.seq
-                """, new { companyId, itemId })).ToList();
+                from routing_operations r join work_centers w on w.id = r.work_center_id where r.company_id = @companyId and r.item_id = @itemId and r.plant_id is not distinct from @plantId order by r.seq
+                """, new { companyId, itemId, plantId })).ToList();
             if (ops.Count == 0) throw new ErpException("Mặt hàng chưa có quy trình công nghệ.");
             var cals = await RoutingStore.CalendarsAsync(conn, null, companyId, ops.Select(o => o.WcId));
             var r = Routing.Schedule(ops.Select(o => new ScheduleOp(o.Seq, cals[o.WcId], Routing.Load(o.Setup, o.Run, quantity), o.Machines, o.Move)).ToList(),
