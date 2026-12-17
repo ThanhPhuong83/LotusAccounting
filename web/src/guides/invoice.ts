@@ -18,6 +18,7 @@ Lập và phát hành phiếu xuất kho điện tử từ phiếu chuyển kho 
 2. Chọn phiếu chuyển kho, bấm Lập phiếu (hoặc Sửa phiếu nếu đã có bản nháp).
 3. Trong hộp lập phiếu, chọn Mẫu số, ký hiệu và ghi thông tin vận chuyển:
    - Phiếu vận chuyển nội bộ: Lệnh điều động nội bộ, Địa chỉ kho xuất hàng, Phương tiện vận chuyển, Địa chỉ kho nhận hàng (bắt buộc); có thể tick "Ghi đơn giá, thành tiền (giá vốn xuất kho) trên phiếu".
+   - Phiếu chuyển kho của lần xuất / trả lại theo lệnh điều chuyển giữa nhà máy ([[inventory/plant-transfers]]): Lệnh điều động nội bộ điền sẵn số và ngày lệnh; kho nhận là kho của nhà máy nhận (trả lại: kho xuất ban đầu) dù phiếu chuyển vào kho Hàng đi đường.
    - Phiếu gửi bán đại lý: thêm Hợp đồng kinh tế số, Ngày hợp đồng, Tên người vận chuyển, Đại lý nhận hàng, Mã số thuế người nhận (bắt buộc).
 4. Bấm Lập phiếu — phần mềm tạo bản nháp.
 5. Bấm Phát hành, chọn Ngày lập phiếu, bấm Phát hành.

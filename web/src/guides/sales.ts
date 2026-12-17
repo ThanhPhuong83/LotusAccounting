@@ -641,13 +641,15 @@ Cho biết các dòng đơn đặt hàng bán đang mở có giao đúng hạn �
 1. Lọc theo Hạn giao đến, Khách hàng, Mặt hàng. Mặc định tích Chỉ dòng không đủ hàng; bỏ tích để xem mọi dòng đang mở.
 2. Đọc cột Đáp ứng: Đủ hàng; Trễ N ngày (đủ nhưng hàng về sau ngày giao); Chưa có nguồn (tồn và hàng sắp về không đủ — dòng tô đỏ, cần đặt mua / sản xuất thêm); Cần chuyển kho (cả đơn vị đủ nhưng kho xuất ghi trên đơn không đủ).
 3. Nhấp đúp một dòng để xem diễn biến tồn của mặt hàng: từng ngày nhập / xuất dự kiến, tồn dự kiến, số hứa giao được, dòng đơn bán thiếu bao nhiêu và ngày đủ.
+4. Dòng có kho xuất mà chưa đủ: bấm Xem ở cột Nguồn khác. Bảng liệt kê các kho khác dư hàng: kho cùng nhà máy (lập phiếu chuyển kho) và kho của nhà máy khác — số ngày vận chuyển lấy theo mặt hàng ở [[costing/plants]] (nhà máy nhận, nhà máy cấp), ngày phải gửi, ngày về kho xuất, số dư ra được vào ngày phải gửi mà không lấy hàng đã hứa cho đơn khác. Kho đủ đúng hạn xếp trước, rồi kho về kịp nhiều hơn.
+5. Ghi số lượng, bấm Lập lệnh điều chuyển: phần mềm lập lệnh từ kho đó về kho xuất, ngày xuất là ngày phải gửi, phải đến ngày theo số ngày vận chuyển. Theo dõi, xuất hàng ở [[inventory/plant-transfers]].
 
 # Các ô / cột chính
 - Hạn giao: ngày giao của đơn; đơn không ghi ngày giao lấy ngày đặt. Chữ đỏ khi hạn đã qua.
 - Còn phải giao: số lượng dòng đơn trừ phần đã xuất / lập hoá đơn đã ghi sổ.
 - Giao đúng hạn được, Thiếu, Ngày đủ hàng: xét cả đơn vị.
 - Kho xuất, Thiếu ở kho xuất: xét riêng kho ghi trên dòng đơn, gồm tồn của kho, đơn mua nhận về kho, đơn bán xuất ở kho, lệnh sản xuất theo kho thành phẩm và kho vật tư. Đơn, lệnh chưa ghi kho không tính cho kho nào.
-- Nguồn hàng: tồn đến hết hôm nay, đơn mua đang mở phần còn lại (theo ngày giao của đơn mua), lệnh sản xuất đang thực hiện, chứng từ kho ghi sổ ngày sau. Cùng ngày giao thì đơn đặt trước giao trước; nguyên vật liệu cho lệnh sản xuất được ưu tiên.
+- Nguồn hàng: tồn đến hết hôm nay, đơn mua đang mở phần còn lại (theo ngày giao của đơn mua), lệnh sản xuất đang thực hiện, chứng từ kho ghi sổ ngày sau, lệnh điều chuyển giữa nhà máy đang mở (phần chưa xuất và đang đi đường về kho nhận vào ngày phải đến; phần chưa xuất là nhu cầu ở kho xuất vào ngày xuất). Cùng ngày giao thì đơn đặt trước giao trước; nguyên vật liệu cho lệnh sản xuất được ưu tiên.
 - Hàng đang khoá kiểm tra chất lượng, lô đang thu hồi có chặn không tính vào tồn dùng được (hàng chờ kiểm có thể được tính nếu đơn vị chọn ở [[sys/settings]]).
 - Hứa giao được (trong cửa sổ diễn biến): số còn nhận thêm đơn giao vào ngày đó mà không lấy hàng đã hứa cho các đơn khác.
 

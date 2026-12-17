@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { ArrowRightLeft, RefreshCw } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
-import { errorText, get } from '../../lib/api';
+import { errorText, get, post } from '../../lib/api';
+import { drillTo } from '../../lib/drill';
+import { can } from '../../lib/session';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney } from '../../lib/format';
 
@@ -45,6 +47,7 @@ export function AvailabilityScreen() {
   const [rows, setRows] = useState<SoRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<{ item: number; wh: number | null } | null>(null);
+  const [src, setSrc] = useState<number | null>(null);
 
   function load() {
     setLoading(true);
@@ -70,6 +73,8 @@ export function AvailabilityScreen() {
     { key: 'short', title: 'Thiếu', type: 'number', decimals: 3, width: 80, cellClass: (r) => (r.short > 0 ? 'text-err' : undefined) },
     { key: 'warehouse_short', title: 'Thiếu ở kho xuất', type: 'number', decimals: 3, width: 106, cellClass: (r) => (r.warehouse_short > 0 ? 'text-err' : undefined) },
     { key: 'full_date', title: 'Ngày đủ hàng', type: 'date', width: 100, render: (r) => (r.full_date ? fmtDate(r.full_date) : <span className="muted">—</span>) },
+    { key: 'sources', title: 'Nguồn khác', width: 96, align: 'center', value: () => '',
+      render: (r) => (r.warehouse_id && r.state !== 'ok' ? <button type="button" className="btn btn-sm" data-testid={`atp-src-${r.line_id}`} title="Kho, nhà máy khác có hàng" onClick={(e) => { e.stopPropagation(); setSrc(r.line_id); }}><ArrowRightLeft size={12} /> Xem</button> : null) },
   ], []);
 
   return (
@@ -92,6 +97,7 @@ export function AvailabilityScreen() {
         rowClass={(r) => (r.state === 'none' ? 'row-overdue' : undefined)} storageKey="sales/availability" exportName="Kha nang dap ung don ban"
         emptyText={onlyShort ? 'Mọi dòng đơn bán đang mở đều đủ hàng giao đúng hạn' : 'Không có dòng đơn bán đang mở'} />
       {open && <AtpItemDialog itemId={open.item} warehouseId={open.wh} onClose={() => setOpen(null)} />}
+      {src != null && <AtpSourcesDialog lineId={src} onClose={() => setSrc(null)} onDone={() => { setSrc(null); load(); }} />}
     </div>
   );
 }
@@ -134,3 +140,67 @@ export function AtpItemDialog({ itemId, warehouseId = null, onClose }: { itemId:
     </Dialog>
   );
 }
+
+type Source = { warehouse_id: number; warehouse_code: string; warehouse_name: string; plant_id: number | null; plant_code: string | null; same_plant: boolean; transfer_days: number | null;
+  ship_date: string; arrive_date: string; available: number; full_on_time: boolean; earliest_ship: string | null; earliest_arrive: string | null };
+type Sources = { line_id: number; order_no: string; item_code: string; item_name: string; unit: string; due_date: string; warehouse_code: string; remaining: number; short: number; plants: boolean; sources: Source[] };
+
+/**
+ * Nguồn hàng khác cho dòng đơn bán thiếu ở kho xuất (288): kho cùng nhà máy (chuyển kho) hoặc kho nhà máy khác (lệnh điều chuyển, tính số ngày vận chuyển);
+ * xếp đủ đúng hạn trước. Lập lệnh điều chuyển ngay từ dòng gợi ý.
+ */
+export function AtpSourcesDialog({ lineId, onClose, onDone }: { lineId: number; onClose: () => void; onDone: () => void }) {
+  const [d, setD] = useState<Sources | null>(null);
+  const [qtyOf, setQtyOf] = useState<Record<number, number | null>>({});
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    get<Sources>(`/atp/lines/${lineId}/sources`).then((r) => {
+      setD(r);
+      setQtyOf(Object.fromEntries(r.sources.map((s) => [s.warehouse_id, Math.min(Number(r.short) > 0 ? Number(r.short) : Number(r.remaining), Number(s.available))])));
+    }, (e) => setErr(errorText(e)));
+  }, [lineId]);
+  async function transfer(s: Source) {
+    setBusy(true); setErr('');
+    try {
+      const r = await post<{ id: number; transfer_no: string }>(`/atp/lines/${lineId}/transfer`, { from_warehouse_id: s.warehouse_id, quantity: qtyOf[s.warehouse_id] ?? 0 });
+      toast(`Đã lập lệnh điều chuyển ${r.transfer_no}`);
+      onDone();
+    } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
+  }
+  return (
+    <Dialog title={d ? `Nguồn hàng khác — ${d.order_no} · ${d.item_code} ${d.item_name}` : 'Nguồn hàng khác'} onClose={onClose} width={1000}
+      footer={<>{err ? <div className="form-error grow" data-testid="src-err">{err}</div> : <span className="muted small grow">Lệnh điều chuyển lập ở đây xuất hiện ở màn Điều chuyển giữa nhà máy; hàng chưa xuất vẫn là nguồn về kho xuất vào ngày phải đến.</span>}
+        <button className="btn" onClick={onClose}>Đóng</button></>}>
+      {d && <div className="small" style={{ marginBottom: 8 }} data-testid="src-head">
+        Kho xuất <b>{d.warehouse_code}</b> · hạn giao {fmtDate(d.due_date)} · còn phải giao {qty(d.remaining)} {d.unit} · thiếu ở kho xuất <b className="text-err">{qty(d.short)}</b>
+      </div>}
+      {d && d.sources.length === 0 && <div className="chart-empty">Không kho nào khác dư hàng. Đặt mua hoặc sản xuất thêm.</div>}
+      {d && d.sources.length > 0 && <table className="mini-table" data-testid="src-table">
+        <thead><tr><th>Kho</th><th>Nhà máy</th><th className="num">Ngày vận chuyển</th><th>Phải gửi</th><th>Về kho xuất</th><th className="num">Dư ra được</th><th>Đủ hàng sớm nhất</th><th>Đánh giá</th><th style={{ width: 220 }} /></tr></thead>
+        <tbody>{d.sources.map((s) => (
+          <tr key={s.warehouse_id}>
+            <td><b>{s.warehouse_code}</b> {s.warehouse_name}</td>
+            <td>{s.plant_code ?? ''}{s.same_plant ? <span className="muted small"> (cùng nhà máy)</span> : null}</td>
+            <td className="num">{s.transfer_days ?? <span className="text-err" title="Chưa khai ở mặt hàng theo nhà máy (Nhà máy, thẻ Mặt hàng)">chưa khai</span>}</td>
+            <td>{fmtDate(s.ship_date)}</td><td>{fmtDate(s.arrive_date)}</td>
+            <td className="num">{qty(s.available)}</td>
+            <td>{s.earliest_ship ? `gửi ${fmtDate(s.earliest_ship)}, về ${fmtDate(s.earliest_arrive)}` : <span className="muted">không đủ</span>}</td>
+            <td>{s.full_on_time ? <span className="badge badge-ok">Đủ đúng hạn</span> : Number(s.available) > 0 && s.arrive_date <= d.due_date ? <span className="badge badge-warn">Đủ một phần</span> : <span className="badge badge-warn">Trễ hạn</span>}</td>
+            <td>{s.same_plant
+              ? <span className="muted small">Lập phiếu chuyển kho từ {s.warehouse_code}</span>
+              : can('voucher.edit') && <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                  <span style={{ width: 90 }}><MoneyInputLite value={qtyOf[s.warehouse_id] ?? null} onChange={(v) => setQtyOf({ ...qtyOf, [s.warehouse_id]: v })} /></span>
+                  <button className="btn btn-sm" disabled={busy || !(qtyOf[s.warehouse_id] ?? 0)} data-testid={`src-transfer-${s.warehouse_code}`} onClick={() => void transfer(s)}>Lập lệnh điều chuyển</button></span>}</td>
+          </tr>))}</tbody>
+      </table>}
+      {d && !d.plants && <div className="small muted" style={{ marginTop: 6 }}>Đơn vị chưa bật nhiều nhà máy: các kho đều tính như cùng nhà máy.</div>}
+      <div style={{ marginTop: 6 }}><button className="link-btn small" onClick={() => drillTo('inventory/plant-transfers', {})}>Mở màn Điều chuyển giữa nhà máy</button></div>
+    </Dialog>
+  );
+}
+
+function MoneyInputLite({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  return <input className="inp r" inputMode="decimal" value={value == null ? '' : String(value).replace('.', ',')} onChange={(e) => { const t = e.target.value.replace(/\./g, '').replace(',', '.'); onChange(t === '' ? null : Number(t)); }} />;
+}
+

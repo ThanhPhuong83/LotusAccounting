@@ -147,8 +147,13 @@ public static class PlantTransferEndpoints
                 "select i.id, i.code, i.name, i.unit, i.track_serial, l.note from plant_transfer_lines l join items i on i.id = l.item_id where l.transfer_id = @id order by l.line_no", new { id })).ToList();
             var moves = await conn.QueryAsync("""
                 select m.id, m.kind, m.move_date, m.reason, m.voucher_id, v.voucher_no, v.voucher_type, v.status as voucher_status, u.full_name as created_by_name,
-                       (select string_agg(i.code || ' × ' || trim_scale(s.q), ', ' order by i.code) from (select item_id, sum(quantity) as q from trade_lines where voucher_id = m.voucher_id group by 1) s join items i on i.id = s.item_id) as items
-                from plant_transfer_moves m join vouchers v on v.id = m.voucher_id left join users u on u.id = m.created_by where m.transfer_id = @id order by m.move_date, m.id
+                       (select string_agg(i.code || ' × ' || trim_scale(s.q), ', ' order by i.code) from (select item_id, sum(quantity) as q from trade_lines where voucher_id = m.voucher_id group by 1) s join items i on i.id = s.item_id) as items,
+                       -- Phiếu xuất kho kiêm vận chuyển nội bộ (288): lần xuất, trả lại phải có phiếu đi kèm hàng.
+                       e.id as einvoice_id, coalesce(e.status, 'none') as einvoice_status, case when e.invoice_no is not null then e.template_code || e.serial || ' số ' || lpad(e.invoice_no::text, 8, '0') end as einvoice_label
+                from plant_transfer_moves m join vouchers v on v.id = m.voucher_id left join users u on u.id = m.created_by
+                     left join lateral (select * from einvoices x where x.voucher_id = m.voucher_id and m.kind in ('ship', 'return')
+                                        order by (x.status in ('cancelled','replaced')), (x.kind = 'replace' and x.status in ('draft','error')), x.id desc limit 1) e on true
+                where m.transfer_id = @id order by m.move_date, m.id
                 """, new { id });
             return Results.Ok(new
             {

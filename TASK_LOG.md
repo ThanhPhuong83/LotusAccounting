@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 17/12/2026 — Nhiều nhà máy: nguồn hàng khác cho đơn bán, phiếu 03/XKNB của lệnh điều chuyển (288, không đổi CSDL)
+- Căn cứ: hệ thống ERP phổ biến xác nhận đơn bán theo phương án thay thế (nhà máy / kho khác) khi nơi giao không đủ, chiến lược ưu tiên đúng hạn; phiếu xuất kho kiêm vận chuyển nội bộ ghi lệnh điều động nội bộ (bắt buộc với 03/XKNB, NĐ 254/2026, QĐ 1233/QĐ-CT — đã có ở phần phiếu xuất kho điện tử).
+- Khả năng đáp ứng: lệnh điều chuyển đã tính từ 270 (qua `ProductionFlowsAsync`) — sửa nhãn phần xuất điều chuyển trong diễn biến tồn (trước hiện là NVL sản xuất). `GET /atp/lines/{id}/sources`: mỗi kho khác (trong phạm vi, không phải kho đi đường / gửi đại lý) dư ra được bao nhiêu vào ngày phải gửi (ngày giao − số ngày vận chuyển ở mặt hàng theo nhà máy), ngày sớm nhất đủ; xếp `AtpSources.Rank` (đủ đúng hạn → về kịp nhiều hơn → cùng nhà máy → về sớm). `POST /atp/lines/{id}/transfer` lập lệnh điều chuyển (khác nhà máy).
+- Phiếu xuất kho điện tử: phiếu chuyển kho của lần xuất / trả lại theo lệnh điều chuyển điền sẵn lệnh điều động nội bộ = số, ngày lệnh; kho nhận là kho của nhà máy nhận (trả lại: kho xuất), không phải kho đi đường (cả hộp lập phiếu lẫn nội dung phiếu). Chi tiết lệnh điều chuyển trả tình trạng phiếu của từng lần.
+- Web: cột Nguồn khác + hộp gợi ý / lập lệnh ở Khả năng đáp ứng; cột Phiếu xuất kho 03/XKNB ở lệnh điều chuyển, mở thẳng hộp lập phiếu ở màn Phiếu xuất kho điện tử. Hướng dẫn sales/availability, inventory/plant-transfers, invoice/stock-transfers.
+- Kiểm thử: AtpSourceTests 3 bài, .NET 1.947 bài; t341 (thiếu ở kho xuất, nguồn K2 nhà máy 2 đủ đúng hạn trước K1B cùng nhà máy dư 3, lập lệnh, đáp ứng đủ sau lệnh, diễn biến tồn hai kho, đơn mới ở kho cấp bị trừ phần đã hứa, phiếu 03/XKNB điền sẵn, phiếu nháp, lần nhận không cần phiếu); ui/erp-351; hồi quy t317 (+ ui/erp-323), t328 (+ ui/erp-338), t221, t205. Lần đầu tôi thêm luồng điều chuyển vào khả năng đáp ứng thì bị tính hai lần — t341 bắt được, đã bỏ.
+
 ## 17/12/2026 — Phân xưởng tập hợp chi phí chung (287)
 - Căn cứ: TK 627 tập hợp theo phân xưởng rồi phân bổ cho đối tượng (TT 99/2025 giữ bản chất TK 627 như TT 200); hệ thống ERP phổ biến gắn mỗi trung tâm công việc với một trung tâm chi phí (một trung tâm chi phí phục vụ nhiều trung tâm công việc), chi phí vào lệnh theo số giờ hoạt động xác nhận tại công đoạn.
 - CSDL: `287_work_center_cost_job.sql` — `work_centers.cost_job_id`.

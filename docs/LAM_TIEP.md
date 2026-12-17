@@ -108,6 +108,7 @@ Lưu ý:
 - t330 (chất lượng sản xuất 272: lý do hỏng, kiểm công đoạn, làm lại, lệnh làm lại, kiểm trước khi giao, phiếu không phù hợp — đơn vị T330; chạy `python`; ngày theo hôm nay; `run ui` đợi Enter rồi dừng) → ui/erp-340-shot.js <cid T330>
 - t331 (nhân công, chi phí chung cố định trên mức bình thường 273 — đơn vị T331; chạy `python`; ngày theo hôm nay; `run ui` đợi Enter rồi dừng) → ui/erp-341-shot.js <cid T331>
 - t335 (kiểm theo lô lấy mẫu AQL 281 — đơn vị T335; chạy `python`; `run ui` in `UI cid=<cid>|<số phiếu chờ kiểm>` rồi đợi Enter) → ui/erp-345-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
+- t341 (nhiều nhà máy: nguồn hàng cho đơn bán, phiếu 03/XKNB của lệnh điều chuyển — 288; đơn vị T341; ngày theo hôm nay; `run ui` in `UI cid=<cid>|<số lệnh>` rồi đợi Enter) → ui/erp-351-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t340 (phân xưởng chi phí chung 287 — đơn vị T340; ngày theo hôm nay; `run ui` in `UI cid=<cid>` rồi đợi Enter) → ui/erp-350-shot.js <cid> <thư mục ảnh>
 - t339 (công suất bình thường theo phân xưởng, từng tháng, TK 623 — 286; đơn vị T339; ngày theo hôm nay; `run ui` in `UI cid=<cid>` rồi đợi Enter) → ui/erp-349-shot.js <cid> <thư mục ảnh>
 - t338 (đo kiểm tại trạm 285 — đơn vị T338; dùng trạm, khuôn; `run ui` in `UI cid=<cid>|<mã trạm>|<số phiếu đo>` rồi đợi Enter) → ui/erp-348-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>

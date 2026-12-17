@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 17/12/2026 — Nhiều nhà máy: nguồn hàng cho đơn bán, phiếu xuất kho của lệnh điều chuyển
+- Màn Khả năng đáp ứng đơn bán có cột **Nguồn khác**: kho xuất thiếu thì xem kho, nhà máy nào khác dư hàng, phải gửi ngày nào để về kịp (tính số ngày vận chuyển), và **lập lệnh điều chuyển** ngay.
+- Lệnh điều chuyển hiện **phiếu xuất kho kiêm vận chuyển nội bộ (03/XKNB)** của từng lần xuất; bấm Lập phiếu là mở đúng phiếu, lệnh điều động và kho nhận của nhà máy nhận đã điền sẵn.
+
 ## 17/12/2026 — Chi phí chung theo phân xưởng
 - Trung tâm công việc có ô **Vụ việc chi phí chung (phân xưởng)**; các trung tâm cùng vụ việc là một phân xưởng.
 - Tính giá thành theo vụ việc: chi phí ghi vụ việc của phân xưởng **chỉ chia cho đơn hàng có công đoạn làm tại phân xưởng**, theo giờ máy (nhân công theo giờ công) tại đó. Phân xưởng không có giờ trong tháng thì phần mềm báo, không chia bừa.

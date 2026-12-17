@@ -19,6 +19,9 @@ public sealed record AtpCheckInput(DateTime? Date, int? OrderId, List<AtpCheckLi
 /// tồn đến hết hôm nay, đơn bán / đơn mua đang mở phần còn lại (theo ngày giao của đơn), lệnh sản xuất đang thực hiện, chứng từ kho ghi sổ ngày sau.
 /// Hai mức: cả đơn vị, và riêng kho xuất ghi trên dòng đơn (tồn của kho, đơn mua nhận về kho, đơn bán xuất ở kho, lệnh sản xuất / gia công theo kho thành phẩm và kho NVL, chứng từ kho của kho). Luồng hàng chưa ghi kho chỉ tính ở mức cả đơn vị.
 /// </summary>
+/// <param name="ShipDate">Trống = ngày phải gửi để kịp ngày giao (gợi ý).</param>
+public sealed record AtpTransferInput(int FromWarehouseId, decimal Quantity, DateTime? ShipDate = null);
+
 public static class AvailabilityEndpoints
 {
     internal sealed record SoLine(long Id, int OrderId, string OrderNo, DateTime OrderDate, DateTime? DeliveryDate, DateTime DueDate, int PartnerId,
@@ -79,7 +82,8 @@ public static class AvailabilityEndpoints
         var (ps, pd) = await MrpEndpoints.ProductionFlowsAsync(conn, null, companyId, start);
         var want = itemIds?.ToHashSet();
         flows.AddRange(ps.Where(f => want is null || want.Contains(f.ItemId)).Select(f => (f.ItemId, new AtpFlow(f.Date, f.Quantity, true, f.Kind, f.Source, Warehouse: f.Warehouse))));
-        flows.AddRange(pd.Where(f => want is null || want.Contains(f.ItemId)).Select(f => (f.ItemId, new AtpFlow(f.Date, f.Quantity, false, "MAT", f.Source, Warehouse: f.Warehouse))));
+        // Lệnh điều chuyển giữa nhà máy (270) nằm trong luồng của sản xuất: phần chưa xuất là nhu cầu ở kho xuất — giữ nhãn điều chuyển (288).
+        flows.AddRange(pd.Where(f => want is null || want.Contains(f.ItemId)).Select(f => (f.ItemId, new AtpFlow(f.Date, f.Quantity, false, f.Kind == "TR" ? "TR" : "MAT", f.Source, Warehouse: f.Warehouse))));
 
         foreach (var s in await conn.QueryAsync<(int ItemId, DateTime Date, decimal In, decimal Out, string No, int Wh)>("""
                 select item_id, posting_date::timestamp, qty_in, qty_out, voucher_type || ' ' || voucher_no, warehouse_id from stock_entries
@@ -135,6 +139,42 @@ public static class AvailabilityEndpoints
                 rows.Add(new SoRow(d.SoLines[a.Ref], a, at.GetValueOrDefault(a.Ref)));
         }
         return rows.OrderBy(r => r.Line.DueDate).ThenBy(r => r.Line.OrderDate).ThenBy(r => r.Line.Id).ToList();
+    }
+
+    private static async Task<(SoLine Line, decimal Short, List<AtpSource> Sources)> SourcesAsync(NpgsqlConnection conn, HttpContext ctx, int companyId, long lineId)
+    {
+        var itemId = await conn.ExecuteScalarAsync<int?>("""
+            select ol.item_id from order_lines ol join orders o on o.id = ol.order_id where ol.id = @lineId and o.company_id = @companyId and o.kind = 'SO'
+            """, new { lineId, companyId }) ?? throw new ErpException("Không tìm thấy dòng đơn bán.", 404);
+        var today = DateTime.Today;
+        var d = await LoadAsync(conn, companyId, today, [itemId]);
+        var line = d.SoLines.GetValueOrDefault(lineId) ?? throw new ErpException("Dòng đơn bán đã giao đủ hoặc đơn không còn mở.");
+        if (line.WarehouseId is not int wh) throw new ErpException("Dòng đơn bán chưa ghi kho xuất.");
+        var (oh, fl) = d.Of(itemId, wh);
+        var mine = Atp.Allocate(oh, today, fl).FirstOrDefault(a => a.Ref == lineId);
+        var shortAt = mine?.Short ?? line.Remaining;
+        var whs = (await conn.QueryAsync<(int Id, string Code, string Name, int? PlantId, string? PlantCode)>("""
+            select w.id, w.code, w.name, w.plant_id, p.code from warehouses w left join plants p on p.id = w.plant_id
+            where w.company_id = @companyId and w.is_active and not w.is_transit and coalesce(w.inventory_account, '') not like '157%'
+            order by w.code
+            """, new { companyId })).ToList();
+        var dest = whs.FirstOrDefault(w => w.Id == wh);
+        var days = (await conn.QueryAsync<(int Plant, int Source, int Days)>("""
+            select plant_id, source_plant_id, transfer_days from item_plants where item_id = @itemId and source_plant_id is not null
+            """, new { itemId })).ToDictionary(x => (x.Plant, x.Source), x => x.Days);
+        var need = shortAt > 0 ? shortAt : line.Remaining;
+        var list = new List<AtpSource>();
+        foreach (var w in whs.Where(w => w.Id != wh && ctx.DataScope().WarehouseOk(w.Id)))
+        {
+            var same = w.PlantId == dest.PlantId;
+            int? td = same ? 0 : w.PlantId is int sp && dest.PlantId is int dp && days.TryGetValue((dp, sp), out var x) ? x : null;
+            var ship = AtpSources.ShipDate(line.DueDate, td ?? 0, today);
+            var (o2, f2) = d.Of(itemId, w.Id);
+            var c = Atp.Check(o2, today, f2, ship, need);
+            if (c.Available <= 0 && c.EarliestDate is null) continue;
+            list.Add(new AtpSource(w.Id, w.Code, w.Name, w.PlantId, w.PlantCode, same, td, ship, ship.AddDays(td ?? 0), c.Available, c.Ok(need) ? ship : c.EarliestDate, need) { DueDate = line.DueDate });
+        }
+        return (line, shortAt, AtpSources.Rank(list));
     }
 
     private static object RowJson(SoRow r, DateTime today) => new
@@ -250,6 +290,45 @@ public static class AvailabilityEndpoints
         }).RequirePerm(Perm.VoucherView);
 
         // Các dòng đơn bán đang mở: đáp ứng đúng hạn được bao nhiêu, ngày đủ hàng.
+        // Nguồn hàng khác cho dòng đơn bán thiếu ở kho xuất (288): mỗi kho khác (trong phạm vi dữ liệu, không phải kho đi đường / gửi đại lý) dư ra được bao nhiêu
+        // vào ngày phải gửi để kịp ngày giao. Khác nhà máy: số ngày vận chuyển khai ở mặt hàng theo nhà máy (nhà máy nhận, nhà máy cấp).
+        g.MapGet("/lines/{lineId:long}/sources", async (HttpContext ctx, Db db, long lineId) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var (line, shortAt, sources) = await SourcesAsync(conn, ctx, companyId, lineId);
+            return Results.Ok(new
+            {
+                line_id = line.Id, order_no = line.OrderNo, item_id = line.ItemId, item_code = line.ItemCode, item_name = line.ItemName, unit = line.Unit, due_date = line.DueDate,
+                warehouse_id = line.WarehouseId, warehouse_code = line.WarehouseCode, remaining = line.Remaining, @short = shortAt,
+                plants = await PlantStore.ContextAsync(conn, null, companyId) is not null,
+                sources = sources.Select(x => new
+                {
+                    warehouse_id = x.WarehouseId, warehouse_code = x.WarehouseCode, warehouse_name = x.WarehouseName, plant_id = x.PlantId, plant_code = x.PlantCode, same_plant = x.SamePlant,
+                    transfer_days = x.TransferDays, ship_date = x.ShipDate, arrive_date = x.ArriveDate, available = x.Available, full_on_time = x.FullOnTime,
+                    earliest_ship = x.EarliestShip, earliest_arrive = x.EarliestArrive,
+                }),
+            });
+        }).RequirePerm(Perm.VoucherView).ScopeAware();
+
+        // Lập lệnh điều chuyển từ kho của nhà máy khác về kho xuất của dòng đơn bán (288).
+        g.MapPost("/lines/{lineId:long}/transfer", async (HttpContext ctx, Db db, long lineId, AtpTransferInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var (line, _, sources) = await SourcesAsync(conn, ctx, companyId, lineId);
+            var src = sources.FirstOrDefault(x => x.WarehouseId == i.FromWarehouseId) ?? throw new ErpException("Kho cấp không có trong các nguồn gợi ý của dòng này.");
+            if (src.SamePlant) throw new ErpException($"Kho {src.WarehouseCode} cùng nhà máy với kho xuất — lập phiếu chuyển kho, không cần lệnh điều chuyển.");
+            if (i.Quantity <= 0 || decimal.Round(i.Quantity, 3) != i.Quantity) throw new ErpException("Số lượng lớn hơn 0, tối đa 3 số lẻ.");
+            var ship = (i.ShipDate ?? src.ShipDate).Date;
+            if (ship < DateTime.Today) throw new ErpException("Ngày xuất không được trước hôm nay.");
+            await using var tx = await conn.BeginTransactionAsync();
+            var (id, no) = await PlantTransferEndpoints.CreateInTxAsync(conn, tx, companyId, ctx.UserId(), new PlantTransferInput(null, DateTime.Today, ship, ship.AddDays(src.TransferDays ?? 0),
+                src.WarehouseId, line.WarehouseId!.Value, $"Cho đơn bán {line.OrderNo} · {line.PartnerCode}", [new PlantTransferLineInput(line.ItemId, i.Quantity)]));
+            await tx.CommitAsync();
+            return Results.Ok(new { id, transfer_no = no });
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
+
         g.MapGet("/sales-orders", async (HttpContext ctx, Db db, DateTime? to, int? partnerId, int? itemId, bool? onlyShort) =>
         {
             var companyId = ctx.CompanyId();

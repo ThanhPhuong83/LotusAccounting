@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Ban, Eye, FileCode2, FileText, RefreshCw, Replace, Send, Truck } from 'lucide-react';
 import { DataGrid, type Column, type MenuItem } from '../../components/DataGrid';
 import { DateInput } from '../../components/inputs';
@@ -6,6 +6,7 @@ import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { download, errorText, get, post } from '../../lib/api';
 import { fmtDate, fmtMoney, isoToday, isoYearStart } from '../../lib/format';
 import { can } from '../../lib/session';
+import { takeDrill } from '../../lib/drill';
 import { EINV_STATUS, EInvoiceDetail } from './EInvoiceScreens';
 
 type Row = {
@@ -34,8 +35,10 @@ const LIVE = ['sent', 'issued', 'accepted'];
  */
 export function EInvoiceStockScreen() {
   const year = new Date().getFullYear();
-  const [from, setFrom] = useState<string | null>(isoYearStart());
-  const [to, setTo] = useState<string | null>(`${year}-12-31`);
+  // Mở thẳng một phiếu chuyển kho (từ lệnh điều chuyển giữa nhà máy, 288).
+  const [drill] = useState(() => takeDrill<{ voucherId?: number; date?: string }>('invoice/stock-transfers'));
+  const [from, setFrom] = useState<string | null>(drill?.date ?? isoYearStart());
+  const [to, setTo] = useState<string | null>(drill?.date ?? `${year}-12-31`);
   const [status, setStatus] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
   const [sel, setSel] = useState<Row | null>(null);
@@ -45,6 +48,7 @@ export function EInvoiceStockScreen() {
   const [issuing, setIssuing] = useState<Row | null>(null);
   const [detail, setDetail] = useState<number | null>(null);
   const canIssue = can('einvoice.issue');
+  const drillDone = useRef(false);
 
   const load = async () => {
     if (!from || !to) return;
@@ -52,6 +56,11 @@ export function EInvoiceStockScreen() {
     try {
       const r = await get<Row[]>('/einvoices/stock', { from, to, status: status || null });
       setRows(r);
+      if (drill?.voucherId && !drillDone.current) {
+        drillDone.current = true;
+        const x = r.find((v) => v.voucher_id === drill.voucherId);
+        if (x) { setSel(x); if (canIssue && x.voucher_status === 'posted' && (!LIVE.includes(x.status) || x.pending_replace_id)) setEditing(x); }
+      }
       setSel((s) => (s ? r.find((x) => x.voucher_id === s.voucher_id) ?? null : null));
     } catch (e) {
       toast(errorText(e), 'error');

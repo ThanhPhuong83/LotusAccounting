@@ -32,7 +32,8 @@
 - [x] Công suất bình thường theo phân xưởng (vụ việc + trung tâm), từng tháng (gợi ý theo lịch trung tâm); TK 623 cố định vượt mức (286).
 - [x] Phân xưởng tập hợp chi phí chung: trung tâm gắn vụ việc, chia chi phí phân xưởng theo giờ tại phân xưởng (287).
 - [ ] Chi phí vượt mức, chưa làm: nhật trình máy thi công để gợi ý 623 vượt mức; phân bổ chi phí phân xưởng khi tính giá thành giản đơn (hiện chỉ cách theo vụ việc).
-- [ ] Nhiều nhà máy, chưa làm: khả năng đáp ứng đơn bán; in phiếu xuất kho kiêm vận chuyển nội bộ cho cả lệnh điều chuyển (in từng phiếu chuyển kho).
+- [x] Nhiều nhà máy: nguồn hàng khác cho đơn bán thiếu ở kho xuất, lập lệnh điều chuyển; phiếu 03/XKNB của lệnh điều chuyển điền sẵn lệnh điều động, kho nhà máy nhận (288).
+- [ ] Nhiều nhà máy, chưa làm: tự đổi kho xuất của dòng đơn bán sang kho gợi ý (hiện người dùng sửa đơn); gợi ý chia nhiều kho cho một dòng.
 - [x] MES đợt 1: màn hình tại trạm, dừng máy, andon, ca, OEE (274), theo [đề xuất](docs/DE_XUAT_MES.md) duyệt 17/12.
 - [x] MES đợt 1, việc còn lại: đã xong hoặc đã đối chiếu không làm (280) — sửa giờ: đúng cách các hệ thống làm; chia giờ đều: không hệ thống nào có; TV so ca: có chỉ tiêu ca; lệnh bảo trì từ lần dừng: người dùng bấm; quét thẻ bằng camera: có.
 - [x] MES đợt 2: sản lượng công nhân sang HRM, khuôn, chỉ số máy tự động, truy xuất tại máy (275, 276).

@@ -126,3 +126,31 @@ public static class Atp
             .Select(x => new AtpAllocation(x.f.Ref!.Value, x.f.Date, R3(x.f.Quantity), R3(onTime[x.k]), full[x.k])).ToList();
     }
 }
+
+/// <summary>
+/// Một kho khác có thể cấp hàng cho dòng đơn bán thiếu ở kho xuất (288): số ngày vận chuyển (null = chưa khai), ngày phải gửi đi để kịp ngày giao,
+/// số dư ra được vào ngày đó, ngày sớm nhất đủ hàng ở kho cấp.
+/// </summary>
+public sealed record AtpSource(int WarehouseId, string WarehouseCode, string WarehouseName, int? PlantId, string? PlantCode, bool SamePlant, int? TransferDays,
+    DateTime ShipDate, DateTime ArriveDate, decimal Available, DateTime? EarliestShip, decimal Need)
+{
+    public bool FullOnTime => Available >= Need && ArriveDate <= DueDate;
+    public DateTime DueDate { get; init; }
+    /// <summary>Ngày hàng về kho xuất nếu gửi vào ngày sớm nhất đủ hàng.</summary>
+    public DateTime? EarliestArrive => EarliestShip?.AddDays(TransferDays ?? 0);
+}
+
+public static class AtpSources
+{
+    /// <summary>Ngày phải gửi để về kịp ngày giao: ngày giao trừ số ngày vận chuyển, không trước hôm nay.</summary>
+    public static DateTime ShipDate(DateTime due, int days, DateTime today) => due.Date.AddDays(-days) < today.Date ? today.Date : due.Date.AddDays(-days);
+
+    /// <summary>
+    /// Thứ tự gợi ý (theo chiến lược xác nhận đúng hạn): đủ số đúng hạn → về kịp nhiều hơn → cùng nhà máy → về sớm hơn khi đủ → mã kho.
+    /// Kho về trễ hạn coi như về kịp 0.
+    /// </summary>
+    public static List<AtpSource> Rank(IEnumerable<AtpSource> xs)
+        => [.. xs.OrderByDescending(x => x.FullOnTime).ThenByDescending(x => x.ArriveDate <= x.DueDate ? Math.Min(x.Available, x.Need) : 0).ThenByDescending(x => x.SamePlant)
+            .ThenBy(x => x.EarliestArrive ?? DateTime.MaxValue).ThenBy(x => x.WarehouseCode, StringComparer.Ordinal)];
+}
+

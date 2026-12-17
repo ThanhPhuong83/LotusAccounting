@@ -177,6 +177,8 @@ Theo dõi hàng chuyển từ nhà máy này sang nhà máy khác: đã xuất c
 1. Bấm Thêm lệnh. Chọn Kho xuất, Kho nhận, Ngày xuất, Phải đến ngày; nhập mặt hàng, số lượng. Lệnh cũng lập được từ [[costing/mrp]].
 2. Khi hàng rời kho: chọn lệnh, bấm Xuất đi, sửa số thực xuất nếu cần, bấm Ghi. Hàng sang kho Hàng đi đường.
 3. Xuất nhiều chuyến thì bấm Xuất đi nhiều lần.
+4. Mỗi lần xuất (và trả lại) cần phiếu xuất kho kiêm vận chuyển nội bộ đi kèm hàng: ở bảng các lần, cột Phiếu xuất kho 03/XKNB, bấm Lập phiếu. Phần mềm mở [[invoice/stock-transfers]] với đúng phiếu chuyển kho; Lệnh điều động nội bộ điền sẵn số và ngày của lệnh này, kho nhận là kho của nhà máy nhận (trả lại: kho xuất ban đầu), không phải kho Hàng đi đường. Đã lập thì cột hiện ký hiệu, số phiếu và tình trạng.
+5. Lệnh còn lập được từ [[sales/availability]] (cột Nguồn khác) khi kho xuất của đơn bán thiếu hàng.
 
 # Nhận hàng
 1. Bấm Nhận hàng, nhập số thực nhận.

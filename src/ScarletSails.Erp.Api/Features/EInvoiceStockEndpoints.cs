@@ -64,10 +64,22 @@ public sealed partial class EInvoiceService
     }
 
     /// <summary>Thông tin vận chuyển điền sẵn từ danh mục kho / đối tượng (đại lý) — người dùng sửa, bổ sung lệnh điều động / hợp đồng, phương tiện.</summary>
-    private static EInvoiceTransport DefaultTransport(StockHead h, WhRow from, WhRow to)
+    /// <summary>
+    /// Lần xuất / trả lại của lệnh điều chuyển giữa nhà máy (270, 288): phiếu chuyển kho đi qua kho đi đường, nhưng hàng đi tới kho của nhà máy nhận (trả lại: về kho xuất).
+    /// Lệnh điều chuyển là lệnh điều động nội bộ ghi trên phiếu xuất kho 03/XKNB.
+    /// </summary>
+    private sealed record TransferRef(string No, DateTime OrderDate, string Kind, int FromWh, int ToWh);
+
+    private static async Task<TransferRef?> TransferOfAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, long voucherId)
+        => (await conn.QueryAsync<TransferRef>("""
+            select t.transfer_no as "No", t.order_date::timestamp as "OrderDate", m.kind as "Kind", t.from_warehouse_id as "FromWh", t.to_warehouse_id as "ToWh"
+            from plant_transfer_moves m join plant_transfers t on t.id = m.transfer_id where m.voucher_id = @voucherId and m.kind in ('ship', 'return')
+            """, new { voucherId }, tx)).FirstOrDefault();
+
+    private static EInvoiceTransport DefaultTransport(StockHead h, WhRow from, WhRow to, TransferRef? tr = null)
     {
         var agency = AgencyWarehouse(to);
-        return new EInvoiceTransport(null, null, null, null, from.Keeper, null, null, from.Address,
+        return new EInvoiceTransport(tr is null ? null : $"Lệnh điều chuyển {tr.No} ngày {tr.OrderDate:dd'/'MM'/'yyyy}", null, null, null, from.Keeper, null, null, from.Address,
             agency ? to.PartnerName : to.PartnerName ?? h.CompanyName, agency ? to.PartnerTax : to.PartnerName is null ? h.CompanyTax : to.PartnerTax,
             to.Address ?? (agency ? to.PartnerAddress : null), to.Keeper ?? (agency ? to.PartnerContact : null));
     }
@@ -77,6 +89,8 @@ public sealed partial class EInvoiceService
         string serial, int? no, DateTime issueDate, EInvoiceTransport transport, EInvoiceRelation? rel)
     {
         var (h, lines, from, to) = await StockSource(conn, tx, companyId, voucherId);
+        var tr = await TransferOfAsync(conn, tx, voucherId);
+        if (tr is not null && await Warehouse(conn, tx, tr.Kind == "ship" ? tr.ToWh : tr.FromWh) is { } real) to = real;
         if (EInvoiceStockRules.IsStockSerial(serial) && AgencyWarehouse(to) != EInvoiceStockRules.IsAgency(serial))
             throw new ErpException(AgencyWarehouse(to)
                 ? $"Kho nhận \"{to.Name}\" là kho hàng gửi bán đại lý (TK 157) — dùng ký hiệu phiếu xuất kho hàng gửi bán đại lý (chữ B, VD: K{issueDate.Year % 100:00}BAA)."
@@ -87,7 +101,7 @@ public sealed partial class EInvoiceService
             l.Quantity == 0 ? 0 : decimal.Round(l.CostAmount / l.Quantity, 2, MidpointRounding.AwayFromZero), l.CostAmount)).ToList();
         if (agency && docLines.Any(l => l.Amount <= 0))
             throw new ErpException($"Phiếu chuyển kho {h.VoucherNo} chưa có giá vốn xuất kho — phiếu gửi bán đại lý phải ghi đơn giá, thành tiền (tính giá xuất kho trước).");
-        var note = (rel is null ? "" : $"Thay thế cho phiếu {rel.Label}. ") + $"Theo phiếu chuyển kho {h.VoucherNo} từ {from.Name} đến {to.Name}";
+        var note = (rel is null ? "" : $"Thay thế cho phiếu {rel.Label}. ") + $"Theo phiếu chuyển kho {h.VoucherNo} từ {from.Name} đến {to.Name}" + (tr is null ? "" : $", lệnh điều chuyển {tr.No}");
         return new EInvoiceStockDoc(templateCode, serial, no, issueDate, h.Currency, h.ExchangeRate,
             new EInvoiceParty(h.CompanyName, h.CompanyTax, h.CompanyAddress, h.CompanyPhone, h.CompanyEmail, null), transport, docLines, note,
             rel is null ? null : rel with { Note = rel.Note ?? "Thay thế phiếu xuất kho" });
@@ -158,6 +172,9 @@ public sealed partial class EInvoiceService
     {
         await using var conn = await db.OpenAsync();
         var (h, lines, from, to) = await StockSource(conn, null, companyId, voucherId);
+        // Lệnh điều chuyển giữa nhà máy: kho nhận thật là kho của nhà máy nhận (trả lại: kho xuất ban đầu), không phải kho đi đường.
+        var tr = await TransferOfAsync(conn, null, voucherId);
+        if (tr is not null && await Warehouse(conn, null, tr.Kind == "ship" ? tr.ToWh : tr.FromWh) is { } real) to = real;
         var agency = AgencyWarehouse(to);
         var saved = await conn.QueryFirstOrDefaultAsync<(long Id, string? Transport, string Serial, string Template)?>("""
             select id, transport::text, serial, template_code from einvoices where voucher_id = @voucherId and transport is not null order by id desc limit 1
@@ -171,7 +188,7 @@ public sealed partial class EInvoiceService
             voucher_no = h.VoucherNo, voucher_date = h.VoucherDate, agency, form = agency ? "04/HGĐL" : "03/XKNB",
             title = agency ? EInvoiceStockRules.AgencyTitle : EInvoiceStockRules.InternalTitle,
             from_warehouse = from.Name, to_warehouse = to.Name, lines = lines.Count, total_cost = lines.Sum(l => l.CostAmount),
-            transport = ParseTransport(saved?.Transport) ?? DefaultTransport(h, from, to), series,
+            transport = ParseTransport(saved?.Transport) ?? DefaultTransport(h, from, to, tr), series, transfer_no = tr?.No,
         };
     }
 }

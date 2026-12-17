@@ -5,12 +5,13 @@ import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components
 import { Dialog, Empty, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
-import { takeDrill } from '../../lib/drill';
+import { drillTo, takeDrill } from '../../lib/drill';
 import { openTradeVoucher } from '../trade/tradeTypes';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { usePlants } from '../../lib/plants';
 import { can } from '../../lib/session';
 import '../../styles/plan.css';
+import { EINV_STATUS } from '../einvoice/EInvoiceScreens';
 
 // ================================================================ Điều chuyển giữa nhà máy (270)
 
@@ -19,7 +20,8 @@ type Row = { id: number; transfer_no: string; order_date: string; ship_date: str
   from_warehouse: string; to_warehouse: string; items: string };
 type Line = { item_id: number; item_code: string; item_name: string; unit: string; track_serial: boolean; note: string | null; quantity: number; shipped: number; received: number; returned: number; lost: number; in_transit: number; to_ship: number };
 type Kind = 'ship' | 'receive' | 'return' | 'loss';
-type Move = { id: number; kind: Kind; move_date: string; reason: string | null; voucher_id: number; voucher_no: string; voucher_type: string; voucher_status: string; created_by_name: string | null; items: string };
+type Move = { id: number; kind: Kind; move_date: string; reason: string | null; voucher_id: number; voucher_no: string; voucher_type: string; voucher_status: string; created_by_name: string | null; items: string;
+  einvoice_id: number | null; einvoice_status: string; einvoice_label: string | null };
 type Detail = { id: number; transfer_no: string; order_date: string; ship_date: string; due_date: string; from_warehouse_id: number; to_warehouse_id: number; status: Row['status']; note: string | null; lines: Line[]; moves: Move[] };
 
 const STAGE: Record<Stage, [string, string]> = { new: ['Chưa xuất', ''], transit: ['Đang đi đường', 'badge-warn'], partial: ['Nhận một phần', 'badge-warn'], received: ['Đã nhận đủ', 'badge-ok'], done: ['Kết thúc', 'badge-ok'], cancelled: ['Đã huỷ', ''] };
@@ -99,12 +101,17 @@ export function PlantTransferScreen() {
                 <td className="num">{q(l.received)}</td><td className="num">{q(l.returned)}</td><td className={'num' + (Number(l.lost) > 0 ? ' text-err' : '')}>{q(l.lost)}</td><td>{l.note}</td></tr>))}</tbody>
           </table>
           <table className="mini-table" data-testid="pt-moves" style={{ margin: '8px 0' }}>
-            <thead><tr><th>Ngày</th><th>Việc</th><th>Hàng</th><th>Phiếu kho</th><th>Lý do</th><th>Người ghi</th><th style={{ width: 40 }} /></tr></thead>
+            <thead><tr><th>Ngày</th><th>Việc</th><th>Hàng</th><th>Phiếu kho</th><th title="Phiếu xuất kho kiêm vận chuyển nội bộ đi kèm hàng (lần xuất, trả lại)">Phiếu xuất kho 03/XKNB</th><th>Lý do</th><th>Người ghi</th><th style={{ width: 40 }} /></tr></thead>
             <tbody>{detail.moves.map((m) => (
               <tr key={m.id}><td>{fmtDate(m.move_date)}</td><td>{KIND[m.kind]}</td><td>{m.items}</td>
                 <td><button className="link-btn" onClick={() => openTradeVoucher(m.voucher_type, m.voucher_id)}>{m.voucher_no}</button>{m.voucher_status !== 'posted' && <span className="badge badge-warn"> Chưa ghi sổ</span>}</td>
+                <td data-testid={`pt-pxk-${m.id}`}>{m.kind === 'ship' || m.kind === 'return'
+                  ? m.einvoice_label ? <span>{m.einvoice_label} <span className={'badge ' + (EINV_STATUS[m.einvoice_status]?.cls ?? '')}>{EINV_STATUS[m.einvoice_status]?.label ?? m.einvoice_status}</span></span>
+                    : <button className="btn btn-sm" disabled={m.voucher_status !== 'posted'} title={m.voucher_status !== 'posted' ? 'Ghi sổ phiếu chuyển kho trước' : 'Lập phiếu xuất kho điện tử cho lần này'}
+                        onClick={() => drillTo('invoice/stock-transfers', { voucherId: m.voucher_id, date: m.move_date.slice(0, 10) })}>{m.einvoice_status === 'draft' ? 'Sửa phiếu nháp' : 'Lập phiếu'}</button>
+                  : <span className="muted">—</span>}</td>
                 <td>{m.reason}</td><td>{m.created_by_name}</td><td>{canEdit && open && <button className="icon-btn" title="Xoá lần này" aria-label="Xoá lần này" onClick={() => void undo(m)}><Trash2 size={13} /></button>}</td></tr>))}
-              {detail.moves.length === 0 && <tr><td colSpan={7} className="muted">Chưa xuất hàng. Bấm Xuất đi khi hàng rời kho.</td></tr>}</tbody>
+              {detail.moves.length === 0 && <tr><td colSpan={8} className="muted">Chưa xuất hàng. Bấm Xuất đi khi hàng rời kho.</td></tr>}</tbody>
           </table>
         </> : <Empty text="Chọn một lệnh để xem hàng và các lần xuất, nhận." />}
       </div>
