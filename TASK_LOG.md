@@ -1,5 +1,8 @@
 # TASK LOG
 
+## 17/12/2026 — Đề xuất điều hành xưởng (MES)
+- `docs/DE_XUAT_MES.md`: chung hệ thống, giao diện xưởng riêng; ba đợt (màn hình tại máy, dừng máy, andon, OEE; sản lượng sang HRM, bảo trì, khuôn; lấy số liệu từ máy). Chờ duyệt. Chưa sửa mã.
+
 ## 17/12/2026 — Nhân công, chi phí chung cố định trên mức bình thường (273)
 - CSDL: `273_abnormal_costs.sql` — `company_settings.labor_excess_rate`, `overhead_fixed_accounts`, `normal_capacities` (cả đơn vị hoặc từng nhà máy, giờ máy hoặc giờ công), `costing_abnormal`.
 - `Domain/AbnormalCost.cs` (giờ chuẩn, giờ vượt, phần chi phí, chi phí chung không phân bổ); `AbnormalCostStore` (gợi ý theo TK, vụ việc; kiểm số kế toán nhập; `/costing/capacity`).

@@ -25,7 +25,7 @@
 - [x] Đợt 4: nhân công, chi phí chung cố định trên mức bình thường (273).
 - [ ] Chi phí vượt mức, chưa làm: công suất bình thường theo từng trung tâm (hiện cả đơn vị hoặc nhà máy), công suất khác nhau từng tháng (hiện một số cho mọi tháng); chi phí máy thi công 623 vượt mức.
 - [ ] Nhiều nhà máy, chưa làm: khả năng đáp ứng đơn bán, báo cáo tồn kho lọc theo nhà máy (hiện lọc theo kho); in phiếu xuất kho kiêm vận chuyển nội bộ cho cả lệnh điều chuyển (in từng phiếu chuyển kho).
-- [ ] Sau đó: MES, kèm phụ tùng và khuôn.
+- [ ] MES: [đề xuất](docs/DE_XUAT_MES.md) ba đợt, chờ duyệt.
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)
 - [x] Khung agent + agent 1 Lấy hoá đơn từ hộp thư (252). Còn: thử với Gmail, Microsoft 365 thật (cần tài khoản của người dùng); công cụ lấy hoá đơn từ cổng cơ quan thuế do người dùng bấm chạy.
