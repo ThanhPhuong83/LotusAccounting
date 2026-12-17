@@ -121,6 +121,7 @@
 - Kiểm thử: MrpAdviceTests; t325, ui/erp-335; hồi quy t147, 150, 162, 176, 209, 280, 290, 317, 319–324: đạt hết.
 
 ## 17/12/2026 — Hoàn thiện trang đăng nhập và chuyển động phối cảnh
+- Dùng lại logo Cánh Buồm Đỏ, thêm font Be Vietnam Pro cho tiêu đề và đổi màu nút đăng nhập. Chuyển lưới nền xuống dưới lớp ảnh để loại nền trắng quanh phối cảnh trong trình duyệt.
 - `LoginFactory` dùng lại phối cảnh WebP, áp hiệu ứng nghiêng cho ảnh và sáu điểm chọn cùng lúc. Có kéo, phím mũi tên, tạm dừng và đặt lại góc nhìn.
 - Chuyển cụm điều khiển và mô tả sang bên phải, ngay dưới form. Đã kiểm tra bố cục rộng, hẹp và nút Nhân sự, TypeScript đạt, .NET đạt 1.843 bài.
 - `Login` dùng form nổi phía phải trên màn hình rộng, form đặt trước mô hình trên điện thoại. Thêm hiện, ẩn mật khẩu và giữ mục liên hệ hỗ trợ.

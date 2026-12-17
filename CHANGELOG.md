@@ -104,6 +104,7 @@
 
 ## 17/12/2026 — Phối cảnh nhà máy chuyển động và giao diện đăng nhập
 - Phối cảnh nhà máy trải ngang với hiệu ứng chuyển động nhẹ. Kéo để nghiêng ảnh, chọn sáu phân khu, tạm dừng hoặc về góc nhìn ban đầu.
+- Ảnh nhà máy hòa vào nền trang. Trang đăng nhập dùng logo Cánh Buồm Đỏ, nút xanh lá và font Be Vietnam Pro cho tiêu đề nhà máy.
 - Nút điều khiển và phần mô tả phân khu nằm dưới form đăng nhập trên màn hình rộng, bên dưới ảnh trên màn hình hẹp.
 - Form đăng nhập có nút hiện, ẩn mật khẩu và hiện phía trên mô hình trên điện thoại. Mục Quên mật khẩu mở thông tin liên hệ hỗ trợ.
 

@@ -827,6 +827,7 @@ Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công n�
   XML 2.1.1 theo QĐ 1233/QĐ-CT (Loai 1/2 = cột 8, không còn TCTBao) + Excel `/xlsx`.
 
 ## Phiên đăng nhập (181)
+- Nhận diện trang đăng nhập dùng logo Cánh Buồm Đỏ lưu trong web và font Be Vietnam Pro cho tiêu đề. Ảnh WebP gốc được hòa với nền trang bằng CSS.
 - Cụm điều khiển phối cảnh và mô tả phân khu ở cột đăng nhập trên màn hình rộng, ở dưới ảnh khi chiều rộng tối đa 900px.
 - `LoginFactory` hiển thị sáu phân khu trên phối cảnh WebP có hiệu ứng nghiêng. Hiệu ứng mặc định dừng theo tùy chọn giảm chuyển động. `ForgotPasswordDialog` dùng thông tin công khai `/api/support` để mở trình soạn email hoặc gọi hotline. Quản trị viên xử lý yêu cầu bằng chức năng đặt lại mật khẩu ở màn Người dùng.
 - Token mang claim `sid` = `login_sessions.sid`; `SessionGuard.CheckAsync` chạy ở JwtBearer OnTokenValidated (đệm 15 giây / sid, last_seen mỗi 60 giây) — thu hồi

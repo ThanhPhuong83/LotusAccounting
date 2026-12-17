@@ -23,9 +23,7 @@
 .login .login-brand {
   grid-area: 1 / 1 / 2 / -1; width: fit-content; margin-block: 27px 22px; z-index: 1;
 }
-.login .login-brand .brand-mark {
-  width: 43px; height: 43px; border-radius: 13px; background: var(--login-accent); box-shadow: 0 6px 14px #9c263b31;
-}
+.login-brand-logo { display: block; flex: none; object-fit: contain; }
 .login .login-brand .brand-text { display: inline; color: var(--login-ink); font-size: 19px; font-weight: 700; }
 .login .login-brand b {
   margin-left: 2px; padding: 3px 6px; border: 1px solid #ecd4d8; border-radius: 5px;
@@ -65,7 +63,7 @@
 }
 .login-forgot:hover { text-decoration: underline; }
 .login .login-card .btn-block { min-height: 42px; border-radius: 9px; }
-.login .login-account-card > .btn-primary { height: 47px; }
+.login .login-account-card > .btn-primary { height: 47px; --primary: #16734d; --primary-hover: #0e593b; }
 .login .login-card .btn-primary:disabled { opacity: 0.76; }
 .login-recovery { width: min(420px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border); }
 .login-recovery:not([open]) { display: none; }
@@ -79,7 +77,8 @@
 .login-factory { display: contents; }
 .login-factory-heading { grid-area: 2 / 1; align-self: start; z-index: 1; pointer-events: none; }
 .login-factory-heading h1 {
-  margin: 0 0 7px; font-size: clamp(29px, 3.05vw, 55px); line-height: 1.08; letter-spacing: -0.035em;
+  margin: 0 0 7px; font-family: 'Be Vietnam Pro', var(--font); font-size: clamp(28px, 2.85vw, 51px);
+  font-weight: 800; line-height: 1.18; letter-spacing: -0.048em;
 }
 .login-factory-heading p, .login-factory-detail p { margin: 0; color: var(--login-muted); line-height: 1.45; }
 .login-factory-heading p { font-size: clamp(13px, 1.2vw, 16px); }
@@ -87,8 +86,9 @@
   grid-area: 2 / 1 / 6 / -1; min-height: 0; position: relative; margin-inline: calc(-1 * var(--login-gutter));
   perspective: 1200px; perspective-origin: 36% 51%; mix-blend-mode: multiply;
 }
-.login-factory-stage::before {
-  content: ''; position: absolute; inset: 0; pointer-events: none;
+.login::before {
+  content: ''; grid-area: 2 / 1 / 6 / -1; z-index: -1; pointer-events: none;
+  margin-inline: calc(-1 * var(--login-gutter));
   background-image: linear-gradient(#7991a817 1px, transparent 1px), linear-gradient(90deg, #7991a817 1px, transparent 1px);
   background-size: 34px 34px;
   mask-image: linear-gradient(transparent, #000 15%, #000 80%, transparent);
@@ -106,7 +106,7 @@
 }
 .login-factory-map[data-playing='true'] { animation-play-state: running; }
 .login-factory-surface:is(:hover, :focus-within) .login-factory-map { animation-play-state: paused; }
-.login-factory-map img { display: block; width: 100%; height: auto; }
+.login-factory-map img { display: block; width: 100%; height: auto; filter: brightness(1.025); }
 @keyframes login-factory-drift {
   0%, 100% { transform: translateY(0) rotateX(0) rotateY(0); }
   30% { transform: translateY(-6px) rotateX(4deg) rotateY(-7deg); }
@@ -153,10 +153,11 @@
 .login-foot .login-foot-item:hover { color: var(--login-accent); text-decoration: underline; }
 
 :root[data-theme='dark'] .login-card { --login-accent: #ee8691; --login-accent-soft: #542731; }
-:root[data-theme='dark'] .login-card .btn-primary { --primary: #b12638; }
+:root[data-theme='dark'] .login-card:not(.login-account-card) .btn-primary { --primary: #b12638; }
 
 @media (max-width: 900px) {
   .login { --login-gutter: clamp(18px, 5vw, 38px); grid-template-columns: minmax(0, 1fr); grid-template-rows: none; align-content: start; }
+  .login::before { grid-area: auto; position: absolute; inset: 0; margin: 0; }
   .login .login-brand { grid-area: auto; order: -2; margin-block: 22px 0; }
   .login .login-card { grid-area: auto; order: -1; max-width: 460px; margin: 25px 0 34px; }
   .login-factory-heading { grid-area: auto; }

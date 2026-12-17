@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Building2, Eye, EyeOff, Fingerprint, KeyRound, LockKeyhole, LogIn, Sailboat, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowLeft, Building2, Eye, EyeOff, Fingerprint, KeyRound, LockKeyhole, LogIn, ShieldCheck, UserRound } from 'lucide-react';
 import { ApiError, LOGOUT_REASON_KEY, errorText, get, post } from '../lib/api';
 import { setSession, type Company, type User } from '../lib/session';
 import { AppCredit, SupportLinks } from '../components/AppFooter';
@@ -9,6 +9,9 @@ import { useSupport } from '../lib/support';
 import type { PasswordPolicy } from '../lib/password';
 import { NewPasswordFields } from '../components/NewPasswordFields';
 import { getPasskey, passkeyError, passkeySupported, type GetOptions } from '../lib/webauthn';
+import brandLogo from '../assets/canh-buom-do-mark.png';
+import '@fontsource/be-vietnam-pro/latin-800.css';
+import '@fontsource/be-vietnam-pro/vietnamese-800.css';
 import '../styles/login.css';
 
 type LoginResult = { token: string; expires: string; user: User; companies: Company[]; device_token?: string | null; recovery_codes?: string[] | null };
@@ -311,7 +314,7 @@ export function Login() {
       </form>
       )}
       <header className="brand login-brand">
-        <span className="brand-mark"><Sailboat size={22} aria-hidden="true" /></span>
+        <img className="login-brand-logo" src={brandLogo} alt="" width={52} height={52} />
         <span className="brand-text">Scarlet Sails <b>ERP</b></span>
       </header>
       <LoginFactory />
