@@ -1068,8 +1068,9 @@ Danh mục khách hàng: mã, tên, mã số thuế, địa chỉ, liên hệ, t
 6. Ghi Số tài khoản ngân hàng, Tại ngân hàng.
 7. Ghi Hạn thanh toán (ngày), Hạn mức công nợ nếu có thoả thuận.
 8. Ghi Ghi chú. Kiểm tra vai trò: Là khách hàng (tick sẵn), tick thêm Là nhà cung cấp / Là nhân viên nếu đối tượng có vai trò đó; Đang sử dụng.
-9. Đính kèm hợp đồng, giấy phép kinh doanh ở khung tệp đính kèm.
-10. Bấm Lưu (Ctrl+Enter).
+9. Khách đòi kiểm hàng trước khi nhận: tick Yêu cầu kiểm trước khi giao. Mọi phiếu giao cho khách này phải kiểm đạt ở [[inventory/quality-checks]] mới ghi sổ được.
+10. Đính kèm hợp đồng, giấy phép kinh doanh ở khung tệp đính kèm.
+11. Bấm Lưu (Ctrl+Enter).
 
 # Sửa, xoá
 - Chọn dòng, bấm Sửa hoặc nhấp đúp; bấm Xoá để xoá.

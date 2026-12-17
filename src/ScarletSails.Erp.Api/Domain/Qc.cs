@@ -20,7 +20,7 @@ public sealed record QcLocation(int WarehouseId, int? BinId, decimal Quantity);
 public static class QcRules
 {
     public static readonly string[] Sources = ["MH", "NK", "SX", "TL"];
-    public static readonly string[] Kinds = ["return", "concession", "scrap", "transfer"];
+    public static readonly string[] Kinds = ["return", "concession", "rework", "scrap", "transfer"];
 
     public static string SourceName(string source) => source switch
     {
@@ -35,6 +35,7 @@ public static class QcRules
     {
         "return" => "Trả lại nhà cung cấp",
         "concession" => "Nhận có điều kiện",
+        "rework" => "Đưa vào lệnh làm lại",
         "scrap" => "Xuất huỷ",
         "transfer" => "Chuyển kho hàng lỗi",
         _ => kind,
@@ -46,7 +47,7 @@ public static class QcRules
     public static bool Allows(string source, string kind) => kind switch
     {
         "return" => FromSupplier(source),
-        "concession" or "scrap" or "transfer" => true,
+        "concession" or "rework" or "scrap" or "transfer" => true,
         _ => false,
     };
 
@@ -56,14 +57,14 @@ public static class QcRules
 
     private static string Fmt(decimal v) => v.ToString("#,0.###", CultureInfo.GetCultureInfo("vi-VN"));
 
-    /// <summary>Kiểm và chuẩn hoá kế hoạch kiểm: mã, tên, đúng một trong mặt hàng / nhóm hàng, ít nhất một chỉ tiêu.</summary>
-    public static List<QcCriterion> ValidatePlan(string? code, string? name, int? itemId, int? groupId, IReadOnlyList<QcCriterion>? criteria)
+    /// <summary>Kiểm và chuẩn hoá kế hoạch kiểm: mã, tên, đúng một trong mặt hàng / nhóm hàng (kiểm tại công đoạn thì để trống được), ít nhất một chỉ tiêu.</summary>
+    public static List<QcCriterion> ValidatePlan(string? code, string? name, int? itemId, int? groupId, IReadOnlyList<QcCriterion>? criteria, bool anyItem = false)
     {
         if (Clean(code) is null) throw new ErpException("Nhập mã kế hoạch kiểm.");
         if (code!.Trim().Length > 30) throw new ErpException("Mã kế hoạch kiểm tối đa 30 ký tự.");
         if (Clean(name) is null) throw new ErpException("Nhập tên kế hoạch kiểm.");
         if (name!.Trim().Length > 200) throw new ErpException("Tên kế hoạch kiểm tối đa 200 ký tự.");
-        if ((itemId is null) == (groupId is null)) throw new ErpException("Kế hoạch kiểm áp cho một mặt hàng hoặc một nhóm hàng (chọn một).");
+        if (anyItem ? itemId is not null && groupId is not null : (itemId is null) == (groupId is null)) throw new ErpException("Kế hoạch kiểm áp cho một mặt hàng hoặc một nhóm hàng (chọn một).");
         var list = criteria ?? [];
         if (list.Count == 0) throw new ErpException("Kế hoạch kiểm cần ít nhất một chỉ tiêu.");
         if (list.Count > 100) throw new ErpException("Kế hoạch kiểm tối đa 100 chỉ tiêu.");
@@ -163,7 +164,7 @@ public static class QcRules
     public static void ValidateMove(string source, DateTime decidedDate, DateTime date, QcMove move, IReadOnlyList<QcLocation> locations,
         IReadOnlyDictionary<long, (int WarehouseId, int? BinId)> serialsAt, bool trackSerial, string? account, decimal amount)
     {
-        if (!Kinds.Contains(move.Kind)) throw new ErpException("Cách xử lý phải là trả nhà cung cấp, nhận có điều kiện, xuất huỷ hoặc chuyển kho hàng lỗi.");
+        if (!Kinds.Contains(move.Kind)) throw new ErpException("Cách xử lý phải là trả nhà cung cấp, nhận có điều kiện, đưa vào lệnh làm lại, xuất huỷ hoặc chuyển kho hàng lỗi.");
         if (!Allows(source, move.Kind))
             throw new ErpException($"{KindName(move.Kind)} chỉ áp cho hàng mua của nhà cung cấp — phiếu này nhập từ {SourceName(source).ToLowerInvariant()}.");
         if (date.Date < decidedDate.Date) throw new ErpException($"Ngày xử lý trước ngày kết luận ({decidedDate:dd'/'MM'/'yyyy}).");
@@ -173,8 +174,8 @@ public static class QcRules
                  ?? throw new ErpException("Chỗ (kho / vị trí) chọn không còn hàng không đạt của phiếu này.");
         if (move.Quantity > at.Quantity)
             throw new ErpException($"Số lượng xử lý ({Fmt(move.Quantity)}) vượt phần không đạt còn ở chỗ này ({Fmt(at.Quantity)}).");
-        if (move.Kind == "scrap" && Clean(account) is null) throw new ErpException("Xuất huỷ: chọn TK ghi Nợ (chi phí / thiệt hại).");
-        if (move.Kind != "scrap" && Clean(account) is not null) throw new ErpException("Chỉ xuất huỷ mới chọn TK ghi Nợ.");
+        if (move.Kind is "scrap" or "rework" && Clean(account) is null) throw new ErpException(move.Kind == "scrap" ? "Xuất huỷ: chọn TK ghi Nợ (chi phí / thiệt hại)." : "Làm lại: chọn TK chi phí ghi Nợ, thường là 621.");
+        if (move.Kind is not ("scrap" or "rework") && Clean(account) is not null) throw new ErpException("Chỉ xuất huỷ, đưa vào lệnh làm lại mới chọn TK ghi Nợ.");
         if (move.Kind == "transfer")
         {
             if (move.ToWarehouseId is null) throw new ErpException("Chuyển kho hàng lỗi: chọn kho đến.");

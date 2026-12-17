@@ -54,8 +54,8 @@ public static class RoutingStore
     public static async Task SnapshotAsync(IDbConnection conn, IDbTransaction tx, int companyId, int orderId, int lineId, int itemId, int? plantId = null)
     {
         await conn.ExecuteAsync($"""
-            insert into production_order_operations(order_id, line_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note)
-            select @orderId, @lineId, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note
+            insert into production_order_operations(order_id, line_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id)
+            select @orderId, @lineId, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id
             from routing_operations r where company_id = @companyId and item_id = @itemId and {PlantStore.RoutingAt("r", "@plantId")} order by seq;
             insert into production_operation_alternatives(operation_id, work_center_id, setup_hours, run_hours, crew, machines)
             select p.id, a.work_center_id, a.setup_hours, a.run_hours, a.crew, a.machines

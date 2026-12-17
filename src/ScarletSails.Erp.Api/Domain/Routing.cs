@@ -69,9 +69,6 @@ public sealed record RoutingStep(decimal SetupHours, decimal RunHours, decimal C
 
 public sealed record RoutingCost(decimal Labor, decimal Machine, decimal Overhead, decimal LaborHours, decimal MachineHours);
 
-/// <summary>Báo cáo công đoạn đã có: SL đạt / hỏng theo công đoạn.</summary>
-public sealed record OpProgress(int Seq, decimal Good, decimal Scrap);
-
 /// <summary>
 /// Công đoạn sản xuất (162): lập lịch lùi từ ngày phải xong theo lịch năng lực từng trung tâm (năng lực vô hạn — không xét tải của lệnh khác); lùi không kịp
 /// (bắt đầu trước ngày sớm nhất) thì lập tiến từ ngày sớm nhất và đánh dấu trễ. Mỗi ngày chia theo phần ngày đã dùng nên nhiều công đoạn ngắn có thể cùng một
@@ -284,19 +281,6 @@ public static class Routing
     {
         var m = decimal.Round((first ? setupHours : 0) + runHours * (good + scrap), 3, MidpointRounding.AwayFromZero);
         return (m, decimal.Round(m * crew, 3, MidpointRounding.AwayFromZero));
-    }
-
-    /// <summary>
-    /// Kiểm SL đạt luỹ kế: công đoạn sau không vượt SL đạt luỹ kế của công đoạn liền trước; giảm (xoá / sửa) công đoạn trước không được thấp hơn SL đạt luỹ kế
-    /// của công đoạn liền sau. Trả về thông báo lỗi hoặc null.
-    /// </summary>
-    public static string? ProgressProblem(IReadOnlyList<OpProgress> ops)
-    {
-        var sorted = ops.OrderBy(o => o.Seq).ToList();
-        for (var i = 1; i < sorted.Count; i++)
-            if (sorted[i].Good > sorted[i - 1].Good)
-                return $"Công đoạn {sorted[i].Seq}: SL đạt luỹ kế {sorted[i].Good:0.###} vượt SL đạt của công đoạn {sorted[i - 1].Seq} ({sorted[i - 1].Good:0.###}).";
-        return null;
     }
 
     /// <summary>Giá thành định mức một sản phẩm từ quy trình với cỡ lô <paramref name="lotSize"/> (giờ chuẩn bị chia đều cho lô).</summary>

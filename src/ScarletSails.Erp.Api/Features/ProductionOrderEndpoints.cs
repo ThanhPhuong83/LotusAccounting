@@ -13,6 +13,10 @@ public sealed record ProductionOrderInput(string? Code, DateTime OrderDate, Date
     /// <summary>Đơn nhận gia công (271), chỉ mã nguồn đặt: thành phẩm là hàng của khách, không nhập kho.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public int? TollOrderId { get; init; }
+
+    /// <summary>Lệnh làm lại (272), chỉ mã nguồn đặt: vật tư là chính hàng lỗi cộng vật tư thêm, công đoạn là phần được chọn.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ReworkPlan? Rework { get; init; }
 }
 public sealed record ProductionStatusInput(string Status);
 /// <param name="LotNo">Số lô thành phẩm của lần hoàn thành (159) — thành phẩm theo dõi lô để trống thì tự sinh; <paramref name="ExpiryDate"/> bắt buộc với
@@ -29,7 +33,7 @@ public sealed record CompletionInput(DateTime Date, List<CompletionLineInput> Li
 public static class ProductionOrderEndpoints
 {
     private sealed record Header(int Id, string Code, DateTime OrderDate, DateTime? DueDate, int? JobId, string? JobCode, string? JobName, int? WarehouseId,
-        int? FinishedWarehouseId, string Status, string? Description, int Priority, int? PlantId, string? PlantCode, int? TollOrderId, string? TollOrderNo);
+        int? FinishedWarehouseId, string Status, string? Description, int Priority, int? PlantId, string? PlantCode, int? TollOrderId, string? TollOrderNo, bool IsRework, int? ReworkOfId, string? ReworkOfCode);
     private sealed record LineRow(int Id, int OrderId, int LineNo, int ItemId, string ItemCode, string ItemName, string Unit, decimal Quantity, string? Note,
         decimal Completed, int? BomId, string? Bom);
 
@@ -37,7 +41,8 @@ public static class ProductionOrderEndpoints
         select o.id as "Id", o.code as "Code", o.order_date::timestamp as "OrderDate", o.due_date::timestamp as "DueDate", o.job_id as "JobId",
                j.code as "JobCode", j.name as "JobName", o.warehouse_id as "WarehouseId", o.finished_warehouse_id as "FinishedWarehouseId",
                o.status as "Status", o.description as "Description", o.priority::int as "Priority",
-               o.plant_id as "PlantId", pl.code as "PlantCode", o.toll_order_id as "TollOrderId", (select t.order_no from toll_orders t where t.id = o.toll_order_id) as "TollOrderNo"
+               o.plant_id as "PlantId", pl.code as "PlantCode", o.toll_order_id as "TollOrderId", (select t.order_no from toll_orders t where t.id = o.toll_order_id) as "TollOrderNo", o.is_rework as "IsRework",
+               o.rework_of_id as "ReworkOfId", (select x.code from production_orders x where x.id = o.rework_of_id) as "ReworkOfCode"
         from production_orders o left join jobs j on j.id = o.job_id left join plants pl on pl.id = o.plant_id
         """;
 
@@ -76,7 +81,7 @@ public static class ProductionOrderEndpoints
                 return new
                 {
                     id = h.Id, code = h.Code, order_date = h.OrderDate, due_date = h.DueDate, job_id = h.JobId, job_code = h.JobCode, job_name = h.JobName,
-                    warehouse_id = h.WarehouseId, finished_warehouse_id = h.FinishedWarehouseId, status = h.Status, description = h.Description, priority = h.Priority, plant_id = h.PlantId, plant_code = h.PlantCode, toll_order_id = h.TollOrderId, toll_order_no = h.TollOrderNo,
+                    warehouse_id = h.WarehouseId, finished_warehouse_id = h.FinishedWarehouseId, status = h.Status, description = h.Description, priority = h.Priority, plant_id = h.PlantId, plant_code = h.PlantCode, toll_order_id = h.TollOrderId, toll_order_no = h.TollOrderNo, is_rework = h.IsRework, rework_of_id = h.ReworkOfId, rework_of_code = h.ReworkOfCode,
                     products = string.Join(", ", ls.Select(l => $"{l.ItemCode} × {l.Quantity:0.###}")),
                     planned = ls.Sum(l => l.Quantity), completed = ls.Sum(l => l.Completed), percent = ProductionOrders.Percent(qty),
                     overdue = h.Status == "open" && h.DueDate is DateTime d && d < today && ProductionOrders.Percent(qty) < 100,
@@ -178,6 +183,7 @@ public static class ProductionOrderEndpoints
                 select l.id, l.item_id, i.code, coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0), bv.bom_id
                 from production_order_lines l join items i on i.id = l.item_id left join bom_versions bv on bv.id = l.bom_version_id where l.order_id = @id order by l.line_no
                 """, new { id }, tx)).ToList();
+            var isRework = await conn.ExecuteScalarAsync<bool>("select is_rework from production_orders where id = @id", new { id }, tx);
             var sameItems = !movedPlant && oldLines.Count == i.Lines.Count && oldLines.Zip(i.Lines).All(x => x.First.ItemId == x.Second.ItemId);
             if (sameItems)
                 foreach (var (old, l) in oldLines.Zip(i.Lines))
@@ -187,7 +193,7 @@ public static class ProductionOrderEndpoints
                     await conn.ExecuteAsync("update production_order_lines set quantity = @q, note = @note where id = @lid",
                         new { q = decimal.Round(l.Quantity, 3), note = Clean(l.Note), lid = old.Id }, tx);
                     // Chọn bộ định mức khác: chỉ khi chưa xuất vật tư, chưa báo hoàn thành.
-                    if (l.BomId is null || l.BomId == old.BomId || i.TollOrderId is not null) continue;
+                    if (l.BomId is null || l.BomId == old.BomId || i.TollOrderId is not null || isRework) continue;
                     if (old.Completed > 0) throw new ErpException($"{old.Code}: đã báo hoàn thành, không đổi bộ định mức được.");
                     if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where production_order_id = @id and voucher_type = 'XK')", new { id }, tx))
                         throw new ErpException($"{old.Code}: lệnh đã có phiếu xuất vật tư, không đổi bộ định mức được.");
@@ -195,6 +201,7 @@ public static class ProductionOrderEndpoints
                 }
             else
             {
+                if (isRework) throw new ErpException("Lệnh làm lại không đổi thành phẩm, nhà máy. Xoá lệnh rồi lập lại.");
                 if (oldLines.Any(x => x.Completed > 0))
                     throw new ErpException("Lệnh đã báo hoàn thành: không đổi / bỏ thành phẩm được (chỉ sửa số lượng; muốn đổi hãy xoá các lần báo hoàn thành trước).");
                 if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_operation_reports where order_id = @id)", new { id }, tx))
@@ -252,6 +259,17 @@ public static class ProductionOrderEndpoints
         }).RequirePerm(Perm.VoucherEdit);
 
         // Báo cáo hoàn thành: ngày + SL từng thành phẩm. Tháng đã tính giá thành / đã khoá sổ thì không thêm, không xoá được.
+        // Lập lệnh làm lại (272) cho hàng đã hoàn thành, phát hiện lỗi sau.
+        g.MapPost("/rework", async (HttpContext ctx, Db db, ReworkOrderInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var (id, code) = await ReworkStore.CreateAsync(conn, tx, companyId, ctx.UserId(), i);
+            await tx.CommitAsync();
+            return Results.Ok(new { id, code });
+        }).RequirePerm(Perm.VoucherEdit);
+
         g.MapPost("/{id:int}/completions", async (HttpContext ctx, Db db, TradeService trade, ILoggerFactory logs, int id, CompletionInput i) =>
         {
             var companyId = ctx.CompanyId();
@@ -376,12 +394,12 @@ public static class ProductionOrderEndpoints
         i = await PlantStore.FillOrderAsync(conn, tx, companyId, null, await TollStore.FillOrderAsync(conn, tx, companyId, null, i));
         var code = await ValidateAsync(conn, tx, companyId, null, i);
         var id = await conn.ExecuteScalarAsync<int>("""
-            insert into production_orders(company_id, code, order_date, due_date, job_id, warehouse_id, finished_warehouse_id, description, priority, plant_id, toll_order_id, created_by)
-            values (@companyId, @code, @d::date, @due::date, @JobId, @WarehouseId, @FinishedWarehouseId, @desc, coalesce(@Priority::smallint, 3), @PlantId, @TollOrderId, @userId)
+            insert into production_orders(company_id, code, order_date, due_date, job_id, warehouse_id, finished_warehouse_id, description, priority, plant_id, toll_order_id, is_rework, rework_of_id, created_by)
+            values (@companyId, @code, @d::date, @due::date, @JobId, @WarehouseId, @FinishedWarehouseId, @desc, coalesce(@Priority::smallint, 3), @PlantId, @TollOrderId, @rework, @OfOrderId, @userId)
             returning id
             """, new { companyId, code, d = i.OrderDate.Date, due = i.DueDate?.Date, i.JobId, i.WarehouseId, i.FinishedWarehouseId,
-                desc = Clean(i.Description), i.Priority, i.PlantId, i.TollOrderId, userId }, tx);
-        await SaveLinesAsync(conn, tx, companyId, id, i.Lines, i.OrderDate);
+                desc = Clean(i.Description), i.Priority, i.PlantId, i.TollOrderId, rework = i.Rework is not null, i.Rework?.OfOrderId, userId }, tx);
+        await SaveLinesAsync(conn, tx, companyId, id, i.Lines, i.OrderDate, i.Rework);
         await RoutingStore.ScheduleOrderAsync(conn, tx, companyId, id);
         await Audit.WriteAsync(conn, tx, companyId, userId, "create", "production_orders", id, code);
         return (id, code);
@@ -408,10 +426,13 @@ public static class ProductionOrderEndpoints
         if (trackExpiry && l.ExpiryDate is null) throw new ErpException($"{itemCode} theo dõi hạn dùng — nhập hạn dùng của lô thành phẩm.");
         if (l.ExpiryDate is DateTime ex && ex.Date < date.Date) throw new ErpException($"{itemCode}: hạn dùng trước ngày hoàn thành.");
         if (trackLot && lotNo is null) lotNo = await LotStore.NextLotNoAsync(conn, tx, companyId, date.Date);
-        return await conn.ExecuteScalarAsync<int>("""
+        var cid = await conn.ExecuteScalarAsync<int>("""
             insert into production_completions(order_id, line_id, completion_date, quantity, note, created_by, lot_no, expiry_date)
             values (@orderId, @LineId, @d::date, @q, @note, @userId, @lotNo, @expiry::date) returning id
             """, new { orderId, l.LineId, d = date.Date, q = decimal.Round(l.Quantity, 3), note = Clean(l.Note), userId, lotNo, expiry = l.ExpiryDate?.Date }, tx);
+        // Đơn nhận gia công (271): sản phẩm phải kiểm trước khi giao thì vào phiếu chờ kiểm.
+        if (await conn.ExecuteScalarAsync<int?>("select toll_order_id from production_orders where id = @orderId", new { orderId }, tx) is int toll) await QcCheckStore.SyncTollAsync(conn, tx, toll);
+        return cid;
     }
 
     private static async Task<string> ValidateAsync(IDbConnection conn, IDbTransaction tx, int companyId, int? id, ProductionOrderInput i)
@@ -470,7 +491,7 @@ public static class ProductionOrderEndpoints
     }
 
     /// <summary>Lưu thành phẩm, chụp định mức NVL hiệu lực tại ngày lệnh (263) và quy trình công nghệ hiện hành (162).</summary>
-    private static async Task SaveLinesAsync(IDbConnection conn, IDbTransaction tx, int companyId, int orderId, List<ProductionLineInput> lines, DateTime orderDate)
+    private static async Task SaveLinesAsync(IDbConnection conn, IDbTransaction tx, int companyId, int orderId, List<ProductionLineInput> lines, DateTime orderDate, ReworkPlan? rework = null)
     {
         var n = 0;
         var plant = await conn.ExecuteScalarAsync<int?>("select plant_id from production_orders where id = @orderId", new { orderId }, tx);
@@ -479,6 +500,11 @@ public static class ProductionOrderEndpoints
             var lineId = await conn.ExecuteScalarAsync<int>("""
                 insert into production_order_lines(order_id, line_no, item_id, quantity, note) values (@orderId, @n, @ItemId, @q, @note) returning id
                 """, new { orderId, n = ++n, l.ItemId, q = decimal.Round(l.Quantity, 3), note = Clean(l.Note) }, tx);
+            if (rework is not null)
+            {
+                await ReworkStore.SnapshotAsync(conn, tx, companyId, orderId, lineId, l.ItemId, plant, rework);
+                continue;
+            }
             if (!await TollStore.SnapshotAsync(conn, tx, orderId, lineId, l.ItemId))
                 await SnapshotBomAsync(conn, tx, orderId, lineId, await BomStore.ForOrderAsync(conn, tx, companyId, l.ItemId, l.BomId, orderDate));
             await RoutingStore.SnapshotAsync(conn, tx, companyId, orderId, lineId, l.ItemId, plant);
@@ -586,7 +612,7 @@ public static class ProductionOrderEndpoints
         return new
         {
             id = h.Id, code = h.Code, order_date = h.OrderDate, due_date = h.DueDate, job_id = h.JobId, job_code = h.JobCode, job_name = h.JobName,
-            warehouse_id = h.WarehouseId, finished_warehouse_id = h.FinishedWarehouseId, status = h.Status, description = h.Description, priority = h.Priority, plant_id = h.PlantId, plant_code = h.PlantCode, toll_order_id = h.TollOrderId, toll_order_no = h.TollOrderNo,
+            warehouse_id = h.WarehouseId, finished_warehouse_id = h.FinishedWarehouseId, status = h.Status, description = h.Description, priority = h.Priority, plant_id = h.PlantId, plant_code = h.PlantCode, toll_order_id = h.TollOrderId, toll_order_no = h.TollOrderNo, is_rework = h.IsRework, rework_of_id = h.ReworkOfId, rework_of_code = h.ReworkOfCode,
             percent = ProductionOrders.Percent(qty), operations, operation_reports = reports,
             lines = lines.Select(l => new
             {

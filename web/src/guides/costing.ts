@@ -166,6 +166,8 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 - Vật tư thay xuất ngoài thời gian cho phép, hoặc không khai là vật tư thay, vẫn hiện ngoài định mức.
 - Lệnh đã kết thúc mà còn phế liệu nhập sau: bấm Mở lại, nhập thu hồi rồi kết thúc lệnh.
 ! Đổi định mức sau khi lập lệnh không tự ảnh hưởng lệnh đã lập. Muốn lệnh lấy định mức mới: bấm Đưa vào lệnh ở [[costing/boms]], hoặc Sửa lệnh và chọn bộ khác. Chỉ làm được khi lệnh chưa xuất vật tư, chưa báo hoàn thành.
+- Hàng đã hoàn thành phát hiện lỗi sau: bấm Lệnh làm lại, chọn số lượng, công đoạn phải làm lại, vật tư thêm. Vật tư của lệnh là chính hàng lỗi, xuất vào lệnh rồi làm như lệnh thường. Xem chi phí làm lại ở [[costing/defects]].
+- Thẻ Báo cáo công đoạn có cột Cần làm lại, Lý do, Máy và loại dòng (làm lại, đã kiểm, kết luận kiểm). Dòng do kết luận kiểm lập chỉ bỏ bằng huỷ kết luận. Chọn dòng có hỏng rồi bấm Lập phiếu không phù hợp để ghi nguyên nhân ([[inventory/ncr]]).
 - Lệnh của đơn nhận gia công lập ở [[costing/toll-orders]]: định mức chỉ gồm vật tư của đơn vị, báo hoàn thành không nhập kho, vụ việc là vụ việc của đơn.
 - Lệnh lập từ [[costing/mrp]] chưa có kho: bấm Sửa để chọn Kho xuất NVL, Kho nhập thành phẩm.
 
@@ -187,10 +189,16 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 
 # Báo cáo công đoạn hằng ngày
 1. Thẻ Công việc theo trung tâm: chọn Trung tâm, lọc Chưa xong hoặc Quá hạn.
-2. Chọn công đoạn, bấm Báo cáo công đoạn. Nhập Ngày, SL đạt, SL hỏng, Tổ / người làm.
+2. Chọn công đoạn, bấm Báo cáo công đoạn. Nhập Ngày, SL đạt, SL hỏng, SL cần làm lại, Tổ / người làm, Máy.
+   Có hỏng hoặc cần làm lại thì bấm Thêm lý do để tách số theo lý do ([[costing/defects]]).
 3. Giờ máy, Giờ công để trống thì lấy theo giờ chuẩn ghi ngay trên ô.
 4. Công đoạn cuối: số đạt tự thành báo hoàn thành thành phẩm của lệnh; nhập lô, hạn dùng nếu sản phẩm có theo dõi. Đơn vị bật nhập kho khi báo hoàn thành thì có thêm ô Giá tạm tính nhập kho, Serial, và phiếu nhập được ghi sổ luôn.
 5. Xoá báo cáo sai ở [[costing/production-orders]], thẻ Báo cáo công đoạn.
+6. Hàng cần làm lại làm xong: chọn công đoạn, bấm Báo cáo làm lại. Ghi số làm lại đạt, vẫn hỏng, giờ ở công đoạn này và các công đoạn trước phải làm lại.
+
+# Kiểm tại công đoạn
+- Thẻ Quy trình công nghệ, cột Phải kiểm: chọn Có, chỉ đếm số hoặc Có kèm kế hoạch kiểm. Công đoạn cuối không đặt được.
+- Báo cáo công đoạn phải kiểm tự lập phiếu chờ kiểm ở [[inventory/quality-checks]]. Công đoạn sau chỉ làm được số đã kiểm đạt, cột Sẵn sàng tính theo số đó.
 
 # Lịch và năng lực
 - Lịch công đoạn lập lùi từ ngày Hoàn thành dự kiến của lệnh; không kịp thì lập tiến và ghi lịch trễ.
@@ -225,7 +233,7 @@ Biểu tượng hộp hàng có dấu x trên công đoạn đầu của lệnh:
 - Giá định mức từ quy trình: nhập Cỡ lô; bấm Lưu vào giá thành định mức để ghi sang [[costing/standard-costs]] (phần nguyên vật liệu giữ theo định mức hiện hành).
 
 # Phần mềm tự kiểm tra
-- Số đạt của công đoạn sau không vượt số đạt công đoạn trước; công đoạn cuối không vượt số kế hoạch của lệnh.
+- Số đạt của công đoạn sau không vượt số đạt công đoạn trước; công đoạn trước phải kiểm thì không vượt số đã kiểm đạt; không làm lại quá số đang chờ làm lại; công đoạn cuối không vượt số kế hoạch của lệnh.
 - Ngày báo cáo không trước ngày lệnh, không sau hôm nay; tháng chưa khoá sổ, chưa tính giá thành.
 - Số máy dùng đồng thời không quá số máy của trung tâm; một tài sản chỉ gắn một trung tâm.
 - Trung tâm đang dùng trong quy trình, lệnh thì không xoá được: bỏ tích Đang dùng.
@@ -339,6 +347,33 @@ Ví dụ: nhận 1.050 m vải, làm 500 áo, định mức 2 m, hao hụt 3%. �
 
 # Liên quan
 - [[costing/production-orders]], [[costing/operations]], [[costing/run]], [[inventory/subcontract]].
+`;
+
+g['costing/defects'] = `# Màn này dùng để làm gì
+Xem sản phẩm hỏng, phải làm lại bao nhiêu, ở công đoạn nào, máy nào, vì lý do gì; làm lại tốn bao nhiêu giờ, bao nhiêu tiền. Khai danh mục lý do hỏng dùng khi báo cáo công đoạn.
+
+# Trước khi bắt đầu
+- Thẻ Lý do hỏng: bấm Thêm lý do, ghi Mã, Tên, đánh dấu Sửa được nếu lỗi này làm lại được.
+- Muốn mọi phần hỏng đều có lý do: quản trị đánh dấu Bắt buộc ghi đủ lý do.
+- Gắn máy vào trung tâm ở [[costing/operations]], thẻ Trung tâm công việc, để báo cáo ghi được máy.
+
+# Các bước thực hiện
+1. Thẻ Tỷ lệ hỏng: chọn Từ, đến ngày, Gộp theo công đoạn, trung tâm, máy, lý do, sản phẩm, tổ, lệnh hoặc tháng.
+2. Dòng tổng nêu đã làm, hỏng, phải làm lại và tỷ lệ. Thanh màu cho thấy nhanh chỗ hỏng nhiều.
+3. Thẻ Chi phí làm lại: mỗi lệnh có làm lại một dòng, gồm làm lại ngay trong lệnh và lệnh làm lại riêng. Bấm số lệnh để mở.
+
+# Cách tính
+- Đã làm = đạt + hỏng + cần làm lại của lần làm đầu ở từng công đoạn. Một sản phẩm qua ba công đoạn tính ba lượt.
+- Tỷ lệ hỏng = hỏng / đã làm. Hỏng gồm cả hàng làm lại vẫn hỏng.
+- Tiền giờ làm lại = giờ công × đơn giá nhân công + giờ máy × (đơn giá máy + sản xuất chung) khai ở trung tâm. Vật tư thêm là phiếu xuất cho lệnh làm lại, trừ chính hàng lỗi.
+
+# Lưu ý
+! Chi phí làm lại ở đây chỉ để quản trị. Số liệu kế toán vẫn đi theo phiếu xuất, lương và giá thành tháng ([[costing/run]]).
+- Lý do đã dùng không xoá được, bỏ Đang dùng thay vì xoá. Lý do đã dùng cho hàng làm lại không đổi thành không sửa được.
+- Phần báo trước khi có danh mục lý do hiện ở dòng Chưa ghi lý do.
+
+# Liên quan
+- [[costing/operations]], [[inventory/quality-checks]], [[inventory/ncr]].
 `;
 
 g['costing/mrp'] = `

@@ -1,6 +1,6 @@
 # Đề xuất: Nhiều nhà máy, nhận gia công, chất lượng trong sản xuất, chi phí vượt mức
 
-Ngày 17/12/2026. Đã duyệt cả bốn đợt, giá thành tính riêng từng nhà máy. **Đợt 1 (270), đợt 2 (271) xong 17/12/2026.** Đây là các phần còn lại của lõi sản xuất trước khi sang điều hành xưởng (MES).
+Ngày 17/12/2026. Đã duyệt cả bốn đợt, giá thành tính riêng từng nhà máy. **Đợt 1 (270), đợt 2 (271), đợt 3 (272) xong 17/12/2026.** Đây là các phần còn lại của lõi sản xuất trước khi sang điều hành xưởng (MES).
 
 **Nhiều nhà máy** và **Nhận gia công** là hai tuỳ chọn bật theo từng đơn vị, mặc định tắt. Không bật thì phần mềm chạy như hiện nay, không thêm ô nhập nào.
 

@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 17/12/2026 — Chất lượng trong sản xuất (272)
+- CSDL: `272_production_quality.sql` — `defect_reasons`, `production_report_defects`; `production_operation_reports` thêm `rework_qty`, `rework_for_id`, `parent_id`, `asset_id`, `qc_check_id` (số đạt âm được khi là dòng điều chỉnh do kiểm); `qc_checks`, `qc_check_results`; `qc_plans.usage`; `qc_required`, `qc_plan_id` ở quy trình và công đoạn của lệnh; `items.qc_delivery`, `partners.qc_delivery`; `production_orders.is_rework`, `rework_of_id`; `qc_dispositions` thêm cách `rework`; `ncrs`, `ncr_actions`, `ncr_verifications`; tệp đính kèm phiếu không phù hợp.
+- `Domain/ProductionQuality.cs` thay `Routing.ProgressProblem`: tiến độ tính cả số chờ làm lại và số đã kiểm đạt của công đoạn trước; bước của phiếu không phù hợp, điều kiện đóng.
+- `QcCheckStore`, `QcCheckEndpoints` (`/qc/checks`), `NcrEndpoints` (`/qc/ncrs`), `DefectEndpoints` (`/production-ops/defects`), `ReworkStore` (lệnh làm lại, `/production-orders/rework`), `NcrPrint`.
+- Báo cáo công đoạn: số cần làm lại, lý do, máy; báo cáo làm lại ghi giờ ở các công đoạn trước. Ghi sổ hoá đơn kiêm xuất kho, phiếu giao phải đủ số kiểm đạt; giao hàng nhận gia công cũng vậy. Xử lý hàng không đạt khi nhập có thêm Đưa vào lệnh làm lại.
+- Web: `QcCheckScreen`, `NcrScreen`, `DefectScreen`, `QualityParts`; sửa Công đoạn & năng lực, Lệnh sản xuất, Kiểm tra chất lượng khi nhập, Phiếu khiếu nại, danh mục mặt hàng, khách hàng. Hướng dẫn ba màn mới, sáu màn đổi.
+- Kiểm thử: ProductionQualityTests (6), .NET 1.870 bài; t330, ui/erp-340; hồi quy 50 kịch bản (t088–t330); guides-check 375/375.
+
 ## 17/12/2026 — Nhận gia công cho khách (271)
 - CSDL: `271_toll_orders.sql` — `toll_orders`, `toll_order_lines`, `toll_order_materials`, `toll_docs` (+ `_lines`), `toll_invoices`, `toll_settlements`; `production_orders.toll_order_id`; `company_settings.toll_processing`.
 - `TollRules` (quyết toán, dở dang của phần chưa giao), `TollStore` (số dư vật tư của khách theo ngày, chụp định mức của đơn vị vào lệnh, vật tư khách còn thiếu), `TollEndpoints` (`/toll-orders`), `TollPrint` (biên bản quyết toán, phiếu giao nhận).

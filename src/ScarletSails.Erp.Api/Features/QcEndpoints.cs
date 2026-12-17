@@ -8,14 +8,14 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record QcCriterionInput(string? Name, string? Kind, string? Unit, decimal? MinValue, decimal? MaxValue, string? Method);
 public sealed record QcPlanInput(string? Code, string? Name, int? ItemId, int? GroupId, string? Sampling, string? Note, bool IsActive,
-    List<QcCriterionInput>? Criteria);
+    List<QcCriterionInput>? Criteria, string? Usage = null);
 public sealed record QcResultInput(int Seq, decimal? Measured, bool? Passed, string? Note);
 public sealed record QcResultsInput(decimal? SampleQty, string? Inspector, DateTime? InspectedDate, string? ResultNote, List<QcResultInput>? Results);
 public sealed record QcDecisionInput(decimal AcceptedQty, decimal RejectedQty, DateTime DecidedDate, string? RejectReason, List<long>? RejectedSerials);
 /// <param name="Amount">Nhận có điều kiện: số tiền giảm giá hàng mua (trước thuế, VND) — 0 = không giảm giá.</param>
 /// <param name="InvoiceSeries">Trả lại / giảm giá: ký hiệu / số / ngày hoá đơn (điều chỉnh) của nhà cung cấp nếu đã có.</param>
 public sealed record QcDispositionInput(string? Kind, DateTime Date, decimal Quantity, int FromWarehouseId, int? FromBinId, int? ToWarehouseId, int? ToBinId,
-    string? Account, decimal? Amount, decimal? VatRate, string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, string? Reason, List<long>? Serials);
+    string? Account, decimal? Amount, decimal? VatRate, string? InvoiceSeries, string? InvoiceNo, DateTime? InvoiceDate, string? Reason, List<long>? Serials, ReworkOrderInput? Rework = null);
 
 /// <summary>
 /// Kiểm tra chất lượng khi nhập (158): kế hoạch kiểm theo mặt hàng / nhóm hàng, phiếu kiểm tra (lập tự động khi ghi sổ phiếu nhập của mặt hàng phải kiểm),
@@ -104,8 +104,8 @@ public static class QcEndpoints
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
                 select p.id, p.code, p.name, p.item_id, i.code as item_code, i.name as item_name, p.group_id, gr.code as group_code, gr.name as group_name,
-                       p.sampling, p.note, p.is_active, (select count(*) from qc_plan_criteria c where c.plan_id = p.id)::int as criteria_count,
-                       (select count(*) from qc_inspections q where q.plan_id = p.id)::int as used_count
+                       p.sampling, p.note, p.is_active, p.usage, (select count(*) from qc_plan_criteria c where c.plan_id = p.id)::int as criteria_count,
+                       ((select count(*) from qc_inspections q where q.plan_id = p.id) + (select count(*) from qc_checks q where q.plan_id = p.id))::int as used_count
                 from qc_plans p left join items i on i.id = p.item_id left join item_groups gr on gr.id = p.group_id
                 where p.company_id = @companyId order by p.code
                 """, new { companyId = ctx.CompanyId() }));
@@ -115,7 +115,7 @@ public static class QcEndpoints
         {
             await using var conn = await db.OpenAsync();
             var head = await conn.QuerySingleOrDefaultAsync("""
-                select id, code, name, item_id, group_id, sampling, note, is_active from qc_plans where id = @id and company_id = @companyId
+                select id, code, name, item_id, group_id, sampling, note, is_active, usage from qc_plans where id = @id and company_id = @companyId
                 """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy kế hoạch kiểm.", 404);
             var criteria = await conn.QueryAsync("""
                 select seq, name, kind, unit, min_value, max_value, method from qc_plan_criteria where plan_id = @id order by seq
@@ -207,7 +207,7 @@ public static class QcEndpoints
             var moves = await MovesAsync(conn, null, id);
             var dispositions = await conn.QueryAsync("""
                 select d.id, d.kind, d.disp_date::timestamp as disp_date, d.quantity, fw.code as from_warehouse_code, fb.code as from_bin_code,
-                       tw.code as to_warehouse_code, tb.code as to_bin_code, d.account, d.amount, d.vat_rate, d.voucher_id, v.voucher_type, v.voucher_no, d.reason,
+                       tw.code as to_warehouse_code, tb.code as to_bin_code, d.account, d.amount, d.vat_rate, d.voucher_id, v.voucher_type, v.voucher_no, d.reason, d.production_order_id, (select o.code from production_orders o where o.id = d.production_order_id) as production_order_code,
                        u.full_name as created_by, d.created_at,
                        (select string_agg(s.serial_no, ', ' order by s.serial_no) from qc_disposition_serials ds join serials s on s.id = ds.serial_id
                         where ds.disposition_id = d.id) as serials
@@ -417,8 +417,10 @@ public static class QcEndpoints
 
     private static async Task<int> SavePlanAsync(Db db, int companyId, int userId, int? id, QcPlanInput i)
     {
+        var usage = i.Usage ?? "receipt";
+        if (usage is not ("receipt" or "operation" or "delivery")) throw new ErpException("Kế hoạch kiểm dùng khi nhập kho, tại công đoạn hoặc trước khi giao.");
         var criteria = QcRules.ValidatePlan(i.Code, i.Name, i.ItemId, i.GroupId,
-            (i.Criteria ?? []).Select(c => new QcCriterion(c.Name ?? "", c.Kind ?? "", c.Unit, c.MinValue, c.MaxValue, c.Method)).ToList());
+            (i.Criteria ?? []).Select(c => new QcCriterion(c.Name ?? "", c.Kind ?? "", c.Unit, c.MinValue, c.MaxValue, c.Method)).ToList(), usage == "operation");
         var isNew = id is null;
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
@@ -428,20 +430,21 @@ public static class QcEndpoints
         if (i.GroupId is int groupId && !await conn.ExecuteScalarAsync<bool>(
                 "select exists(select 1 from item_groups where id = @groupId and company_id = @companyId)", new { groupId, companyId }, tx))
             throw new ErpException("Nhóm hàng không thuộc đơn vị.");
-        if (i.IsActive && await conn.ExecuteScalarAsync<string?>("""
-                select code from qc_plans where company_id = @companyId and is_active and id <> coalesce(@id, 0)
+        if (i.IsActive && usage != "operation" && await conn.ExecuteScalarAsync<string?>("""
+                select code from qc_plans where company_id = @companyId and is_active and usage = @usage and id <> coalesce(@id, 0)
                   and (item_id = @ItemId or group_id = @GroupId) limit 1
-                """, new { companyId, id, i.ItemId, i.GroupId }, tx) is { } dup)
+                """, new { companyId, id, usage, i.ItemId, i.GroupId }, tx) is { } dup)
             throw new ErpException($"{(i.ItemId is null ? "Nhóm hàng" : "Mặt hàng")} này đã có kế hoạch kiểm đang dùng ({dup}) — ngừng dùng kế hoạch đó trước.");
         var code = i.Code!.Trim();
         if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from qc_plans where company_id = @companyId and code = @code and id <> coalesce(@id, 0))",
                 new { companyId, code, id }, tx))
             throw new ErpException($"Mã kế hoạch kiểm {code} đã có.");
-        var args = new { companyId, code, name = i.Name!.Trim(), i.ItemId, i.GroupId, sampling = Clean(i.Sampling), note = Clean(i.Note), i.IsActive, userId, id };
+        var args = new { companyId, code, name = i.Name!.Trim(), i.ItemId, i.GroupId, sampling = Clean(i.Sampling), note = Clean(i.Note), i.IsActive, userId, id, usage };
+        if (id is not null && usage != "operation" && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from routing_operations where qc_plan_id = @id)", new { id }, tx)) throw new ErpException("Kế hoạch này đang gắn vào quy trình công nghệ nên phải là loại dùng tại công đoạn.");
         if (id is int pid)
         {
             if (await conn.ExecuteAsync("""
-                    update qc_plans set code = @code, name = @name, item_id = @ItemId, group_id = @GroupId, sampling = @sampling, note = @note, is_active = @IsActive,
+                    update qc_plans set code = @code, name = @name, item_id = @ItemId, group_id = @GroupId, sampling = @sampling, note = @note, is_active = @IsActive, usage = @usage,
                         updated_by = @userId, updated_at = now() where id = @id and company_id = @companyId
                     """, args, tx) == 0)
                 throw new ErpException("Không tìm thấy kế hoạch kiểm.", 404);
@@ -449,8 +452,8 @@ public static class QcEndpoints
         }
         else
             id = await conn.ExecuteScalarAsync<int>("""
-                insert into qc_plans(company_id, code, name, item_id, group_id, sampling, note, is_active, created_by)
-                values (@companyId, @code, @name, @ItemId, @GroupId, @sampling, @note, @IsActive, @userId) returning id
+                insert into qc_plans(company_id, code, name, item_id, group_id, sampling, note, is_active, usage, created_by)
+                values (@companyId, @code, @name, @ItemId, @GroupId, @sampling, @note, @IsActive, @usage, @userId) returning id
                 """, args, tx);
         for (var k = 0; k < criteria.Count; k++)
         {
@@ -544,6 +547,18 @@ public static class QcEndpoints
                     Costs: [new TradeCostInput(desc.Length > 200 ? desc[..200] : desc, null, null, amount, i.VatRate)], PriceOnly: true));
                 break;
             }
+            case "rework":
+            {
+                // Lệnh làm lại nhận đúng số hàng lỗi này làm vật tư; lệnh gốc là lệnh đã làm ra hàng (nếu có).
+                var of = await conn.ExecuteScalarAsync<int?>("select coalesce(v.production_order_id, c.order_id) from trade_lines t join vouchers v on v.id = t.voucher_id left join production_completions c on c.id = t.completion_id where t.id = @LineId", new { line.LineId }, tx);
+                var (po, _) = await ReworkStore.CreateAsync(conn, tx, companyId, userId, (i.Rework ?? new ReworkOrderInput()) with { OfOrderId = of, ItemId = q.ItemId, Quantity = i.Quantity, OrderDate = date, WarehouseId = i.Rework?.WarehouseId ?? i.FromWarehouseId,
+                    Description = desc });
+                await conn.ExecuteAsync("update qc_dispositions set production_order_id = @po where id = @did", new { po, did }, tx);
+                var job = await conn.ExecuteScalarAsync<int?>("select job_id from production_orders where id = @po", new { po }, tx);
+                var tl = new TradeLineInput(q.ItemId, i.FromWarehouseId, null, null, i.Quantity, null, null, null, null, null, job, null, SourceLineId: lot, BinId: i.FromBinId, Serials: serialNos);
+                vid = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput("XK", null, date, date, null, null, null, null, desc, account, null, null, null, null, null, null, true, [tl], "VND", 1, ProductionOrderId: po));
+                break;
+            }
             case "scrap":
             {
                 var tl = new TradeLineInput(q.ItemId, i.FromWarehouseId, null, null, i.Quantity, null, null, null, null, null, null, null,
@@ -582,8 +597,8 @@ public static class QcEndpoints
     /// </summary>
     private static async Task UndisposeAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, int did)
     {
-        var d = await conn.QuerySingleOrDefaultAsync<(int InspectionId, string Kind, DateTime Date, decimal Quantity, long? VoucherId)>("""
-            select inspection_id, kind, disp_date::timestamp, quantity, voucher_id from qc_dispositions where id = @did and company_id = @companyId
+        var d = await conn.QuerySingleOrDefaultAsync<(int InspectionId, string Kind, DateTime Date, decimal Quantity, long? VoucherId, int? OrderId)>("""
+            select inspection_id, kind, disp_date::timestamp, quantity, voucher_id, production_order_id from qc_dispositions where id = @did and company_id = @companyId
             """, new { did, companyId }, tx);
         if (d.Kind is null) throw new ErpException("Không tìm thấy lần xử lý.", 404);
         var q = await LoadAsync(conn, tx, companyId, d.InspectionId, forUpdate: true);
@@ -600,6 +615,7 @@ public static class QcEndpoints
             no = await conn.ExecuteScalarAsync<string>("select voucher_type || ' ' || voucher_no from vouchers where id = @vid", new { vid }, tx);
             await TradeService.DeleteInTxAsync(conn, tx, companyId, vid);
         }
+        if (d.OrderId is int rework) await ReworkStore.DeleteAsync(conn, tx, rework);
         await RecheckAsync(conn, tx, companyId, q, whs);
         await Audit.WriteAsync(conn, tx, companyId, userId, "undispose", "qc_inspection", q.Id,
             $"{q.InspNo}: huỷ {QcRules.KindName(d.Kind).ToLowerInvariant()} {FinancialReports.Fmt(d.Quantity)}" + (no is null ? "" : $" ({no})"));

@@ -69,6 +69,9 @@ import { MrpScreen } from './costing/MrpScreen';
 import { ProductionPlanScreen } from './costing/ProductionPlanScreen';
 import { OperationsScreen } from './costing/OperationsScreen';
 import { PlantScreen } from './costing/PlantScreen';
+import { DefectScreen } from './costing/DefectScreen';
+import { QcCheckScreen } from './inventory/QcCheckScreen';
+import { NcrScreen } from './inventory/NcrScreen';
 import { TollOrderScreen } from './costing/TollOrderScreen';
 import { PlantTransferScreen } from './inventory/PlantTransferScreen';
 import { CloseChecklistScreen } from './period/CloseChecklistScreen';
@@ -424,6 +427,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/bin-moves', title: 'Điều chuyển vị trí trong kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'vi tri ngan ke o xep hang doi ke bin', render: () => <BinMoveScreen /> },
   { key: 'inventory/assembly', title: 'Lắp ráp, tháo dỡ', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lap rap thao do linh kien bo phan dinh muc 154 gop hang tach hang', render: () => <AssemblyScreen /> },
   { key: 'inventory/subcontract', title: 'Gia công ngoài', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'gia cong ngoai thue gia cong xuong may nvl giao gia cong phi gia cong quyet toan dinh muc kho tai ben gia cong 154', render: () => <SubcontractScreen /> },
+  { key: 'inventory/quality-checks', title: 'Kiểm công đoạn, giao hàng', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem tra chat luong cong doan kcs truoc khi giao hang xuat xuong', render: () => <QcCheckScreen /> },
+  { key: 'inventory/ncr', title: 'Phiếu không phù hợp', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ncr capa khong phu hop nguyen nhan khac phuc phong ngua hang loi khieu nai', render: () => <NcrScreen /> },
   { key: 'inventory/quality', title: 'Kiểm tra chất lượng khi nhập', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem tra chat luong qc kcs nghiem thu hang nhap chi tieu mau khong dat tra lai huy hang loi chap nhan co dieu kien giam gia khoa ton', render: () => <QcScreen /> },
   { key: 'inventory/recalls', title: 'Thu hồi sản phẩm', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'thu hoi san pham recall lo loi chan lo khach hang da ban truy xuat nguon goc', render: () => <RecallScreen /> },
   { key: 'inventory/production-orders', title: 'Lệnh sản xuất', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lenh san xuat xuat nvl thanh pham', render: () => <ProductionOrderScreen /> },
@@ -449,6 +454,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'costing/run', title: 'Tính giá thành', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'gia thanh 154 621 622 627 do dang thanh pham', render: () => <CostingScreen /> },
   { key: 'costing/production-orders', title: 'Lệnh sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lenh san xuat ke hoach bao hoan thanh xuat nvl dinh muc', render: () => <ProductionOrderScreen /> },
   { key: 'costing/operations', title: 'Công đoạn & năng lực', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'cong doan quy trinh cong nghe routing trung tam cong viec nang luc may tai qua tai lich san xuat bao cao cong doan gio may gio cong ca lam viec', render: () => <OperationsScreen /> },
+  { key: 'costing/defects', title: 'Tỷ lệ hỏng, làm lại', module: 'costing', group: 'Báo cáo', perm: 'voucher.view', keywords: 'ty le hong phe pham ly do hong lam lai chi phi lam lai chat luong cong doan', render: () => <DefectScreen /> },
   { key: 'costing/toll-orders', title: 'Nhận gia công', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'nhan gia cong cho khach vat tu khach giao hang cua khach tien cong quyet toan vat tu', render: () => <TollOrderScreen /> },
   { key: 'costing/plants', title: 'Nhà máy', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'nhieu nha may xuong plant noi lam mat hang kho thuoc nha may gia thanh tung nha may', render: () => <PlantScreen /> },
   { key: 'costing/production-plan', title: 'Kế hoạch sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ke hoach san xuat tong the mps tuan thang chot duyet ban ke hoach nang luc tai may qua tai ra lenh ton cuoi', render: () => <ProductionPlanScreen /> },

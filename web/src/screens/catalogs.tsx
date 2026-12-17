@@ -63,6 +63,7 @@ export function partnerCatalog(role: Role): CatalogSpec {
       { key: 'is_customer', label: 'Là khách hàng', type: 'bool' },
       { key: 'is_supplier', label: 'Là nhà cung cấp', type: 'bool' },
       { key: 'is_employee', label: 'Là nhân viên', type: 'bool' },
+      { key: 'qc_delivery', module: 'quality', label: 'Yêu cầu kiểm trước khi giao', type: 'bool', help: 'Mọi mặt hàng giao cho khách này phải kiểm đạt rồi mới ghi sổ phiếu giao.' },
       { key: 'is_active', label: 'Đang sử dụng', type: 'bool' },
     ],
   };
@@ -583,7 +584,7 @@ export const itemCatalog: CatalogSpec = {
   toolbar: (sel) => <><ItemUnitsButton sel={sel} /><StockLevelsButton sel={sel} /></>,
   defaults: {
     unit: 'Cái', item_type: 'goods', group_id: null, vat_rate: 10, sale_price: 0, purchase_price: 0, min_stock: 0, max_stock: 0, supplier_id: null, is_active: true, cost_method: 'average',
-    track_serial: false, qc_required: false, warranty_months: 0, lead_time_days: 0, min_order_qty: 0, order_multiple: 0, supply_type: 'auto',
+    track_serial: false, qc_required: false, qc_delivery: false, warranty_months: 0, lead_time_days: 0, min_order_qty: 0, order_multiple: 0, supply_type: 'auto',
     inventory_account: '', revenue_account: '', cogs_account: '', expense_account: '',
   },
   columns: [
@@ -656,6 +657,7 @@ export const itemCatalog: CatalogSpec = {
       key: 'qc_required', module: 'quality', label: 'Kiểm tra chất lượng khi nhập', type: 'bool',
       help: 'Ghi sổ phiếu nhập (loại chọn ở Tuỳ chọn) sinh phiếu kiểm tra chất lượng theo kế hoạch kiểm của mặt hàng / nhóm; hàng chờ kiểm và không đạt bị khoá, không xuất được đến khi kết luận / xử lý. Không áp dụng cho dịch vụ.',
     },
+    { key: 'qc_delivery', module: 'quality', label: 'Kiểm trước khi giao', type: 'bool', help: 'Hoá đơn kiêm xuất kho, phiếu giao hàng có mặt hàng này phải lưu nháp, kiểm đạt ở Kiểm công đoạn, giao hàng rồi mới ghi sổ được.' },
     { key: 'warranty_months', module: 'service', label: 'Bảo hành (tháng)', type: 'int', help: 'Hạn bảo hành tính từ ngày bán / giao hàng; 0 = không bảo hành.' },
     {
       key: 'supply_type', module: 'planning', label: 'Cách cung ứng (hoạch định nhu cầu vật tư)', type: 'select', required: true,

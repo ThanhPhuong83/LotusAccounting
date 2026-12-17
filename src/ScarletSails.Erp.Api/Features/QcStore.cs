@@ -95,7 +95,7 @@ public static class QcStore
     {
         var planId = await conn.ExecuteScalarAsync<int?>("""
             select p.id from qc_plans p
-            where p.company_id = @companyId and p.is_active
+            where p.company_id = @companyId and p.is_active and p.usage = 'receipt'
               and (p.item_id = @itemId or p.group_id = (select group_id from items where id = @itemId))
             order by (p.item_id is null), p.id limit 1
             """, new { companyId, itemId }, tx);

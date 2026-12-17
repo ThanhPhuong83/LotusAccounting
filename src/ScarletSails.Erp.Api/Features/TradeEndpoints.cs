@@ -48,6 +48,7 @@ public static class TradeEndpoints
             new("track_lot", "Theo dõi lô", FieldType.Bool),
             new("warranty_months", "Bảo hành (tháng)", FieldType.Int),
             new("qc_required", "Kiểm tra chất lượng khi nhập", FieldType.Bool),
+            new("qc_delivery", "Kiểm trước khi giao", FieldType.Bool),
             new("lead_time_days", "Thời gian mua / sản xuất (ngày)", FieldType.Int),
             new("fence_days", "Số ngày giữ nguyên kế hoạch", FieldType.Int),
             new("min_order_qty", "SL đặt tối thiểu", FieldType.Decimal),
@@ -62,7 +63,7 @@ public static class TradeEndpoints
                i.inventory_account, i.revenue_account, i.cogs_account, i.expense_account, i.vat_rate, i.excise_rate,
                i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active,
                i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name, i.track_expiry, i.track_serial, i.warranty_months,
-               i.qc_required, i.lead_time_days, i.fence_days, i.min_order_qty, i.order_multiple, i.supply_type, i.track_lot
+               i.qc_required, i.qc_delivery, i.lead_time_days, i.fence_days, i.min_order_qty, i.order_multiple, i.supply_type, i.track_lot
         from items i left join item_groups g on g.id = i.group_id left join partners sp on sp.id = i.supplier_id
         where i.company_id = @company_id order by i.code
         """, ValidateItem);
@@ -306,6 +307,7 @@ public static class TradeEndpoints
         if (type == "service") v["track_serial"] = false;
         // Kiểm tra chất lượng khi nhập (158): chỉ hàng tồn kho; bật / tắt áp cho phiếu nhập ghi sổ từ nay.
         if (type == "service" || v["qc_required"] is null) v["qc_required"] = false;
+        if (type == "service" || v["qc_delivery"] is null) v["qc_delivery"] = false;
         // Theo dõi lô (159): chỉ hàng tồn kho; bật / tắt khi mặt hàng chưa có phát sinh kho (phiếu xuất cũ không chỉ ra lô, lô nhập cũ không có số lô).
         if (type == "service" || v["track_lot"] is null) v["track_lot"] = false;
         {

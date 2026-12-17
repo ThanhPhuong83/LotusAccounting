@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, CheckCircle2, ClipboardCheck, Pencil, Plus, RefreshCw, RotateCcw, Settings, Shuffle, Trash2 } from 'lucide-react';
+import { CalendarClock, CheckCircle2, ClipboardCheck, Hammer, Pencil, Plus, RefreshCw, RotateCcw, Settings, Shuffle, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -9,6 +9,8 @@ import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { BoardTab, SCHEDULE_ORDERS } from './ScheduleBoard';
 import { PlantFilter, usePlants } from '../../lib/plants';
+import { moduleOn } from '../../lib/session';
+import { DefectTable, ReworkReportDialog, defectBody, useDefectReasons, type DefectLine } from './QualityParts';
 
 // ================================================================ Công đoạn sản xuất, trung tâm công việc, năng lực máy (162)
 
@@ -19,11 +21,13 @@ export type Op = {
   item_name: string; unit: string; planned: number; good: number; scrap: number; remaining: number; available: number | null; machine_hours: number;
   labor_hours: number; reports: number; is_first: boolean; is_last: boolean; planned_hours: number; remaining_hours: number;
   state: 'waiting' | 'running' | 'done' | 'closed'; overdue: boolean;
+  /** Chất lượng (272): chờ làm lại, phải kiểm, số đang chờ kiểm, công đoạn trước phải kiểm. */
+  pending_rework: number; qc_required: boolean; qc_plan_id: number | null; to_check: number; prev_qc: boolean;
 };
 export type OpReport = {
   id: number; operation_id: number; seq: number; operation_name: string; work_center_code: string; item_code: string; report_date: string; good_qty: number;
   scrap_qty: number; machine_hours: number; labor_hours: number; worker: string | null; note: string | null; completion_id: number | null; lot_no: string | null;
-  expiry_date: string | null; created_by_name: string | null;
+  expiry_date: string | null; created_by_name: string | null; rework_qty: number; is_rework: boolean; parent_id: number | null; qc_check_id: number | null; asset_code: string | null; check_no: string | null; check_status: string | null; defects: string | null;
 };
 type WorkCenter = {
   id: number; code: string; name: string; units: number; hours_per_shift: number; shifts: number; efficiency: number; work_days: string; queue_days: number;
@@ -99,6 +103,7 @@ function JobsTab() {
   const [sel, setSel] = useState<Op | null>(null);
   const [reporting, setReporting] = useState<Op | null>(null);
   const [dating, setDating] = useState<Op | null>(null);
+  const [reworking, setReworking] = useState<Op | null>(null);
   const canEdit = can('voucher.edit');
   function load() {
     setLoading(true);
@@ -122,6 +127,7 @@ function JobsTab() {
         <span className="grow" />
         <button className="btn" disabled={!canEdit || !sel || sel.order_status !== 'open' || sel.closed} onClick={() => sel && setReporting(sel)} data-testid="op-report">
           <ClipboardCheck size={14} /> Báo cáo công đoạn</button>
+        <button className="btn" disabled={!canEdit || !sel || sel.order_status !== 'open' || sel.closed || Number(sel.pending_rework) <= 0} onClick={() => sel && setReworking(sel)} data-testid="op-rework"><Hammer size={14} /> Báo cáo làm lại</button>
         <button className="btn" disabled={!canEdit || !sel || sel.order_status !== 'open'} onClick={() => sel && setDating(sel)}><CalendarClock size={14} /> Dời ngày</button>
         <button className="btn" disabled={!canEdit || !sel || sel.order_status !== 'open'} onClick={() => sel && void closeOp(sel, load)}>
           {sel?.closed ? <><RotateCcw size={14} /> Mở lại công đoạn</> : <><CheckCircle2 size={14} /> Kết thúc công đoạn</>}</button>
@@ -135,6 +141,7 @@ function JobsTab() {
         onOpen={(r) => canEdit && r.order_status === 'open' && !r.closed && setReporting(r)} storageKey="costing/operations/jobs" exportName="Cong viec theo trung tam"
         emptyText="Không có công đoạn" />
       {reporting && <ReportDialog op={reporting} onClose={() => setReporting(null)} onDone={() => { setReporting(null); load(); }} />}
+      {reworking && <ReworkReportDialog op={reworking} onClose={() => setReworking(null)} onDone={() => { setReworking(null); load(); }} />}
       {dating && <DatesDialog op={dating} onClose={() => setDating(null)} onDone={() => { setDating(null); load(); }} />}
     </>
   );
@@ -145,13 +152,15 @@ export function useOpColumns(withOrder: boolean) {
     ...(withOrder ? [{ key: 'order_code', title: 'Lệnh', width: 100 } as Column<Op>] : []),
     { key: 'item_code', title: 'Thành phẩm', width: 90 },
     { key: 'seq', title: 'CĐ', type: 'number', width: 46 },
-    { key: 'name', title: 'Công đoạn', width: 160, value: (r) => r.name + (r.is_last ? ' (cuối)' : '') },
+    { key: 'name', title: 'Công đoạn', width: 160, value: (r) => r.name + (r.is_last ? ' (cuối)' : r.qc_required ? ' (phải kiểm)' : '') },
     { key: 'work_center_code', title: 'Trung tâm', width: 90 },
     { key: 'start_date', title: 'Bắt đầu', type: 'date', width: 88 },
     { key: 'end_date', title: 'Kết thúc', type: 'date', width: 88, cellClass: (r) => (r.overdue || r.late ? 'text-err' : undefined) },
     { key: 'planned', title: 'SL kế hoạch', type: 'number', decimals: 3, width: 90 },
     { key: 'good', title: 'Đạt', type: 'number', decimals: 3, width: 80 },
     { key: 'scrap', title: 'Hỏng', type: 'number', decimals: 3, width: 70 },
+    { key: 'pending_rework', title: 'Chờ làm lại', type: 'number', decimals: 3, width: 90 },
+    { key: 'to_check', title: 'Chờ kiểm', type: 'number', decimals: 3, width: 80 },
     { key: 'available', title: 'Sẵn sàng', type: 'number', decimals: 3, width: 80 },
     { key: 'planned_hours', title: 'Giờ kế hoạch', type: 'number', decimals: 2, width: 90, total: true },
     { key: 'machine_hours', title: 'Giờ máy TT', type: 'number', decimals: 2, width: 86, total: true },
@@ -176,6 +185,12 @@ export function ReportDialog({ op, onClose, onDone }: { op: Op; onClose: () => v
   const left = op.available ?? op.remaining;
   const [good, setGood] = useState<number | null>(left > 0 ? left : null);
   const [scrap, setScrap] = useState<number | null>(null);
+  const [rework, setRework] = useState<number | null>(null);
+  const [defects, setDefects] = useState<DefectLine[]>([]);
+  const { reasons, required } = useDefectReasons();
+  const [machines, setMachines] = useState<{ id: number; code: string; name: string }[]>([]);
+  const [asset, setAsset] = useState<number | null>(null);
+  useEffect(() => { get<typeof machines>('/production-ops/defects/machines', { workCenterId: op.work_center_id }).then((r) => { setMachines(r); if (r.length === 1) setAsset(r[0].id); }, () => undefined); }, [op.work_center_id]);
   const [mh, setMh] = useState<number | null>(null);
   const [lh, setLh] = useState<number | null>(null);
   const [worker, setWorker] = useState('');
@@ -196,13 +211,13 @@ export function ReportDialog({ op, onClose, onDone }: { op: Op; onClose: () => v
   const receive = op.is_last && !!prov?.enabled && (good ?? 0) > 0;
   const hint = prov?.lines.find((l) => l.line_id === op.line_id);
   // Giờ chuẩn: chuẩn bị ở lần báo đầu + giờ máy × (đạt + hỏng); giờ công = giờ máy × số người — để trống ô giờ thì lấy theo giờ chuẩn.
-  const stdM = (op.reports === 0 ? op.setup_hours : 0) + op.run_hours * ((good ?? 0) + (scrap ?? 0));
+  const stdM = (op.reports === 0 ? op.setup_hours : 0) + op.run_hours * ((good ?? 0) + (scrap ?? 0) + (rework ?? 0));
   async function save() {
     if (!date) return setErr('Nhập ngày báo cáo.');
     setBusy(true);
     setErr('');
     try {
-      const r = await post<{ receipt_no: string | null; receipt_note?: string | null }>(`/production-ops/${op.id}/reports`, { date, good: good ?? 0, scrap: scrap ?? 0, machine_hours: mh, labor_hours: lh, worker: worker || null,
+      const r = await post<{ receipt_no: string | null; receipt_note?: string | null }>(`/production-ops/${op.id}/reports`, { date, good: good ?? 0, scrap: scrap ?? 0, rework: rework ?? 0, defects: defectBody(defects), asset_id: asset, machine_hours: mh, labor_hours: lh, worker: worker || null,
         note: note || null, lot_no: needLot ? lot.trim() || null : null, expiry_date: needLot ? expiry : null,
         ...(receive ? { unit_cost: unitCost, serials: it?.track_serial ? serials.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : null } : {}) });
       if (r?.receipt_note) toast(`Đã báo cáo công đoạn cuối và báo hoàn thành. ${r.receipt_note}`, 'warn');
@@ -218,19 +233,21 @@ export function ReportDialog({ op, onClose, onDone }: { op: Op; onClose: () => v
   return (
     <Dialog title={`Báo cáo công đoạn ${op.seq} ${op.name} — lệnh ${op.order_code} (${op.item_code})`} onClose={onClose} width={760}
       footer={<>{err ? <div className="form-error grow" data-testid="op-rp-err">{err}</div>
-        : <span className="muted small grow">{op.is_last ? 'Công đoạn cuối: SL đạt được báo hoàn thành thành phẩm (vào giá thành tháng).' : 'SL đạt không vượt SL đạt của công đoạn trước.'}</span>}
+        : <span className="muted small grow">{op.is_last ? 'Công đoạn cuối: SL đạt được báo hoàn thành thành phẩm (vào giá thành tháng).' : op.qc_required ? 'Công đoạn phải kiểm: SL đạt vào phiếu chờ kiểm, kiểm đạt mới làm công đoạn sau.' : op.prev_qc ? 'Công đoạn trước phải kiểm: chỉ làm được số đã kiểm đạt.' : 'SL đạt không vượt SL đạt của công đoạn trước.'}</span>}
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={save} data-testid="op-rp-save">Lưu</button></>}>
       <div className="check-strip" style={{ marginBottom: 8 }} data-testid="op-rp-info">
-        Kế hoạch {q3(op.planned)} {op.unit} · đã đạt {q3(op.good)} · hỏng {q3(op.scrap)}{op.available != null ? ` · sẵn sàng từ công đoạn trước ${q3(op.available)}` : ''}
+        Kế hoạch {q3(op.planned)} {op.unit} · đã đạt {q3(op.good)} · hỏng {q3(op.scrap)}{Number(op.pending_rework) > 0 ? ` · chờ làm lại ${q3(op.pending_rework)}` : ''}{op.available != null ? ` · sẵn sàng từ công đoạn trước ${q3(op.available)}` : ''}
         · trung tâm {op.work_center_code} · giờ chuẩn bị {h(op.setup_hours)}, giờ máy / sp {h(op.run_hours)}, {h(op.crew)} người
       </div>
       <div className="form-grid">
         <label className="fld"><span>Ngày<i className="req">*</i></span><DateInput value={date} onChange={setDate} /></label>
         <label className="fld"><span>SL đạt</span><MoneyInput value={good} decimals={3} onChange={setGood} /></label>
         <label className="fld"><span>SL hỏng</span><MoneyInput value={scrap} decimals={3} onChange={setScrap} /></label>
+        <label className="fld" data-testid="op-rp-rework"><span>SL cần làm lại</span><MoneyInput value={rework} decimals={3} onChange={setRework} /></label>
         <label className="fld"><span>Giờ máy (trống = {h(stdM)})</span><MoneyInput value={mh} decimals={3} onChange={setMh} /></label>
         <label className="fld"><span>Giờ công (trống = {h((mh ?? stdM) * op.crew)})</span><MoneyInput value={lh} decimals={3} onChange={setLh} /></label>
         <label className="fld"><span>Tổ / người làm</span><input className="inp" value={worker} maxLength={200} onChange={(e) => setWorker(e.target.value)} /></label>
+        {machines.length > 0 && <label className="fld"><span>Máy</span><select className="inp" value={asset ?? ''} onChange={(e) => setAsset(e.target.value ? Number(e.target.value) : null)} data-testid="op-rp-asset"><option value="">Không ghi</option>{machines.map((m) => <option key={m.id} value={m.id}>{m.code} {m.name}</option>)}</select></label>}
         {needLot && <>
           <label className="fld"><span>Số lô thành phẩm</span><input className="inp" value={lot} maxLength={60} placeholder={it?.track_lot ? 'trống = tự sinh' : ''}
             onChange={(e) => setLot(e.target.value)} /></label>
@@ -243,6 +260,7 @@ export function ReportDialog({ op, onClose, onDone }: { op: Op; onClose: () => v
           <textarea className="inp" rows={3} value={serials} onChange={(e) => setSerials(e.target.value)} /></label>}
         <label className="fld span3"><span>Ghi chú</span><input className="inp" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
       </div>
+      <DefectTable rows={defects} setRows={setDefects} scrap={scrap ?? 0} rework={rework ?? 0} reasons={reasons} required={required} />
     </Dialog>
   );
 }
@@ -274,7 +292,25 @@ export function DatesDialog({ op, onClose, onDone }: { op: Op; onClose: () => vo
 }
 
 type OpEdit = { id: number | null; line_id: number; seq: number | null; name: string; work_center_id: number | null; setup_hours: number | null;
-  run_hours: number | null; crew: number | null; machines: number | null; move_days: number | null; note: string };
+  run_hours: number | null; crew: number | null; machines: number | null; move_days: number | null; note: string; qc_required: boolean; qc_plan_id: number | null };
+
+/** Công đoạn phải kiểm (272) và kế hoạch kiểm dùng tại công đoạn; không có ở công đoạn cuối. */
+function QcCell({ value, planId, last, plans, disabled, onChange }: { value: boolean; planId: number | null; last: boolean; plans: { id: number; code: string; name: string }[]; disabled: boolean; onChange: (p: { qc_required: boolean; qc_plan_id: number | null }) => void }) {
+  if (last && !value) return <span className="muted small">Công đoạn cuối</span>;
+  return (
+    <select className="inp" aria-label="Phải kiểm" disabled={disabled} value={value ? String(planId ?? 0) : ''} onChange={(e) => onChange({ qc_required: e.target.value !== '', qc_plan_id: Number(e.target.value) || null })}>
+      <option value="">Không</option><option value="0">Có, chỉ đếm số</option>{plans.map((p) => <option key={p.id} value={p.id}>Có, {p.code}</option>)}
+    </select>
+  );
+}
+
+function useOpPlans() {
+  const [plans, setPlans] = useState<{ id: number; code: string; name: string }[]>([]);
+  useEffect(() => { if (moduleOn('quality')) get<{ id: number; code: string; name: string; usage: string; is_active: boolean }[]>('/qc/plans').then((r) => setPlans(r.filter((p) => p.usage === 'operation' && p.is_active)), () => undefined); }, []);
+  return plans;
+}
+
+const lastSeq = (ops: { seq: number | null }[]) => Math.max(0, ...ops.map((o) => o.seq ?? 0));
 
 /** Sửa công đoạn của lệnh sản xuất (thành phẩm đã báo cáo chỉ sửa thông số). */
 export function OrderOpsDialog({ orderId, code, lines, ops, onClose, onDone }: {
@@ -284,7 +320,8 @@ export function OrderOpsDialog({ orderId, code, lines, ops, onClose, onDone }: {
   const wcOpts = useMemo<ComboOption[]>(() => centers.filter((c) => c.is_active || ops.some((o) => o.work_center_id === c.id))
     .map((c) => ({ value: String(c.id), code: c.code, label: c.name })), [centers, ops]);
   const [rows, setRows] = useState<OpEdit[]>(() => ops.map((o) => ({ id: o.id, line_id: o.line_id, seq: o.seq, name: o.name, work_center_id: o.work_center_id,
-    setup_hours: o.setup_hours, run_hours: o.run_hours, crew: o.crew, machines: o.machines, move_days: o.move_days, note: o.note ?? '' })));
+    setup_hours: o.setup_hours, run_hours: o.run_hours, crew: o.crew, machines: o.machines, move_days: o.move_days, note: o.note ?? '', qc_required: o.qc_required, qc_plan_id: o.qc_plan_id })));
+  const plans = useOpPlans();
   const [err, setErr] = useState('');
   const reported = (lineId: number) => ops.some((o) => o.line_id === lineId && o.reports > 0);
   const set = (k: number, p: Partial<OpEdit>) => setRows((rs) => rs.map((r, i) => (i === k ? { ...r, ...p } : r)));
@@ -307,8 +344,8 @@ export function OrderOpsDialog({ orderId, code, lines, ops, onClose, onDone }: {
           <div className="muted small" style={{ margin: '4px 0' }}><b>{l.item_code} — {l.item_name}</b>{reported(l.id) ? ' · đã có báo cáo: chỉ sửa thông số' : ''}</div>
           <table className="lines-table">
             <thead><tr><th style={{ width: 60 }}>CĐ</th><th>Tên công đoạn</th><th style={{ width: 200 }}>Trung tâm</th><th style={{ width: 90 }}>Giờ chuẩn bị</th>
-              <th style={{ width: 100 }}>Giờ máy / sp</th><th style={{ width: 70 }}>Số người</th><th style={{ width: 70 }}>Số máy</th><th style={{ width: 70 }}>Ngày chuyển</th>
-              <th style={{ width: 160 }}>Ghi chú</th><th style={{ width: 36 }} /></tr></thead>
+              <th style={{ width: 100 }}>Giờ máy / sp</th><th style={{ width: 70 }}>Số người</th><th style={{ width: 70 }}>Số máy</th><th style={{ width: 70 }}>Ngày chuyển</th>{moduleOn('quality') && <th style={{ width: 130 }}>Phải kiểm</th>}
+              <th style={{ width: 130 }}>Ghi chú</th><th style={{ width: 36 }} /></tr></thead>
             <tbody>
               {rows.map((r, k) => r.line_id !== l.id ? null : (
                 <tr key={k}>
@@ -320,6 +357,7 @@ export function OrderOpsDialog({ orderId, code, lines, ops, onClose, onDone }: {
                   <td><MoneyInput value={r.crew} decimals={2} onChange={(v) => set(k, { crew: v })} /></td>
                   <td><MoneyInput value={r.machines} decimals={0} onChange={(v) => set(k, { machines: v })} /></td>
                   <td><MoneyInput value={r.move_days} decimals={0} onChange={(v) => set(k, { move_days: v })} /></td>
+                  {moduleOn('quality') && <td><QcCell value={r.qc_required} planId={r.qc_plan_id} last={r.seq === lastSeq(rows.filter((x) => x.line_id === l.id))} plans={plans} disabled={false} onChange={(p) => set(k, p)} /></td>}
                   <td><input className="inp" value={r.note} maxLength={500} onChange={(e) => set(k, { note: e.target.value })} /></td>
                   <td>{!reported(l.id) && <button className="icon-btn" title="Bỏ công đoạn" onClick={() => setRows((rs) => rs.filter((_, i) => i !== k))}><Trash2 size={13} /></button>}</td>
                 </tr>))}
@@ -327,7 +365,7 @@ export function OrderOpsDialog({ orderId, code, lines, ops, onClose, onDone }: {
           </table>
           {!reported(l.id) && <button className="btn btn-sm" style={{ marginTop: 4 }} onClick={() => setRows((rs) => [...rs, { id: null, line_id: l.id,
             seq: Math.max(0, ...rs.filter((x) => x.line_id === l.id).map((x) => x.seq ?? 0)) + 10, name: '', work_center_id: null, setup_hours: 0, run_hours: 0, crew: 1,
-            machines: 1, move_days: 0, note: '' }])}><Plus size={13} /> Thêm công đoạn</button>}
+            machines: 1, move_days: 0, note: '', qc_required: false, qc_plan_id: null }])}><Plus size={13} /> Thêm công đoạn</button>}
         </div>
       ))}
     </Dialog>
@@ -558,7 +596,7 @@ function CenterDialog({ row, onClose, onDone }: { row: WorkCenter | null; onClos
 
 type RoutingRow = { plant_id: number | null; plant_code: string | null; item_id: number; item_code: string; item_name: string; unit: string; operations: number; setup_hours: number; run_hours: number; centers: string };
 type RoutingOp = { seq: number | null; name: string; work_center_id: number | null; setup_hours: number | null; run_hours: number | null; crew: number | null;
-  machines: number | null; move_days: number | null; note: string; alternatives: RoutingAlt[] };
+  machines: number | null; move_days: number | null; note: string; alternatives: RoutingAlt[]; qc_required: boolean; qc_plan_id: number | null };
 type RoutingAlt = { work_center_id: number | null; setup_hours: number | null; run_hours: number | null; crew: number | null; machines: number | null };
 
 function RoutingsTab() {
@@ -604,6 +642,7 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
   const at = plantId ? `?plantId=${plantId}` : '';
   const wcOpts = useMemo<ComboOption[]>(() => centers.filter((c) => c.is_active && (!plantId || c.plant_id === plantId)).map((c) => ({ value: String(c.id), code: c.code, label: c.name })), [centers, plantId]);
   const [ops, setOps] = useState<RoutingOp[]>([]);
+  const plans = useOpPlans();
   const [err, setErr] = useState('');
   const [qty, setQty] = useState<number | null>(100);
   const [due, setDue] = useState<string | null>(null);
@@ -620,7 +659,7 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
   async function save() {
     try {
       await put(`/routings/${itemId}${at}`, { operations: ops.map((o) => ({ seq: o.seq ?? 0, name: o.name, work_center_id: o.work_center_id ?? 0, setup_hours: o.setup_hours ?? 0,
-        run_hours: o.run_hours ?? 0, crew: o.crew ?? 0, machines: o.machines ?? 1, move_days: o.move_days ?? 0, note: o.note || null,
+        run_hours: o.run_hours ?? 0, crew: o.crew ?? 0, machines: o.machines ?? 1, move_days: o.move_days ?? 0, note: o.note || null, qc_required: o.qc_required, qc_plan_id: o.qc_plan_id,
         alternatives: o.alternatives.map((a) => ({ work_center_id: a.work_center_id ?? 0, setup_hours: a.setup_hours ?? 0, run_hours: a.run_hours ?? 0, crew: a.crew ?? 0, machines: a.machines ?? 1 })) })) });
       toast(ops.length ? 'Đã lưu quy trình công nghệ.' : 'Đã xoá quy trình công nghệ.');
       onDone();
@@ -651,8 +690,8 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
         <button className="btn" onClick={onClose}>{canEdit ? 'Huỷ' : 'Đóng'}</button>{canEdit && <button className="btn btn-primary" onClick={save} data-testid="rt-save">Lưu</button>}</>}>
       <table className="lines-table" data-testid="rt-ops">
         <thead><tr><th style={{ width: 60 }}>CĐ</th><th>Tên công đoạn</th><th style={{ width: 200 }}>Trung tâm</th><th style={{ width: 90 }}>Giờ chuẩn bị / lệnh</th>
-          <th style={{ width: 100 }}>Giờ máy / sp</th><th style={{ width: 70 }}>Số người</th><th style={{ width: 70 }}>Số máy</th><th style={{ width: 70 }}>Ngày chuyển</th>
-          <th style={{ width: 150 }}>Ghi chú</th><th style={{ width: 66 }} /></tr></thead>
+          <th style={{ width: 100 }}>Giờ máy / sp</th><th style={{ width: 70 }}>Số người</th><th style={{ width: 70 }}>Số máy</th><th style={{ width: 70 }}>Ngày chuyển</th>{moduleOn('quality') && <th style={{ width: 130 }}>Phải kiểm</th>}
+          <th style={{ width: 130 }}>Ghi chú</th><th style={{ width: 66 }} /></tr></thead>
         <tbody>
           {ops.map((o, k) => (<Fragment key={k}>
             <tr>
@@ -664,6 +703,7 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
               <td><MoneyInput value={o.crew} decimals={2} disabled={!canEdit} onChange={(v) => set(k, { crew: v })} /></td>
               <td><MoneyInput value={o.machines} decimals={0} disabled={!canEdit} onChange={(v) => set(k, { machines: v })} /></td>
               <td><MoneyInput value={o.move_days} decimals={0} disabled={!canEdit} onChange={(v) => set(k, { move_days: v })} /></td>
+              {moduleOn('quality') && <td data-testid={`rt-qc-${o.seq}`}><QcCell value={o.qc_required} planId={o.qc_plan_id} last={o.seq === lastSeq(ops)} plans={plans} disabled={!canEdit} onChange={(p) => set(k, p)} /></td>}
               <td><input className="inp" value={o.note} maxLength={500} disabled={!canEdit} onChange={(e) => set(k, { note: e.target.value })} /></td>
               <td style={{ whiteSpace: 'nowrap' }}>{canEdit && <><button className="icon-btn" title="Thêm trung tâm làm thay" aria-label="Thêm trung tâm làm thay" data-testid={`rt-alt-${o.seq}`} onClick={() => set(k, { alternatives: [...o.alternatives,
                 { work_center_id: null, setup_hours: o.setup_hours, run_hours: o.run_hours, crew: o.crew, machines: o.machines }] })}><Shuffle size={13} /></button>
@@ -677,14 +717,14 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
                 <td><MoneyInput value={a.run_hours} decimals={5} disabled={!canEdit} onChange={(v) => setAlt(k, n, { run_hours: v })} /></td>
                 <td><MoneyInput value={a.crew} decimals={2} disabled={!canEdit} onChange={(v) => setAlt(k, n, { crew: v })} /></td>
                 <td><MoneyInput value={a.machines} decimals={0} disabled={!canEdit} onChange={(v) => setAlt(k, n, { machines: v })} /></td>
-                <td /><td /><td>{canEdit && <button className="icon-btn" title="Bỏ trung tâm làm thay" onClick={() => set(k, { alternatives: o.alternatives.filter((_, i) => i !== n) })}><Trash2 size={13} /></button>}</td>
+                <td />{moduleOn('quality') && <td />}<td /><td>{canEdit && <button className="icon-btn" title="Bỏ trung tâm làm thay" onClick={() => set(k, { alternatives: o.alternatives.filter((_, i) => i !== n) })}><Trash2 size={13} /></button>}</td>
               </tr>))}
           </Fragment>))}
           {ops.length === 0 && <tr><td colSpan={10} className="muted small">Chưa có công đoạn.</td></tr>}
         </tbody>
       </table>
       {canEdit && <button className="btn btn-sm" style={{ marginTop: 6 }} data-testid="rt-add" onClick={() => setOps([...ops, { seq: Math.max(0, ...ops.map((o) => o.seq ?? 0)) + 10,
-        name: '', work_center_id: null, setup_hours: 0, run_hours: 0, crew: 1, machines: 1, move_days: 0, note: '', alternatives: [] }])}><Plus size={13} /> Thêm công đoạn</button>}
+        name: '', work_center_id: null, setup_hours: 0, run_hours: 0, crew: 1, machines: 1, move_days: 0, note: '', alternatives: [], qc_required: false, qc_plan_id: null }])}><Plus size={13} /> Thêm công đoạn</button>}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
         <div>
           <div className="toolbar" style={{ padding: 0 }}>

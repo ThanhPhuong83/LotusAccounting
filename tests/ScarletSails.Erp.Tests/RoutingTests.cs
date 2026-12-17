@@ -79,15 +79,13 @@ public class RoutingTests
     }
 
     [Fact]
-    public void Remaining_hours_suggested_hours_and_progress()
+    public void Remaining_hours_and_suggested_hours()
     {
         Assert.Equal(12m, Routing.Remaining(2, 0.1m, 100, 0, 0, false, false));    // chưa báo: chuẩn bị + 100 × 0,1
         Assert.Equal(4m, Routing.Remaining(2, 0.1m, 100, 55, 5, true, false));     // còn 40
         Assert.Equal(0m, Routing.Remaining(2, 0.1m, 100, 10, 0, true, true));      // đã kết thúc
         Assert.Equal((8m, 16m), Routing.Suggest(2, 0.1m, 2, 55, 5, true));
         Assert.Equal((6m, 12m), Routing.Suggest(2, 0.1m, 2, 55, 5, false));
-        Assert.Null(Routing.ProgressProblem([new(10, 60, 2), new(20, 60, 0), new(30, 10, 0)]));
-        Assert.Contains("Công đoạn 20", Routing.ProgressProblem([new(10, 50, 0), new(20, 51, 0)]));
     }
 
     [Fact]

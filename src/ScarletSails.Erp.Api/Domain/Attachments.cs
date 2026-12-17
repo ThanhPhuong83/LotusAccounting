@@ -61,14 +61,18 @@ public static class AttachmentOwners
     public static readonly AttachmentOwner Bom = new("bom", "boms/sets", "bom_id", "boms", "bộ định mức", Perm.CatView, Perm.CatEdit,
         "'Định mức ' || (select i.code from items i where i.id = {0}.product_id) || ' · ' || {0}.code");
 
-    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection, CloseTask, Bom];
+    /// <summary>Phiếu không phù hợp (272): ảnh hàng lỗi, biên bản, bằng chứng đã khắc phục.</summary>
+    public static readonly AttachmentOwner Ncr = new("ncr", "qc/ncrs", "ncr_id", "ncrs", "phiếu không phù hợp", Perm.VoucherView, Perm.QcEdit, "'Phiếu ' || {0}.ncr_no",
+        "{0}.status <> 'open'", "Phiếu đã đóng, chỉ xem tệp.");
+
+    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection, CloseTask, Bom, Ncr];
 
     public static AttachmentOwner ByKind(string kind)
         => All.FirstOrDefault(o => o.Kind == kind) ?? throw new ErpException("Loại chủ tệp đính kèm không hợp lệ.");
 
     /// <summary>Chủ của một tệp theo các cột khoá ngoại (đúng một cột có giá trị — ràng buộc attachments_one_owner).</summary>
     public static (AttachmentOwner Owner, long Id) Of(long? voucherId, int? orderId, int? assetId, int? loanId, int? partnerId, int? cashRequestId = null,
-        int? jobId = null, int? qcInspectionId = null, int? closeTaskId = null, int? bomId = null)
+        int? jobId = null, int? qcInspectionId = null, int? closeTaskId = null, int? bomId = null, int? ncrId = null)
         => voucherId is long v ? (Voucher, v)
          : orderId is int o ? (Order, o)
          : assetId is int a ? (Asset, a)
@@ -79,6 +83,7 @@ public static class AttachmentOwners
          : qcInspectionId is int q ? (QcInspection, q)
          : closeTaskId is int ct ? (CloseTask, ct)
          : bomId is int b ? (Bom, b)
+         : ncrId is int n ? (Ncr, n)
          : throw new ErpException("Tệp đính kèm không có chủ.");
 
     /// <summary>SQL loại chủ của dòng attachments (bí danh {alias}) — dùng cho thống kê dung lượng.</summary>

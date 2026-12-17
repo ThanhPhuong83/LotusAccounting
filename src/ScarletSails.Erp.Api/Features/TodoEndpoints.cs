@@ -392,6 +392,18 @@ public static class TodoEndpoints
                     r.Open, null, "inventory/quality"));
         });
 
+        // Kiểm công đoạn, trước khi giao, phiếu không phù hợp (272).
+        await Try("quality-checks", async () =>
+        {
+            var r = await conn.QuerySingleAsync<(int Op, int Delivery, int Late)>("""
+                select (select count(*) from qc_checks where company_id = @companyId and status = 'pending' and kind = 'op')::int, (select count(*) from qc_checks where company_id = @companyId and status = 'pending' and kind = 'delivery')::int,
+                       (select count(distinct n.id) from ncrs n join ncr_actions a on a.ncr_id = n.id where n.company_id = @companyId and n.status = 'open' and a.done_date is null and a.due_date < @today::date)::int
+                """, new { companyId, today });
+            if (r.Op > 0) items.Add(new("qc-op", "warn", $"{r.Op} lần báo cáo công đoạn chờ kiểm", "Chưa kiểm đạt thì công đoạn sau chưa báo cáo được.", r.Op, null, "inventory/quality-checks"));
+            if (r.Delivery > 0) items.Add(new("qc-delivery", "warn", $"{r.Delivery} phiếu giao chờ kiểm", "Chưa kiểm đạt thì chưa ghi sổ phiếu giao được.", r.Delivery, null, "inventory/quality-checks"));
+            if (r.Late > 0) items.Add(new("ncr-late", "warn", $"{r.Late} phiếu không phù hợp có việc quá hạn", "Nhắc người làm hoặc ghi việc đã xong.", r.Late, null, "inventory/ncr"));
+        });
+
         // Thu hồi sản phẩm (159): hồ sơ đang mở còn khách chưa liên hệ / chưa thu hồi xong.
         await Try("lot-recalls", async () =>
         {

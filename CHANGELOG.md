@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 17/12/2026 — Chất lượng trong sản xuất
+- Danh mục **lý do hỏng**, loại sửa được và không. Báo cáo công đoạn ghi hỏng, cần làm lại theo lý do, ghi được máy.
+- **Kiểm tại công đoạn**: công đoạn đánh dấu Phải kiểm thì công đoạn sau chỉ làm được số đã kiểm đạt. Phần không đạt tách thành hỏng và làm lại.
+- **Làm lại**: hàng lỗi quay về công đoạn, giờ làm lại ghi riêng ở từng công đoạn. Hàng đã hoàn thành phát hiện lỗi sau thì lập **lệnh làm lại** gắn lệnh gốc.
+- **Kiểm trước khi giao** cho mặt hàng hoặc khách hàng yêu cầu: chưa kiểm đạt thì chưa ghi sổ phiếu giao.
+- **Phiếu không phù hợp**: xử lý hàng lỗi, nguyên nhân, việc khắc phục có người làm và hạn, kiểm lại hiệu lực, in phiếu. Lập nhanh từ phiếu kiểm, báo cáo công đoạn, khiếu nại của khách.
+- Màn **Tỷ lệ hỏng, làm lại**: theo công đoạn, máy, lý do, sản phẩm, tổ, tháng; chi phí giờ và vật tư của việc làm lại.
+
 ## 17/12/2026 — Nhận gia công cho khách (tuỳ chọn, mặc định tắt)
 - Bật ở Phân hệ sử dụng. Màn **Nhận gia công** ở phân hệ Giá thành: đơn gia công, định mức vật tư khách giao và hao hụt cho phép, đơn giá công.
 - Sổ vật tư của khách theo đơn, lô: nhận, đưa vào sản xuất, nhập lại, trả, hỏng mất, chuyển đơn, phần được giữ. Chỉ ghi số lượng, không lẫn vào tồn kho của đơn vị.

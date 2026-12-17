@@ -1099,6 +1099,8 @@ public sealed class TradeService(Db db)
         {
             // Phiếu kiểm tra chất lượng của dòng nhập (158) theo dòng hàng vừa dựng — trước khi kiểm tồn (tồn dùng được = tồn − hàng đang khoá).
             await QcStore.SyncAsync(conn, tx, companyId, voucherId, post);
+            // Kiểm trước khi giao (272): bản nháp có phiếu chờ kiểm, ghi sổ phải đủ số kiểm đạt.
+            await QcCheckStore.SyncDeliveryAsync(conn, tx, companyId, voucherId, post);
             // Lô đang thu hồi (159): không bán / giao / đưa vào sản xuất.
             await LotStore.EnsureNotRecalledAsync(conn, tx, companyId, voucherId);
             var newPairs = await StockPairs(conn, tx, voucherId);

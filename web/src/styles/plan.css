@@ -74,6 +74,11 @@
 .pl-picks .chk { display: block; padding: 3px 0; }
 @media (max-width: 700px) { .pl-two { grid-template-columns: 1fr; } }
 .pt-detail { overflow: auto; }
+/* Tỷ lệ hỏng, làm lại (272) */
+.df-bar { display: inline-flex; width: 100%; height: 10px; gap: 2px; align-items: stretch; }
+.df-bar i { display: block; border-radius: 2px; }
+.df-scrap { background: var(--err, #b42318); }
+.df-rework { background: var(--warn, #b7791f); }
 /* Nhận gia công (271) */
 .tl-detail { display: block; flex: 3; overflow: auto; padding: 10px; }
 /* Bảng nhập trong hộp thoại hẹp: không ép rộng 900px. */

@@ -12,17 +12,21 @@ public sealed record WorkCenterInput(string? Code, string? Name, int Units, deci
 /// <summary>Trung tâm làm thay của công đoạn (269), giờ máy riêng.</summary>
 public sealed record RoutingAltInput(int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew = 1, int Machines = 1);
 public sealed record RoutingOpInput(int Seq, string? Name, int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew, int Machines, int MoveDays,
-    string? Note, List<RoutingAltInput>? Alternatives = null);
+    string? Note, List<RoutingAltInput>? Alternatives = null, bool QcRequired = false, int? QcPlanId = null);
 public sealed record RoutingInput(List<RoutingOpInput>? Operations);
 public sealed record OrderOpInput(int? Id, int LineId, int Seq, string? Name, int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew, int Machines,
-    int MoveDays, string? Note);
+    int MoveDays, string? Note, bool QcRequired = false, int? QcPlanId = null);
 public sealed record OrderOpsInput(List<OrderOpInput>? Operations);
 public sealed record OpDatesInput(DateTime? StartDate, DateTime? EndDate);
 public sealed record OpCloseInput(bool Closed);
 /// <param name="MachineHours">Để trống: giờ chuẩn (chuẩn bị ở lần báo đầu + giờ máy × (đạt + hỏng)); <paramref name="LaborHours"/> trống = giờ máy × số người.</param>
+/// <param name="Rework">Số cần làm lại phát hiện ở công đoạn (272).</param>
+/// <param name="IsRework">Báo cáo làm lại: số đạt, hỏng lấy từ số đang chờ làm lại của công đoạn; <paramref name="Hours"/> là giờ làm ở các công đoạn trước.</param>
 /// <param name="LotNo">Công đoạn cuối: số lô / hạn dùng của lần hoàn thành thành phẩm (159).</param>
 public sealed record OpReportInput(DateTime Date, decimal Good, decimal Scrap, decimal? MachineHours, decimal? LaborHours, string? Worker, string? Note,
-    string? LotNo = null, DateTime? ExpiryDate = null, decimal? UnitCost = null, List<string>? Serials = null, int? BinId = null);
+    string? LotNo = null, DateTime? ExpiryDate = null, decimal? UnitCost = null, List<string>? Serials = null, int? BinId = null,
+    decimal Rework = 0, List<QcCheckDefectInput>? Defects = null, int? AssetId = null, bool IsRework = false, List<ReworkHoursInput>? Hours = null);
+public sealed record ReworkHoursInput(int OperationId, decimal MachineHours, decimal? LaborHours);
 /// <param name="ScheduleOrder">Thứ tự xếp lệnh (269); trống = giữ nguyên.</param>
 public sealed record CapacitySettingsInput(int HorizonDays, string? ScheduleOrder = null);
 
@@ -239,7 +243,7 @@ public static class RoutingEndpoints
             await using var conn = await db.OpenAsync();
             var rows = (await conn.QueryAsync("""
                 select r.seq, r.name, r.work_center_id, w.code as work_center_code, w.name as work_center_name, r.setup_hours, r.run_hours, r.crew, r.machines,
-                       r.move_days, r.note,
+                       r.move_days, r.note, r.qc_required, r.qc_plan_id,
                        (select coalesce(json_agg(json_build_object('work_center_id', a.work_center_id, 'setup_hours', a.setup_hours, 'run_hours', a.run_hours, 'crew', a.crew, 'machines', a.machines) order by aw.code), '[]'::json)::text
                         from routing_operation_alternatives a join work_centers aw on aw.id = a.work_center_id where a.routing_operation_id = r.id) as alternatives
                 from routing_operations r join work_centers w on w.id = r.work_center_id
@@ -260,6 +264,7 @@ public static class RoutingEndpoints
             if (item.Type is not ("finished" or "goods")) throw new ErpException("Quy trình công nghệ chỉ khai cho thành phẩm / hàng hoá sản xuất.");
             var ops = i.Operations ?? [];
             await ValidateOpsAsync(conn, tx, companyId, ops.Select(o => (o.Seq, o.Name, o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays)).ToList(), true);
+            await EnsureQcAsync(conn, tx, companyId, ops.Select(o => (o.Seq, o.QcRequired, o.QcPlanId)).ToList());
             // Nhiều nhà máy (270): quy trình riêng chỉ dùng trung tâm của nhà máy đó.
             if (plantId is int plant)
             {
@@ -276,10 +281,10 @@ public static class RoutingEndpoints
                     throw new ErpException($"Công đoạn {o.Seq}: trung tâm làm thay phải khác trung tâm chính và không trùng nhau.");
                 await ValidateOpsAsync(conn, tx, companyId, alts.Select((a, n) => (n + 1, (string?)o.Name, a.WorkCenterId, a.SetupHours, a.RunHours, a.Crew, a.Machines, 0)).ToList(), true, $"Công đoạn {o.Seq}, làm thay, ");
                 var rid = await conn.ExecuteScalarAsync<int>("""
-                    insert into routing_operations(company_id, item_id, plant_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note)
-                    values (@companyId, @itemId, @plantId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note) returning id
+                    insert into routing_operations(company_id, item_id, plant_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id)
+                    values (@companyId, @itemId, @plantId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note, @QcRequired, @QcPlanId) returning id
                     """, new { companyId, itemId, plantId, o.Seq, name = o.Name!.Trim(), o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays,
-                        note = Clean(o.Note, 500, "Ghi chú công đoạn") }, tx);
+                        note = Clean(o.Note, 500, "Ghi chú công đoạn"), o.QcRequired, QcPlanId = o.QcRequired ? o.QcPlanId : null }, tx);
                 await conn.ExecuteAsync("""
                     insert into routing_operation_alternatives(routing_operation_id, work_center_id, setup_hours, run_hours, crew, machines) values (@rid, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines)
                     """, alts.Select(a => new { rid, a.WorkCenterId, a.SetupHours, a.RunHours, a.Crew, a.Machines }).ToList(), tx);
@@ -331,6 +336,15 @@ public static class RoutingEndpoints
         }).RequirePerm(Perm.CatView);
     }
 
+    /// <summary>Công đoạn phải kiểm (272): không phải công đoạn cuối, kế hoạch kiểm thuộc đơn vị và dùng cho công đoạn.</summary>
+    private static async Task EnsureQcAsync(IDbConnection conn, IDbTransaction tx, int companyId, List<(int Seq, bool Qc, int? PlanId)> ops, string prefix = "")
+    {
+        ProductionQuality.EnsureQcNotLast(ops.Select(o => (o.Seq, o.Qc)).ToList(), prefix);
+        var plans = ops.Where(o => o.Qc && o.PlanId is not null).Select(o => o.PlanId!.Value).Distinct().ToArray();
+        if (plans.Length > await conn.ExecuteScalarAsync<int>("select count(*)::int from qc_plans where id = any(@plans) and company_id = @companyId and usage = 'operation'", new { plans, companyId }, tx))
+            throw new ErpException($"{prefix}Kế hoạch kiểm phải là loại dùng tại công đoạn.");
+    }
+
     private static async Task ValidateOpsAsync(IDbConnection conn, IDbTransaction tx, int companyId,
         List<(int Seq, string? Name, int WcId, decimal Setup, decimal Run, decimal Crew, int Machines, int Move)> ops, bool activeOnly, string prefix = "")
     {
@@ -360,7 +374,7 @@ public static class RoutingEndpoints
     private sealed record OpView(int Id, int OrderId, int LineId, int Seq, string Name, int WorkCenterId, string WcCode, string WcName, decimal SetupHours,
         decimal RunHours, decimal Crew, int Machines, int MoveDays, DateTime? StartDate, DateTime? EndDate, bool ManualDates, bool Late, bool Closed, string? Note,
         string ItemCode, string ItemName, string Unit, decimal Planned, decimal Good, decimal Scrap, decimal MachineHours, decimal LaborHours, int Reports,
-        int FirstSeq, int LastSeq, decimal PrevGood, string OrderCode, string OrderStatus);
+        int FirstSeq, int LastSeq, decimal PrevGood, string OrderCode, string OrderStatus, decimal Pending, bool QcRequired, int? QcPlanId, decimal ToCheck, bool PrevQc, decimal PrevReleased);
 
     private const string OpViewSql = """
         select p.id as "Id", p.order_id as "OrderId", p.line_id as "LineId", p.seq as "Seq", p.name as "Name", p.work_center_id as "WorkCenterId",
@@ -373,10 +387,14 @@ public static class RoutingEndpoints
                (select max(x.seq) from production_order_operations x where x.line_id = p.line_id) as "LastSeq",
                (select coalesce(sum(pr.good_qty), 0) from production_operation_reports pr where pr.operation_id =
                    (select x.id from production_order_operations x where x.line_id = p.line_id and x.seq < p.seq order by x.seq desc limit 1)) as "PrevGood",
-               o.code as "OrderCode", o.status as "OrderStatus"
+               o.code as "OrderCode", o.status as "OrderStatus", coalesce(r.pending, 0) as "Pending", p.qc_required as "QcRequired", p.qc_plan_id as "QcPlanId",
+               coalesce((select sum(c.quantity) from qc_checks c where c.operation_id = p.id and c.status = 'pending'), 0) as "ToCheck", coalesce(pv.qc_required, false) as "PrevQc",
+               coalesce((select sum(c.accepted_qty) from qc_checks c where c.operation_id = pv.id and c.status = 'done'), 0) as "PrevReleased"
         from production_order_operations p join production_orders o on o.id = p.order_id join production_order_lines l on l.id = p.line_id
         join items i on i.id = l.item_id join work_centers w on w.id = p.work_center_id
-        left join (select operation_id, sum(good_qty) as good, sum(scrap_qty) as scrap, sum(machine_hours) as mh, sum(labor_hours) as lh, count(*) as n
+        left join lateral (select x.id, x.qc_required from production_order_operations x where x.line_id = p.line_id and x.seq < p.seq order by x.seq desc limit 1) pv on true
+        left join (select operation_id, sum(good_qty) as good, sum(scrap_qty) as scrap, sum(machine_hours) as mh, sum(labor_hours) as lh, count(*) as n,
+                          sum(rework_qty) - coalesce(sum(good_qty + scrap_qty) filter (where rework_for_id is not null), 0) as pending
                    from production_operation_reports group by operation_id) r on r.operation_id = p.id
         """;
 
@@ -392,9 +410,10 @@ public static class RoutingEndpoints
         work_center_id = p.WorkCenterId, work_center_code = p.WcCode, work_center_name = p.WcName, setup_hours = p.SetupHours, run_hours = p.RunHours,
         crew = p.Crew, machines = p.Machines, move_days = p.MoveDays, start_date = p.StartDate, end_date = p.EndDate, manual_dates = p.ManualDates,
         late = p.Late, closed = p.Closed, note = p.Note, item_code = p.ItemCode, item_name = p.ItemName, unit = p.Unit, planned = p.Planned,
-        good = p.Good, scrap = p.Scrap, remaining = Math.Max(0, p.Planned - p.Good - p.Scrap),
+        good = p.Good, scrap = p.Scrap, remaining = Math.Max(0, p.Planned - p.Good - p.Scrap - p.Pending),
         // Công đoạn sau: SL sẵn sàng = SL đạt của công đoạn liền trước − (đạt + hỏng) đã báo ở công đoạn này; công đoạn đầu không giới hạn.
-        available = p.Seq != p.FirstSeq ? Math.Max(0, p.PrevGood - p.Good - p.Scrap) : (decimal?)null,
+        available = p.Seq != p.FirstSeq ? Math.Max(0, (p.PrevQc ? p.PrevReleased : p.PrevGood) - p.Good - p.Scrap - p.Pending) : (decimal?)null,
+        pending_rework = p.Pending, qc_required = p.QcRequired, qc_plan_id = p.QcPlanId, to_check = p.ToCheck, prev_qc = p.PrevQc,
         machine_hours = p.MachineHours, labor_hours = p.LaborHours, reports = p.Reports, is_first = p.Seq == p.FirstSeq, is_last = p.Seq == p.LastSeq,
         planned_hours = Routing.Load(p.SetupHours, p.RunHours, p.Planned),
         remaining_hours = Routing.Remaining(p.SetupHours, p.RunHours, p.Planned, p.Good, p.Scrap, p.Reports > 0, p.Closed),
@@ -407,10 +426,13 @@ public static class RoutingEndpoints
         var ops = (await conn.QueryAsync<OpView>(OpViewSql + " where p.order_id = @orderId order by l.line_no, p.seq", new { orderId })).ToList();
         var reports = await conn.QueryAsync("""
             select r.id, r.operation_id, p.seq, p.name as operation_name, w.code as work_center_code, i.code as item_code, r.report_date, r.good_qty, r.scrap_qty,
-                   r.machine_hours, r.labor_hours, r.worker, r.note, r.completion_id, c.lot_no, c.expiry_date, u.full_name as created_by_name
+                   r.machine_hours, r.labor_hours, r.worker, r.note, r.rework_qty, r.rework_for_id is not null as is_rework, r.parent_id, r.qc_check_id, a.code as asset_code, qc.check_no, qc.status as check_status,
+                   (select string_agg(dr.name || ' ' || trim_scale(d.quantity) || case d.kind when 'rework' then ' (làm lại)' else '' end, ', ' order by d.kind, dr.code) from production_report_defects d join defect_reasons dr on dr.id = d.reason_id where d.report_id = r.id) as defects,
+                   r.completion_id, c.lot_no, c.expiry_date, u.full_name as created_by_name
             from production_operation_reports r join production_order_operations p on p.id = r.operation_id join work_centers w on w.id = p.work_center_id
             join production_order_lines l on l.id = p.line_id join items i on i.id = l.item_id
-            left join production_completions c on c.id = r.completion_id left join users u on u.id = r.created_by
+            left join production_completions c on c.id = r.completion_id left join users u on u.id = r.created_by left join fixed_assets a on a.id = r.asset_id
+            left join qc_checks qc on qc.id = r.qc_check_id or qc.report_id = r.id
             where r.order_id = @orderId order by r.report_date, r.id
             """, new { orderId });
         return (ops.Select(o => Present(o, DateTime.Today)).ToList(), reports);
@@ -477,6 +499,7 @@ public static class RoutingEndpoints
                 var mine = ops.Where(o => o.LineId == lineId).ToList();
                 await ValidateOpsAsync(conn, tx, companyId, mine.Select(o => (o.Seq, o.Name, o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays)).ToList(),
                     false, $"{itemCode}: ");
+                await EnsureQcAsync(conn, tx, companyId, mine.Select(o => (o.Seq, o.QcRequired, o.QcPlanId)).ToList(), $"{itemCode}: ");
                 var old = existing.Where(e => e.LineId == lineId).ToList();
                 if (old.Any(e => e.Reported))
                 {
@@ -491,18 +514,23 @@ public static class RoutingEndpoints
             foreach (var o in ops)
             {
                 var p = new { id, o.LineId, o.Seq, name = o.Name!.Trim(), o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays,
-                    note = Clean(o.Note, 500, "Ghi chú công đoạn"), oid = o.Id };
+                    note = Clean(o.Note, 500, "Ghi chú công đoạn"), o.QcRequired, QcPlanId = o.QcRequired ? o.QcPlanId : null, oid = o.Id };
                 if (o.Id is null)
                     await conn.ExecuteAsync("""
-                        insert into production_order_operations(order_id, line_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note)
-                        values (@id, @LineId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note)
+                        insert into production_order_operations(order_id, line_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id)
+                        values (@id, @LineId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note, @QcRequired, @QcPlanId)
                         """, p, tx);
                 else
                     await conn.ExecuteAsync("""
                         update production_order_operations set seq = @Seq, name = @name, work_center_id = @WorkCenterId, setup_hours = @SetupHours, run_hours = @RunHours,
-                            crew = @Crew, machines = @Machines, move_days = @MoveDays, note = @note
+                            crew = @Crew, machines = @Machines, move_days = @MoveDays, note = @note, qc_required = @QcRequired, qc_plan_id = @QcPlanId
                         where id = @oid
                         """, p, tx);
+            }
+            foreach (var lineId in lines.Keys)
+            {
+                await QcCheckStore.SyncOperationsAsync(conn, tx, companyId, lineId);
+                await QcCheckStore.EnsureProgressAsync(conn, tx, lineId);
             }
             // Đổi giờ / trung tâm: bỏ giờ từng ngày đã xếp; trung tâm vừa chọn làm chính thì thôi là trung tâm làm thay.
             await conn.ExecuteAsync("""
@@ -571,9 +599,10 @@ public static class RoutingEndpoints
         g.MapPost("/{opId:int}/reports", async (HttpContext ctx, Db db, TradeService trade, ILoggerFactory logs, int opId, OpReportInput i) =>
         {
             var companyId = ctx.CompanyId();
-            if (i.Good < 0 || i.Scrap < 0 || decimal.Round(i.Good, 3) != i.Good || decimal.Round(i.Scrap, 3) != i.Scrap)
-                throw new ErpException("SL đạt / hỏng không âm, tối đa 3 số lẻ.");
-            foreach (var h in new[] { i.MachineHours, i.LaborHours }.OfType<decimal>())
+            if (new[] { i.Good, i.Scrap, i.Rework }.Any(v => v < 0 || decimal.Round(v, 3) != v)) throw new ErpException("SL đạt, hỏng, cần làm lại không âm, tối đa 3 số lẻ.");
+            if (i.IsRework && (i.Rework > 0 || i.Good + i.Scrap <= 0)) throw new ErpException("Báo cáo làm lại: nhập số làm lại đạt hoặc hỏng. Chưa đạt mà còn sửa được thì chưa báo.");
+            if (!i.IsRework && i.Hours is { Count: > 0 }) throw new ErpException("Giờ ở công đoạn khác chỉ ghi cho báo cáo làm lại.");
+            foreach (var h in new[] { i.MachineHours, i.LaborHours }.Concat((i.Hours ?? []).SelectMany(x => new[] { x.MachineHours, x.LaborHours })).OfType<decimal>())
                 if (h < 0 || decimal.Round(h, 3) != h) throw new ErpException("Giờ máy / giờ công không âm, tối đa 3 số lẻ.");
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
@@ -586,10 +615,13 @@ public static class RoutingEndpoints
             if (i.Date.Date > DateTime.Today) throw new ErpException("Ngày báo cáo không được sau hôm nay.");
             await ProductionOrderEndpoints.EnsureMonthOpenAsync(conn, tx, companyId, i.Date.Date);
             var first = !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_operation_reports where operation_id = @opId)", new { opId }, tx);
-            var (sm, sl) = Routing.Suggest(op.SetupHours, op.RunHours, op.Crew, i.Good, i.Scrap, first);
+            // Làm lại không có giờ chuẩn: để trống là 0.
+            var (sm, sl) = i.IsRework ? (0, 0) : Routing.Suggest(op.SetupHours, op.RunHours, op.Crew, i.Good, i.Scrap + i.Rework, first);
             var mh = i.MachineHours ?? sm;
             var lh = i.LaborHours ?? (i.MachineHours is decimal m ? decimal.Round(m * op.Crew, 3) : sl);
-            if (i.Good + i.Scrap <= 0 && mh + lh <= 0) throw new ErpException("Nhập SL đạt / hỏng hoặc giờ máy / giờ công.");
+            if (i.Good + i.Scrap + i.Rework <= 0 && mh + lh <= 0) throw new ErpException("Nhập SL đạt / hỏng hoặc giờ máy / giờ công.");
+            if (i.AssetId is int aid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from work_center_assets a join production_order_operations p on p.work_center_id = a.work_center_id where p.id = @opId and a.asset_id = @aid)", new { opId, aid }, tx))
+                throw new ErpException("Máy không thuộc trung tâm của công đoạn.");
             var line = await conn.QuerySingleAsync<(string Code, decimal Planned, decimal Completed, bool TrackLot, bool TrackExpiry, int LastSeq)>("""
                 select i.code, l.quantity, coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0), i.track_lot, i.track_expiry,
                        (select max(seq) from production_order_operations x where x.line_id = l.id)
@@ -607,14 +639,23 @@ public static class RoutingEndpoints
                 receipt = await CompletionReceipts.CreateAsync(conn, tx, trade, companyId, ctx.UserId(), completionId.Value, cl);
             }
             var rid = await conn.ExecuteScalarAsync<int>("""
-                insert into production_operation_reports(order_id, operation_id, report_date, good_qty, scrap_qty, machine_hours, labor_hours, worker, note,
+                insert into production_operation_reports(order_id, operation_id, report_date, good_qty, scrap_qty, rework_qty, rework_for_id, asset_id, machine_hours, labor_hours, worker, note,
                     completion_id, created_by)
-                values (@OrderId, @opId, @d::date, @g, @sc, @mh, @lh, @worker, @note, @completionId, @u) returning id
-                """, new { op.OrderId, opId, d = i.Date.Date, g = i.Good, sc = i.Scrap, mh, lh, worker = Clean(i.Worker, 200, "Tổ / người làm"),
+                values (@OrderId, @opId, @d::date, @g, @sc, @Rework, @reworkFor, @AssetId, @mh, @lh, @worker, @note, @completionId, @u) returning id
+                """, new { op.OrderId, opId, d = i.Date.Date, g = i.Good, sc = i.Scrap, i.Rework, reworkFor = i.IsRework ? opId : (int?)null, i.AssetId, mh, lh, worker = Clean(i.Worker, 200, "Tổ / người làm"),
                     note = Clean(i.Note, 300, "Ghi chú"), completionId, u = ctx.UserId() }, tx);
-            await EnsureProgressAsync(conn, tx, op.LineId);
+            await QcCheckStore.SaveDefectsAsync(conn, tx, companyId, rid, i.Scrap, i.Rework, (i.Defects ?? []).Select(x => (x.Kind ?? "", x.ReasonId, x.Quantity)).ToList());
+            // Làm lại quay về công đoạn trước: mỗi công đoạn một dòng giờ, đi theo báo cáo này.
+            foreach (var x in (i.Hours ?? []).Where(x => x.MachineHours + (x.LaborHours ?? 0) > 0))
+                if (await conn.ExecuteAsync("""
+                        insert into production_operation_reports(order_id, operation_id, report_date, machine_hours, labor_hours, worker, note, rework_for_id, parent_id, created_by)
+                        select p.order_id, p.id, @d::date, @MachineHours, coalesce(@LaborHours::numeric, round(@MachineHours * p.crew, 3)), @worker, @note, @opId, @rid, @u from production_order_operations p where p.id = @OperationId and p.line_id = @LineId and p.seq < @Seq
+                        """, new { d = i.Date.Date, x.MachineHours, x.LaborHours, worker = Clean(i.Worker, 200, "Tổ / người làm"), note = $"Làm lại cho công đoạn {op.Seq}", opId, rid, u = ctx.UserId(), x.OperationId, op.LineId, op.Seq }, tx) == 0)
+                    throw new ErpException("Giờ làm lại chỉ ghi ở công đoạn đứng trước, cùng thành phẩm.");
+            await QcCheckStore.SyncOperationsAsync(conn, tx, companyId, op.LineId);
+            await QcCheckStore.EnsureProgressAsync(conn, tx, op.LineId);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "operation-report", "production_orders", op.OrderId,
-                $"{o.Code} công đoạn {op.Seq} {i.Date:dd'/'MM'/'yyyy}: đạt {i.Good:0.###}, hỏng {i.Scrap:0.###}, giờ máy {mh:0.###}, giờ công {lh:0.###}");
+                $"{o.Code} công đoạn {op.Seq} {i.Date:dd'/'MM'/'yyyy}: {(i.IsRework ? "làm lại " : "")}đạt {i.Good:0.###}, hỏng {i.Scrap:0.###}{(i.Rework > 0 ? $", cần làm lại {i.Rework:0.###}" : "")}, giờ máy {mh:0.###}, giờ công {lh:0.###}");
             await tx.CommitAsync();
             if (receipt?.PendingRequestId is long rq) await ApprovalEndpoints.NotifyBatchAsync(db, companyId, [rq], logs.CreateLogger("Approval"));
             return Results.Ok(new { id = rid, completion_id = completionId, receipt_no = receipt?.VoucherNo, receipt_note = receipt?.Note, machine_hours = mh, labor_hours = lh });
@@ -625,17 +666,20 @@ public static class RoutingEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var r = await conn.QuerySingleOrDefaultAsync<(int OrderId, int OperationId, int LineId, int Seq, DateTime Date, int? CompletionId, string Code)>("""
-                select r.order_id, r.operation_id, p.line_id, p.seq, r.report_date::timestamp, r.completion_id, o.code
+            var r = await conn.QuerySingleOrDefaultAsync<(int OrderId, int OperationId, int LineId, int Seq, DateTime Date, int? CompletionId, string Code, int? CheckId, int? ParentId, string? Decided)>("""
+                select r.order_id, r.operation_id, p.line_id, p.seq, r.report_date::timestamp, r.completion_id, o.code, r.qc_check_id, r.parent_id, (select c.check_no from qc_checks c where c.report_id = r.id and c.status = 'done')
                 from production_operation_reports r join production_order_operations p on p.id = r.operation_id join production_orders o on o.id = r.order_id
                 where r.id = @rid and o.company_id = @companyId
                 """, new { rid, companyId }, tx);
             if (r.OrderId == 0) throw new ErpException("Không tìm thấy báo cáo công đoạn.", 404);
+            if (r.CheckId is not null) throw new ErpException("Dòng này do kết luận kiểm lập. Muốn bỏ thì huỷ kết luận của phiếu kiểm.", 409);
+            if (r.ParentId is not null) throw new ErpException("Giờ này thuộc một báo cáo làm lại. Xoá báo cáo làm lại đó.", 409);
+            if (r.Decided is not null) throw new ErpException($"Báo cáo đã kiểm ở phiếu {r.Decided}. Huỷ kết luận phiếu kiểm trước.", 409);
             await conn.ExecuteAsync("select 1 from production_orders where id = @id for update", new { id = r.OrderId }, tx);
             await ProductionOrderEndpoints.EnsureMonthOpenAsync(conn, tx, companyId, r.Date);
             await conn.ExecuteAsync("delete from production_operation_reports where id = @rid", new { rid }, tx);
             if (r.CompletionId is int cid) await CompletionReceipts.DeleteCompletionAsync(conn, tx, companyId, cid);
-            await EnsureProgressAsync(conn, tx, r.LineId);
+            await QcCheckStore.EnsureProgressAsync(conn, tx, r.LineId);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "delete-operation-report", "production_orders", r.OrderId,
                 $"{r.Code} công đoạn {r.Seq} {r.Date:dd'/'MM'/'yyyy}");
             await tx.CommitAsync();
@@ -746,16 +790,5 @@ public static class RoutingEndpoints
         if (o.Code is null) throw new ErpException("Không tìm thấy lệnh sản xuất.", 404);
         if (o.Status != "open") throw new ErpException($"Lệnh {o.Code} không còn đang thực hiện — mở lại lệnh trước.");
         return o.Code;
-    }
-
-    /// <summary>SL đạt luỹ kế của công đoạn sau không vượt công đoạn liền trước (cùng thành phẩm).</summary>
-    private static async Task EnsureProgressAsync(IDbConnection conn, IDbTransaction tx, int lineId)
-    {
-        var ops = (await conn.QueryAsync<OpProgress>("""
-            select p.seq as "Seq", coalesce(sum(r.good_qty), 0) as "Good", coalesce(sum(r.scrap_qty), 0) as "Scrap"
-            from production_order_operations p left join production_operation_reports r on r.operation_id = p.id
-            where p.line_id = @lineId group by p.seq
-            """, new { lineId }, tx)).ToList();
-        if (Routing.ProgressProblem(ops) is { } msg) throw new ErpException(msg);
     }
 }

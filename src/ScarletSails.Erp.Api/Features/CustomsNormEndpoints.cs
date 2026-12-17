@@ -58,7 +58,7 @@ public static class CustomsNormEndpoints
         var outputs = (await conn.QueryAsync<(string Key, bool Open, int LineId, int ProductId, decimal Planned, decimal Completed, bool InPeriod)>("""
             select 'SX' || o.id, o.status = 'open', l.id, l.item_id, l.quantity, coalesce(sum(c.quantity), 0), coalesce(bool_or(c.completion_date >= @from::date), false)
             from production_orders o join production_order_lines l on l.order_id = o.id left join production_completions c on c.line_id = l.id and c.completion_date <= @to::date
-            where o.company_id = @companyId and o.status <> 'cancelled' and o.toll_order_id is null -- vật tư của khách nằm ở sổ nhận gia công, tính vào đây sẽ thiếu (271)
+            where o.company_id = @companyId and o.status <> 'cancelled' and o.toll_order_id is null and not o.is_rework -- vật tư của khách nằm ở sổ nhận gia công (271); lệnh làm lại ra chính sản phẩm đã đếm ở lệnh gốc (272)
               and exists(select 1 from production_completions x where x.order_id = o.id and x.completion_date <= @to::date)
             group by o.id, l.id
             union all

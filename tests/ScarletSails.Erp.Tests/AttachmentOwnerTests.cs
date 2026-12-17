@@ -37,8 +37,8 @@ public class AttachmentOwnerTests
     [Fact]
     public void Only_cash_requests_freeze_their_files_by_status()
     {
-        // Đề nghị thu / chi theo trạng thái; việc khoá sổ (163) theo kỳ của danh mục đã khoá sổ.
-        Assert.Equal(["cash_request", "close_task"], AttachmentOwners.All.Where(o => o.FrozenSql is not null).Select(o => o.Kind));
+        // Đề nghị thu / chi theo trạng thái; việc khoá sổ (163) theo kỳ của danh mục đã khoá sổ; phiếu không phù hợp (272) đã đóng.
+        Assert.Equal(["cash_request", "close_task", "ncr"], AttachmentOwners.All.Where(o => o.FrozenSql is not null).Select(o => o.Kind));
         Assert.Contains("f.year = t.year and f.month = t.month and f.is_locked", AttachmentOwners.CloseTask.FrozenOf("t"));
         Assert.Equal("r.status not in ('draft', 'rejected')", AttachmentOwners.CashRequest.FrozenOf("r"));
         Assert.Equal("false", AttachmentOwners.Partner.FrozenOf("r"));

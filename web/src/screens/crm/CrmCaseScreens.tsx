@@ -4,10 +4,10 @@ import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
 import { errorText, get, post, put } from '../../lib/api';
-import { takeDrill } from '../../lib/drill';
+import { drillTo, takeDrill } from '../../lib/drill';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDateTime } from '../../lib/format';
-import { can, getSession } from '../../lib/session';
+import { can, getSession, moduleOn } from '../../lib/session';
 import { contactOptions, useContacts } from './CrmContactScreens';
 
 /** Phiếu yêu cầu / khiếu nại có hạn xử lý (228). */
@@ -187,6 +187,7 @@ export function CaseDialog({ id, meta, partnerId, onClose, onChanged }: { id: nu
   return (
     <Dialog title={curId === null ? 'Phiếu yêu cầu mới' : `${f.code} — ${f.subject}`} onClose={onClose} width={1040}
       footer={<>{err ? <div className="form-error grow" data-testid="case-error">{err}</div> : <span className="grow" />}
+        {c && moduleOn('quality') && can('qc.edit') && <button className="btn" onClick={() => drillTo('inventory/ncr', { prefill: { caseId: c.id } })} data-testid="case-ncr" title="Lỗi sản phẩm: ghi nguyên nhân, việc khắc phục">Lập phiếu không phù hợp</button>}
         <button className="btn" onClick={onClose}>Đóng</button>
         <button className="btn btn-primary" disabled={!canEdit || done} onClick={save} data-testid="case-save"><Save size={14} /> Lưu</button></>}>
       <div className="opp-layout">

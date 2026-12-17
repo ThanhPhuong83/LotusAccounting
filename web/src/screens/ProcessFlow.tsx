@@ -97,7 +97,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     stages: [
       { title: 'Nhập kho', nodes: ['inventory/receipts', 'inventory/receipt-scans', 'inventory/opening'] },
       { title: 'Xuất, chuyển kho', hint: 'Xuất NVL theo lệnh sản xuất', nodes: ['inventory/issues', 'inventory/transfers', 'inventory/production-orders', 'inventory/assembly', 'inventory/subcontract'] },
-      { title: 'Kiểm tra chất lượng', hint: 'Kết luận hàng nhập, xử lý hàng không đạt, thu hồi lô', nodes: ['inventory/quality', 'inventory/recalls'] },
+      { title: 'Kiểm tra chất lượng', hint: 'Kết luận hàng nhập, xử lý hàng không đạt, thu hồi lô', nodes: ['inventory/quality', 'inventory/quality-checks', 'inventory/ncr', 'inventory/recalls'] },
       { title: 'Kiểm kê, vị trí', hint: 'Xếp hàng vào ngăn / kệ', nodes: ['inventory/stocktakes', 'inventory/cycle-count', 'inventory/bin-moves'] },
       { title: 'Tính giá xuất', hint: 'Bình quân, FIFO, đích danh', nodes: ['inventory/recalc-cost'] },
     ],
@@ -109,7 +109,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     stages: [
       { title: 'Định mức', nodes: ['costing/boms', 'costing/material-plan'] },
       { title: 'Hoạch định', hint: 'Dự báo, đơn bán → kế hoạch sản xuất → lệnh, mua dự kiến', nodes: ['costing/mrp-forecasts', 'costing/production-plan', 'costing/mrp'] },
-      { title: 'Lệnh sản xuất', hint: 'Định mức NVL, báo hoàn thành', nodes: ['costing/production-orders', 'costing/operations', 'costing/toll-orders', 'inventory/plant-transfers'] },
+      { title: 'Lệnh sản xuất', hint: 'Định mức NVL, báo hoàn thành', nodes: ['costing/production-orders', 'costing/operations', 'costing/defects', 'costing/toll-orders', 'inventory/plant-transfers'] },
       { title: 'Xuất NVL', nodes: ['costing/issues'] },
       { title: 'Nhập thành phẩm', nodes: ['costing/receipts'] },
       { title: 'Tính giá thành', hint: 'Kết chuyển chi phí, đánh giá dở dang', nodes: ['costing/period-end', 'costing/run'] },

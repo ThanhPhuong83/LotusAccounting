@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Paperclip, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, Undo2 } from 'lucide-react';
+import { CheckCircle2, FileWarning, Paperclip, Pencil, Plus, RefreshCw, RotateCcw, Save, Trash2, Undo2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput } from '../../components/inputs';
 import { confirmDialog, Dialog, toast } from '../../components/ui';
@@ -8,12 +8,15 @@ import { del, errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
+import { drillTo } from '../../lib/drill';
 import { openVoucher } from '../cash/CashScreens';
+import { ReworkSetupFields, reworkBody, type ReworkSetup } from '../costing/QualityParts';
 
 // ================================================================ Kiểm tra chất lượng khi nhập (158)
 
 const SOURCE: Record<string, string> = { MH: 'Hoá đơn mua', NK: 'Nhập kho từ NCC', SX: 'Thành phẩm sản xuất', TL: 'Hàng bán trả lại' };
-const KIND: Record<string, string> = { return: 'Trả lại NCC', concession: 'Nhận có điều kiện', scrap: 'Xuất huỷ', transfer: 'Chuyển kho hàng lỗi' };
+const KIND: Record<string, string> = { return: 'Trả lại NCC', concession: 'Nhận có điều kiện', rework: 'Đưa vào lệnh làm lại', scrap: 'Xuất huỷ', transfer: 'Chuyển kho hàng lỗi' };
+const USAGE: Record<string, string> = { receipt: 'Nhập kho', operation: 'Tại công đoạn', delivery: 'Trước khi giao' };
 const qty = (v: number | null | undefined) => (v == null ? '' : Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 3 }));
 
 type InspRow = {
@@ -123,7 +126,7 @@ type Detail = {
   line_serials: { id: number; serial_no: string; rejected: boolean }[];
   dispositions: { id: number; kind: string; disp_date: string; quantity: number; from_warehouse_code: string; from_bin_code: string | null; to_warehouse_code: string | null;
     to_bin_code: string | null; account: string | null; amount: number; vat_rate: number | null; voucher_id: number | null; voucher_type: string | null;
-    voucher_no: string | null; reason: string | null; created_by: string | null; serials: string | null }[];
+    voucher_no: string | null; reason: string | null; created_by: string | null; serials: string | null; production_order_id: number | null; production_order_code: string | null }[];
   locations: { warehouse_id: number; warehouse_code: string; bin_id: number | null; bin_code: string | null; quantity: number; serials: { id: number; serial_no: string }[] }[];
   kinds: { kind: string; name: string }[];
   discount_allowed: boolean;
@@ -131,7 +134,7 @@ type Detail = {
   attachments: number;
 };
 
-type ResultEdit = { seq: number; measured: number | null; passed: boolean | null; note: string };
+export type ResultEdit = { seq: number; measured: number | null; passed: boolean | null; note: string };
 
 function limitText(r: { min_value: number | null; max_value: number | null; unit: string | null }) {
   const u = r.unit ? ` ${r.unit}` : '';
@@ -141,11 +144,45 @@ function limitText(r: { min_value: number | null; max_value: number | null; unit
   return '';
 }
 
-function passOf(r: Detail['results'][number], e: ResultEdit | undefined): boolean | null {
+export type QcResult = Detail['results'][number];
+export function passOf(r: QcResult, e: ResultEdit | undefined): boolean | null {
   if (r.kind === 'check') return e ? e.passed : r.passed;
   const v = e ? e.measured : r.measured;
   if (v == null) return null;
   return (r.min_value == null || v >= Number(r.min_value)) && (r.max_value == null || v <= Number(r.max_value));
+}
+
+/** Bảng chỉ tiêu kiểm: ghi giá trị đo hoặc chọn đạt; dùng chung với phiếu kiểm công đoạn, giao hàng (272). */
+export function ResultsTable({ rows, edits, setEdits, readOnly: ro }: { rows: QcResult[]; edits: Record<number, ResultEdit>; setEdits: (e: Record<number, ResultEdit>) => void; readOnly: boolean }) {
+  return (
+    <table className="plain-table" data-testid="qc-results">
+      <thead><tr><th>#</th><th>Chỉ tiêu</th><th>Phương pháp</th><th>Yêu cầu</th><th className="r">Giá trị đo</th><th>Kết quả</th><th>Ghi chú</th></tr></thead>
+      <tbody>
+        {rows.map((r) => {
+          const e = edits[r.seq];
+          const p = passOf(r, e);
+          return (
+            <tr key={r.seq}>
+              <td>{r.seq}</td>
+              <td>{r.name}</td>
+              <td className="small muted">{r.method ?? ''}</td>
+              <td>{r.kind === 'measure' ? limitText(r) : 'Đạt / không đạt'}</td>
+              <td className="r" style={{ width: 120 }}>{r.kind === 'measure'
+                ? <MoneyInput value={e?.measured ?? null} decimals={6} disabled={ro} onChange={(v) => setEdits({ ...edits, [r.seq]: { ...e, measured: v } })} />
+                : ''}</td>
+              <td style={{ width: 150 }}>{r.kind === 'check'
+                ? <select className="inp" value={e?.passed == null ? '' : e.passed ? '1' : '0'} disabled={ro}
+                    onChange={(x) => setEdits({ ...edits, [r.seq]: { ...e, passed: x.target.value === '' ? null : x.target.value === '1' } })}>
+                    <option value="">— chưa ghi —</option><option value="1">Đạt</option><option value="0">Không đạt</option>
+                  </select>
+                : p == null ? <span className="muted">—</span> : p ? <span className="badge badge-ok">Đạt</span> : <span className="badge badge-err">Không đạt</span>}</td>
+              <td><input className="inp" value={e?.note ?? ''} disabled={ro} maxLength={500} onChange={(x) => setEdits({ ...edits, [r.seq]: { ...e, note: x.target.value } })} /></td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
 }
 
 function InspectionDialog({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
@@ -219,6 +256,7 @@ function InspectionDialog({ id, onClose, onChanged }: { id: number; onClose: () 
           <span className="grow" />
           {pending && canEdit && <button className="btn" disabled={busy} data-testid="qc-save" onClick={() => void saveResults()}><Save size={14} /> Lưu kết quả</button>}
           {!pending && canApprove && d && d.dispositions.length === 0 && <button className="btn" onClick={undecide}><Undo2 size={14} /> Huỷ kết luận</button>}
+          {!pending && canEdit && Number(i.rejected_qty ?? 0) > 0 && <button className="btn" onClick={() => drillTo('inventory/ncr', { prefill: { inspectionId: id } })}><FileWarning size={14} /> Lập phiếu không phù hợp</button>}
           {!pending && canApprove && openQty > 0 && <button className="btn btn-primary" data-testid="qc-dispose" onClick={() => setDisp(true)}>Xử lý hàng không đạt</button>}
           <button className="btn" onClick={onClose}>Đóng cửa sổ</button>
         </>
@@ -247,34 +285,7 @@ function InspectionDialog({ id, onClose, onChanged }: { id: number; onClose: () 
             <label className="fld span3"><span>Nhận xét</span><input className="inp" value={head.result_note} maxLength={1000} disabled={!pending || !canEdit} onChange={(e) => setHead({ ...head, result_note: e.target.value })} /></label>
           </div>
           {d.results.length > 0 && (
-            <table className="plain-table" data-testid="qc-results">
-              <thead><tr><th>#</th><th>Chỉ tiêu</th><th>Phương pháp</th><th>Yêu cầu</th><th className="r">Giá trị đo</th><th>Kết quả</th><th>Ghi chú</th></tr></thead>
-              <tbody>
-                {d.results.map((r) => {
-                  const e = edits[r.seq];
-                  const p = passOf(r, e);
-                  const ro = !pending || !canEdit;
-                  return (
-                    <tr key={r.seq}>
-                      <td>{r.seq}</td>
-                      <td>{r.name}</td>
-                      <td className="small muted">{r.method ?? ''}</td>
-                      <td>{r.kind === 'measure' ? limitText(r) : 'Đạt / không đạt'}</td>
-                      <td className="r" style={{ width: 120 }}>{r.kind === 'measure'
-                        ? <MoneyInput value={e?.measured ?? null} decimals={6} disabled={ro} onChange={(v) => setEdits({ ...edits, [r.seq]: { ...e, measured: v } })} />
-                        : ''}</td>
-                      <td style={{ width: 150 }}>{r.kind === 'check'
-                        ? <select className="inp" value={e?.passed == null ? '' : e.passed ? '1' : '0'} disabled={ro}
-                            onChange={(x) => setEdits({ ...edits, [r.seq]: { ...e, passed: x.target.value === '' ? null : x.target.value === '1' } })}>
-                            <option value="">— chưa ghi —</option><option value="1">Đạt</option><option value="0">Không đạt</option>
-                          </select>
-                        : p == null ? <span className="muted">—</span> : p ? <span className="badge badge-ok">Đạt</span> : <span className="badge badge-err">Không đạt</span>}</td>
-                      <td><input className="inp" value={e?.note ?? ''} disabled={ro} maxLength={500} onChange={(x) => setEdits({ ...edits, [r.seq]: { ...e, note: x.target.value } })} /></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <ResultsTable rows={d.results} edits={edits} setEdits={setEdits} readOnly={!pending || !canEdit} />
           )}
           {failed > 0 && pending && <div className="check-strip warn" style={{ marginTop: 6 }}>{failed} chỉ tiêu không đạt — kết luận số không đạt và lý do (hoặc nhận đạt nếu đơn vị chấp nhận sai lệch).</div>}
 
@@ -329,7 +340,8 @@ function InspectionDialog({ id, onClose, onChanged }: { id: number; onClose: () 
                         <td>{x.from_warehouse_code}{x.from_bin_code ? ` / ${x.from_bin_code}` : ''}</td>
                         <td>{x.to_warehouse_code ? `${x.to_warehouse_code}${x.to_bin_code ? ` / ${x.to_bin_code}` : ''}` : x.account ? `Nợ ${x.account}` : ''}</td>
                         <td className="r">{Number(x.amount) ? `${fmtMoney(x.amount)} (${Number(x.vat_rate)}%)` : ''}</td>
-                        <td>{x.voucher_id ? <button type="button" className="link-btn" onClick={() => openVoucher(x.voucher_type, x.voucher_id)}>{x.voucher_type} {x.voucher_no}</button> : <span className="muted">—</span>}</td>
+                        <td>{x.voucher_id ? <button type="button" className="link-btn" onClick={() => openVoucher(x.voucher_type, x.voucher_id)}>{x.voucher_type} {x.voucher_no}</button> : <span className="muted">—</span>}
+                          {x.production_order_id && <div className="small">lệnh <button type="button" className="link-btn" onClick={() => drillTo('costing/production-orders', { open: x.production_order_id })}>{x.production_order_code}</button></div>}</td>
                         <td className="small">{x.reason ?? ''}</td>
                         <td>{canApprove && <button className="btn btn-sm" title="Huỷ xử lý" onClick={() => undispose(x.id)}><RotateCcw size={13} /></button>}</td>
                       </tr>
@@ -365,6 +377,7 @@ function DisposeDialog({ d, onClose, onDone }: { d: Detail; onClose: () => void;
     account: null as string | null, amount: null as number | null, vat_rate: 10 as number | null, inv_series: '', inv_no: '', inv_date: null as string | null,
     reason: '', serials: [] as number[],
   });
+  const [setup, setSetup] = useState<ReworkSetup>({ seqs: [], materials: [] });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
@@ -378,7 +391,7 @@ function DisposeDialog({ d, onClose, onDone }: { d: Detail; onClose: () => void;
       const r = await post<{ voucher: string | null }>(`/qc/inspections/${i.id}/dispositions`, {
         kind, date: f.date, quantity: f.quantity ?? 0, from_warehouse_id: l.warehouse_id, from_bin_id: l.bin_id,
         to_warehouse_id: kind === 'transfer' ? f.to_wh : null, to_bin_id: kind === 'transfer' ? f.to_bin : null,
-        account: kind === 'scrap' ? f.account : null, amount: kind === 'concession' ? f.amount ?? 0 : null,
+        account: kind === 'scrap' || kind === 'rework' ? f.account : null, rework: kind === 'rework' ? reworkBody(setup) : null, amount: kind === 'concession' ? f.amount ?? 0 : null,
         vat_rate: kind === 'concession' && (f.amount ?? 0) > 0 ? f.vat_rate : null,
         invoice_series: f.inv_series || null, invoice_no: f.inv_no || null, invoice_date: f.inv_date, reason: f.reason || null,
         serials: i.track_serial ? f.serials : null,
@@ -403,7 +416,7 @@ function DisposeDialog({ d, onClose, onDone }: { d: Detail; onClose: () => void;
           </select></label>
         <label className="fld"><span>Ngày xử lý</span><DateInput value={f.date} onChange={(v) => set({ date: v })} /></label>
         <label className="fld"><span>Số lượng</span><MoneyInput value={f.quantity} decimals={3} onChange={(v) => set({ quantity: v })} /></label>
-        {kind === 'scrap' && <label className="fld span2"><span>TK ghi Nợ (chi phí / thiệt hại)<i className="req">*</i></span>
+        {(kind === 'scrap' || kind === 'rework') && <label className="fld span2"><span>{kind === 'rework' ? 'TK chi phí ghi Nợ (thường là 621)' : 'TK ghi Nợ (chi phí / thiệt hại)'}<i className="req">*</i></span>
           <Combo id="qc-account" value={f.account} options={accOpts} dropdownWidth={380} onChange={(v) => set({ account: v })} /></label>}
         {kind === 'transfer' && <>
           <label className="fld"><span>Kho hàng lỗi đến<i className="req">*</i></span>
@@ -433,11 +446,13 @@ function DisposeDialog({ d, onClose, onDone }: { d: Detail; onClose: () => void;
           </div>
         </div>
       )}
+      {kind === 'rework' && <ReworkSetupFields itemId={i.item_id} orderId={null} value={setup} onChange={setSetup} />}
       <div className="muted small" style={{ marginTop: 10 }}>
         {kind === 'return' && (i.voucher_type === 'MH'
           ? 'Lập phiếu trả lại hàng mua (TM) theo dòng hoá đơn mua: đơn giá, chiết khấu, thuế suất như hoá đơn — Nợ 331 / Có TK kho, giảm thuế đầu vào.'
           : 'Lập phiếu trả lại hàng mua (TM) theo đơn giá phiếu nhập, không thuế, TK đối ứng như phiếu nhập.')}
         {kind === 'concession' && 'Giải phóng số lượng này để dùng / bán. Có giảm giá: lập chứng từ giảm giá hàng mua (CP) — giảm hết giá trị kho (hàng còn khoá tới ngày xử lý), giảm thuế đầu vào.'}
+        {kind === 'rework' && 'Lập lệnh làm lại và phiếu xuất hàng lỗi vào lệnh, đã ghi sổ. Làm xong báo hoàn thành ở lệnh đó.'}
         {kind === 'scrap' && 'Lập phiếu xuất kho (XK) đã ghi sổ: Nợ TK chọn / Có TK kho theo giá xuất.'}
         {kind === 'transfer' && 'Lập phiếu chuyển kho (CK) sang kho hàng lỗi — hàng vẫn khoá ở kho đến, xử lý tiếp từ đó.'}
         {' '}Chứng từ lập ra chỉ huỷ bằng "Huỷ xử lý".
@@ -450,7 +465,7 @@ function DisposeDialog({ d, onClose, onDone }: { d: Detail; onClose: () => void;
 
 type PlanRow = {
   id: number; code: string; name: string; item_id: number | null; item_code: string | null; item_name: string | null; group_id: number | null;
-  group_code: string | null; group_name: string | null; sampling: string | null; note: string | null; is_active: boolean; criteria_count: number; used_count: number;
+  group_code: string | null; group_name: string | null; sampling: string | null; note: string | null; is_active: boolean; usage: string; criteria_count: number; used_count: number;
 };
 type CritForm = { name: string; kind: 'check' | 'measure'; unit: string; min_value: number | null; max_value: number | null; method: string };
 
@@ -469,6 +484,7 @@ function PlanList() {
     { key: 'scope', title: 'Áp cho', width: 240, value: (r) => (r.item_code ? `Mặt hàng ${r.item_code} ${r.item_name}` : `Nhóm ${r.group_code} ${r.group_name}`) },
     { key: 'criteria_count', title: 'Số chỉ tiêu', type: 'number', width: 84 },
     { key: 'sampling', title: 'Lấy mẫu', width: 200 },
+    { key: 'usage', title: 'Dùng khi', width: 130, value: (r) => USAGE[r.usage] },
     { key: 'is_active', title: 'Đang dùng', width: 84, align: 'center', value: (r) => (r.is_active ? 'Có' : 'Ngừng') },
     { key: 'used_count', title: 'Phiếu đã dùng', type: 'number', width: 96 },
   ], []);
@@ -493,18 +509,18 @@ function PlanList() {
 function PlanEditor({ id, onClose, onSaved }: { id: number | null; onClose: () => void; onSaved: () => void }) {
   const items = useCatalog('items');
   const groups = useCatalog('item-groups');
-  const [f, setF] = useState({ code: '', name: '', scope: 'item' as 'item' | 'group', item_id: null as number | null, group_id: null as number | null,
-    sampling: '', note: '', is_active: true });
+  const [f, setF] = useState({ code: '', name: '', scope: 'item' as 'item' | 'group' | 'any', item_id: null as number | null, group_id: null as number | null,
+    sampling: '', note: '', is_active: true, usage: 'receipt' });
   const [crit, setCrit] = useState<CritForm[]>([{ name: '', kind: 'check', unit: '', min_value: null, max_value: null, method: '' }]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const canEdit = can('qc.edit');
   useEffect(() => {
     if (id == null) return;
-    get<{ plan: { code: string; name: string; item_id: number | null; group_id: number | null; sampling: string | null; note: string | null; is_active: boolean };
+    get<{ plan: { code: string; name: string; item_id: number | null; group_id: number | null; sampling: string | null; note: string | null; is_active: boolean; usage: string };
       criteria: { name: string; kind: 'check' | 'measure'; unit: string | null; min_value: number | null; max_value: number | null; method: string | null }[] }>(`/qc/plans/${id}`)
       .then((r) => {
-        setF({ code: r.plan.code, name: r.plan.name, scope: r.plan.item_id ? 'item' : 'group', item_id: r.plan.item_id, group_id: r.plan.group_id,
+        setF({ code: r.plan.code, name: r.plan.name, scope: r.plan.item_id ? 'item' : r.plan.group_id ? 'group' : 'any', usage: r.plan.usage, item_id: r.plan.item_id, group_id: r.plan.group_id,
           sampling: r.plan.sampling ?? '', note: r.plan.note ?? '', is_active: r.plan.is_active });
         setCrit(r.criteria.map((c) => ({ name: c.name, kind: c.kind, unit: c.unit ?? '', min_value: c.min_value == null ? null : Number(c.min_value),
           max_value: c.max_value == null ? null : Number(c.max_value), method: c.method ?? '' })));
@@ -518,7 +534,7 @@ function PlanEditor({ id, onClose, onSaved }: { id: number | null; onClose: () =
     setBusy(true); setErr('');
     try {
       const body = { code: f.code, name: f.name, item_id: f.scope === 'item' ? f.item_id : null, group_id: f.scope === 'group' ? f.group_id : null,
-        sampling: f.sampling || null, note: f.note || null, is_active: f.is_active,
+        sampling: f.sampling || null, note: f.note || null, is_active: f.is_active, usage: f.usage,
         criteria: crit.map((c) => ({ name: c.name, kind: c.kind, unit: c.kind === 'measure' ? c.unit || null : null,
           min_value: c.kind === 'measure' ? c.min_value : null, max_value: c.kind === 'measure' ? c.max_value : null, method: c.method || null })) };
       if (id == null) await post('/qc/plans', body); else await put(`/qc/plans/${id}`, body);
@@ -542,11 +558,15 @@ function PlanEditor({ id, onClose, onSaved }: { id: number | null; onClose: () =
       <div className="form-grid">
         <label className="fld"><span>Mã<i className="req">*</i></span><input className="inp" value={f.code} maxLength={30} onChange={(e) => set({ code: e.target.value })} /></label>
         <label className="fld span2"><span>Tên<i className="req">*</i></span><input className="inp" value={f.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} /></label>
-        <label className="fld"><span>Áp cho</span>
-          <select className="inp" value={f.scope} onChange={(e) => set({ scope: e.target.value as 'item' | 'group' })}>
-            <option value="item">Một mặt hàng</option><option value="group">Một nhóm hàng</option>
+        <label className="fld"><span>Dùng khi</span>
+          <select className="inp" value={f.usage} data-testid="qc-plan-usage" onChange={(e) => set({ usage: e.target.value, scope: e.target.value !== 'operation' && f.scope === 'any' ? 'item' : f.scope })}>
+            {Object.entries(USAGE).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
           </select></label>
-        {f.scope === 'item'
+        <label className="fld"><span>Áp cho</span>
+          <select className="inp" value={f.scope} onChange={(e) => set({ scope: e.target.value as 'item' | 'group' | 'any' })}>
+            <option value="item">Một mặt hàng</option><option value="group">Một nhóm hàng</option>{f.usage === 'operation' && <option value="any">Mọi mặt hàng</option>}
+          </select></label>
+        {f.scope === 'any' ? null : f.scope === 'item'
           ? <label className="fld span2"><span>Mặt hàng<i className="req">*</i></span><Combo id="qc-plan-item" value={f.item_id ? String(f.item_id) : null} options={itemOpts} dropdownWidth={380} onChange={(v) => set({ item_id: v ? Number(v) : null })} /></label>
           : <label className="fld span2"><span>Nhóm hàng<i className="req">*</i></span><Combo id="qc-plan-group" value={f.group_id ? String(f.group_id) : null} options={groupOpts} dropdownWidth={380} onChange={(v) => set({ group_id: v ? Number(v) : null })} /></label>}
         <label className="fld span2"><span>Cách lấy mẫu</span><input className="inp" value={f.sampling} maxLength={500} placeholder="VD: 5 mẫu / lô, TCVN…" onChange={(e) => set({ sampling: e.target.value })} /></label>

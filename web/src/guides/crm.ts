@@ -124,7 +124,8 @@ Tiếp nhận và xử lý yêu cầu, khiếu nại, bảo hành, đổi trả 
 - Hạn của phiếu cố định khi tiếp nhận; sửa chính sách SLA chỉ áp dụng cho phiếu mới.
 
 # Liên quan
-- [[crm/customer360]], [[crm/care-rules]] (tạo việc chăm sóc sau khi giải quyết phiếu).`;
+- [[crm/customer360]], [[crm/care-rules]] (tạo việc chăm sóc sau khi giải quyết phiếu).
+- Khiếu nại về lỗi sản phẩm: mở phiếu, bấm Lập phiếu không phù hợp để ghi nguyên nhân, việc khắc phục ở [[inventory/ncr]].`;
 
 g['crm/customer360'] = `# Màn này dùng để làm gì
 Xem toàn bộ quan hệ với một khách trên một trang: doanh số, công nợ, cơ hội, phiếu yêu cầu, chăm sóc và dòng thời gian mọi sự kiện — để chuẩn bị trước khi gặp hoặc gọi khách.

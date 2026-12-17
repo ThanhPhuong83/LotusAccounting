@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, CheckCircle2, ClipboardCheck, GitBranch, ListOrdered, PackageMinus, PackagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, XCircle } from 'lucide-react';
+import { FileWarning, Hammer, CalendarClock, CheckCircle2, ClipboardCheck, GitBranch, ListOrdered, PackageMinus, PackagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, XCircle } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -7,6 +7,7 @@ import { del, errorText, get, post, put } from '../../lib/api';
 import { useBinStock } from '../../lib/binStock';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
+import { ReworkOrderDialog, ReworkReportDialog } from './QualityParts';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can, moduleOn } from '../../lib/session';
 import { PeggingDialog } from './MrpAdvice';
@@ -22,7 +23,7 @@ type Status = 'open' | 'done' | 'cancelled';
 const STATUS: Record<Status, string> = { open: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
 type OrderRow = {
   id: number; code: string; order_date: string; due_date: string | null; job_id: number | null; job_code: string | null; job_name: string | null;
-  warehouse_id: number | null; finished_warehouse_id: number | null; status: Status; description: string | null; priority: number; plant_id: number | null; plant_code: string | null; toll_order_id: number | null; toll_order_no: string | null; products: string;
+  warehouse_id: number | null; finished_warehouse_id: number | null; status: Status; description: string | null; priority: number; plant_id: number | null; plant_code: string | null; toll_order_id: number | null; toll_order_no: string | null; is_rework: boolean; rework_of_id: number | null; rework_of_code: string | null; products: string;
   planned: number; completed: number; percent: number; overdue: boolean; voucher_count: number;
 };
 type Line = { id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; note: string | null;
@@ -70,13 +71,16 @@ export function ProductionOrderScreen() {
   const [selComp, setSelComp] = useState<Completion | null>(null);
   const [selOp, setSelOp] = useState<Op | null>(null);
   const [selRep, setSelRep] = useState<OpReport | null>(null);
-  const [opDlg, setOpDlg] = useState<'report' | 'dates' | 'edit' | null>(null);
+  const [opDlg, setOpDlg] = useState<'report' | 'rework' | 'dates' | 'edit' | null>(null);
+  const [redo, setRedo] = useState(false);
   const canEdit = can('voucher.edit');
   const opCols = useOpColumns(false);
   const repCols = useMemo<Column<OpReport>[]>(() => [
     { key: 'report_date', title: 'Ngày', type: 'date', width: 90 }, { key: 'item_code', title: 'Thành phẩm', width: 90 },
     { key: 'seq', title: 'CĐ', type: 'number', width: 46 }, { key: 'operation_name', title: 'Công đoạn', width: 160 }, { key: 'work_center_code', title: 'Trung tâm', width: 90 },
-    { key: 'good_qty', title: 'Đạt', type: 'number', decimals: 3, width: 90, total: true }, { key: 'scrap_qty', title: 'Hỏng', type: 'number', decimals: 3, width: 80, total: true },
+    { key: 'good_qty', title: 'Đạt', type: 'number', decimals: 3, width: 90, total: true }, { key: 'scrap_qty', title: 'Hỏng', type: 'number', decimals: 3, width: 80, total: true }, { key: 'rework_qty', title: 'Cần làm lại', type: 'number', decimals: 3, width: 90, total: true },
+    { key: 'kind', title: 'Loại', width: 150, value: (r) => (r.qc_check_id ? `Kết luận kiểm ${r.check_no}` : r.is_rework ? 'Làm lại' : r.check_no ? `${r.check_status === 'done' ? 'Đã kiểm' : 'Chờ kiểm'} ${r.check_no}` : '') },
+    { key: 'defects', title: 'Lý do', width: 200 }, { key: 'asset_code', title: 'Máy', width: 80 },
     { key: 'machine_hours', title: 'Giờ máy', type: 'number', decimals: 3, width: 86, total: true },
     { key: 'labor_hours', title: 'Giờ công', type: 'number', decimals: 3, width: 86, total: true },
     { key: 'worker', title: 'Tổ / người làm', width: 140 }, { key: 'completion_id', title: 'Hoàn thành', width: 140,
@@ -119,6 +123,7 @@ export function ProductionOrderScreen() {
     ...(multi.enabled ? [{ key: 'plant_code', title: 'Nhà máy', width: 80 } as Column<OrderRow>] : []),
     { key: 'products', title: 'Thành phẩm', width: 260 },
     ...(rows.some((r) => r.toll_order_no) ? [{ key: 'toll_order_no', title: 'Đơn gia công', width: 110, render: (r) => r.toll_order_id && <button className="link-btn" onClick={() => drillTo('costing/toll-orders', { open: r.toll_order_id })}>{r.toll_order_no}</button> } as Column<OrderRow>] : []),
+    ...(rows.some((r) => r.is_rework) ? [{ key: 'rework_of_code', title: 'Làm lại của', width: 110, value: (r) => (r.is_rework ? r.rework_of_code ?? 'Không rõ lệnh' : '') } as Column<OrderRow>] : []),
     { key: 'job_code', title: 'Vụ việc (đối tượng tính giá)', width: 150, value: (r) => (r.job_code ? `${r.job_code} - ${r.job_name ?? ''}` : '') },
     { key: 'percent', title: '% hoàn thành', width: 96, align: 'right', value: (r) => `${r.percent.toLocaleString('vi-VN')}%` },
     { key: 'voucher_count', title: 'Phiếu kho', type: 'number', width: 76 },
@@ -283,6 +288,7 @@ export function ProductionOrderScreen() {
             <button className="btn" disabled={!canEdit} onClick={() => setOrderStatus('cancelled')}><XCircle size={14} /> Huỷ lệnh</button>
           </>
           : <button className="btn" disabled={!canEdit || !sel} onClick={() => setOrderStatus('open')}><RotateCcw size={14} /> Mở lại</button>}
+        <button className="btn" disabled={!canEdit || !detail || detail.status === 'cancelled' || !!detail.toll_order_id || detail.completions.length === 0} onClick={() => setRedo(true)} data-testid="po-redo" title="Lập lệnh làm lại cho hàng đã hoàn thành mà phát hiện lỗi"><Hammer size={14} /> Lệnh làm lại</button>
         {moduleOn('planning') && <button className="btn" disabled={sel?.status !== 'open'} onClick={() => sel && setPeg({ doc: sel.id, title: sel.code })} data-testid="po-peg" title="Lệnh này làm cho đơn bán nào, vật tư lấy từ đâu"><GitBranch size={14} /> Phục vụ ai</button>}
         <button className="btn" onClick={() => void refresh()} title="Tải lại"><RefreshCw size={14} /></button>
       </div>
@@ -303,6 +309,7 @@ export function ProductionOrderScreen() {
           {tab === 'operations' && detail?.status === 'open' && (
             <span style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
               <button className="btn btn-sm" disabled={!canEdit || !selOp || selOp.closed} onClick={() => setOpDlg('report')} data-testid="po-op-report"><ClipboardCheck size={13} /> Báo cáo</button>
+              <button className="btn btn-sm" disabled={!canEdit || !selOp || selOp.closed || Number(selOp.pending_rework) <= 0} onClick={() => setOpDlg('rework')} data-testid="po-op-rework"><Hammer size={13} /> Báo cáo làm lại</button>
               <button className="btn btn-sm" disabled={!canEdit || !selOp} onClick={() => setOpDlg('dates')}><CalendarClock size={13} /> Dời ngày</button>
               <button className="btn btn-sm" disabled={!canEdit || !selOp} onClick={() => selOp && void closeOp(selOp, () => void refresh())}>
                 {selOp?.closed ? 'Mở lại công đoạn' : 'Kết thúc công đoạn'}</button>
@@ -310,11 +317,12 @@ export function ProductionOrderScreen() {
               <button className="btn btn-sm" disabled={!canEdit || !detail.operations.length} onClick={() => void reschedule()}><RefreshCw size={13} /> Lập lại lịch</button>
             </span>
           )}
-          {tab === 'opreports' && (
-            <button className="btn btn-sm" style={{ marginLeft: 'auto' }} disabled={!canEdit || !selRep} onClick={() => selRep && void removeReport(selRep)}>
+          {tab === 'opreports' && (<>
+            {moduleOn('quality') && <button className="btn btn-sm" style={{ marginLeft: 'auto' }} disabled={!can('qc.edit') || !selRep || Number(selRep.scrap_qty) + Number(selRep.rework_qty) <= 0} onClick={() => selRep && drillTo('inventory/ncr', { prefill: { reportId: selRep.id } })}><FileWarning size={13} /> Lập phiếu không phù hợp</button>}
+            <button className="btn btn-sm" style={moduleOn('quality') ? undefined : { marginLeft: 'auto' }} disabled={!canEdit || !selRep || !!selRep.parent_id || !!selRep.qc_check_id} onClick={() => selRep && void removeReport(selRep)}>
               <Trash2 size={13} /> Xoá báo cáo đã chọn
             </button>
-          )}
+          </>)}
           {tab === 'completions' && (
             <button className="btn btn-sm" style={{ marginLeft: 'auto' }} disabled={!canEdit || !selComp} onClick={() => selComp && void removeCompletion(selComp)}>
               <Trash2 size={13} /> Xoá lần báo đã chọn
@@ -342,6 +350,8 @@ export function ProductionOrderScreen() {
       {editing && <OrderDialog row={editing === 'new' ? null : editing} prefill={editing === 'new' ? prefill : null} onClose={() => setEditing(null)}
         onDone={async (id) => { setEditing(null); await load(); setSel((s) => (s?.id === id ? { ...s } : s)); if (sel?.id === id) await loadDetail(id); }} />}
       {opDlg === 'report' && selOp && <ReportDialog op={selOp} onClose={() => setOpDlg(null)} onDone={async () => { setOpDlg(null); await refresh(); }} />}
+      {opDlg === 'rework' && selOp && <ReworkReportDialog op={selOp} onClose={() => setOpDlg(null)} onDone={async () => { setOpDlg(null); await refresh(); }} />}
+      {redo && detail && <ReworkOrderDialog orderId={detail.id} orderCode={detail.code} items={detail.lines} onClose={() => setRedo(false)} onDone={(id) => { setRedo(false); openId.current = id; if (status === '') void load(); else setStatus(''); }} />}
       {opDlg === 'dates' && selOp && <DatesDialog op={selOp} onClose={() => setOpDlg(null)} onDone={async () => { setOpDlg(null); await refresh(); }} />}
       {issuing && detail && <IssueDialog code={detail.code} plan={issuing} onClose={() => setIssuing(null)} onDone={(rows) => void issueMaterials(rows)} />}
       {opDlg === 'edit' && detail && <OrderOpsDialog orderId={detail.id} code={detail.code} lines={detail.lines} ops={detail.operations} onClose={() => setOpDlg(null)}

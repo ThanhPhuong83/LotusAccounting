@@ -76,6 +76,7 @@ public static class CatalogEndpoints
             new("is_customer", "Khách hàng", FieldType.Bool),
             new("is_supplier", "Nhà cung cấp", FieldType.Bool),
             new("is_employee", "Nhân viên", FieldType.Bool),
+            new("qc_delivery", "Kiểm trước khi giao", FieldType.Bool),
             new("group_id", "Nhóm đối tượng", FieldType.Int),
             new("bank_account_no", "Số tài khoản", MaxLength: 40),
             new("bank_name", "Ngân hàng", MaxLength: 200),
@@ -86,7 +87,7 @@ public static class CatalogEndpoints
         ],
         """
         select p.id, p.code, p.name, p.tax_code, p.id_card_no, p.address, p.phone, p.email, p.contact_person, p.is_customer, p.is_supplier, p.is_employee,
-               p.group_id, g.code as group_code, g.name as group_name, p.bank_account_no, p.bank_name, p.payment_terms_days, p.credit_limit, p.note, p.is_active,
+               p.group_id, g.code as group_code, g.name as group_name, p.bank_account_no, p.bank_name, p.payment_terms_days, p.credit_limit, p.note, p.is_active, p.qc_delivery,
                (select count(*) from attachments f where f.partner_id = p.id)::int as file_count
         from partners p left join partner_groups g on g.id = p.group_id where p.company_id = @company_id order by p.code
         """,
@@ -94,6 +95,7 @@ public static class CatalogEndpoints
         {
             if (v["is_customer"] is false && v["is_supplier"] is false && v["is_employee"] is false)
                 throw new ErpException("Chọn ít nhất một vai trò: khách hàng, nhà cung cấp hoặc nhân viên.");
+            if (v.GetValueOrDefault("qc_delivery") is null) v["qc_delivery"] = false;
             if (v.GetValueOrDefault("credit_limit") is decimal cl && cl < 0) throw new ErpException("Hạn mức nợ không được âm.");
             if (v.GetValueOrDefault("payment_terms_days") is int td && td < 0) throw new ErpException("Hạn thanh toán (ngày) không được âm.");
             if (v.GetValueOrDefault("group_id") is int gid && !await conn.ExecuteScalarAsync<bool>(

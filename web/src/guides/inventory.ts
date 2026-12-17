@@ -625,6 +625,7 @@ Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng c�
 - Theo dõi lô: mỗi lần nhập là một lô có số lô (trống thì tự sinh theo mẫu ở [[sys/settings]]); mọi lần xuất, chuyển kho phải chọn lô. Giá xuất vẫn theo cách tính đã chọn. Cần cho [[inventory/lot-trace]], [[inventory/recalls]].
 - Theo dõi số serial: nhập, xuất, chuyển, trả lại phải ghi đủ serial mới ghi sổ được. Tra ở [[inventory/serials]].
 - Kiểm tra chất lượng khi nhập: ghi sổ phiếu nhập sinh phiếu kiểm ở [[inventory/quality]]; hàng bị khoá đến khi kết luận.
+- Kiểm trước khi giao: hoá đơn kiêm xuất kho, phiếu giao có mặt hàng này phải kiểm đạt ở [[inventory/quality-checks]] mới ghi sổ được.
 - Tồn tối thiểu, Tồn tối đa: mức chung cả đơn vị, dùng cho [[purchase/reorder]].
 
 # Phần mềm tự kiểm tra
@@ -893,9 +894,80 @@ Kiểm tra chất lượng hàng nhập kho: ghi kết quả từng chỉ tiêu,
 ! Phiếu nhập có dòng đã kết luận thì không sửa, xoá, bỏ ghi sổ được — huỷ xử lý và huỷ kết luận trước.
 - Phiếu nhập còn chờ kiểm được sửa thì phiếu kiểm tự cập nhật theo; bỏ ghi sổ thì phiếu chờ kiểm bị bỏ.
 - Mặt hàng không có kế hoạch kiểm vẫn có phiếu kiểm, chỉ kết luận số lượng.
+- Kế hoạch kiểm có ô Dùng khi: nhập kho (màn này), tại công đoạn hoặc trước khi giao ([[inventory/quality-checks]]). Kế hoạch dùng tại công đoạn được để trống mặt hàng, áp cho mọi sản phẩm.
+- Thành phẩm không đạt sửa được: chọn cách xử lý Đưa vào lệnh làm lại, chọn công đoạn phải làm lại và TK chi phí (thường là 621). Phần mềm lập lệnh làm lại và phiếu xuất hàng lỗi vào lệnh. Huỷ xử lý thì lệnh làm lại chưa làm gì bị xoá theo.
+- Có hàng không đạt: bấm Lập phiếu không phù hợp để ghi nguyên nhân, việc khắc phục ở [[inventory/ncr]].
 
 # Liên quan
 - [[purchase/invoices]], [[inventory/receipts]], [[purchase/returns]], [[purchase/allowances]], [[inventory/transfers]].`;
+
+g['inventory/quality-checks'] = `# Màn này dùng để làm gì
+Kiểm hàng ở giữa quá trình sản xuất và trước khi giao cho khách. Phần mềm tự lập phiếu chờ kiểm; chưa kiểm đạt thì công đoạn sau chưa làm được, phiếu giao chưa ghi sổ được. Kiểm ở đây không khoá tồn kho. Kiểm hàng nhập kho vẫn làm ở [[inventory/quality]].
+
+# Trước khi bắt đầu
+- Kiểm tại công đoạn: ở [[costing/operations]], thẻ Quy trình công nghệ, chọn Phải kiểm cho công đoạn cần kiểm. Lệnh đã lập thì sửa ở nút Sửa công đoạn của [[costing/production-orders]].
+- Kiểm trước khi giao: đánh dấu Kiểm trước khi giao trên mặt hàng ở [[inventory/items]], hoặc Yêu cầu kiểm trước khi giao trên khách hàng ở [[sales/customers]].
+- Nên lập kế hoạch kiểm ở [[inventory/quality]], thẻ Kế hoạch kiểm, chọn Dùng khi Tại công đoạn hoặc Trước khi giao. Không có kế hoạch thì chỉ kết luận số lượng.
+- Quyền: ghi kết quả kiểm để ghi kết quả; kết luận kiểm tra để kết luận, huỷ kết luận.
+
+# Kiểm tại công đoạn
+1. Báo cáo công đoạn phải kiểm có số đạt: phiếu chờ kiểm hiện ở mục Chờ kiểm.
+2. Nhấp đúp phiếu. Ghi Cỡ mẫu, Người kiểm, kết quả từng chỉ tiêu, bấm Lưu kết quả.
+3. Ghi Hỏng, loại bỏ và Cần làm lại; số Đạt tự tính. Có phần không đạt thì ghi lý do hoặc chọn lý do hỏng.
+4. Bấm Kết luận. Công đoạn sau làm được đúng số đạt. Phần cần làm lại quay về công đoạn này, báo bằng nút Báo cáo làm lại ở [[costing/operations]].
+
+# Kiểm trước khi giao
+1. Lập hoá đơn kiêm xuất kho hoặc phiếu giao hàng, bấm Lưu nháp. Phần mềm lập phiếu chờ kiểm cho mặt hàng phải kiểm.
+2. Kiểm, kết luận số đạt, số không đạt kèm lý do.
+3. Đủ số đạt thì ghi sổ phiếu giao. Hàng không đạt đã sửa hoặc thay hàng khác: bấm Kiểm lại phần không đạt, kiểm phiếu mới. Hoặc sửa phiếu giao bớt số lượng.
+4. Đơn nhận gia công ở [[costing/toll-orders]]: sản phẩm làm xong tự vào phiếu chờ kiểm, chỉ giao được số đã kiểm đạt.
+
+# Phần mềm tự kiểm tra
+- Kiểm công đoạn: đạt + hỏng + làm lại phải bằng số đưa kiểm. Kiểm giao hàng: đạt + không đạt bằng số đưa kiểm.
+- Phải ghi đủ kết quả mọi chỉ tiêu mới kết luận được. Ngày kết luận không trước ngày đưa kiểm, không sau hôm nay.
+- Phiếu giao đã ghi sổ thì không huỷ kết luận được. Phiếu đã có phiếu kiểm lại thì huỷ phiếu kiểm lại trước.
+- Công đoạn cuối không đặt Phải kiểm được: thành phẩm kiểm khi nhập kho hoặc trước khi giao.
+
+# Lưu ý
+! Kết luận phần không đạt ở công đoạn tạo một dòng điều chỉnh trong báo cáo công đoạn của lệnh. Muốn bỏ thì huỷ kết luận, không xoá dòng đó.
+- Bấm Lập phiếu không phù hợp trên phiếu có hàng không đạt để ghi nguyên nhân, việc khắc phục ở [[inventory/ncr]].
+- Sửa số lượng phiếu giao còn nháp thì phiếu chờ kiểm đổi theo; xoá phiếu giao thì phiếu chờ kiểm mất theo.
+
+# Liên quan
+- [[costing/defects]], [[sales/invoices]], [[sales/deliveries]].`;
+
+g['inventory/ncr'] = `# Màn này dùng để làm gì
+Ghi một lỗi sản phẩm từ lúc phát hiện đến khi khắc phục xong: hàng lỗi xử lý thế nào, nguyên nhân là gì, ai làm việc gì, hạn bao giờ, đã kiểm lại thấy hết lỗi chưa. Dùng cho lỗi ở công đoạn, khi nhập kho, trước khi giao và khi khách khiếu nại. Cách làm theo yêu cầu của ISO 9001 về sản phẩm không phù hợp và hành động khắc phục.
+
+# Trước khi bắt đầu
+- Nên khai lý do hỏng ở [[costing/defects]], thẻ Lý do hỏng.
+- Quyền: ghi kết quả kiểm để lập, sửa phiếu và việc; kết luận kiểm tra để kiểm lại, đóng, huỷ, mở lại.
+
+# Lập phiếu
+1. Bấm Thêm phiếu, hoặc bấm Lập phiếu không phù hợp ở phiếu kiểm ([[inventory/quality]], [[inventory/quality-checks]]), báo cáo công đoạn của lệnh ([[costing/production-orders]]), phiếu khiếu nại ([[crm/cases]]). Phần mềm điền sẵn hàng, số lượng, lệnh, khách.
+2. Ghi Nội dung lỗi, Mức độ, Loại lỗi, Người phụ trách. Bấm Ảnh, tệp để đính kèm ảnh hàng lỗi.
+3. Chọn Xử lý hàng lỗi: làm lại, loại bỏ, chấp nhận có điều kiện, trả nhà cung cấp. Làm lại thì bấm Lập lệnh làm lại.
+4. Ghi Nguyên nhân sau khi tìm ra.
+
+# Khắc phục và đóng
+1. Bấm Thêm việc: Xử lý ngay, Khắc phục nguyên nhân hoặc Phòng ngừa; ghi người làm, hạn.
+2. Làm xong: mở việc, ghi Ngày xong và Kết quả.
+3. Mọi việc xong thì bấm Kiểm lại hiệu lực: ghi đã kiểm thế nào, chọn Có hiệu lực hoặc Chưa hiệu lực. Chưa hiệu lực thì thêm việc mới.
+4. Bấm Đóng phiếu. Lỗi đơn lẻ không cần giao việc: bấm Sửa, ghi Không cần khắc phục vì, rồi đóng.
+5. Bấm In để có phiếu giấy cho các bên ký.
+
+# Phần mềm tự kiểm tra
+- Đóng phiếu phải có cách xử lý hàng lỗi, nguyên nhân, và việc khắc phục đã kiểm lại có hiệu lực (hoặc lý do không cần khắc phục).
+- Việc đã xong phải có kết quả. Việc đã xong không xoá được. Phiếu đã có việc thì không xoá, chỉ huỷ.
+- Kiểm lại chỉ khi mọi việc đã xong; ngày kiểm lại không trước ngày xong việc cuối cùng.
+
+# Lưu ý
+- Việc quá hạn hiện chữ đỏ và nhắc ở Việc cần làm.
+- Phiếu đã đóng chỉ xem; sửa thì bấm Mở lại.
+- Phiếu lập từ khiếu nại tra lại được theo khiếu nại đó.
+
+# Liên quan
+- [[inventory/quality-checks]], [[costing/defects]], [[crm/cases]].`;
 
 g['inventory/recalls'] = `# Màn này dùng để làm gì
 Lập và theo dõi hồ sơ thu hồi sản phẩm theo lô. Hồ sơ chụp kết quả truy xuôi của lô lỗi: các lô liên quan (lô gốc, thành phẩm làm từ lô, hàng khách trả lại) và từng lần bán, giao hàng. Trong lúc hồ sơ mở, phần mềm có thể chặn các lô này và giúp theo dõi đã liên hệ, đã thu hồi của khách nào. Hồ sơ không tự sinh bút toán; hàng trả lại, xuất huỷ lập bằng chứng từ riêng.

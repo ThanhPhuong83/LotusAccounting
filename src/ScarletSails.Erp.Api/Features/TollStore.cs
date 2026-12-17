@@ -83,6 +83,7 @@ public static class TollStore
         if (out_.Code is not null) throw new ErpException($"{out_.Code}: đến ngày {out_.Date:dd'/'MM'/'yyyy} giao cho khách nhiều hơn số đã báo hoàn thành {-out_.Balance:0.###}.");
         if ((await LinesAsync(conn, tx, [orderId])).FirstOrDefault(l => l.ToInvoice < 0) is { } inv)
             throw new ErpException($"{inv.Code}: đã lập hoá đơn {inv.Invoiced:0.###}, số đã giao không được ít hơn. Xoá hoá đơn trước.", 409);
+        await QcCheckStore.SyncTollAsync(conn, tx, orderId);
     }
 
     /// <summary>Sau khi xoá lần báo hoàn thành của lệnh thuộc đơn gia công.</summary>
