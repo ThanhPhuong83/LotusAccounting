@@ -94,3 +94,6 @@
 .sf-state { font-size: 12px; font-weight: 600; }
 .sf-run { border-left-color: #16a34a; } .sf-pause { border-left-color: #ca8a04; } .sf-down { border-left-color: #dc2626; background: color-mix(in srgb, #dc2626 6%, var(--panel)); } .sf-idle { border-left-color: #9ca3af; }
 .sf-alert { color: #dc2626; }
+.chip-sm { display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; margin: 0 4px 2px 0; border-radius: 10px; background: var(--panel-soft); border: 1px solid var(--border); font-size: 12px; }
+.chip-sm .icon-btn { padding: 0 2px; }
+.sf-err { color: var(--err); }

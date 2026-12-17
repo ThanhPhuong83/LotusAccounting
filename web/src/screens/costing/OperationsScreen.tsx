@@ -596,7 +596,7 @@ function CenterDialog({ row, onClose, onDone }: { row: WorkCenter | null; onClos
 
 type RoutingRow = { plant_id: number | null; plant_code: string | null; item_id: number; item_code: string; item_name: string; unit: string; operations: number; setup_hours: number; run_hours: number; centers: string };
 type RoutingOp = { seq: number | null; name: string; work_center_id: number | null; setup_hours: number | null; run_hours: number | null; crew: number | null;
-  machines: number | null; move_days: number | null; note: string; alternatives: RoutingAlt[]; qc_required: boolean; qc_plan_id: number | null };
+  machines: number | null; move_days: number | null; note: string; alternatives: RoutingAlt[]; qc_required: boolean; qc_plan_id: number | null; pay_code: string | null; tool_ids: number[] };
 type RoutingAlt = { work_center_id: number | null; setup_hours: number | null; run_hours: number | null; crew: number | null; machines: number | null };
 
 function RoutingsTab() {
@@ -643,6 +643,9 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
   const wcOpts = useMemo<ComboOption[]>(() => centers.filter((c) => c.is_active && (!plantId || c.plant_id === plantId)).map((c) => ({ value: String(c.id), code: c.code, label: c.name })), [centers, plantId]);
   const [ops, setOps] = useState<RoutingOp[]>([]);
   const plans = useOpPlans();
+  const floor = moduleOn('shopfloor');
+  const [molds, setMolds] = useState<{ id: number; code: string; name: string }[]>([]);
+  useEffect(() => { if (floor) get<{ id: number; code: string; name: string }[]>('/shopfloor/tools').then(setMolds, () => undefined); }, [floor]);
   const [err, setErr] = useState('');
   const [qty, setQty] = useState<number | null>(100);
   const [due, setDue] = useState<string | null>(null);
@@ -652,14 +655,14 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
   const [stdFrom, setStdFrom] = useState<string | null>(isoToday());
   const canEdit = can('cat.edit');
   useEffect(() => {
-    get<(RoutingOp & { work_center_code: string })[]>(`/routings/${itemId}${at}`).then((r) => setOps(r.map((o) => ({ ...o, note: o.note ?? '' }))), (e) => setErr(errorText(e)));
+    get<(RoutingOp & { work_center_code: string })[]>(`/routings/${itemId}${at}`).then((r) => setOps(r.map((o) => ({ ...o, note: o.note ?? '', tool_ids: o.tool_ids ?? [] }))), (e) => setErr(errorText(e)));
   }, [itemId, at]);
   const set = (k: number, p: Partial<RoutingOp>) => setOps((rs) => rs.map((r, i) => (i === k ? { ...r, ...p } : r)));
   const setAlt = (k: number, n: number, p: Partial<RoutingAlt>) => set(k, { alternatives: ops[k].alternatives.map((a, i) => (i === n ? { ...a, ...p } : a)) });
   async function save() {
     try {
       await put(`/routings/${itemId}${at}`, { operations: ops.map((o) => ({ seq: o.seq ?? 0, name: o.name, work_center_id: o.work_center_id ?? 0, setup_hours: o.setup_hours ?? 0,
-        run_hours: o.run_hours ?? 0, crew: o.crew ?? 0, machines: o.machines ?? 1, move_days: o.move_days ?? 0, note: o.note || null, qc_required: o.qc_required, qc_plan_id: o.qc_plan_id,
+        run_hours: o.run_hours ?? 0, crew: o.crew ?? 0, machines: o.machines ?? 1, move_days: o.move_days ?? 0, note: o.note || null, qc_required: o.qc_required, qc_plan_id: o.qc_plan_id, pay_code: o.pay_code || null, tool_ids: o.tool_ids,
         alternatives: o.alternatives.map((a) => ({ work_center_id: a.work_center_id ?? 0, setup_hours: a.setup_hours ?? 0, run_hours: a.run_hours ?? 0, crew: a.crew ?? 0, machines: a.machines ?? 1 })) })) });
       toast(ops.length ? 'Đã lưu quy trình công nghệ.' : 'Đã xoá quy trình công nghệ.');
       onDone();
@@ -691,6 +694,7 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
       <table className="lines-table" data-testid="rt-ops">
         <thead><tr><th style={{ width: 60 }}>CĐ</th><th>Tên công đoạn</th><th style={{ width: 200 }}>Trung tâm</th><th style={{ width: 90 }}>Giờ chuẩn bị / lệnh</th>
           <th style={{ width: 100 }}>Giờ máy / sp</th><th style={{ width: 70 }}>Số người</th><th style={{ width: 70 }}>Số máy</th><th style={{ width: 70 }}>Ngày chuyển</th>{moduleOn('quality') && <th style={{ width: 130 }}>Phải kiểm</th>}
+          {floor && <th style={{ width: 100 }} title="Mã công đoạn tính lương sản phẩm, trùng mã ở phần mềm nhân sự">Mã CĐ lương</th>}{floor && <th style={{ width: 150 }} title="Trạm phải lắp một trong các khuôn này mới bắt đầu được">Khuôn</th>}
           <th style={{ width: 130 }}>Ghi chú</th><th style={{ width: 66 }} /></tr></thead>
         <tbody>
           {ops.map((o, k) => (<Fragment key={k}>
@@ -704,6 +708,10 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
               <td><MoneyInput value={o.machines} decimals={0} disabled={!canEdit} onChange={(v) => set(k, { machines: v })} /></td>
               <td><MoneyInput value={o.move_days} decimals={0} disabled={!canEdit} onChange={(v) => set(k, { move_days: v })} /></td>
               {moduleOn('quality') && <td data-testid={`rt-qc-${o.seq}`}><QcCell value={o.qc_required} planId={o.qc_plan_id} last={o.seq === lastSeq(ops)} plans={plans} disabled={!canEdit} onChange={(p) => set(k, p)} /></td>}
+              {floor && <td><input className="inp" value={o.pay_code ?? ''} maxLength={50} disabled={!canEdit} onChange={(e) => set(k, { pay_code: e.target.value })} data-testid={`rt-pay-${o.seq}`} /></td>}
+              {floor && <td data-testid={`rt-tools-${o.seq}`}>{o.tool_ids.map((t) => <span key={t} className="chip-sm">{molds.find((m) => m.id === t)?.code ?? t}{canEdit && <button className="icon-btn" title="Bỏ khuôn" onClick={() => set(k, { tool_ids: o.tool_ids.filter((x) => x !== t) })}>×</button>}</span>)}
+                {canEdit && molds.some((m) => !o.tool_ids.includes(m.id)) && <select className="inp" value="" aria-label="Thêm khuôn" onChange={(e) => e.target.value && set(k, { tool_ids: [...o.tool_ids, Number(e.target.value)] })}>
+                  <option value="">+ khuôn</option>{molds.filter((m) => !o.tool_ids.includes(m.id)).map((m) => <option key={m.id} value={m.id}>{m.code} {m.name}</option>)}</select>}</td>}
               <td><input className="inp" value={o.note} maxLength={500} disabled={!canEdit} onChange={(e) => set(k, { note: e.target.value })} /></td>
               <td style={{ whiteSpace: 'nowrap' }}>{canEdit && <><button className="icon-btn" title="Thêm trung tâm làm thay" aria-label="Thêm trung tâm làm thay" data-testid={`rt-alt-${o.seq}`} onClick={() => set(k, { alternatives: [...o.alternatives,
                 { work_center_id: null, setup_hours: o.setup_hours, run_hours: o.run_hours, crew: o.crew, machines: o.machines }] })}><Shuffle size={13} /></button>
@@ -717,14 +725,14 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
                 <td><MoneyInput value={a.run_hours} decimals={5} disabled={!canEdit} onChange={(v) => setAlt(k, n, { run_hours: v })} /></td>
                 <td><MoneyInput value={a.crew} decimals={2} disabled={!canEdit} onChange={(v) => setAlt(k, n, { crew: v })} /></td>
                 <td><MoneyInput value={a.machines} decimals={0} disabled={!canEdit} onChange={(v) => setAlt(k, n, { machines: v })} /></td>
-                <td />{moduleOn('quality') && <td />}<td /><td>{canEdit && <button className="icon-btn" title="Bỏ trung tâm làm thay" onClick={() => set(k, { alternatives: o.alternatives.filter((_, i) => i !== n) })}><Trash2 size={13} /></button>}</td>
+                <td />{moduleOn('quality') && <td />}{floor && <><td /><td /></>}<td /><td>{canEdit && <button className="icon-btn" title="Bỏ trung tâm làm thay" onClick={() => set(k, { alternatives: o.alternatives.filter((_, i) => i !== n) })}><Trash2 size={13} /></button>}</td>
               </tr>))}
           </Fragment>))}
           {ops.length === 0 && <tr><td colSpan={10} className="muted small">Chưa có công đoạn.</td></tr>}
         </tbody>
       </table>
       {canEdit && <button className="btn btn-sm" style={{ marginTop: 6 }} data-testid="rt-add" onClick={() => setOps([...ops, { seq: Math.max(0, ...ops.map((o) => o.seq ?? 0)) + 10,
-        name: '', work_center_id: null, setup_hours: 0, run_hours: 0, crew: 1, machines: 1, move_days: 0, note: '', alternatives: [], qc_required: false, qc_plan_id: null }])}><Plus size={13} /> Thêm công đoạn</button>}
+        name: '', work_center_id: null, setup_hours: 0, run_hours: 0, crew: 1, machines: 1, move_days: 0, note: '', alternatives: [], qc_required: false, qc_plan_id: null, pay_code: null, tool_ids: [] }])}><Plus size={13} /> Thêm công đoạn</button>}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
         <div>
           <div className="toolbar" style={{ padding: 0 }}>

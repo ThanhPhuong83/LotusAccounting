@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, KeyRound, Pencil, Plus, RefreshCw, Trash2, Wrench } from 'lucide-react';
+import { Check, FileUp, KeyRound, Pencil, Plus, RefreshCw, Search, Trash2, Wrench } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, type ComboOption } from '../../components/inputs';
 import { Dialog, Empty, confirmDialog, toast } from '../../components/ui';
-import { del, errorText, get, post, put } from '../../lib/api';
+import { del, errorText, get, post, put, upload } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
-import { fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
+import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can, moduleOn } from '../../lib/session';
 import '../../styles/plan.css';
 
@@ -26,7 +26,7 @@ type Floor = { now: string; stations: FloorStation[]; andon: Andon[] };
 
 export const ANDON_KIND: Record<string, string> = { material: 'Vật tư', quality: 'Chất lượng', maintenance: 'Bảo trì', leader: 'Tổ trưởng' };
 const STATE: Record<FloorStation['state'], [string, string]> = { running: ['Đang chạy', 'sf-run'], paused: ['Tạm dừng', 'sf-pause'], down: ['Máy dừng', 'sf-down'], idle: ['Chờ việc', 'sf-idle'] };
-const TABS = [['floor', 'Tình hình xưởng'], ['andon', 'Gọi hỗ trợ'], ['down', 'Dừng máy'], ['stations', 'Trạm'], ['workers', 'Công nhân'], ['reasons', 'Lý do dừng'], ['shifts', 'Ca làm việc']] as const;
+const TABS = [['floor', 'Tình hình xưởng'], ['andon', 'Gọi hỗ trợ'], ['down', 'Dừng máy'], ['stations', 'Trạm'], ['workers', 'Công nhân'], ['reasons', 'Lý do dừng'], ['shifts', 'Ca làm việc'], ['tools', 'Khuôn, chỉ số máy'], ['trace', 'Truy xuất tại máy']] as const;
 type Tab = (typeof TABS)[number][0];
 const mins = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)) : 0);
 
@@ -55,6 +55,8 @@ export function ShopfloorScreen() {
       {tab === 'workers' && <WorkersTab />}
       {tab === 'reasons' && <ReasonsTab />}
       {tab === 'shifts' && <ShiftsTab />}
+      {tab === 'tools' && <ToolsTab />}
+      {tab === 'trace' && <TraceTab />}
     </div>
   );
 }
@@ -270,6 +272,14 @@ function WorkersTab() {
     { key: 'has_pin', title: 'Đã có PIN', width: 80, value: (r) => (r.has_pin ? '✓' : '') }, { key: 'locked', title: 'Đang khoá', width: 80, value: (r) => (r.locked ? 'khoá' : '') },
     { key: 'station_code', title: 'Đang ở trạm', width: 100 }, { key: 'is_active', title: 'Đang làm', width: 80, value: (r) => (r.is_active ? '✓' : '') },
   ], []);
+  async function importFile(f: File) {
+    try {
+      const r = await upload<{ applied: boolean; created: number; updated: number; errors: number; rows: { row: number; key: string; action: string; message: string | null }[] }>('/shopfloor/workers/import', f);
+      if (r.applied) toast(`Đã nhập: thêm ${r.created}, cập nhật ${r.updated}.`);
+      else toast(`Có ${r.errors} dòng lỗi, chưa nhập gì: ` + r.rows.filter((x) => x.action === 'error').slice(0, 3).map((x) => `dòng ${x.row}: ${x.message}`).join('; '), 'error');
+      void load();
+    } catch (e) { toast(errorText(e), 'error'); }
+  }
   async function remove() {
     if (!sel || !(await confirmDialog(`Xoá công nhân ${sel.code}?`, { danger: true }))) return;
     try { await del(`/shopfloor/workers/${sel.id}`); toast('Đã xoá.'); setSel(null); void load(); } catch (e) { toast(errorText(e), 'error'); }
@@ -280,8 +290,11 @@ function WorkersTab() {
         <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditing('new')} data-testid="sf-wk-new"><Plus size={14} /> Thêm công nhân</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={() => sel && setEditing(sel)}><Pencil size={14} /> Sửa, đặt lại PIN</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={() => void remove()}><Trash2 size={14} /> Xoá</button>
+        <span className="toolbar-sep" />
+        <label className={'btn' + (canEdit ? '' : ' disabled')} data-testid="sf-wk-import"><FileUp size={14} /> Nhập Excel
+          <input type="file" accept=".xlsx" hidden disabled={!canEdit} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} /></label>
       </div>
-      <div className="muted small pad">Công nhân đăng nhập ở trạm bằng mã nhân viên và PIN 4–6 số. Sai PIN 5 lần thì khoá 5 phút; đặt lại PIN để mở khoá. Báo cho công nhân biết hệ thống ghi giờ bắt đầu, kết thúc và sản lượng của họ.</div>
+      <div className="muted small pad">Tệp Excel có cột Mã nhân viên, Họ tên, Tổ, PIN (PIN tuỳ chọn; xoá tệp sau khi nhập). Kéo từ phần mềm nhân sự ở Sản lượng công nhân, thẻ Kết nối HRM. Công nhân đăng nhập ở trạm bằng mã nhân viên và PIN 4–6 số. Sai PIN 5 lần thì khoá 5 phút; đặt lại PIN để mở khoá. Báo cho công nhân biết hệ thống ghi giờ bắt đầu, kết thúc và sản lượng của họ.</div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => canEdit && setEditing(r)}
         storageKey="costing/shopfloor/workers" exportName="Cong nhan" emptyText="Chưa có công nhân" />
       {editing && <WorkerDialog row={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); setSel(null); void load(); }} />}
@@ -395,6 +408,144 @@ function ShiftsTab() {
           </tr>))}</tbody>
       </table>
       {rows.length === 0 && <Empty text="Chưa khai ca." />}
+    </div>
+  );
+}
+
+// ---------------- Khuôn, chỉ số máy (275)
+type Mold = { id: number; code: string; name: string; kind: string; mold_cavities: number; mold_life: number | null; mold_warn_pct: number; disposed: boolean; shots: number; shots_since_maintenance: number;
+  last_maintenance: string | null; station_code: string | null; operations: string; life_pct: number | null };
+type Meter = { asset_id: number; asset_code: string; asset_name: string; unit: string; source: string; base_date: string; base_value: number; current_value: number | null; current_date: string | null; plans: number };
+const SOURCE: Record<string, string> = { run_hours: 'Giờ chạy', output: 'Số sản phẩm làm', shots: 'Số lần dập của khuôn' };
+
+function ToolsTab() {
+  const [molds, loadMolds] = useLoad<Mold[]>('/shopfloor/tools');
+  const [meters, loadMeters] = useLoad<Meter[]>('/shopfloor/meters');
+  const [sel, setSel] = useState<Mold | null>(null);
+  const [editMold, setEditMold] = useState<Mold | 'new' | null>(null);
+  const [editMeter, setEditMeter] = useState<Meter | 'new' | null>(null);
+  const [selMeter, setSelMeter] = useState<Meter | null>(null);
+  const canEdit = can('cat.edit');
+  const canMeter = can('maintenance.edit');
+  const cols = useMemo<Column<Mold>[]>(() => [
+    { key: 'code', title: 'Mã', width: 90 }, { key: 'name', title: 'Khuôn, dụng cụ', width: 180 }, { key: 'kind', title: 'Loại', width: 90, value: (r) => (r.kind === 'tool' ? 'Công cụ' : 'Tài sản') },
+    { key: 'mold_cavities', title: 'Sản phẩm / lần dập', width: 110, type: 'number', decimals: 2 }, { key: 'mold_life', title: 'Tuổi thọ (lần)', width: 100, type: 'number' },
+    { key: 'shots', title: 'Đã dập', width: 90, type: 'number' }, { key: 'life_pct', title: '% tuổi thọ', width: 80, type: 'number', decimals: 1, cellClass: (r) => (r.life_pct != null && r.life_pct >= r.mold_warn_pct ? 'sf-err' : undefined) },
+    { key: 'shots_since_maintenance', title: 'Từ lần bảo trì', width: 100, type: 'number' }, { key: 'last_maintenance', title: 'Bảo trì gần nhất', width: 110, type: 'date' },
+    { key: 'station_code', title: 'Đang lắp ở', width: 90 }, { key: 'operations', title: 'Dùng cho công đoạn', width: 220 },
+  ], []);
+  const mcols = useMemo<Column<Meter>[]>(() => [
+    { key: 'asset_code', title: 'Mã', width: 90 }, { key: 'asset_name', title: 'Máy, khuôn', width: 180 }, { key: 'unit', title: 'Đơn vị đo', width: 100 },
+    { key: 'source', title: 'Lấy từ', width: 140, value: (r) => SOURCE[r.source] ?? r.source }, { key: 'base_date', title: 'Ngày mốc', width: 90, type: 'date' }, { key: 'base_value', title: 'Chỉ số mốc', width: 90, type: 'number', decimals: 2 },
+    { key: 'current_value', title: 'Chỉ số hiện tại', width: 100, type: 'number', decimals: 2 }, { key: 'current_date', title: 'Đến ngày', width: 90, type: 'date' }, { key: 'plans', title: 'Kế hoạch bảo trì', width: 100, type: 'number' },
+  ], []);
+  async function removeMold() {
+    if (!sel || !(await confirmDialog(`Bỏ khai khuôn ${sel.code}? Tài sản vẫn còn, chỉ không còn là khuôn.`))) return;
+    try { await del(`/shopfloor/tools/${sel.id}`); toast('Đã bỏ.'); setSel(null); void loadMolds(); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  async function removeMeter() {
+    if (!selMeter || !(await confirmDialog(`Thôi tự lấy chỉ số ${selMeter.unit} của ${selMeter.asset_code}? Các số đã ghi giữ lại thành số ghi tay.`))) return;
+    try { await del(`/shopfloor/meters/${selMeter.asset_id}/${encodeURIComponent(selMeter.unit)}`); toast('Đã bỏ tự động.'); setSelMeter(null); void loadMeters(); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0, flex: 1, overflow: 'auto' }}>
+      <div className="toolbar">
+        <b>Khuôn, dụng cụ</b>
+        <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditMold('new')} data-testid="sf-mold-new"><Plus size={14} /> Khai khuôn</button>
+        <button className="btn" disabled={!canEdit || !sel} onClick={() => sel && setEditMold(sel)}><Pencil size={14} /> Sửa</button>
+        <button className="btn" disabled={!canEdit || !sel} onClick={() => void removeMold()}><Trash2 size={14} /> Bỏ khai</button>
+      </div>
+      <div className="muted small pad">Khuôn là tài sản hoặc công cụ dụng cụ đã có ở phân hệ Tài sản. Số lần dập = số làm / số sản phẩm mỗi lần dập, đếm theo báo cáo ở trạm có lắp khuôn. Gắn khuôn vào công đoạn ở quy trình công nghệ (Công đoạn & năng lực).</div>
+      <div style={{ height: 260 }}><DataGrid rows={molds ?? []} columns={cols} rowKey={(r) => r.id} loading={!molds} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => canEdit && setEditMold(r)}
+        storageKey="costing/shopfloor/molds" exportName="Khuon" emptyText="Chưa khai khuôn" /></div>
+      <div className="toolbar">
+        <b>Chỉ số máy tự lấy từ xưởng</b>
+        <button className="btn btn-primary" disabled={!canMeter} onClick={() => setEditMeter('new')} data-testid="sf-meter-new"><Plus size={14} /> Thêm</button>
+        <button className="btn" disabled={!canMeter || !selMeter} onClick={() => selMeter && setEditMeter(selMeter)}><Pencil size={14} /> Sửa</button>
+        <button className="btn" disabled={!canMeter || !selMeter} onClick={() => void removeMeter()}><Trash2 size={14} /> Thôi tự động</button>
+      </div>
+      <div className="muted small pad">Chỉ số = chỉ số mốc + cộng dồn giờ máy, số làm hoặc số lần dập của các báo cáo công đoạn sau ngày mốc. Kế hoạch bảo trì theo chỉ số (Bảo trì thiết bị) cùng đơn vị đo tự nhắc khi đến hạn; không ghi tay chỉ số này nữa.</div>
+      <div style={{ height: 220 }}><DataGrid rows={meters ?? []} columns={mcols} rowKey={(r) => `${r.asset_id}|${r.unit}`} loading={!meters} selectedKey={selMeter ? `${selMeter.asset_id}|${selMeter.unit}` : null}
+        onSelect={(r) => setSelMeter(r ?? null)} onOpen={(r) => canMeter && setEditMeter(r)} storageKey="costing/shopfloor/meters" exportName="Chi so may" emptyText="Chưa có chỉ số tự động" /></div>
+      {editMold && <MoldDialog row={editMold === 'new' ? null : editMold} onClose={() => setEditMold(null)} onDone={() => { setEditMold(null); setSel(null); void loadMolds(); }} />}
+      {editMeter && <MeterDialog row={editMeter === 'new' ? null : editMeter} molds={molds ?? []} onClose={() => setEditMeter(null)} onDone={() => { setEditMeter(null); setSelMeter(null); void loadMeters(); }} />}
+    </div>
+  );
+}
+
+function MoldDialog({ row, onClose, onDone }: { row: Mold | null; onClose: () => void; onDone: () => void }) {
+  const [cands] = useLoad<{ id: number; code: string; name: string; kind: string }[]>('/shopfloor/tools/candidates');
+  const [f, setF] = useState({ id: row?.id ?? null as number | null, cavities: String(row?.mold_cavities ?? 1), life: row?.mold_life != null ? String(row.mold_life) : '', warn: String(row?.mold_warn_pct ?? 90) });
+  const [err, setErr] = useState('');
+  async function save() {
+    if (!f.id) return setErr('Chọn tài sản, công cụ.');
+    try { await put(`/shopfloor/tools/${f.id}`, { cavities: Number(f.cavities.replace(',', '.')), life: f.life ? Number(f.life) : null, warn_pct: Number(f.warn) }); toast('Đã lưu khuôn.'); onDone(); } catch (e) { setErr(errorText(e)); }
+  }
+  return (
+    <Dialog title={row ? `Khuôn ${row.code}` : 'Khai khuôn'} onClose={onClose} width={560}
+      footer={<>{err ? <div className="form-error grow" data-testid="sf-mold-err">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={() => void save()} data-testid="sf-mold-save">Lưu</button></>}>
+      <div className="form-grid">
+        {!row && <label className="fld span3"><span>Tài sản, công cụ<i className="req">*</i></span><Combo value={f.id ? String(f.id) : null} options={(cands ?? []).map((c) => ({ value: String(c.id), code: c.code, label: c.name, sub: c.kind === 'tool' ? 'Công cụ' : 'Tài sản' }))}
+          onChange={(v) => setF({ ...f, id: v ? Number(v) : null })} id="sf-mold-asset" /></label>}
+        <label className="fld"><span>Sản phẩm mỗi lần dập<i className="req">*</i></span><input className="inp" inputMode="decimal" value={f.cavities} onChange={(e) => setF({ ...f, cavities: e.target.value })} data-testid="sf-mold-cav" /></label>
+        <label className="fld"><span>Tuổi thọ (số lần dập)</span><input className="inp" inputMode="numeric" value={f.life} onChange={(e) => setF({ ...f, life: e.target.value.replace(/\D/g, '') })} /></label>
+        <label className="fld"><span>Nhắc khi đạt (% tuổi thọ)</span><input className="inp" inputMode="numeric" value={f.warn} onChange={(e) => setF({ ...f, warn: e.target.value.replace(/\D/g, '') })} /></label>
+      </div>
+      <p className="muted small">Khuôn 4 lòng khuôn ra 4 sản phẩm mỗi lần dập: làm 1.000 sản phẩm là 250 lần dập. In mã khuôn (KH:mã tài sản) dán lên khuôn để công nhân quét khi lắp.</p>
+    </Dialog>
+  );
+}
+
+function MeterDialog({ row, molds, onClose, onDone }: { row: Meter | null; molds: Mold[]; onClose: () => void; onDone: () => void }) {
+  const [assets] = useLoad<{ id: number; code: string; name: string }[]>('/shopfloor/tools/candidates');
+  const [f, setF] = useState({ asset_id: row?.asset_id ?? null as number | null, unit: row?.unit ?? 'giờ máy', source: row?.source ?? 'run_hours', base_date: row?.base_date?.slice(0, 10) ?? isoToday() as string | null, base_value: String(row?.base_value ?? 0) });
+  const [err, setErr] = useState('');
+  const opts = [...molds.map((m) => ({ value: String(m.id), code: m.code, label: m.name, sub: 'Khuôn' })), ...(assets ?? []).map((a) => ({ value: String(a.id), code: a.code, label: a.name }))];
+  async function save() {
+    try { await put('/shopfloor/meters', { asset_id: f.asset_id ?? 0, unit: f.unit, source: f.source, base_date: f.base_date, base_value: Number(f.base_value.replace(',', '.')) }); toast('Đã lưu chỉ số tự động.'); onDone(); } catch (e) { setErr(errorText(e)); }
+  }
+  return (
+    <Dialog title={row ? `Chỉ số ${row.unit} của ${row.asset_code}` : 'Chỉ số máy tự lấy từ xưởng'} onClose={onClose} width={600}
+      footer={<>{err ? <div className="form-error grow" data-testid="sf-meter-err">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={() => void save()} data-testid="sf-meter-save">Lưu</button></>}>
+      <div className="form-grid">
+        <label className="fld span3"><span>Máy, khuôn<i className="req">*</i></span><Combo value={f.asset_id ? String(f.asset_id) : null} options={opts} disabled={!!row} onChange={(v) => setF({ ...f, asset_id: v ? Number(v) : null })} /></label>
+        <label className="fld"><span>Đơn vị đo<i className="req">*</i></span><input className="inp" value={f.unit} maxLength={30} disabled={!!row} onChange={(e) => setF({ ...f, unit: e.target.value })} data-testid="sf-meter-unit" /></label>
+        <label className="fld span2"><span>Lấy từ</span><select className="inp" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}>{Object.entries(SOURCE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label className="fld"><span>Ngày mốc</span><DateInput value={f.base_date} onChange={(v) => setF({ ...f, base_date: v })} /></label>
+        <label className="fld"><span>Chỉ số tại ngày mốc</span><input className="inp" inputMode="decimal" value={f.base_value} onChange={(e) => setF({ ...f, base_value: e.target.value })} /></label>
+      </div>
+      <p className="muted small">Đơn vị đo phải trùng đơn vị ở kế hoạch bảo trì theo chỉ số. Ngày mốc từ ngày ghi tay cuối cùng trở đi; báo cáo công đoạn sau ngày mốc được cộng dồn.</p>
+    </Dialog>
+  );
+}
+
+// ---------------- Truy xuất tại máy (275)
+type TraceRun = { report_id: number; order_code: string; item_code: string; seq: number; operation_name: string; report_date: string; good_qty: number; scrap_qty: number; rework_qty: number; station_code: string | null;
+  asset_code: string | null; started_at: string | null; ended_at: string | null; workers: string | null; tools: string | null; materials: string | null; finished_lot: string | null };
+
+function TraceTab() {
+  const [lot, setLot] = useState('');
+  const [kind, setKind] = useState<'finished' | 'material'>('finished');
+  const [r, setR] = useState<{ roots: Record<string, unknown>[]; runs: TraceRun[] } | null>(null);
+  async function go() {
+    try { setR(await get('/shopfloor/trace', { lot, kind })); } catch (e) { setR(null); toast(errorText(e), 'error'); }
+  }
+  return (
+    <div className="pad" style={{ overflow: 'auto' }}>
+      <div className="toolbar" style={{ padding: 0 }}>
+        <select className="inp tb-select" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} data-testid="sf-trace-kind"><option value="finished">Lô thành phẩm</option><option value="material">Lô vật tư</option></select>
+        <input className="inp" placeholder="Số lô" value={lot} onChange={(e) => setLot(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && lot && void go()} data-testid="sf-trace-lot" />
+        <button className="btn btn-primary" disabled={!lot.trim()} onClick={() => void go()} data-testid="sf-trace-go"><Search size={14} /> Truy xuất</button>
+      </div>
+      <p className="muted small">Lô thành phẩm: mọi lượt làm của dòng lệnh đã làm ra lô (trạm, máy, khuôn, người làm, lô vật tư nạp vào máy). Lô vật tư: nạp vào lượt nào, ra lô thành phẩm nào. Chỉ có số liệu khi công nhân quét lô ở trạm; truy xuất theo phiếu xuất kho xem ở Truy xuất lô của phân hệ Kho.</p>
+      {r && (
+        <table className="mini-table" data-testid="sf-trace">
+          <thead><tr><th>Lệnh</th><th>CĐ</th><th>Ngày</th><th>Trạm, máy</th><th>Từ – đến</th><th>Người làm</th><th>Khuôn</th><th>Lô vật tư nạp</th><th className="num">Đạt</th><th className="num">Hỏng</th><th>Lô thành phẩm</th></tr></thead>
+          <tbody>{r.runs.map((x) => (
+            <tr key={x.report_id}><td>{x.order_code} {x.item_code}</td><td>{x.seq} {x.operation_name}</td><td>{fmtDate(x.report_date)}</td><td>{[x.station_code, x.asset_code].filter(Boolean).join(' · ')}</td>
+              <td>{x.started_at ? `${fmtDateTime(x.started_at)} – ${x.ended_at ? fmtDateTime(x.ended_at) : ''}` : '(báo ở văn phòng)'}</td><td>{x.workers}</td><td>{x.tools}</td><td>{x.materials}</td>
+              <td className="num">{fmtMoney(x.good_qty, 3)}</td><td className="num">{fmtMoney(Number(x.scrap_qty) + Number(x.rework_qty), 3)}</td><td>{x.finished_lot}</td></tr>))}</tbody>
+        </table>)}
     </div>
   );
 }

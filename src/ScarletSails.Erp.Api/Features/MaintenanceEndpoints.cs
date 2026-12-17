@@ -409,6 +409,8 @@ public static class MaintenanceEndpoints
             await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('asset-meter:' || @AssetId))", new { i.AssetId }, tx);
             var a = await AssetAsync(conn, tx, companyId, i.AssetId);
             var d = i.ReadingDate.Date;
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from asset_auto_meters where asset_id = @AssetId and unit = @unit)", new { i.AssetId, unit }, tx))
+                throw new ErpException($"Chỉ số {unit} của {a.Code} tự lấy từ báo cáo công đoạn ở xưởng, không ghi tay. Đổi ở Điều hành xưởng, thẻ Khuôn, chỉ số máy.", 409);
             var near = await conn.QuerySingleAsync<(decimal? Prev, DateTime? PrevDate, decimal? Next, DateTime? NextDate, bool Same)>("""
                 select (select value from asset_meter_readings where asset_id = @AssetId and unit = @unit and reading_date < @d::date order by reading_date desc limit 1),
                        (select reading_date::timestamp from asset_meter_readings where asset_id = @AssetId and unit = @unit and reading_date < @d::date order by reading_date desc limit 1),

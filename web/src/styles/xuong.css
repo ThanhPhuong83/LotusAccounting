@@ -56,3 +56,6 @@
 .xg-a-new { background: #b91c1c; color: #fff; padding: 8px 14px; border-radius: 10px; font-weight: 700; animation: xg-blink 1.2s infinite; }
 .xg-a-acc { background: #92400e; color: #fff; padding: 8px 14px; border-radius: 10px; }
 @keyframes xg-blink { 50% { opacity: .55; } }
+.xg-toolbar { display: flex; gap: 8px; align-items: center; padding: 8px 16px; background: #e5e7eb; flex-wrap: wrap; }
+.xg-chip-light { background: #fff; color: #111827; border: 2px solid #9ca3af; }
+.xg-chip-bad { border-color: #b91c1c; color: #b91c1c; }

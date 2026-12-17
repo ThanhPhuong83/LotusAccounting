@@ -72,6 +72,7 @@ import { PlantScreen } from './costing/PlantScreen';
 import { DefectScreen } from './costing/DefectScreen';
 import { ShopfloorScreen } from './costing/ShopfloorScreen';
 import { OeeScreen } from './costing/OeeScreen';
+import { WorkerOutputScreen } from './costing/WorkerOutputScreen';
 import { QcCheckScreen } from './inventory/QcCheckScreen';
 import { NcrScreen } from './inventory/NcrScreen';
 import { TollOrderScreen } from './costing/TollOrderScreen';
@@ -459,6 +460,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'costing/defects', title: 'Tỷ lệ hỏng, làm lại', module: 'costing', group: 'Báo cáo', perm: 'voucher.view', keywords: 'ty le hong phe pham ly do hong lam lai chi phi lam lai chat luong cong doan', render: () => <DefectScreen /> },
   { key: 'costing/shopfloor', title: 'Điều hành xưởng', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'dieu hanh xuong mes tram may tinh bang cong nhan pin goi ho tro andon dung may ly do ca lam viec tinh hinh xuong', render: () => <ShopfloorScreen /> },
   { key: 'costing/oee', title: 'Hiệu suất thiết bị (OEE)', module: 'costing', group: 'Báo cáo', perm: 'voucher.view', keywords: 'oee hieu suat thiet bi tong the kha dung hieu suat chat luong dung may pareto ca', render: () => <OeeScreen /> },
+  { key: 'costing/worker-output', title: 'Sản lượng công nhân', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'san luong cong nhan luong san pham hrm chot thang xac nhan to truong gui hrm ket noi hrm', render: () => <WorkerOutputScreen /> },
   { key: 'costing/toll-orders', title: 'Nhận gia công', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'nhan gia cong cho khach vat tu khach giao hang cua khach tien cong quyet toan vat tu', render: () => <TollOrderScreen /> },
   { key: 'costing/plants', title: 'Nhà máy', module: 'costing', group: 'Danh mục', perm: 'cat.view', keywords: 'nhieu nha may xuong plant noi lam mat hang kho thuoc nha may gia thanh tung nha may', render: () => <PlantScreen /> },
   { key: 'costing/production-plan', title: 'Kế hoạch sản xuất', module: 'costing', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ke hoach san xuat tong the mps tuan thang chot duyet ban ke hoach nang luc tai may qua tai ra lenh ton cuoi', render: () => <ProductionPlanScreen /> },

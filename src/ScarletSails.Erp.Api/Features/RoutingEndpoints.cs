@@ -12,7 +12,7 @@ public sealed record WorkCenterInput(string? Code, string? Name, int Units, deci
 /// <summary>Trung tâm làm thay của công đoạn (269), giờ máy riêng.</summary>
 public sealed record RoutingAltInput(int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew = 1, int Machines = 1);
 public sealed record RoutingOpInput(int Seq, string? Name, int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew, int Machines, int MoveDays,
-    string? Note, List<RoutingAltInput>? Alternatives = null, bool QcRequired = false, int? QcPlanId = null);
+    string? Note, List<RoutingAltInput>? Alternatives = null, bool QcRequired = false, int? QcPlanId = null, string? PayCode = null, List<int>? ToolIds = null);
 public sealed record RoutingInput(List<RoutingOpInput>? Operations);
 public sealed record OrderOpInput(int? Id, int LineId, int Seq, string? Name, int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew, int Machines,
     int MoveDays, string? Note, bool QcRequired = false, int? QcPlanId = null);
@@ -25,7 +25,7 @@ public sealed record OpCloseInput(bool Closed);
 /// <param name="LotNo">Công đoạn cuối: số lô / hạn dùng của lần hoàn thành thành phẩm (159).</param>
 public sealed record OpReportInput(DateTime Date, decimal Good, decimal Scrap, decimal? MachineHours, decimal? LaborHours, string? Worker, string? Note,
     string? LotNo = null, DateTime? ExpiryDate = null, decimal? UnitCost = null, List<string>? Serials = null, int? BinId = null,
-    decimal Rework = 0, List<QcCheckDefectInput>? Defects = null, int? AssetId = null, bool IsRework = false, List<ReworkHoursInput>? Hours = null);
+    decimal Rework = 0, List<QcCheckDefectInput>? Defects = null, int? AssetId = null, bool IsRework = false, List<ReworkHoursInput>? Hours = null, List<int>? ToolIds = null);
 public sealed record ReworkHoursInput(int OperationId, decimal MachineHours, decimal? LaborHours);
 /// <param name="ScheduleOrder">Thứ tự xếp lệnh (269); trống = giữ nguyên.</param>
 public sealed record CapacitySettingsInput(int HorizonDays, string? ScheduleOrder = null);
@@ -243,7 +243,8 @@ public static class RoutingEndpoints
             await using var conn = await db.OpenAsync();
             var rows = (await conn.QueryAsync("""
                 select r.seq, r.name, r.work_center_id, w.code as work_center_code, w.name as work_center_name, r.setup_hours, r.run_hours, r.crew, r.machines,
-                       r.move_days, r.note, r.qc_required, r.qc_plan_id,
+                       r.move_days, r.note, r.qc_required, r.qc_plan_id, r.pay_code,
+                       coalesce((select array_agg(t.asset_id order by t.asset_id) from routing_operation_tools t where t.routing_operation_id = r.id), '{}') as tool_ids,
                        (select coalesce(json_agg(json_build_object('work_center_id', a.work_center_id, 'setup_hours', a.setup_hours, 'run_hours', a.run_hours, 'crew', a.crew, 'machines', a.machines) order by aw.code), '[]'::json)::text
                         from routing_operation_alternatives a join work_centers aw on aw.id = a.work_center_id where a.routing_operation_id = r.id) as alternatives
                 from routing_operations r join work_centers w on w.id = r.work_center_id
@@ -273,6 +274,10 @@ public static class RoutingEndpoints
                 if (await conn.ExecuteScalarAsync<string?>("select string_agg(code, ', ' order by code) from work_centers where id = any(@used) and plant_id is distinct from @plant", new { used, plant }, tx) is { } far)
                     throw new ErpException($"Trung tâm {far} không thuộc nhà máy {x.Get(plant).Code}.");
             }
+            // Điều hành xưởng (275): mã công đoạn lương, khuôn dùng được.
+            var toolIds = ops.SelectMany(o => o.ToolIds ?? []).Distinct().ToArray();
+            if (toolIds.Length > await conn.ExecuteScalarAsync<int>("select count(*)::int from fixed_assets where company_id = @companyId and id = any(@toolIds) and mold_cavities is not null", new { companyId, toolIds }, tx))
+                throw new ErpException("Khuôn chọn cho công đoạn phải là tài sản, công cụ đã khai là khuôn (Điều hành xưởng, thẻ Khuôn, chỉ số máy).");
             await conn.ExecuteAsync("delete from routing_operations where company_id = @companyId and item_id = @itemId and plant_id is not distinct from @plantId", new { companyId, itemId, plantId }, tx);
             foreach (var o in ops)
             {
@@ -281,10 +286,11 @@ public static class RoutingEndpoints
                     throw new ErpException($"Công đoạn {o.Seq}: trung tâm làm thay phải khác trung tâm chính và không trùng nhau.");
                 await ValidateOpsAsync(conn, tx, companyId, alts.Select((a, n) => (n + 1, (string?)o.Name, a.WorkCenterId, a.SetupHours, a.RunHours, a.Crew, a.Machines, 0)).ToList(), true, $"Công đoạn {o.Seq}, làm thay, ");
                 var rid = await conn.ExecuteScalarAsync<int>("""
-                    insert into routing_operations(company_id, item_id, plant_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id)
-                    values (@companyId, @itemId, @plantId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note, @QcRequired, @QcPlanId) returning id
+                    insert into routing_operations(company_id, item_id, plant_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id, pay_code)
+                    values (@companyId, @itemId, @plantId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note, @QcRequired, @QcPlanId, @pay) returning id
                     """, new { companyId, itemId, plantId, o.Seq, name = o.Name!.Trim(), o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays,
-                        note = Clean(o.Note, 500, "Ghi chú công đoạn"), o.QcRequired, QcPlanId = o.QcRequired ? o.QcPlanId : null }, tx);
+                        note = Clean(o.Note, 500, "Ghi chú công đoạn"), o.QcRequired, QcPlanId = o.QcRequired ? o.QcPlanId : null, pay = Clean(o.PayCode, 50, "Mã công đoạn lương") }, tx);
+                await conn.ExecuteAsync("insert into routing_operation_tools(routing_operation_id, asset_id) values (@rid, @a)", (o.ToolIds ?? []).Distinct().Select(a => new { rid, a }).ToList(), tx);
                 await conn.ExecuteAsync("""
                     insert into routing_operation_alternatives(routing_operation_id, work_center_id, setup_hours, run_hours, crew, machines) values (@rid, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines)
                     """, alts.Select(a => new { rid, a.WorkCenterId, a.SetupHours, a.RunHours, a.Crew, a.Machines }).ToList(), tx);
@@ -771,6 +777,15 @@ public static class RoutingEndpoints
             """, new { op.OrderId, opId, d = i.Date.Date, g = i.Good, sc = i.Scrap, i.Rework, reworkFor = i.IsRework ? opId : (int?)null, i.AssetId, mh, lh, worker = Clean(i.Worker, 200, "Tổ / người làm"),
                 note = Clean(i.Note, 300, "Ghi chú"), completionId, u = userId }, tx);
         await QcCheckStore.SaveDefectsAsync(conn, tx, companyId, rid, i.Scrap, i.Rework, (i.Defects ?? []).Select(x => (x.Kind ?? "", x.ReasonId, x.Quantity)).ToList());
+        // Khuôn dùng (275): số lần dập = số làm / số sản phẩm mỗi lần dập.
+        if (i.ToolIds is { Count: > 0 } tids)
+        {
+            var tools = (await conn.QueryAsync<(int Id, decimal Cav)>("select id, mold_cavities from fixed_assets where company_id = @companyId and id = any(@ids) and mold_cavities is not null",
+                new { companyId, ids = tids.Distinct().ToArray() }, tx)).ToList();
+            if (tools.Count != tids.Distinct().Count()) throw new ErpException("Khuôn không thuộc đơn vị hoặc chưa khai là khuôn.");
+            await conn.ExecuteAsync("insert into production_report_tools(report_id, asset_id, shots) values (@rid, @Id, @shots)",
+                tools.Select(t => new { rid, t.Id, shots = decimal.Round((i.Good + i.Scrap + i.Rework) / t.Cav, 2) }).ToList(), tx);
+        }
         // Làm lại quay về công đoạn trước: mỗi công đoạn một dòng giờ, đi theo báo cáo này.
         foreach (var x in (i.Hours ?? []).Where(x => x.MachineHours + (x.LaborHours ?? 0) > 0))
             if (await conn.ExecuteAsync("""

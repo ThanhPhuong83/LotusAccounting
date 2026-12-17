@@ -54,4 +54,16 @@ public class OeeTests
         var w = Oee.Windows(D, D, [("C3", TimeSpan.FromHours(22), TimeSpan.FromHours(6), 30)], _ => true);
         Assert.Equal(new Span(T(22), T(30)), Assert.Single(w).Shift.Window);
     }
+
+    [Fact]
+    public void Chia_so_lam_theo_gio_co_mat_tong_khop()
+    {
+        var r = Oee.Shares(new Dictionary<int, double> { [2] = 60, [1] = 180, [3] = 0 }, 100, 5);
+        Assert.Equal([(1, 75m, 3.75m), (2, 25m, 1.25m)], r);
+        var odd = Oee.Shares(new Dictionary<int, double> { [1] = 1, [2] = 1, [3] = 1 }, 10, 1);
+        Assert.Equal(10m, odd.Sum(x => x.Qty));
+        Assert.Equal(1m, odd.Sum(x => x.Defect));
+        Assert.Equal(3.334m, odd[2].Qty);
+        Assert.All(odd, x => Assert.True(x.Defect <= x.Qty));
+    }
 }

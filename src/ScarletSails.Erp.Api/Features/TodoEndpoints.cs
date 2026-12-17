@@ -401,6 +401,18 @@ public static class TodoEndpoints
                        (select count(*) from shopfloor_downtimes where company_id = @companyId and reason_id is null and started_at > now() - interval '30 days')::int
                 """, new { companyId });
             if (r.Andon > 0) items.Add(new("andon-wait", "high", $"{r.Andon} lời gọi hỗ trợ ở xưởng chờ quá 10 phút", "Chưa ai nhận. Mở Điều hành xưởng, thẻ Gọi hỗ trợ.", r.Andon, null, "costing/shopfloor"));
+            // Đợt 2 (275): khuôn gần hết tuổi thọ, sản lượng chưa xác nhận quá 3 ngày, gửi HRM lỗi.
+            var m = await conn.QuerySingleAsync<(int Mold, int Draft, int HrmErr)>("""
+                select (select count(*) from fixed_assets f where f.company_id = @companyId and f.mold_life is not null and f.disposal_date is null
+                          and coalesce((select sum(x.shots) from production_report_tools x where x.asset_id = f.id), 0) >= f.mold_life * f.mold_warn_pct / 100.0)::int,
+                       (select count(*) from production_report_workers w join production_operation_reports p on p.id = w.report_id join production_orders o on o.id = p.order_id
+                          where o.company_id = @companyId and w.status = 'draft' and w.work_date < current_date - 3)::int,
+                       (select count(*) from production_report_workers w join production_operation_reports p on p.id = w.report_id join production_orders o on o.id = p.order_id
+                          where o.company_id = @companyId and w.send_error is not null)::int
+                """, new { companyId });
+            if (m.Mold > 0) items.Add(new("mold-life", "warn", $"{m.Mold} khuôn sắp hết hoặc đã quá tuổi thọ", "Chuẩn bị khuôn thay. Xem ở Điều hành xưởng, thẻ Khuôn, chỉ số máy.", m.Mold, null, "costing/shopfloor"));
+            if (m.Draft > 0) items.Add(new("output-draft", "info", $"{m.Draft} dòng sản lượng công nhân chưa xác nhận quá 3 ngày", "Tổ trưởng xác nhận ở Sản lượng công nhân để còn chốt tháng.", m.Draft, null, "costing/worker-output"));
+            if (m.HrmErr > 0) items.Add(new("output-hrm-error", "warn", $"{m.HrmErr} dòng sản lượng gửi HRM bị lỗi", "Xem lỗi ở Sản lượng công nhân, sửa rồi gửi lại.", m.HrmErr, null, "costing/worker-output"));
             if (r.NoReason > 0) items.Add(new("downtime-noreason", "warn", $"{r.NoReason} lần dừng máy chưa ghi lý do", "Không có lý do thì không biết tổn thất lớn nhất ở đâu. Ghi ở Điều hành xưởng, thẻ Dừng máy.", r.NoReason, null, "costing/shopfloor"));
         });
 

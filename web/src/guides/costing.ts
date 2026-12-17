@@ -206,6 +206,9 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 5. Xoá báo cáo sai ở [[costing/production-orders]], thẻ Báo cáo công đoạn.
 6. Hàng cần làm lại làm xong: chọn công đoạn, bấm Báo cáo làm lại. Ghi số làm lại đạt, vẫn hỏng, giờ ở công đoạn này và các công đoạn trước phải làm lại.
 
+# Điều hành xưởng
+- Bật [[costing/shopfloor|điều hành xưởng]] thì quy trình có thêm cột Mã CĐ lương (trùng mã công đoạn tính lương sản phẩm ở phần mềm nhân sự) và cột Khuôn (trạm phải lắp một trong các khuôn này mới bắt đầu được). Khai khuôn ở [[costing/shopfloor]], thẻ Khuôn, chỉ số máy.
+
 # Kiểm tại công đoạn
 - Thẻ Quy trình công nghệ, cột Phải kiểm: chọn Có, chỉ đếm số hoặc Có kèm kế hoạch kiểm. Công đoạn cuối không đặt được.
 - Báo cáo công đoạn phải kiểm tự lập phiếu chờ kiểm ở [[inventory/quality-checks]]. Công đoạn sau chỉ làm được số đã kiểm đạt, cột Sẵn sàng tính theo số đó.
@@ -376,24 +379,32 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 # Ở xưởng
 1. Công nhân bấm Đăng nhập, nhập mã và PIN. Nhiều người cùng làm một máy thì cùng đăng nhập.
 2. Chọn việc trong danh sách hoặc bấm Quét phiếu (phiếu in ở [[costing/production-orders]], nút In phiếu công đoạn), máy bắt đầu tính giờ.
-3. Bấm Tạm dừng, Tiếp tục khi cần. Xong bấm Kết thúc, báo số, nhập số Đạt, Hỏng, Cần làm lại và lý do hỏng.
-4. Máy dừng thì bấm Dừng máy, chọn lý do (chưa rõ thì chọn sau); chạy lại phải có lý do. Bấm Gọi hỗ trợ để gọi Vật tư, Chất lượng, Bảo trì hoặc Tổ trưởng.
-5. Mất mạng vẫn bấm được: màn hiện số thao tác chờ gửi, có mạng lại tự gửi bù, không ghi trùng.
+3. Công đoạn cần khuôn: bấm Lắp khuôn, quét mã khuôn. Đang làm thì bấm Nạp vật tư, quét số lô trên nhãn để biết lô nào vào máy nào.
+4. Bấm Tạm dừng, Tiếp tục khi cần. Xong bấm Kết thúc, báo số, nhập số Đạt, Hỏng, Cần làm lại và lý do hỏng.
+5. Máy dừng thì bấm Dừng máy, chọn lý do (chưa rõ thì chọn sau); chạy lại phải có lý do. Bấm Gọi hỗ trợ để gọi Vật tư, Chất lượng, Bảo trì hoặc Tổ trưởng.
+6. Mất mạng vẫn bấm được: màn hiện số thao tác chờ gửi, có mạng lại tự gửi bù, không ghi trùng.
 
 # Các thẻ ở văn phòng
 - Tình hình xưởng: mỗi trạm một ô màu (đang chạy, tạm dừng, máy dừng, chờ việc), lệnh đang làm, đạt hôm nay, người có mặt. Tự làm tươi 15 giây.
 - Gọi hỗ trợ: chọn lời gọi, bấm Nhận rồi Đã xử lý xong. Lời gọi chờ quá 10 phút hiện ở việc cần làm.
 - Dừng máy: bấm Sửa lý do để sửa, bắt buộc ghi lý do sửa. Bấm Lập lệnh bảo trì để mở [[assets/maintenance]].
+- Công nhân: bấm Nhập Excel (cột Mã nhân viên, Họ tên, Tổ, PIN) hoặc kéo từ phần mềm nhân sự ở [[costing/worker-output]], thẻ Kết nối HRM.
+- Khuôn, chỉ số máy: bấm Khai khuôn, chọn tài sản hoặc công cụ, nhập Sản phẩm mỗi lần dập, Tuổi thọ. Số lần dập = số làm / sản phẩm mỗi lần dập. Phần dưới khai chỉ số máy tự lấy từ xưởng: chọn máy hoặc khuôn, Đơn vị đo (trùng đơn vị ở kế hoạch bảo trì theo chỉ số), Lấy từ giờ chạy, số sản phẩm hoặc số lần dập, Ngày mốc, Chỉ số mốc.
+- Truy xuất tại máy: chọn Lô thành phẩm hoặc Lô vật tư, nhập số lô, bấm Truy xuất: ra trạm, máy, khuôn, người làm, lô vật tư đã nạp.
 
 # Cách tính
 - Giờ máy = thời gian từ Bắt đầu đến Kết thúc trừ lúc tạm dừng, máy dừng.
 - Giờ công = cộng giờ của từng người có mặt trong lúc máy chạy; giờ của từng người ghi riêng.
 - Ngày báo cáo là ngày kết thúc theo giờ Việt Nam.
+- Số làm, số lỗi của từng người chia theo giờ có mặt; xem, sửa, xác nhận ở [[costing/worker-output]].
+- Chỉ số máy tự động = chỉ số mốc + cộng dồn giờ máy, số làm hoặc số lần dập của báo cáo công đoạn sau ngày mốc; xoá báo cáo thì chỉ số tự tính lại.
 
 # Phần mềm tự kiểm tra
 - Sai PIN 5 lần thì khoá 5 phút; đặt lại PIN ở thẻ Công nhân để mở.
 - Trạm chỉ làm một việc một lúc, chỉ làm công đoạn của trung tâm mình. Số đạt không vượt số sẵn sàng từ công đoạn trước, như báo cáo ở văn phòng.
 - Giờ trên máy tính bảng nhanh hơn máy chủ quá 2 phút hoặc thao tác cũ hơn 3 ngày thì không ghi.
+- Công đoạn có khuôn ở quy trình mà trạm chưa lắp khuôn đó thì chưa bắt đầu được. Khuôn quá tuổi thọ vẫn lắp được nhưng trạm báo đỏ.
+- Nạp lô đang bị thu hồi thì bị chặn. Lô chưa xuất kho cho lệnh vẫn ghi, có đánh dấu để thủ kho xem lại.
 
 # Lưu ý
 ! Mã trạm như mật khẩu của máy tính bảng. Mất máy thì bấm Cấp lại mã hoặc bỏ Đang dùng của trạm.
@@ -401,7 +412,43 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Còn việc đang làm hoặc máy đang dừng thì chưa tắt được tính năng.
 
 # Liên quan
-[[costing/oee]], [[costing/operations]], [[costing/defects]], [[costing/production-orders]]
+[[costing/worker-output]], [[costing/oee]], [[costing/operations]], [[costing/defects]], [[costing/production-orders]], [[assets/maintenance]]
+`;
+
+g['costing/worker-output'] = `# Màn này dùng để làm gì
+Xem, sửa, xác nhận sản lượng của từng công nhân báo ở trạm; kế toán chốt tháng và gửi sang phần lương sản phẩm của phần mềm nhân sự (HRM). Tiền lương vẫn tính ở HRM.
+
+# Trước khi bắt đầu
+- Đã dùng [[costing/shopfloor]]: chỉ có số khi công nhân báo ở trạm.
+- Khai Mã CĐ lương cho công đoạn ở quy trình công nghệ ([[costing/operations]]), trùng mã công đoạn ở HRM.
+- Quản trị khai thẻ Kết nối HRM: Địa chỉ HRM (https), Khoá API do HRM cấp (phạm vi hr.read và production.write), Gửi HRM khi đã chốt tháng hoặc đã xác nhận. Ở HRM chọn nguồn sản lượng là MES.
+
+# Các bước thực hiện
+1. Chọn Tháng, Tổ, Trạng thái.
+2. Tổ trưởng kiểm số từng người. Sai thì chọn dòng, bấm Sửa, nhập Số làm, Số lỗi, Giờ và Lý do. Sửa xong dòng về Chưa xác nhận.
+3. Đánh dấu các dòng hoặc không đánh dấu (lấy mọi dòng đang hiện), bấm Xác nhận.
+4. Kế toán bấm Chốt tháng khi mọi dòng đã xác nhận và trạm không còn việc dở của tháng.
+5. Bấm Gửi HRM: phần mềm cho HRM kiểm thử trước, báo số dòng thêm, cập nhật, lỗi; đồng ý thì gửi thật.
+6. Thẻ Kết nối HRM, bấm Kéo công nhân từ HRM để lấy danh sách công nhân (thêm người mới, cập nhật họ tên, tổ, người đã nghỉ thì thôi làm).
+
+# Các ô / cột chính
+- Số làm, Số lỗi: phần của người này trong lần báo ở trạm, chia theo giờ có mặt. Số lỗi gồm hỏng và cần làm lại.
+- Mã CĐ lương: lấy theo quy trình hiện hành, gửi rồi thì giữ. Trống thì dòng không gửi được.
+- HRM: Chưa gửi, Đã gửi, Đổi sau khi gửi (sẽ gửi lại), hoặc lỗi HRM trả về.
+
+# Phần mềm tự kiểm tra
+- Sửa phải có lý do; số lỗi không lớn hơn số làm. Mọi lần sửa, xác nhận ghi ở Lịch sử.
+- Tháng đã chốt: không bỏ xác nhận, không xoá được báo cáo công đoạn của tháng; chỉ người có quyền ghi sổ bấm Điều chỉnh (có lý do), số mới gửi lại HRM.
+- Gửi lại cùng một dòng thì HRM cập nhật, không thêm dòng. Báo cáo đã gửi mà bị xoá (khi tháng còn mở) thì gửi số 0 để HRM bỏ.
+- HRM đã chốt tháng lương thì báo lỗi dòng: khi đó điều chỉnh ở HRM.
+
+# Lưu ý
+! Sản lượng, giờ làm của từng người là dữ liệu cá nhân: người lao động phải được biết rõ việc ghi nhận này. Người nghỉ việc chỉ thôi làm, không xoá, vì số đã báo còn dùng cho lương và kế toán.
+- Chỉ quản trị bấm Mở lại tháng.
+- HRM trả tối đa 1.000 người mỗi lần kéo; nhiều hơn thì nhập phần còn lại bằng Excel ở [[costing/shopfloor]], thẻ Công nhân.
+
+# Liên quan
+[[costing/shopfloor]], [[costing/operations]], [[payroll/batches]]
 `;
 
 g['costing/oee'] = `# Màn này dùng để làm gì

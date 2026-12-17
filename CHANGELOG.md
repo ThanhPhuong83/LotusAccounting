@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 17/12/2026 — Điều hành xưởng, đợt 2
+- Màn **Sản lượng công nhân**: số làm, số lỗi, giờ của từng người theo ngày, ca, công đoạn (chia theo giờ có mặt ở trạm). Tổ trưởng sửa có lý do, xác nhận; kế toán chốt tháng; tháng đã chốt chỉ điều chỉnh có lý do.
+- **Gửi sang lương sản phẩm của HRM** qua kết nối có khoá API; gửi lại thì HRM cập nhật, không trùng. **Kéo danh sách công nhân** từ HRM, hoặc nhập Excel.
+- **Khuôn, dụng cụ**: khai trên tài sản hoặc công cụ, gắn vào công đoạn; trạm quét mã khuôn khi lắp, chưa lắp đúng khuôn thì chưa bắt đầu được; đếm số lần dập, nhắc khi gần hết tuổi thọ.
+- **Chỉ số máy tự cập nhật** từ báo cáo công đoạn (giờ chạy, số sản phẩm, số lần dập): kế hoạch bảo trì theo chỉ số tự nhắc, không nhập tay.
+- **Truy xuất tại máy**: công nhân quét lô vật tư khi nạp vào máy; tra lô thành phẩm ra máy, khuôn, người làm, lô vật tư và ngược lại. Lô đang thu hồi không nạp được.
+
 ## 17/12/2026 — Điều hành xưởng, đợt 1 (tuỳ chọn, mặc định tắt)
 - Bật ở Phân hệ sử dụng. **Màn hình tại trạm** mở trên máy tính bảng cạnh máy: công nhân đăng nhập bằng mã nhân viên và PIN, chọn việc hoặc quét phiếu công đoạn có mã QR, bấm Bắt đầu, Tạm dừng, Kết thúc rồi báo số đạt, hỏng, làm lại. Phần mềm tự lập báo cáo công đoạn với giờ máy, giờ công thật và giờ của từng người.
 - **Dừng máy** có lý do (có kế hoạch, ngoài kế hoạch); lý do hỏng máy tự gọi bảo trì. **Gọi hỗ trợ** vật tư, chất lượng, bảo trì, tổ trưởng; văn phòng nhận, xử lý xong.

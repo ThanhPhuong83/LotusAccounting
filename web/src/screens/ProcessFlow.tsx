@@ -109,7 +109,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
     stages: [
       { title: 'Định mức', nodes: ['costing/boms', 'costing/material-plan'] },
       { title: 'Hoạch định', hint: 'Dự báo, đơn bán → kế hoạch sản xuất → lệnh, mua dự kiến', nodes: ['costing/mrp-forecasts', 'costing/production-plan', 'costing/mrp'] },
-      { title: 'Lệnh sản xuất', hint: 'Định mức NVL, báo hoàn thành', nodes: ['costing/production-orders', 'costing/operations', 'costing/defects', 'costing/shopfloor', 'costing/oee', 'costing/toll-orders', 'inventory/plant-transfers'] },
+      { title: 'Lệnh sản xuất', hint: 'Định mức NVL, báo hoàn thành', nodes: ['costing/production-orders', 'costing/operations', 'costing/defects', 'costing/shopfloor', 'costing/worker-output', 'costing/oee', 'costing/toll-orders', 'inventory/plant-transfers'] },
       { title: 'Xuất NVL', nodes: ['costing/issues'] },
       { title: 'Nhập thành phẩm', nodes: ['costing/receipts'] },
       { title: 'Tính giá thành', hint: 'Kết chuyển chi phí, đánh giá dở dang', nodes: ['costing/period-end', 'costing/run'] },

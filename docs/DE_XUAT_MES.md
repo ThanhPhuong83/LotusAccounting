@@ -1,6 +1,6 @@
 # Đề xuất: Điều hành xưởng (MES)
 
-Ngày 17/12/2026. Duyệt 17/12/2026 theo các đề nghị ở mục Cần quyết. **Đợt 1 đã làm (274)**; đợt 2, 3 chưa làm.
+Ngày 17/12/2026. Duyệt 17/12/2026 theo các đề nghị ở mục Cần quyết. **Đợt 1 đã làm (274), đợt 2 đã làm (275, 276)**; đợt 3 chưa làm.
 
 **Hướng làm:** chung hệ thống với ERP (một máy chủ, một cơ sở dữ liệu, một bộ tài khoản), thêm một giao diện riêng cho xưởng tại địa chỉ `/xuong`, dùng trên máy tính bảng hoặc màn hình cảm ứng đặt cạnh máy. Không dựng hệ thống thứ hai có dữ liệu riêng, vì lệnh, lịch, báo cáo công đoạn, chất lượng, giá thành đã nằm trong ERP; tách ra phải đồng bộ hai chiều và dễ lệch số.
 
@@ -59,6 +59,8 @@ Làm thử ở một chuyền trước, chạy song song với cách báo hiện
 4. **Chỉ số máy tự cập nhật.** Giờ chạy, số sản phẩm của máy lấy từ báo cáo để kế hoạch bảo trì theo chỉ số tự nhắc, không phải nhập tay.
 5. **Khuôn, dụng cụ.** Gắn khuôn vào công đoạn, đếm số lần dùng theo sản lượng, nhắc bảo dưỡng, thay khi gần hết tuổi thọ khai.
 6. **Truy xuất tại máy.** Quét mã lô vật tư khi đưa vào máy, để biết lô thành phẩm nào làm từ lô vật tư nào, làm ở máy nào, ai làm.
+
+**Đã làm (275, 276), khác đề xuất:** HRM đã có sẵn đầu nhận sản lượng từ MES (khoá API, Idempotency-Key, mã nguồn từng dòng), nên ERP gửi sang thay vì HRM lấy. HRM tự duyệt, chốt tháng lương; HRM đã chốt thì báo lỗi dòng, điều chỉnh ở HRM. Tổ trưởng xác nhận ở màn văn phòng (cần tài khoản ERP). Chỉ chốt được tháng đã hết. Khuôn khai trên tài sản hoặc công cụ dụng cụ sẵn có; chỉ số tự động ghi vào chỉ số sử dụng nên kế hoạch bảo trì theo chỉ số dùng luôn (giống cách bộ đếm khuôn cập nhật từ xác nhận sản xuất rồi sinh việc bảo trì theo chỉ số). Truy xuất tại máy dựa vào lô công nhân quét ở trạm; truy xuất theo phiếu xuất kho vẫn ở Truy xuất lô. Người nghỉ việc chỉ thôi làm, không xoá (Luật 91/2025 Điều 25 khoản 2 điểm c cho giữ khi luật khác quy định; số dùng cho lương, kế toán).
 
 ## Đợt 3. Lấy số liệu thẳng từ máy
 

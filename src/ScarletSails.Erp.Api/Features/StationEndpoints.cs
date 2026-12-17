@@ -14,6 +14,8 @@ public sealed record StationFinishInput(Guid ClientId, DateTimeOffset? At, decim
 public sealed record StationDownInput(Guid ClientId, DateTimeOffset? At, int? ReasonId, string? Note);
 public sealed record StationAndonInput(Guid ClientId, string? Kind, string? Note);
 public sealed record StationScanInput(string? Code);
+public sealed record StationMountInput(Guid ClientId, string? Code, DateTimeOffset? At);
+public sealed record StationLoadInput(Guid ClientId, string? Code, int? ItemId, decimal? Quantity, DateTimeOffset? At);
 
 /// <summary>
 /// Trạm ở xưởng (274): máy tính bảng xác thực bằng mã trạm (header X-Station-Token), không dùng tài khoản. Công nhân đăng nhập bằng mã nhân viên và PIN. Mọi thao tác có mã client_id
@@ -79,6 +81,11 @@ public static class StationEndpoints
                 reasons = await conn.QueryAsync("select id, code, name, planned, maintenance from downtime_reasons where company_id = @CompanyId and is_active order by planned, code", new { s.CompanyId }),
                 defect_reasons = await conn.QueryAsync("select id, code, name, repairable from defect_reasons where company_id = @CompanyId and is_active order by code", new { s.CompanyId }),
                 andon = await conn.QueryAsync("select client_id, kind, called_at, accepted_at from shopfloor_andon where station_id = @Id and done_at is null order by called_at", new { s.Id }),
+                tools = await conn.QueryAsync(ToolsSql, new { s.Id }),
+                loads = await conn.QueryAsync("""
+                    select m.client_id, i.code as item_code, i.name as item_name, m.lot_no, m.quantity, m.loaded_at, m.issued from shopfloor_material_loads m join items i on i.id = m.item_id
+                    join shopfloor_runs r on r.id = m.run_id where m.station_id = @Id and r.status <> 'done' order by m.loaded_at
+                    """, new { s.Id }),
             });
         });
 
@@ -166,6 +173,12 @@ public static class StationEndpoints
                 select exists(select 1 from production_order_operations p join production_orders o on o.id = p.order_id where p.id = @OperationId and o.company_id = @CompanyId and o.status = 'open' and not p.closed and p.work_center_id = @WorkCenterId)
                 """, new { i.OperationId, s.CompanyId, s.WorkCenterId }, tx);
             if (!ok) throw new ErpException("Công đoạn không thuộc trạm này, đã kết thúc hoặc lệnh không còn đang thực hiện.");
+            // Công đoạn cần khuôn (275): phải lắp một trong các khuôn khai ở quy trình.
+            var need = (await conn.QueryAsync<(int Id, string Code, bool Mounted)>("""
+                select f.id, f.code, exists(select 1 from shopfloor_tool_mounts m where m.asset_id = f.id and m.station_id = @Id and m.removed_at is null)
+                from routing_operation_tools t join fixed_assets f on f.id = t.asset_id where t.routing_operation_id = order_op_routing(@OperationId) order by f.code
+                """, new { s.Id, i.OperationId }, tx)).ToList();
+            if (need.Count > 0 && !need.Any(x => x.Mounted)) throw new ErpException($"Công đoạn cần khuôn {string.Join(" hoặc ", need.Select(x => x.Code))}. Lắp khuôn ở trạm trước khi bắt đầu.");
             await conn.ExecuteAsync("insert into shopfloor_runs(company_id, run_key, station_id, operation_id, started_at) values (@CompanyId, @ClientId, @Id, @OperationId, @at)",
                 new { s.CompanyId, i.ClientId, s.Id, i.OperationId, at = At(i.At) }, tx);
             await tx.CommitAsync();
@@ -194,14 +207,21 @@ public static class StationEndpoints
             var lh = decimal.Round((decimal)labor.Values.Sum() / 60, 3);
             var names = string.Join(", ", logins.Where(l => labor.GetValueOrDefault(l.Worker) > 0).Select(l => l.Name).Distinct());
             var day = ShopfloorStore.Vn(end).Date;
+            // Khuôn lắp ở trạm trong lúc làm (275): đếm số lần dập theo số làm.
+            var toolIds = (await conn.QueryAsync<int>("select distinct asset_id from shopfloor_tool_mounts where station_id = @Id and mounted_at < @end and coalesce(removed_at, 'infinity') > @start",
+                new { s.Id, end, start = r.StartedAt }, tx)).ToList();
             var rep = await RoutingEndpoints.CreateReportAsync(conn, tx, trade, s.CompanyId, s.CreatedBy, r.OperationId, new OpReportInput(day, i.Good, i.Scrap, mh, lh, names.Length > 200 ? names[..200] : names,
-                string.Join(". ", new[] { $"Trạm {s.Code}", i.Note?.Trim() }.Where(x => !string.IsNullOrEmpty(x))), i.LotNo, i.ExpiryDate, Rework: i.Rework, Defects: i.Defects, AssetId: s.AssetId));
+                string.Join(". ", new[] { $"Trạm {s.Code}", i.Note?.Trim() }.Where(x => !string.IsNullOrEmpty(x))), i.LotNo, i.ExpiryDate, Rework: i.Rework, Defects: i.Defects, AssetId: s.AssetId,
+                ToolIds: toolIds.Count > 0 ? toolIds : null));
             var run = await conn.ExecuteScalarAsync<decimal>("select run_hours from production_order_operations where id = @OperationId", new { r.OperationId }, tx);
             await conn.ExecuteAsync("""
                 update shopfloor_runs set status = 'done', ended_at = @end, report_id = @rid, good_qty = @good, total_qty = @total, std_hours = @std where id = @Id
                 """, new { r.Id, end, rid = rep.Id, good = i.Good, total = i.Good + i.Scrap + i.Rework, std = decimal.Round(run * (i.Good + i.Scrap + i.Rework), 5) }, tx);
-            await conn.ExecuteAsync("insert into production_report_workers(report_id, worker_id, hours) values (@rid, @w, @h)",
-                labor.Where(x => x.Value > 0).Select(x => new { rid = rep.Id, w = x.Key, h = decimal.Round((decimal)x.Value / 60, 3) }).ToList(), tx);
+            // Phần của từng người (275): số làm, số lỗi chia theo giờ có mặt; ca theo giờ bắt đầu.
+            var shift = await ShiftOfAsync(conn, tx, s, ShopfloorStore.Vn(r.StartedAt));
+            var shares = Oee.Shares(labor.Where(x => x.Value > 0).ToDictionary(x => x.Key, x => x.Value), i.Good + i.Scrap + i.Rework, i.Scrap + i.Rework);
+            await conn.ExecuteAsync("insert into production_report_workers(report_id, worker_id, hours, work_date, shift_code, qty, defect_qty) values (@rid, @w, @h, @day, @shift, @q, @d)",
+                shares.Select(x => new { rid = rep.Id, w = x.Worker, h = decimal.Round((decimal)labor[x.Worker] / 60, 3), day, shift, q = x.Qty, d = x.Defect }).ToList(), tx);
             await tx.CommitAsync();
             if (rep.Receipt?.PendingRequestId is long rq) await ApprovalEndpoints.NotifyBatchAsync(db, s.CompanyId, [rq], logs.CreateLogger("Approval"));
             return Results.Ok(new { report_id = rep.Id, machine_hours = mh, labor_hours = lh });
@@ -262,6 +282,79 @@ public static class StationEndpoints
             return Results.Ok();
         });
 
+        // ---------------- khuôn (275): lắp, tháo ở trạm bằng quét mã khuôn
+        g.MapPost("/tools/mount", async (HttpContext ctx, Db db, StationMountInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            if (s.Kind != "station") throw new ErpException("Màn hình tổng xưởng không lắp khuôn.");
+            await using var tx = await conn.BeginTransactionAsync();
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_tool_mounts where client_id = @ClientId)", new { i.ClientId }, tx)) return Results.Ok();
+            var code = (i.Code ?? "").Trim();
+            if (code.StartsWith("KH:", StringComparison.OrdinalIgnoreCase)) code = code[3..];
+            var t = await conn.QuerySingleOrDefaultAsync<(int Id, string Code, bool Disposed, decimal? Life, decimal Shots)?>("""
+                select f.id, f.code, f.disposal_date is not null, f.mold_life, coalesce((select sum(x.shots) from production_report_tools x where x.asset_id = f.id), 0)
+                from fixed_assets f where f.company_id = @CompanyId and lower(f.code) = lower(@code) and f.mold_cavities is not null
+                """, new { s.CompanyId, code }, tx) ?? throw new ErpException($"Không có khuôn mã {code}.", 404);
+            if (t.Disposed) throw new ErpException($"Khuôn {t.Code} đã ghi giảm, không dùng được.");
+            var at = At(i.At);
+            // Khuôn đang lắp ở trạm khác thì tháo ra trước.
+            await conn.ExecuteAsync("update shopfloor_tool_mounts set removed_at = greatest(@at, mounted_at) where asset_id = @id and removed_at is null", new { at, id = t.Id }, tx);
+            var worker = (await WorkersAsync(conn, tx, s.Id)).FirstOrDefault() is var w and > 0 ? w : (int?)null;
+            await conn.ExecuteAsync("insert into shopfloor_tool_mounts(company_id, client_id, asset_id, station_id, mounted_at, worker_id) values (@CompanyId, @ClientId, @aid, @Id, @at, @worker)",
+                new { s.CompanyId, i.ClientId, aid = t.Id, s.Id, at, worker }, tx);
+            await tx.CommitAsync();
+            return Results.Ok(new { code = t.Code, over_life = t.Life is decimal l && t.Shots >= l });
+        });
+
+        g.MapPost("/tools/{code}/remove", async (HttpContext ctx, Db db, string code, StationEventInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            await conn.ExecuteAsync("""
+                update shopfloor_tool_mounts m set removed_at = greatest(@at, m.mounted_at) from fixed_assets f
+                where f.id = m.asset_id and m.station_id = @Id and m.removed_at is null and lower(f.code) = lower(@code)
+                """, new { at = At(i.At), s.Id, code });
+            return Results.Ok();
+        });
+
+        // ---------------- nạp lô vật tư vào máy (275): quét số lô trên nhãn
+        g.MapPost("/runs/{key:guid}/loads", async (HttpContext ctx, Db db, Guid key, StationLoadInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_material_loads where client_id = @ClientId)", new { i.ClientId }, tx)) return Results.Ok();
+            var r = await RunAsync(conn, tx, s, key);
+            if (r.Status == "done") throw new ErpException("Việc đã kết thúc.");
+            if (i.Quantity is decimal q && (q <= 0 || decimal.Round(q, 3) != q)) throw new ErpException("Số lượng nạp lớn hơn 0, tối đa 3 số lẻ.");
+            var lot = (i.Code ?? "").Trim();
+            if (lot.Length is 0 or > 60) throw new ErpException("Quét hoặc nhập số lô.");
+            // Mặt hàng theo dõi lô có số lô này (đã nhập kho); ưu tiên vật tư đã xuất cho lệnh.
+            var cands = (await conn.QueryAsync<(int Id, string Code, string Name, bool Issued)>("""
+                select i.id, i.code, i.name, exists(select 1 from trade_lines x join vouchers v on v.id = x.voucher_id join production_order_operations p on p.order_id = v.production_order_id
+                                                    where p.id = @OperationId and v.voucher_type = 'XK' and v.status = 'posted' and x.item_id = i.id and x.lot_no = @lot)
+                from items i where i.company_id = @CompanyId and i.track_lot and (@ItemId::int is null or i.id = @ItemId)
+                  and (exists(select 1 from trade_lines t join vouchers v on v.id = t.voucher_id where t.item_id = i.id and t.lot_no = @lot and v.company_id = @CompanyId)
+                       or exists(select 1 from item_openings o where o.item_id = i.id and o.lot_no = @lot and o.company_id = @CompanyId))
+                """, new { r.OperationId, lot, s.CompanyId, i.ItemId }, tx)).ToList();
+            if (cands.Count == 0) throw new ErpException($"Không tìm thấy lô {lot} của mặt hàng theo dõi lô.", 404);
+            var pick = cands.Where(c => c.Issued).ToList() is { Count: 1 } one ? one[0] : cands.Count == 1 ? cands[0]
+                : throw new ErpException("Nhiều mặt hàng cùng số lô: chọn mặt hàng. " + string.Join(", ", cands.Select(c => $"{c.Code} {c.Name}")), 409);
+            if (await conn.ExecuteScalarAsync<string?>("""
+                select string_agg(distinct b.recall_no, ', ') from lot_recall_blocked b left join trade_lines t on t.id = b.lot_line_id left join item_openings o on o.id = b.lot_opening_id
+                where b.company_id = @CompanyId and b.item_id = @id and coalesce(t.lot_no, o.lot_no) = @lot
+                """, new { s.CompanyId, id = pick.Id, lot }, tx) is { } recall)
+                throw new ErpException($"Lô {lot} đang bị thu hồi ({recall}). Không đưa vào sản xuất.");
+            var worker = (await WorkersAsync(conn, tx, s.Id)).FirstOrDefault() is var w and > 0 ? w : (int?)null;
+            await conn.ExecuteAsync("""
+                insert into shopfloor_material_loads(company_id, client_id, run_id, station_id, operation_id, item_id, lot_no, quantity, loaded_at, worker_id, issued)
+                values (@CompanyId, @ClientId, @rid, @Id, @OperationId, @item, @lot, @Quantity, @at, @worker, @issued)
+                """, new { s.CompanyId, i.ClientId, rid = r.Id, s.Id, r.OperationId, item = pick.Id, lot, i.Quantity, at = At(i.At), worker, issued = pick.Issued }, tx);
+            await tx.CommitAsync();
+            return Results.Ok(new { item_code = pick.Code, item_name = pick.Name, issued = pick.Issued });
+        });
+
         // Màn hình tổng xưởng (trạm loại board) và trạm đều xem được.
         g.MapGet("/floor", async (HttpContext ctx, Db db) =>
         {
@@ -269,6 +362,20 @@ public static class StationEndpoints
             var s = await AuthAsync(ctx, conn);
             return Results.Ok(await ShopfloorStore.FloorAsync(conn, s.CompanyId));
         });
+    }
+
+    private const string ToolsSql = """
+        select f.id, f.code, f.name, f.mold_cavities, f.mold_life, m.mounted_at, coalesce((select sum(x.shots) from production_report_tools x where x.asset_id = f.id), 0) as shots
+        from shopfloor_tool_mounts m join fixed_assets f on f.id = m.asset_id where m.station_id = @Id and m.removed_at is null order by f.code
+        """;
+
+    /// <summary>Ca của trung tâm chứa giờ bắt đầu (giờ Việt Nam); ca qua nửa đêm tính cho ngày bắt đầu ca.</summary>
+    private static async Task<string?> ShiftOfAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Station s, DateTime startVn)
+    {
+        var shifts = (await conn.QueryAsync<(string Code, TimeSpan Start, TimeSpan End, int Break)>("""
+            select sh.code, sh.start_time::interval, sh.end_time::interval, sh.break_minutes from shopfloor_shifts sh join shopfloor_shift_centers c on c.shift_id = sh.id where c.work_center_id = @WorkCenterId
+            """, new { s.WorkCenterId }, tx)).ToList();
+        return Oee.Windows(startVn.Date.AddDays(-1), startVn.Date, shifts, _ => true).FirstOrDefault(w => w.Shift.Window.Start <= startVn && startVn < w.Shift.Window.End).Code;
     }
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim().Length > 300 ? s.Trim()[..300] : s.Trim();

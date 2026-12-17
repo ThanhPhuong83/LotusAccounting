@@ -143,7 +143,7 @@ Quản lý bảo trì thiết bị nội bộ: kế hoạch bảo dưỡng theo 
 2. Khi kế hoạch Sắp đến hạn / Quá hạn (lọc Đến hạn / quá hạn): chọn dòng, bấm Lập lệnh. Lệnh ngoài kế hoạch lập ở thẻ Lệnh bảo trì.
 3. Trên lệnh: dùng Xuất vật tư, Hoá đơn dịch vụ, Phiếu chi để lập chứng từ đã gắn sẵn lệnh; nhân công nội bộ, trích trước ghi ở Chi phí khác (Thêm dòng: Diễn giải, TK Có, Đối tượng, Số tiền).
 4. Ghi sổ các chứng từ gắn lệnh, rồi bấm Hoàn thành: nhập Ngày hoàn thành, chỉ số (nếu kế hoạch theo chỉ số), Kết thúc dừng máy; sửa chữa lớn chọn Kết chuyển hết vào chi phí hoặc Chi phí trả trước, phân bổ nhiều kỳ (Số kỳ, Mã chi phí trả trước); nâng cấp nhập Số tháng khấu hao còn lại.
-5. Thẻ Chỉ số sử dụng: ghi chỉ số định kỳ để kế hoạch theo chỉ số biết khi nào đến hạn.
+5. Thẻ Chỉ số sử dụng: ghi chỉ số định kỳ để kế hoạch theo chỉ số biết khi nào đến hạn. Máy, khuôn dùng ở xưởng có thể tự lấy chỉ số (giờ chạy, số sản phẩm, số lần dập) từ báo cáo công đoạn: khai ở [[costing/shopfloor]], thẻ Khuôn, chỉ số máy; khi đó không ghi tay chỉ số đơn vị đo đó.
 
 # Các ô / cột chính
 - Lệnh: Chi phí thực tế = chứng từ gắn lệnh đã ghi sổ vào TK tập hợp + chi phí khác; Chênh lệch so với Dự kiến; Dừng máy (giờ); Phiếu hoàn thành.

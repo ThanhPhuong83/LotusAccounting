@@ -77,4 +77,24 @@ public static class Oee
     /// <summary>Giờ công từng người: phần thời gian có mặt ở trạm trùng với thời gian chạy.</summary>
     public static Dictionary<int, double> LaborMinutes(IReadOnlyList<Span> running, IEnumerable<(int Worker, Span Present)> logins)
         => logins.GroupBy(l => l.Worker).ToDictionary(g => g.Key, g => g.Sum(l => running.Sum(r => r.Overlap(l.Present))));
+
+    /// <summary>Chia số làm, số lỗi cho từng người theo giờ có mặt (275), làm tròn 3 số lẻ; phần lẻ dồn cho người cuối (theo mã) để tổng khớp.</summary>
+    public static List<(int Worker, decimal Qty, decimal Defect)> Shares(IReadOnlyDictionary<int, double> minutes, decimal total, decimal defect)
+    {
+        var list = minutes.Where(x => x.Value > 0).OrderBy(x => x.Key).ToList();
+        var sum = list.Sum(x => x.Value);
+        var r = new List<(int, decimal, decimal)>();
+        decimal q = 0, d = 0;
+        for (var n = 0; n < list.Count; n++)
+        {
+            var last = n == list.Count - 1;
+            var ratio = (decimal)(list[n].Value / sum);
+            var qi = last ? total - q : decimal.Round(total * ratio, 3);
+            var di = last ? defect - d : decimal.Round(defect * ratio, 3);
+            di = Math.Min(di, qi);
+            q += qi; d += di;
+            r.Add((list[n].Key, qi, di));
+        }
+        return r;
+    }
 }

@@ -65,7 +65,7 @@ if step == "run":
     ops = {o["seq"]: o["id"] for o in call("GET", f"/production-orders/{mo}")["operations"]}
 
     # ---- Bật, danh mục
-    me = call("GET", "/data-scope/me"); check({"costing/shopfloor", "costing/oee"} <= set(me["hidden_screens"]) and "shopfloor" in me["modules_off"], "chưa bật: hai màn ẩn")
+    me = call("GET", "/data-scope/me"); check({"costing/shopfloor", "costing/oee", "costing/worker-output"} <= set(me["hidden_screens"]) and "shopfloor" in me["modules_off"], "chưa bật: hai màn ẩn")
     call("POST", "/shopfloor/workers", {"code": "NV1", "name": "Công nhân 1", "team": "Tổ cắt", "pin": "1234"}, expect=400)
     call("PUT", "/shopfloor/settings", {"enabled": True}); check("shopfloor" not in call("GET", "/data-scope/me")["modules_off"], "bật: màn hiện")
     W = lambda code, name, pin, e=200, **k: (call("POST", "/shopfloor/workers", {"code": code, "name": name, "team": "Tổ cắt", "pin": pin, **k}, expect=e) or {}).get("id")

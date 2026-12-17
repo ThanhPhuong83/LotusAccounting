@@ -9,7 +9,8 @@ type Reason = { id: number; code: string; name: string; planned: boolean; mainte
 type Run = { run_key: string; status: string; started_at: string; operation_id: number; order_code: string; seq: number; operation_name: string; item_code: string; item_name: string; unit: string; paused: boolean | null };
 type Me = { id: number; code: string; name: string; kind: 'station' | 'board'; company_name: string; work_center: { code: string; name: string } | null; asset: { code: string; name: string } | null; workers: Worker[];
   run: Run | null; downtime: { down_key: string; started_at: string; reason_id: number | null; reason_name: string | null } | null; reasons: Reason[]; defect_reasons: { id: number; code: string; name: string; repairable: boolean }[];
-  andon: { client_id: string; kind: string; called_at: string; accepted_at: string | null }[] };
+  andon: { client_id: string; kind: string; called_at: string; accepted_at: string | null }[];
+  tools: { id: number; code: string; name: string; mold_life: number | null; shots: number }[]; loads: { client_id: string; item_code: string; item_name: string; lot_no: string; issued: boolean }[] };
 type Job = { operation_id: number; order_code: string; priority: number; due_date: string | null; seq: number; operation_name: string; item_code: string; item_name: string; unit: string; planned: number; good: number; scrap: number;
   pending_rework: number; available: number | null; qc_required: boolean; issued: boolean };
 type Floor = { now: string; stations: { id: number; code: string; name: string; work_center_code: string; state: string; workers: Worker[]; order_code: string | null; seq: number | null; operation_name: string | null; item_code: string | null;
@@ -56,7 +57,7 @@ function Station({ onReset }: { onReset: () => void }) {
   const [pending, setPending] = useState(queueSize());
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [now, setNow] = useState(Date.now());
-  const [dlg, setDlg] = useState<'login' | 'finish' | 'down' | 'andon' | 'scan' | null>(null);
+  const [dlg, setDlg] = useState<'login' | 'finish' | 'down' | 'andon' | 'scan' | 'mount' | 'load' | null>(null);
   const busy = useRef(false);
 
   const say = (text: string, bad = false) => { setMsg({ text, bad }); window.setTimeout(() => setMsg(null), bad ? 8000 : 3000); };
@@ -111,6 +112,13 @@ function Station({ onReset }: { onReset: () => void }) {
           <span className="xg-clock">{new Date(now).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span></div>
       </header>
       {msg && <div className={msg.bad ? 'xg-toast xg-bad' : 'xg-toast'} data-testid="xg-msg">{msg.text}</div>}
+      <div className="xg-toolbar" data-testid="xg-tools">
+        <span className="xg-muted">Khuôn:</span>
+        {(me.tools ?? []).map((t) => <button key={t.id} className={'xg-chip xg-chip-light' + (t.mold_life && t.shots >= t.mold_life ? ' xg-chip-bad' : '')} title="Tháo khuôn"
+          onClick={() => act(`/tools/${encodeURIComponent(t.code)}/remove`, { client_id: uuid(), at: iso() }, `Tháo khuôn ${t.code}`, (m) => ({ ...m, tools: m.tools.filter((x) => x.id !== t.id) }))}>{t.code} ✕</button>)}
+        {(me.tools ?? []).length === 0 && <span className="xg-muted">chưa lắp</span>}
+        <button className="xg-btn xg-sm" onClick={() => setDlg('mount')} data-testid="xg-mount">+ Lắp khuôn</button>
+      </div>
       <main className="xg-main">
         {down ? (
           <section className="xg-panel xg-down" data-testid="xg-down">
@@ -132,7 +140,9 @@ function Station({ onReset }: { onReset: () => void }) {
                 ? <button className="xg-btn xg-go xg-big" data-testid="xg-resume" onClick={() => act(`/runs/${run.run_key}/resume`, { client_id: uuid(), at: iso() }, 'Tiếp tục', (m) => ({ ...m, run: m.run && { ...m.run, paused: false, status: 'running' } }))}>Tiếp tục</button>
                 : <button className="xg-btn xg-big" data-testid="xg-pause" onClick={() => act(`/runs/${run.run_key}/pause`, { client_id: uuid(), at: iso() }, 'Tạm dừng', (m) => ({ ...m, run: m.run && { ...m.run, paused: true, status: 'paused' } }))}>Tạm dừng</button>}
               <button className="xg-btn xg-primary xg-big" onClick={() => setDlg('finish')} data-testid="xg-finish">Kết thúc, báo số</button>
+              <button className="xg-btn xg-big" onClick={() => setDlg('load')} data-testid="xg-load">Nạp vật tư</button>
             </div>
+            {(me.loads ?? []).length > 0 && <div className="xg-muted" data-testid="xg-loads">Vật tư đã nạp: {me.loads.map((l) => `${l.item_code} lô ${l.lot_no}${l.issued ? '' : ' (chưa xuất cho lệnh)'}`).join(' · ')}</div>}
           </section>
         ) : (
           <section data-testid="xg-jobs">
@@ -159,6 +169,13 @@ function Station({ onReset }: { onReset: () => void }) {
       {dlg === 'andon' && <Pick title="Gọi hỗ trợ" items={Object.entries(KIND).map(([k, v]) => ({ key: k, label: v }))} onClose={() => setDlg(null)}
         onPick={(k) => { setDlg(null); const id = uuid(); act('/andon', { client_id: id, kind: k, note: null }, `Gọi ${KIND[k]}`, (m) => ({ ...m, andon: [...m.andon, { client_id: id, kind: k, called_at: iso(), accepted_at: null }] })); say(`Đã gọi ${KIND[k].toLowerCase()}.`); }}
         footer={me.andon.length > 0 ? <div className="xg-muted">Đang chờ: {me.andon.map((a) => `${KIND[a.kind]} ${since(a.called_at, now)}${a.accepted_at ? ' (đã nhận)' : ''}`).join(' · ')}</div> : null} />}
+      {dlg === 'mount' && <ScanDialog title="Lắp khuôn" hint="Quét mã trên khuôn (KH:…) hoặc gõ mã khuôn" ok="Lắp khuôn" onClose={() => setDlg(null)} onCode={async (code) => {
+        try { const r = await call<{ code: string; over_life: boolean }>('/tools/mount', { client_id: uuid(), code, at: iso() }); setDlg(null); say(r.over_life ? `Đã lắp ${r.code}. Khuôn đã quá tuổi thọ, báo tổ trưởng.` : `Đã lắp khuôn ${r.code}.`, r.over_life); void refresh(); }
+        catch (e) { say((e as Error).message, true); } }} />}
+      {dlg === 'load' && run && <ScanDialog title="Nạp vật tư" hint="Quét số lô trên nhãn vật tư" ok="Ghi lô" onClose={() => setDlg(null)} onCode={async (code) => {
+        try { const r = await call<{ item_code: string; issued: boolean }>(`/runs/${run.run_key}/loads`, { client_id: uuid(), code, item_id: null, quantity: null, at: iso() }); setDlg(null);
+          say(r.issued ? `Đã ghi ${r.item_code} lô ${code}.` : `Đã ghi ${r.item_code} lô ${code}. Lô này chưa xuất kho cho lệnh, báo thủ kho.`, !r.issued); void refresh(); }
+        catch (e) { say((e as Error).message, true); } }} />}
       {dlg === 'scan' && <ScanDialog onClose={() => setDlg(null)} onCode={async (code) => {
         try { const r = await call<{ operation_id: number }>('/scan', { code }); setDlg(null); const j = jobs.find((x) => x.operation_id === r.operation_id); if (j) start(j); else say('Công đoạn đã xong hoặc chưa đến lượt.', true); }
         catch (e) { say((e as Error).message, true); } }} />}
@@ -233,7 +250,7 @@ function FinishDialog({ run, me, onClose, onDone }: { run: Run; me: Me; onClose:
   );
 }
 
-function ScanDialog({ onClose, onCode }: { onClose: () => void; onCode: (c: string) => void }) {
+function ScanDialog({ onClose, onCode, title = 'Quét phiếu công đoạn', hint = 'Bấm máy quét vào phiếu, hoặc gõ mã', ok = 'Mở công đoạn' }: { onClose: () => void; onCode: (c: string) => void; title?: string; hint?: string; ok?: string }) {
   const [code, setCode] = useState('');
   const video = useRef<HTMLVideoElement>(null);
   const [cam, setCam] = useState(false);
@@ -251,10 +268,10 @@ function ScanDialog({ onClose, onCode }: { onClose: () => void; onCode: (c: stri
   }, [cam, onCode]);
   const hasDetector = 'BarcodeDetector' in window;
   return (
-    <Modal title="Quét phiếu công đoạn" onClose={onClose}>
-      <input className="xg-input" value={code} autoFocus placeholder="Bấm máy quét vào phiếu, hoặc gõ mã" onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code && onCode(code)} data-testid="xg-scan-input" />
+    <Modal title={title} onClose={onClose}>
+      <input className="xg-input" value={code} autoFocus placeholder={hint} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code && onCode(code)} data-testid="xg-scan-input" />
       {hasDetector && (cam ? <video ref={video} className="xg-video" muted playsInline /> : <button className="xg-btn xg-big" onClick={() => setCam(true)}>Quét bằng camera</button>)}
-      <button className="xg-btn xg-primary xg-big" disabled={!code} onClick={() => onCode(code)} data-testid="xg-scan-ok">Mở công đoạn</button>
+      <button className="xg-btn xg-primary xg-big" disabled={!code} onClick={() => onCode(code)} data-testid="xg-scan-ok">{ok}</button>
     </Modal>
   );
 }

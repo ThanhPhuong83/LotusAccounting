@@ -33,7 +33,7 @@ public static class AccessControlEndpoints
                 modules_off = AppModules.All.Where(m => !AppModules.IsOn(ctx.Modules(), m.Code)).Select(m => m.Code).Concat(await PlantStore.OnAsync(conn, null, ctx.CompanyId()) ? [] : ["multi-plant"]).Concat(await TollStore.OnAsync(conn, null, ctx.CompanyId()) ? [] : ["toll"]).Concat(await ShopfloorStore.OnAsync(conn, null, ctx.CompanyId()) ? [] : ["shopfloor"]),
                 hidden_screens = (string[])[.. AppModules.ScreenLists(ctx.Modules()).Hidden, .. await PlantStore.OnAsync(conn, null, ctx.CompanyId()) ? Array.Empty<string>() : ["costing/plants", "inventory/plant-transfers"],
                     .. await TollStore.OnAsync(conn, null, ctx.CompanyId()) ? Array.Empty<string>() : ["costing/toll-orders"],
-                    .. await ShopfloorStore.OnAsync(conn, null, ctx.CompanyId()) ? Array.Empty<string>() : ["costing/shopfloor", "costing/oee"]],
+                    .. await ShopfloorStore.OnAsync(conn, null, ctx.CompanyId()) ? Array.Empty<string>() : ["costing/shopfloor", "costing/oee", "costing/worker-output"]],
                 shown_screens = AppModules.ScreenLists(ctx.Modules()).Shown,
                 warehouses = s.Warehouses is null ? null : await conn.QueryAsync("select id, code, name from warehouses where id = any(@ids) order by code", new { ids = s.Warehouses }),
                 stat_codes = s.StatCodes is null ? null : await conn.QueryAsync("select id, code, name from stat_codes where id = any(@ids) order by code", new { ids = s.StatCodes }),
