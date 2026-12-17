@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 17/12/2026 — Biểu đồ kiểm soát: phép kiểm bật sẵn 1, 2, 5, 6
+- Người dùng chọn: chưa chốt giới hạn (và khi chốt không gửi bộ phép kiểm) thì áp phép 1, 2, 5, 6 (`Spc.DefaultTests`). Đã chốt thì dùng bộ của lần chốt gần nhất như trước. Mặc định `qc_spc_limits.tests` trong CSDL không dùng tới (API luôn ghi).
+- Kiểm thử: SpcTests 12 bài; t337 thêm kiểm mặc định; guides-check.
+
 ## 17/12/2026 — Biểu đồ kiểm soát Shewhart (283)
 - Căn cứ: TCVN 9945-2:2013 (tương đương ISO 7870-2:2013; ISO đã ra bản 2023) — chưa đọc được nguyên văn (trang tiêu chuẩn chặn truy cập tự động); công thức, hằng số A2, D3, D4, d2 (n 2–10), c4 tính đúng, giới hạn p theo sổ tay thống kê kỹ thuật của NIST và bảng hằng số biểu đồ kiểm soát; 8 phép kiểm nguyên nhân đặc biệt theo cách đánh số thông dụng của phần mềm thống kê; Cp / Cpk theo σ trong nhóm, Pp / Ppk theo σ tổng. Cách tổ chức theo hệ thống quản lý chất lượng phổ biến: biểu đồ theo đặc tính kiểm của kế hoạch, giới hạn tính từ mẫu rồi chốt.
 - CSDL: `283_qc_spc.sql` — `qc_plan_criteria.subgroup_size` (1–25), chép sang `qc_inspection_results` / `qc_check_results`; giá trị từng đơn vị ở `qc_inspection_values` / `qc_check_values`; giới hạn đã chốt `qc_spc_limits` (ngày hiệu lực, khoảng dữ liệu, nhóm con loại ra, phép kiểm, căn cứ).

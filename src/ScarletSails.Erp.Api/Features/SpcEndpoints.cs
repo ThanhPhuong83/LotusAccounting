@@ -67,7 +67,7 @@ public static class SpcEndpoints
             var c = await ContextAsync(conn, null, companyId, planId, criterion, itemId);
             var subs = await SubgroupsAsync(conn, null, companyId, c, from, to, partnerId, source, workCenterId);
             var sets = await LimitSetsAsync(conn, null, c);
-            var testSet = ParseTests(tests) ?? sets.LastOrDefault()?.Tests.Select(t => (int)t).ToList() ?? [1];
+            var testSet = ParseTests(tests) ?? sets.LastOrDefault()?.Tests.Select(t => (int)t).ToList() ?? [.. Spc.DefaultTests];
             return Results.Ok(Build(c, subs, sets, testSet));
         }).RequirePerm(Perm.VoucherView);
 
@@ -78,7 +78,7 @@ public static class SpcEndpoints
             if (note.Length == 0) throw new ErpException("Ghi căn cứ chốt giới hạn (vd. quá trình ổn định, đã loại các nhóm con có nguyên nhân rõ).");
             if (note.Length > 500) throw new ErpException("Căn cứ tối đa 500 ký tự.");
             if (i.DataFrom.Date > i.DataTo.Date) throw new ErpException("Khoảng dữ liệu: từ ngày sau đến ngày.");
-            var tests = (i.Tests ?? [1]).Distinct().OrderBy(t => t).ToList();
+            var tests = (i.Tests ?? [.. Spc.DefaultTests]).Distinct().OrderBy(t => t).ToList();
             if (tests.Count == 0 || tests.Any(t => t is < 1 or > 8)) throw new ErpException("Chọn phép kiểm trong số 1–8.");
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();

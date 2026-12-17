@@ -20,6 +20,9 @@ public static class Spc
 
     public static readonly int[] AllTests = [1, 2, 3, 4, 5, 6, 7, 8];
 
+    /// <summary>Phép kiểm bật sẵn khi chưa chốt giới hạn và khi chốt không chọn: 1, 2, 5, 6 (người dùng chọn, 17/12/2026).</summary>
+    public static readonly int[] DefaultTests = [1, 2, 5, 6];
+
     public static string TestName(int t) => t switch
     {
         1 => "1 điểm nằm ngoài giới hạn kiểm soát (quá 3σ)",

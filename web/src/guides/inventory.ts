@@ -966,7 +966,7 @@ Theo dõi độ ổn định của quá trình bằng biểu đồ kiểm soát 
 1. Chọn Kế hoạch kiểm, Chỉ tiêu. Kế hoạch áp cho nhóm hàng thì chọn thêm mặt hàng. Lọc ngày, nguồn kiểm nếu cần.
 2. Phần mềm chọn loại biểu đồ theo cỡ nhóm con n: n = 1 vẽ giá trị đơn lẻ và độ rộng di động (I-MR); n từ 2 đến 10 vẽ trung bình và độ rộng (X̄-R); n từ 11 trở lên vẽ trung bình và độ lệch chuẩn (X̄-s). Chọn Tỷ lệ đơn vị không phù hợp của lô thì vẽ biểu đồ p; giới hạn đổi theo cỡ mẫu từng lô.
 3. Mỗi điểm là một lần kiểm, xếp theo ngày kiểm. Rê chuột xem phiếu, giá trị, giới hạn; bấm vào điểm để mở phiếu kiểm. Bấm biểu tượng bảng để xem dạng bảng.
-4. Đánh dấu các Phép kiểm nguyên nhân đặc biệt cần áp dụng (rê chuột lên số để xem nội dung): 1 điểm quá 3σ; 9 điểm liên tiếp cùng phía; 6 điểm liên tiếp cùng tăng hoặc giảm; 14 điểm lên xuống xen kẽ; 2 trong 3 điểm quá 2σ cùng phía; 4 trong 5 điểm quá 1σ cùng phía; 15 điểm liên tiếp trong ±1σ; 8 điểm liên tiếp quá 1σ. Điểm vi phạm tô đỏ, ghi số phép kiểm và liệt kê ở bảng Điểm có dấu hiệu.
+4. Đánh dấu các Phép kiểm nguyên nhân đặc biệt cần áp dụng (rê chuột lên số để xem nội dung): 1 điểm quá 3σ; 9 điểm liên tiếp cùng phía; 6 điểm liên tiếp cùng tăng hoặc giảm; 14 điểm lên xuống xen kẽ; 2 trong 3 điểm quá 2σ cùng phía; 4 trong 5 điểm quá 1σ cùng phía; 15 điểm liên tiếp trong ±1σ; 8 điểm liên tiếp quá 1σ. Chưa chốt giới hạn thì bật sẵn các phép 1, 2, 5, 6; đã chốt thì dùng các phép đã chọn lúc chốt gần nhất. Điểm vi phạm tô đỏ, ghi số phép kiểm và liệt kê ở bảng Điểm có dấu hiệu.
 
 # Chốt giới hạn kiểm soát
 Khi chưa chốt, giới hạn là giới hạn thử tính từ chính dữ liệu đang xem. Khi quá trình đã ổn định:

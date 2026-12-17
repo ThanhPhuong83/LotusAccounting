@@ -121,6 +121,9 @@ public class SpcTests
     }
 
     [Fact]
+    public void Default_tests() => Assert.Equal([1, 2, 5, 6], Spc.DefaultTests);
+
+    [Fact]
     public void Dispersion_out()
     {
         Assert.True(Spc.DispersionOut(9, 8.456, 0));

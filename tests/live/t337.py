@@ -118,6 +118,7 @@ if step == "run":
     check([(c["name"], c["chart"]) for c in opt["criteria"]] == [("Đường kính", "xbar_r"), ("Độ dày", "i_mr")] and opt["p_available"] and [x["code"] for x in opt["items"]] == ["ONG"] and len(opt["tests"]) == 8,
           "tuỳ chọn: đường kính X̄-R, độ dày I-MR, có biểu đồ p, 8 phép kiểm")
     Q = lambda crit, **kw: call("GET", f"/qc/spc?planId={pid}&criterion={urllib.parse.quote(crit)}" + "".join(f"&{k}={urllib.parse.quote(str(v))}" for k, v in kw.items()))
+    check(Q("Đường kính")["tests"] == [1, 2, 5, 6], "chưa chốt giới hạn: bật sẵn phép kiểm 1, 2, 5, 6")
     s = Q("Đường kính", tests="1")
     xb, ucl, lcl, rb, rucl, sig = xr(DIA)
     t = s["trial"]
