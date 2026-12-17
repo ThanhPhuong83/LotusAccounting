@@ -195,6 +195,17 @@ Lưu ý:
 
 ## 6. Việc tiếp theo
 
+0000. **Làm tiếp từ 18/12/2026** (người dùng 17/12 tối: "lưu lại, mai làm tiếp"). Ngày 17/12 đã xong nhóm chất lượng và phần lớn "Nhà máy lớn":
+   AQL 281, hạ cấp / bồi thường 282, biểu đồ kiểm soát SPC 283 (phép kiểm bật sẵn 1, 2, 5, 6), điểm bất thường SPC 284, đo kiểm tại trạm 285,
+   công suất bình thường theo phân xưởng / từng tháng + TK 623 286, phân xưởng tập hợp chi phí chung 287, nhiều nhà máy: nguồn hàng khác cho đơn bán +
+   phiếu 03/XKNB của lệnh điều chuyển (288, không đổi CSDL), xếp lịch theo giờ, ca 289. Tất cả đã commit trên nhánh erp-dot1-4, **chưa push** (GitHub còn public,
+   chờ người dùng); VPS vẫn chạy 4852d15.
+   - Còn lại của nhóm Nhà máy lớn (TODO_AI.md): nhận gia công — vật tư của khách vào bảng định mức nộp hải quan (264); quyết toán hải quan mẫu 25 / 26
+     (cần thêm loại hình nhập khẩu trên chứng từ kho). Cả hai **phải tra văn bản hải quan hiện hành trước** (không đoán). Phần mở rộng nhỏ: giờ, ca (chuẩn bị
+     theo thứ tự, kéo thả trên bảng giờ, xếp lại khi trạm báo, làm thêm giờ); nhiều nhà máy (đổi kho xuất trên đơn, chia nhiều kho); SPC (biểu đồ c / u, đo theo
+     số sản phẩm, đọc thước điện tử).
+   - Migration kế tiếp: **290**. API (5190) và web (5180) có thể còn chạy từ phiên trước; không thì xem mục 2.
+   - Chạy kịch bản giao diện: `scratchpad/ui3.sh <t> <ui>` (chờ dòng `UI cid=`); t317 in `CID <id>` — dùng biến thể chờ `^CID `.
 000. **Làm tiếp từ 12/12/2026** (người dùng: "lưu lại mai làm tiếp"). Ngày 11/12 đã xong theo đề xuất đối chiếu SAP (TODO_AI.md ERP-SAP-GAPS):
    đơn vị quy đổi 140, phiếu giao hàng 141, đề nghị mua → báo giá NCC → đơn mua 142, doanh thu chưa thực hiện 143, lãi lỗ theo mã thống kê (báo cáo),
    rồi theo yêu cầu từng mục: serial + bảo hành 144, hoa hồng 145, dịch vụ sau bán 146.
