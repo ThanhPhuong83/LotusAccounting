@@ -96,12 +96,12 @@ public static class OrderCostingEndpoints
                 order by o.order_date desc, o.order_no desc
                 """, new { companyId, status, orderId, d })).ToList();
             var jobIds = orders.Select(o => o.JobId).ToArray();
-            var moves = (await conn.QueryAsync<(int JobId, string Account, string? Contra, decimal D, decimal C)>("""
-                select job_id, account, contra_account, sum(debit), sum(credit) from ledger_entries
+            var moves = (await conn.QueryAsync<(int JobId, string Account, string? Contra, bool Recovery, decimal D, decimal C)>($"""
+                select job_id, account, contra_account, {PeriodEndService.RecoverySql}, sum(debit), sum(credit) from ledger_entries e
                 where company_id = @companyId and job_id = any(@jobIds) and voucher_type <> 'KC' and posting_date <= @d::date
                   and account ~ '^(154|62|511|521|632)'
-                group by job_id, account, contra_account
-                """, new { companyId, jobIds, d })).ToLookup(x => x.JobId, x => new JobMove(x.Account, x.Contra, x.D, x.C));
+                group by 1, 2, 3, 4
+                """, new { companyId, jobIds, d })).ToLookup(x => x.JobId, x => new JobMove(x.Account, x.Contra, x.D, x.C, x.Recovery));
             var openings = (await conn.QueryAsync<(int JobId, decimal Amount)>("""
                 select job_id, sum(material + labor + machine + overhead) from wip_openings where company_id = @companyId and job_id = any(@jobIds) group by job_id
                 """, new { companyId, jobIds })).ToDictionary(x => x.JobId, x => x.Amount);

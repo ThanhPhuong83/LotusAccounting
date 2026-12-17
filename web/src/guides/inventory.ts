@@ -38,6 +38,7 @@ Lập, sửa, ghi sổ và in phiếu nhập kho (NK) cho hàng nhập không qu
 # Thêm phiếu nhập
 1. Bấm Mới. Chọn Đối tượng nếu có (không bắt buộc), ghi Người giao / nhận, Diễn giải.
 2. Chọn TK Có (đối ứng), mặc định 154. Nếu nhập lại vật tư thừa của lệnh sản xuất: chọn 621 và chọn Lệnh sản xuất.
+Nhập phụ phẩm, phế liệu từ sản xuất: chọn 154, chọn Lệnh sản xuất và đánh dấu Thu hồi phụ phẩm, phế liệu. Nhanh nhất là bấm Nhập thu hồi ở [[costing/production-orders]].
 3. Kiểm tra Ngày chứng từ, Ngày hạch toán, Kho mặc định cho dòng mới. Số chứng từ để trống thì tự cấp.
 4. Nhập từng dòng: Mặt hàng, Kho, Vị trí (nếu kho có khai ngăn kệ), Số lượng và đơn vị, Đơn giá.
 5. Mặt hàng theo dõi lô, hạn dùng: ghi Số lô, Hạn dùng. Mặt hàng theo dõi serial: bấm nút serial trên dòng, ghi đủ số serial.
@@ -52,6 +53,7 @@ Lập, sửa, ghi sổ và in phiếu nhập kho (NK) cho hàng nhập không qu
 - Đơn giá: gợi ý theo giá mua của mặt hàng, sửa được. Thành tiền là giá trị ghi vào kho.
 - Số lô: mặt hàng theo dõi lô để trống thì tự sinh theo mẫu ở Tuỳ chọn đơn vị. Hạn dùng bắt buộc với mặt hàng theo dõi hạn dùng.
 - Lệnh sản xuất, Lệnh bảo trì: gắn phiếu với lệnh; mỗi phiếu chỉ gắn một trong hai.
+- Thu hồi phụ phẩm, phế liệu: chỉ hiện khi TK Có là 154. Đánh dấu thì giá trị phiếu trừ vào chi phí nguyên vật liệu khi tính giá thành, hàng không bị tính là thành phẩm hoàn thành.
 - Vụ việc, Mã thống kê, Khoản mục phí: để phân tích bút toán; mã thống kê và khoản mục phí chỉ hiện khi đã khai danh mục.
 
 # Hạch toán phần mềm tự sinh
@@ -66,6 +68,7 @@ Lập, sửa, ghi sổ và in phiếu nhập kho (NK) cho hàng nhập không qu
 - Bỏ ghi sổ hoặc xoá phiếu mà làm tồn kho âm thì bị chặn.
 
 # Lưu ý
+! Tính giá thành theo vụ việc: ghi Vụ việc trên dòng phiếu thu hồi, thiếu thì giá trị thu hồi không trừ vào vụ việc nào. Ghi thêm phiếu sau khi đã tính giá thành thì phải tính lại tháng đó.
 ! Phiếu do tính giá thành, lắp ráp, gia công ngoài, xử lý kiểm tra chất lượng lập thì chỉ sửa, xoá từ màn đã lập ra nó. Dòng nhập đã được chứng từ khác dùng (chi phí mua, xuất đích danh) cũng không sửa, xoá được.
 - Mặt hàng đánh dấu kiểm tra chất lượng khi nhập: hàng nhập từ nhà cung cấp hoặc theo lệnh sản xuất có thể bị giữ, chưa xuất được cho đến khi kết luận ở [[inventory/quality]].
 - Phiếu thuộc quy trình phê duyệt ở [[sys/approval-rules]] phải được duyệt mới ghi sổ.
@@ -512,6 +515,10 @@ Lập lệnh sản xuất và theo dõi từ lúc xuất nguyên vật liệu (N
 1. Chọn lệnh, bấm Xuất NVL: [[inventory/issues]] mở ra với TK Nợ 621, vụ việc, kho và số lượng còn phải xuất.
 2. Kiểm tra số lượng, lô, vị trí rồi ghi sổ phiếu.
 3. NVL thừa nhập lại bằng [[inventory/receipts]]: TK Có 621 và chọn cùng lệnh.
+
+# Nhập phụ phẩm, phế liệu thu hồi
+1. Chọn lệnh, bấm Nhập thu hồi: [[inventory/receipts]] mở ra với TK Có 154, số dự kiến và giá ước tính theo định mức.
+2. Sửa theo số thật rồi ghi sổ. Thẻ Phụ phẩm, phế liệu so dự kiến với đã thu hồi.
 
 # Báo hoàn thành, kết thúc
 1. Bấm Báo hoàn thành: chọn Ngày hoàn thành, ghi số lượng từng thành phẩm (gợi ý số còn lại), Số lô, Hạn dùng nếu mặt hàng có theo dõi.

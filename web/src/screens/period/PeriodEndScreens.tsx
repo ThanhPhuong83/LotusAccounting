@@ -302,7 +302,7 @@ type PlanProduct = { job_id: number | null; item_id: number; warehouse_id: numbe
   serials?: string[]; completion_id?: number | null; lot_no?: string | null; expiry_date?: string | null; receipt_no?: string | null; provisional_cost?: number | null };
 type PlanPool = {
   job_id: number | null; job_code: string | null; job_name: string | null; wip_before: number; direct_cost: number; shared_cost: number;
-  material: number; wip_quantity: number | null; wip_closing: number; total: number; products: PlanProduct[];
+  material: number; wip_quantity: number | null; wip_closing: number; total: number; products: PlanProduct[]; recovered?: number;
   transfer_in?: number; transfer_out?: number; output_quantity?: number | null;
 };
 type CostingPlan = {
@@ -310,12 +310,23 @@ type CostingPlan = {
   wip_before: number; total_cost: number; wip_closing: number; total: number; products: PlanProduct[]; pools?: PlanPool[]; unassigned_wip?: number;
   /** Giờ báo cáo công đoạn trong tháng theo vụ việc khi phân bổ theo giờ (162). */
   hours?: { job_id: number; labor_hours: number; machine_hours: number }[] | null;
+  /** Phụ phẩm, phế liệu thu hồi trừ vào giá thành; phần không thuộc vụ việc đang tính; vật tư vượt mức ghi 632 (266). */
+  recovered?: number; recovered_unassigned?: number; excess_total?: number; excess_account?: string | null; excess?: (ExcessKey & { quantity: number; amount: number; reason: string })[];
 };
+/** Một khoản vật tư đã xuất trong tháng: lệnh, vật tư, TK chi phí, vụ việc. */
+type ExcessKey = { order_id: number | null; material_id: number; account: string; job_id: number | null };
+type ExcessSource = ExcessKey & { order_code: string | null; item_code: string; item_name: string; unit: string; job_code: string | null; quantity: number; amount: number;
+  suggest_quantity: number; suggest_amount: number };
+type ExcessRow = { key: string; amount: number | null; reason: string };
+const exKey = (k: ExcessKey) => `${k.order_id ?? 0}:${k.material_id}:${k.account}:${k.job_id ?? 0}`;
 type CostingInfo = {
-  year: number; month: number; wip_before: number; total_cost: number;
+  year: number; month: number; wip_before: number; total_cost: number; recovered?: number;
+  excess?: { rate: number | null; accounts: { code: string; name: string }[]; rows: ExcessSource[];
+    /** Phần vượt của vật tư đã kết chuyển vào giá thành tháng trước. */
+    carried: { order_code: string; item_code: string; item_name: string; unit: string; quantity: number }[] };
   costs: { account: string; name: string; amount: number }[];
   cost_entries: CostEntryRow[]; wip_entries: CostEntryRow[];
-  run: { gt_voucher_no: string | null; gt_voucher_id: number | null; nk_voucher_no: string | null; nk_voucher_id: number | null; detail: CostingPlan | null;
+  run: { gt_voucher_no: string | null; gt_voucher_id: number | null; nk_voucher_no: string | null; nk_voucher_id: number | null; excess_voucher_id?: number | null; excess_voucher_no?: string | null; detail: CostingPlan | null;
     /** Chi phí, dở dang đã đổi sau lần tính. */
     stale?: boolean } | null;
   /** Các tháng sau đã tính giá thành (dở dang đầu kỳ phụ thuộc tháng này). */
@@ -356,6 +367,58 @@ function poolsFromPlan(d: CostingPlan): PoolRow[] {
   }));
 }
 
+/**
+ * Vật tư vượt mức bình thường (266): phần mềm nêu vật tư vượt định mức quá mức đơn vị chấp nhận, kế toán nhập số tiền cuối cùng và lý do;
+ * số đó ghi Nợ 632 / Có TK chi phí, không vào giá thành.
+ */
+function ExcessCard({ info, rows, setRows, account, setAccount, off, saved }: { info: NonNullable<CostingInfo['excess']>; rows: ExcessRow[]; setRows: (r: ExcessRow[]) => void;
+  account: string | null; setAccount: (a: string | null) => void; off: boolean; saved: NonNullable<CostingPlan['excess']> }) {
+  const src = (key: string) => info.rows.find((x) => exKey(x) === key);
+  const set = (i: number, p: Partial<ExcessRow>) => setRows(rows.map((r, k) => (k === i ? { ...r, ...p } : r)));
+  const n3 = (v: number) => Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+  const opts = info.rows.filter((x) => !rows.some((r) => r.key === exKey(x))).map((x) => ({ value: exKey(x), code: x.item_code, label: `${x.item_name} · ${x.order_code ?? 'không theo lệnh'}${x.job_code ? ` · ${x.job_code}` : ''}`, sub: `${n3(x.quantity)} ${x.unit}` }));
+  const suggested = rows.filter((r) => Number(src(r.key)?.suggest_amount ?? 0) > 0);
+  return (
+    <div className="card" style={{ marginTop: 10 }} data-testid="costing-excess">
+      <div className="card-title">Vật tư vượt mức bình thường, ghi thẳng giá vốn</div>
+      {!off && <div className="muted small">
+        {info.rate === null
+          ? <>Đơn vị chưa khai mức vượt định mức còn coi là bình thường nên không có gợi ý. <button className="link-btn" onClick={() => drillTo('sys/settings', {})}>Khai ở Tuỳ chọn đơn vị</button>, hoặc thêm vật tư rồi tự nhập.</>
+          : <>Gợi ý: phần xuất vượt định mức của lệnh quá {n3(info.rate)}%. Số tiền nhập ở đây ghi Nợ 632, không vào giá thành; để trống thì tính hết vào giá thành.</>}
+      </div>}
+      {rows.length > 0 && <table className="plain-table">
+        <thead><tr><th>Vật tư</th><th>Lệnh</th><th className="r">Đã xuất trong tháng</th>{!off && <th className="r">Gợi ý vượt</th>}<th className="r" style={{ width: 130 }}>Số tiền ghi 632</th><th>Lý do</th>{!off && <th style={{ width: 32 }} />}</tr></thead>
+        <tbody>{rows.map((r, i) => {
+          const s = src(r.key);
+          const q = off ? saved.find((x) => exKey(x) === r.key)?.quantity ?? 0 : s && r.amount && Number(s.amount) ? (Number(s.quantity) * r.amount) / Number(s.amount) : 0;
+          return (
+            <tr key={r.key}>
+              <td>{s ? <>{s.item_code} — {s.item_name}<div className="muted small">TK {s.account}{s.job_code ? ` · ${s.job_code}` : ''}</div></> : 'Số xuất đã đổi sau lần tính'}</td>
+              <td>{s?.order_code ?? ''}</td>
+              <td className="r">{s && <>{n3(s.quantity)} {s.unit}<div className="muted small">{fmtMoney(s.amount)} đ</div></>}</td>
+              {!off && <td className="r">{s && Number(s.suggest_amount) > 0 ? <>{n3(s.suggest_quantity)} {s.unit}<div className="muted small">{fmtMoney(s.suggest_amount)} đ</div></> : ''}</td>}
+              <td className="r">{off ? fmtMoney(r.amount) : <MoneyInput value={r.amount} onChange={(v) => set(i, { amount: v })} />}{q ? <div className="muted small">{n3(q)} {s?.unit}</div> : null}</td>
+              <td>{off ? r.reason : <input className="inp" value={r.reason} maxLength={500} placeholder={r.amount ? 'Bắt buộc' : ''} onChange={(e) => set(i, { reason: e.target.value })} />}</td>
+              {!off && <td><button className="icon-btn" title="Bỏ dòng" onClick={() => setRows(rows.filter((_, k) => k !== i))}><Trash2 size={13} /></button></td>}
+            </tr>
+          );
+        })}</tbody>
+      </table>}
+      {!off && (
+        <div className="row-inline">
+          {suggested.length > 0 && <button className="btn btn-sm" data-testid="excess-suggest" onClick={() => setRows(rows.map((r) => { const s = src(r.key); return s && Number(s.suggest_amount) > 0 ? { ...r, amount: Number(s.suggest_amount) } : r; }))}>Lấy theo gợi ý</button>}
+          {opts.length > 0 && <span className="w-220" data-testid="excess-add"><Combo value={null} options={opts} dropdownWidth={460} placeholder="Thêm vật tư khác…" onChange={(v) => v && setRows([...rows, { key: v, amount: null, reason: '' }])} /></span>}
+          {info.accounts.length > 1 && <label className="tb-field">Ghi vào TK <select className="inp tb-select" value={account ?? ''} onChange={(e) => setAccount(e.target.value || null)}>
+            <option value="">Chọn TK 632</option>{info.accounts.map((a) => <option key={a.code} value={a.code}>{a.code} – {a.name}</option>)}</select></label>}
+        </div>
+      )}
+      {!off && info.carried.map((c) => (
+        <div className="muted small" key={c.order_code + c.item_code}>Lệnh {c.order_code}: {c.item_code} vượt {n3(c.quantity)} {c.unit} đã nằm trong giá thành tháng trước, muốn ghi 632 thì tính lại tháng đó.</div>
+      ))}
+    </div>
+  );
+}
+
 export function CostingScreen() {
   const [{ year, month }, setYm] = useState(() => {
     const d = takeDrill<{ year?: number; month?: number }>('costing/run');
@@ -369,6 +432,8 @@ export function CostingScreen() {
   const [wipMethod, setWipMethod] = useState<'manual' | 'material'>('manual');
   const [basis, setBasis] = useState('direct');
   const [pools, setPools] = useState<PoolRow[]>([emptyPool()]);
+  const [exRows, setExRows] = useState<ExcessRow[]>([]);
+  const [exAcc, setExAcc] = useState<string | null>(null);
   const [plan, setPlan] = useState<CostingPlan | null>(null);
   const [planErr, setPlanErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -396,11 +461,19 @@ export function CostingScreen() {
   const canRun = can('voucher.post');
   const done = info?.run?.detail ?? null;
 
-  const load = async () => {
+  /** keep: vừa huỷ kết quả của chính tháng này — giữ số vật tư vượt mức đã nhập. */
+  const load = async (keep = false) => {
     try {
       const r = await get<CostingInfo>('/costing', { year, month });
       setInfo(r);
       const d = r.run?.detail;
+      const known = new Set((r.excess?.rows ?? []).map(exKey));
+      setExRows((cur) => {
+        if (d) return (d.excess ?? []).map((x) => ({ key: exKey(x), amount: Number(x.amount), reason: x.reason }));
+        const kept = keep ? cur.filter((x) => known.has(x.key)) : [];
+        return [...kept, ...(r.excess?.rows ?? []).filter((x) => Number(x.suggest_amount) > 0 && !kept.some((k) => k.key === exKey(x))).map((x) => ({ key: exKey(x), amount: null, reason: '' }))];
+      });
+      setExAcc((a) => d?.excess_account ?? (r.excess?.accounts.length === 1 ? r.excess.accounts[0].code : keep ? a : null));
       if (d) {
         setMode(d.mode ?? 'simple');
         setAllocMethod(d.alloc_method ?? 'coefficient');
@@ -423,7 +496,10 @@ export function CostingScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [year, month]);
 
+  const exSource = (key: string) => info?.excess?.rows.find((x) => exKey(x) === key);
   const body = () => ({
+    excess_account: exAcc,
+    excess: exRows.flatMap((x) => { const s = exSource(x.key); return s && x.amount ? [{ order_id: s.order_id, material_id: s.material_id, account: s.account, job_id: s.job_id, amount: x.amount, reason: x.reason.trim() || null }] : []; }),
     year, month, mode, alloc_method: allocMethod, wip_method: wipMethod, shared_basis: basis,
     wip_closing: pools[0]?.wip_closing ?? 0, wip_quantity: pools[0]?.wip_quantity ?? 0,
     products: mode === 'simple' ? toProducts(pools[0]?.products ?? []) : [],
@@ -504,12 +580,12 @@ export function CostingScreen() {
   }
 
   async function undo() {
-    if (!(await confirmDialog('Huỷ kết quả tính giá thành tháng này? Chứng từ kết chuyển và phiếu nhập kho thành phẩm do tính giá thành lập sẽ bị xoá; phiếu nhập khi báo hoàn thành trở về giá tạm tính (chạy lại Tính giá xuất kho nếu chưa tính lại giá thành ngay).', { danger: true, okText: 'Huỷ kết quả' }))) return;
+    if (!(await confirmDialog('Huỷ kết quả tính giá thành tháng này? Chứng từ kết chuyển, chứng từ vật tư vượt mức và phiếu nhập kho thành phẩm do tính giá thành lập sẽ bị xoá; phiếu nhập khi báo hoàn thành trở về giá tạm tính (chạy lại Tính giá xuất kho nếu chưa tính lại giá thành ngay).', { danger: true, okText: 'Huỷ kết quả' }))) return;
     try {
       await del(`/costing?year=${year}&month=${month}`);
       toast('Đã huỷ.');
       invalidate();
-      await load();
+      await load(true);
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -546,6 +622,8 @@ export function CostingScreen() {
     return plan.pools?.find((p) => p.job_id === id) ?? null;
   };
   const totals = plan ?? (done as CostingPlan | null);
+  // Phần do thu hồi không ghi vụ việc có cảnh báo riêng.
+  const strayWip = (totals?.unassigned_wip ?? 0) + (totals?.recovered_unassigned ?? 0);
   const off = !!done;
   const jobEntries = info?.cost_entries ?? [];
 
@@ -643,19 +721,25 @@ export function CostingScreen() {
                   <tr key={i}><td>{c.account} – {c.name}{byJob && <span className="muted"> · {c.job_code ?? 'chi phí chung'}</span>}</td><td className="r">{fmtMoney(c.amount)}</td></tr>
                 ))}
                 {off && <tr><td>Chi phí trong kỳ đã kết chuyển ({info?.run?.gt_voucher_no})</td><td className="r">{fmtMoney(done!.total_cost)}</td></tr>}
+                {!off && (totals?.excess_total ?? 0) > 0 && <tr><td>Trừ: vật tư vượt mức ghi {totals!.excess_account}</td><td className="r">−{fmtMoney(totals!.excess_total!)}</td></tr>}
                 <tr className="b"><td>Tổng chi phí trong kỳ</td><td className="r">{fmtMoney(totals?.total_cost ?? info?.total_cost ?? 0)}</td></tr>
+                {(totals?.recovered ?? info?.recovered ?? 0) !== 0 && <tr data-testid="costing-recovered"><td>Trừ: thu hồi phụ phẩm, phế liệu</td><td className="r">−{fmtMoney(totals?.recovered ?? info?.recovered ?? 0)}</td></tr>}
                 <tr><td>Dở dang cuối kỳ</td><td className="r">{totals ? fmtMoney(totals.wip_closing) : '—'}</td></tr>
                 <tr className="b total-row"><td>Tổng giá thành sản phẩm hoàn thành</td><td className="r">{totals ? fmtMoney(totals.total) : '—'}</td></tr>
+                {off && (done!.excess_total ?? 0) > 0 && <tr className="muted"><td>Vật tư vượt mức đã ghi {done!.excess_account}, ngoài giá thành</td><td className="r">{fmtMoney(done!.excess_total!)}</td></tr>}
               </tbody>
             </table>
             {!off && (info?.cost_entries.length ?? 0) === 0 && (info?.wip_before ?? 0) === 0 && <div className="muted small">Tháng này chưa có chi phí 621/622/623/627 hay dở dang đầu kỳ.</div>}
-            {byJob && (totals?.unassigned_wip ?? 0) !== 0 && (
-              <div className="check-strip warn"><AlertTriangle size={14} /> Dở dang 154 không thuộc vụ việc đang tính: {fmtMoney(totals!.unassigned_wip!)} (giữ nguyên trên 154).</div>
+            {byJob && strayWip !== 0 && (
+              <div className="check-strip warn"><AlertTriangle size={14} /> Dở dang 154 không thuộc vụ việc đang tính: {fmtMoney(strayWip)} (giữ nguyên trên 154).</div>
+            )}
+            {byJob && (totals?.recovered_unassigned ?? 0) !== 0 && (
+              <div className="check-strip warn"><AlertTriangle size={14} /> Thu hồi phụ phẩm, phế liệu không thuộc vụ việc đang tính: {fmtMoney(totals!.recovered_unassigned!)}, chưa trừ vào giá thành nào. Ghi vụ việc trên phiếu thu hồi rồi tính lại.</div>
             )}
             <div className="muted small">
               {wipMethod === 'material'
-                ? 'Dở dang cuối kỳ = (dở dang đầu kỳ + NVL trực tiếp) × SL dở dang / (SL hoàn thành quy đổi + SL dở dang).'
-                : 'Giá thành = dở dang đầu kỳ + chi phí trong kỳ − dở dang cuối kỳ.'}
+                ? 'Dở dang cuối kỳ = (dở dang đầu kỳ + NVL trực tiếp − thu hồi) × SL dở dang / (SL hoàn thành quy đổi + SL dở dang).'
+                : 'Giá thành = dở dang đầu kỳ + chi phí trong kỳ − thu hồi phụ phẩm, phế liệu − dở dang cuối kỳ.'}
               {byJob && ' Chi phí ghi đúng vụ việc là chi phí trực tiếp; chi phí không có vụ việc là chi phí chung, được phân bổ cho các vụ việc.'}
               {steps && ' Phân bước: mỗi bước là một vụ việc, theo thứ tự từ trên xuống; giá thành bán thành phẩm bước trước chuyển hết sang bước sau, chỉ bước cuối nhập kho thành phẩm.'}
             </div>
@@ -678,7 +762,7 @@ export function CostingScreen() {
                   {byJob && pp && (
                     <div className="muted small">
                       Dở dang đầu {fmtMoney(pp.wip_before)}{pp.transfer_in ? <> · BTP bước trước {fmtMoney(pp.transfer_in)}</> : null} · trực tiếp {fmtMoney(pp.direct_cost)} · chung phân bổ {fmtMoney(pp.shared_cost)}
-                      {(() => { const hh = plan?.hours?.find((x) => x.job_id === pp.job_id); return hh ? <> (giờ công {fmtMoney(hh.labor_hours, 2)}, giờ máy {fmtMoney(hh.machine_hours, 2)})</> : null; })()} · dở dang cuối {fmtMoney(pp.wip_closing)} ·{' '}
+                      {(() => { const hh = plan?.hours?.find((x) => x.job_id === pp.job_id); return hh ? <> (giờ công {fmtMoney(hh.labor_hours, 2)}, giờ máy {fmtMoney(hh.machine_hours, 2)})</> : null; })()}{pp.recovered ? <> · thu hồi −{fmtMoney(pp.recovered)}</> : null} · dở dang cuối {fmtMoney(pp.wip_closing)} ·{' '}
                       <b>{semi ? 'giá thành BTP chuyển bước sau' : 'giá thành'} {fmtMoney(pp.total)}</b>
                     </div>
                   )}
@@ -751,6 +835,9 @@ export function CostingScreen() {
               );
             })}
             {!off && byJob && <button className="btn btn-sm" onClick={() => setPools([...pools, emptyPool()])}><Plus size={13} /> {steps ? 'Thêm bước' : 'Thêm vụ việc'}</button>}
+            {info?.excess && (off ? exRows.length > 0 : info.excess.rows.length + info.excess.carried.length > 0) && (
+              <ExcessCard info={info.excess} rows={exRows} setRows={setExRows} account={exAcc} setAccount={setExAcc} off={off} saved={done?.excess ?? []} />
+            )}
             {!off && !!info?.provisional?.count && (
               <div className="check-strip" data-testid="costing-provisional">
                 {info.provisional.count} phiếu nhập thành phẩm đã lập khi báo hoàn thành theo giá tạm tính ({fmtMoney(info.provisional.amount)} đ). Bấm Lấy SL hoàn thành từ lệnh sản xuất để đưa đủ
@@ -763,6 +850,7 @@ export function CostingScreen() {
                   <span className="check-strip ok">
                     Đã tính: <button className="link-btn" onClick={() => openVoucher(info?.run?.gt_voucher_id)}>{info?.run?.gt_voucher_no ?? '—'}</button>
                     {info?.run?.nk_voucher_no && <> · nhập kho <button className="link-btn" onClick={() => openVoucher(info.run!.nk_voucher_id, 'NK')}>{info.run.nk_voucher_no}</button></>}
+                    {info?.run?.excess_voucher_no && <> · vật tư vượt mức <button className="link-btn" onClick={() => openVoucher(info.run!.excess_voucher_id)}>{info.run.excess_voucher_no}</button></>}
                   </span>
                   <button className="btn" disabled={!canRun} onClick={undo}><Trash2 size={14} /> Huỷ để tính lại</button>
                 </>

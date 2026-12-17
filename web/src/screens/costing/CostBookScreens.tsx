@@ -12,14 +12,14 @@ import { ReportFrame, presetRange, useReport, type Range } from '../reports/Repo
 
 // ================================================================ Thẻ tính giá thành (S37-DN)
 
-type Elem = { element: string; name: string; wip_open: number; cost: number; transfer_in: number; wip_close: number; product_cost: number };
+type Elem = { element: string; name: string; wip_open: number; cost: number; transfer_in: number; wip_close: number; product_cost: number; recovered?: number };
 type Product = {
   item_id: number; item_code: string; item_name: string; unit: string; quantity: number; amount: number; unit_cost: number;
   elements: number[] | null; unit_elements: number[] | null;
 };
 type Pool = {
   job_id: number | null; job_code: string | null; job_name: string | null; transfer_out: number; has_elements: boolean;
-  wip_open: number; cost: number; transfer_in: number; wip_close: number; total: number; elements: Elem[] | null; products: Product[];
+  wip_open: number; cost: number; transfer_in: number; wip_close: number; total: number; recovered?: number; elements: Elem[] | null; products: Product[];
 };
 type CardData = { year: number; month: number; run: boolean; mode?: string | null; has_elements: boolean; pools: Pool[] };
 const ELEM_SHORT = ['NVL trực tiếp (621)', 'Nhân công trực tiếp (622)', 'Máy thi công (623)', 'Sản xuất chung (627)'];
@@ -64,6 +64,7 @@ export function CostCardScreen() {
       const row = (label: string, total: number, f: (e: Elem) => number) => rows.push([label, total, ...keep.map((i) => f(p.elements![i]))]);
       row('1. Chi phí SXKD dở dang đầu kỳ', p.wip_open, (e) => e.wip_open);
       row('2. Chi phí SXKD phát sinh trong kỳ', p.cost, (e) => e.cost);
+      if (p.recovered) row('   Trừ: thu hồi phụ phẩm, phế liệu', -p.recovered, (e) => -(e.recovered ?? 0));
       row('3. Giá thành sản phẩm, dịch vụ trong kỳ', p.total, (e) => e.product_cost);
       row('4. Chi phí SXKD dở dang cuối kỳ', p.wip_close, (e) => e.wip_close);
       for (const x of p.products)
@@ -113,6 +114,10 @@ export function CostCardScreen() {
                 {p.transfer_in > 0 && (
                   <tr className="muted"><td>&nbsp;&nbsp;&nbsp;trong đó: bán thành phẩm bước trước</td><td className="num">{fmtMoney(p.transfer_in)}</td>
                     {keep.map((i) => <td key={i} className="num">{i === 0 ? fmtMoney(p.transfer_in) : ''}</td>)}</tr>
+                )}
+                {!!p.recovered && (
+                  <tr data-testid="card-recovered"><td>&nbsp;&nbsp;&nbsp;Trừ: thu hồi phụ phẩm, phế liệu</td><td className="num">−{fmtMoney(p.recovered)}</td>
+                    {keep.map((i) => <td key={i} className="num">{p.elements![i].recovered ? `−${fmtMoney(p.elements![i].recovered!)}` : ''}</td>)}</tr>
                 )}
                 <tr className="b"><td>3. Giá thành sản phẩm, dịch vụ trong kỳ</td><td className="num">{fmtMoney(p.total)}</td>
                   {keep.map((i) => <td key={i} className="num">{fmtMoney(p.elements![i].product_cost)}</td>)}</tr>

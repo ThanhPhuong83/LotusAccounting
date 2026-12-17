@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, CheckCircle2, ClipboardCheck, ListOrdered, PackageMinus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, XCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, ClipboardCheck, ListOrdered, PackageMinus, PackagePlus, Pencil, Plus, RefreshCw, RotateCcw, Trash2, XCircle } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -25,19 +25,22 @@ type Line = { id: number; line_no: number; item_id: number; item_code: string; i
   completed: number; remaining: number; has_norm: boolean; bom_id: number | null; bom: string | null };
 type Material = { item_id: number; item_code: string; item_name: string; unit: string; norm_planned: number; norm_completed: number; issued: number;
   to_issue: number; over_norm: number; in_norm: boolean; covered: number; replacing: number; fixed_loss: number; replaces: string[]; has_substitute: boolean };
+/** Phụ phẩm, phế liệu của lệnh (266): dự kiến cả lệnh, dự kiến theo SL hoàn thành, đã nhập (đã ghi sổ), đang chờ ghi sổ. */
+type Byproduct = { item_id: number; item_code: string; item_name: string; unit: string; planned: number; expected: number; price: number | null; recovered: number; amount: number;
+  pending: number; in_norm: boolean };
 type Completion = { id: number; line_id: number; completion_date: string; quantity: number; note: string | null; item_code: string; item_name: string; unit: string;
   created_by_name: string | null;
   /** Lô thành phẩm của lần hoàn thành (159); phiếu nhập kho thành phẩm (tính giá thành) đã nhận lô. */
   lot_no: string | null; expiry_date: string | null; receipt_no: string | null;
   /** Phiếu nhập lập ngay khi báo hoàn thành (242): giá tạm tính, đơn giá đang ghi, tháng đã tính giá thành. */
   receipt_voucher_id: number | null; provisional_cost: number | null; unit_cost: number | null; costed: boolean };
-type LinkedVoucher = { id: number; voucher_type: string; voucher_no: string; voucher_date: string; description: string | null; status: string; amount: number | null };
+type LinkedVoucher = { id: number; voucher_type: string; voucher_no: string; voucher_date: string; description: string | null; status: string; amount: number | null; recovery: boolean };
 type Detail = Omit<OrderRow, 'products' | 'planned' | 'completed' | 'overdue' | 'voucher_count'> & {
-  lines: Line[]; materials: Material[]; completions: Completion[]; vouchers: LinkedVoucher[];
+  lines: Line[]; materials: Material[]; byproducts: Byproduct[]; completions: Completion[]; vouchers: LinkedVoucher[];
   /** Công đoạn của lệnh (162) và báo cáo công đoạn. */
   operations: Op[]; operation_reports: OpReport[];
 };
-type Tab = 'lines' | 'materials' | 'operations' | 'opreports' | 'completions' | 'vouchers';
+type Tab = 'lines' | 'materials' | 'operations' | 'opreports' | 'completions' | 'vouchers' | 'byproducts';
 /** Lập lệnh từ đơn đặt hàng bán (129): vụ việc của đơn, thành phẩm còn phải giao. */
 export type ProductionPrefill = { job_id: number | null; description: string; due_date: string | null; lines: { item_id: number; quantity: number }[] };
 
@@ -135,6 +138,19 @@ export function ProductionOrderScreen() {
     { key: 'over_norm', title: 'Chênh lệch (+ vượt)', type: 'number', decimals: 3, width: 130,
       cellClass: (r) => (r.norm_completed > 0 && r.over_norm > 0 ? 'text-err' : undefined) },
   ], []);
+  const byCols = useMemo<Column<Byproduct>[]>(() => [
+    { key: 'item_code', title: 'Mã', width: 90 },
+    { key: 'item_name', title: 'Phụ phẩm, phế liệu', width: 240, value: (r) => r.item_name + (r.in_norm ? '' : ' (ngoài định mức)') },
+    { key: 'unit', title: 'ĐVT', width: 60 },
+    { key: 'planned', title: 'Dự kiến cả lệnh', type: 'number', decimals: 3, width: 120 },
+    { key: 'expected', title: 'Dự kiến theo SL hoàn thành', type: 'number', decimals: 3, width: 160 },
+    { key: 'recovered', title: 'Đã thu hồi', type: 'number', decimals: 3, width: 110 },
+    { key: 'pending', title: 'Phiếu chưa ghi sổ', type: 'number', decimals: 3, width: 120, value: (r) => Number(r.pending) || null },
+    { key: 'diff', title: 'Chênh lệch (− thu thiếu)', type: 'number', decimals: 3, width: 150, value: (r) => (r.in_norm ? Number(r.recovered) - Number(r.expected) : null),
+      cellClass: (r) => (r.in_norm && Number(r.recovered) < Number(r.expected) ? 'text-err' : undefined) },
+    { key: 'price', title: 'Giá ước tính', type: 'money', decimals: 2, width: 110 },
+    { key: 'amount', title: 'Giá trị đã thu hồi', type: 'money', width: 130, total: true },
+  ], []);
   const compCols = useMemo<Column<Completion>[]>(() => [
     { key: 'completion_date', title: 'Ngày hoàn thành', type: 'date', width: 110 },
     { key: 'item_code', title: 'Mã', width: 90 },
@@ -152,7 +168,7 @@ export function ProductionOrderScreen() {
   const vCols = useMemo<Column<LinkedVoucher>[]>(() => [
     { key: 'voucher_no', title: 'Số phiếu', width: 116, render: (r) => <span className="link">{r.voucher_no}</span> },
     { key: 'voucher_date', title: 'Ngày', type: 'date', width: 90 },
-    { key: 'voucher_type', title: 'Loại', width: 150, value: (r) => (r.voucher_type === 'XK' ? 'Xuất NVL' : 'Nhập lại NVL / nhập kho') },
+    { key: 'voucher_type', title: 'Loại', width: 150, value: (r) => (r.recovery ? 'Thu hồi phụ phẩm, phế liệu' : r.voucher_type === 'XK' ? 'Xuất NVL' : 'Nhập lại NVL / nhập kho') },
     { key: 'description', title: 'Diễn giải', width: 280 },
     { key: 'amount', title: 'Giá trị', type: 'money', width: 128, total: true },
     { key: 'status', title: 'Trạng thái', width: 100, value: (r) => (r.status === 'posted' ? 'Đã ghi sổ' : 'Chưa ghi sổ') },
@@ -221,6 +237,18 @@ export function ProductionOrderScreen() {
     };
     drillTo('inventory/issues', { prefill });
   }
+  /** Phiếu nhập thu hồi (266): điền sẵn số dự kiến theo SL hoàn thành (chưa báo hoàn thành thì theo cả lệnh) trừ số đã nhập; người lập sửa theo số cân thật. */
+  function recover() {
+    if (!detail) return;
+    const started = detail.completions.length > 0;
+    const lines = detail.byproducts.filter((b) => b.in_norm).map((b) => ({ item_id: b.item_id, warehouse_id: detail.warehouse_id, job_id: detail.job_id, unit_price: b.price ?? undefined,
+      quantity: Math.round((Number(started ? b.expected : b.planned) - Number(b.recovered) - Number(b.pending)) * 1000) / 1000 })).filter((l) => l.quantity > 0);
+    const prefill: TradePrefill = {
+      head: { voucher_date: isoToday(), posting_date: isoToday(), header_account: '154', description: `Thu hồi phụ phẩm, phế liệu lệnh ${detail.code}`, production_order_id: detail.id, recovery: true },
+      lines: lines.length ? lines : [{ warehouse_id: detail.warehouse_id, job_id: detail.job_id }],
+    };
+    drillTo('inventory/receipts', { prefill });
+  }
 
   return (
     <div className="split">
@@ -234,6 +262,7 @@ export function ProductionOrderScreen() {
         <button className="btn" disabled={!canEdit || !detail || detail.status === 'cancelled'} onClick={() => detail && setEditing(detail)}><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={remove}><Trash2 size={14} /> Xoá</button>
         <button className="btn" disabled={!canEdit || detail?.status !== 'open'} onClick={() => void issueMaterials()}><PackageMinus size={14} /> Xuất NVL</button>
+        <button className="btn" disabled={!canEdit || detail?.status !== 'open'} onClick={recover} data-testid="po-recover" title="Lập phiếu nhập kho phụ phẩm, phế liệu của lệnh"><PackagePlus size={14} /> Nhập thu hồi</button>
         <button className="btn" disabled={!canEdit || detail?.status !== 'open' || !detail.lines.some((l) => !detail.operations.some((o) => o.line_id === l.id))}
           title={detail && detail.lines.every((l) => detail.operations.some((o) => o.line_id === l.id)) ? 'Thành phẩm có công đoạn: báo hoàn thành bằng báo cáo công đoạn cuối' : undefined}
           onClick={() => setCompleting(true)}><ClipboardCheck size={14} /> Báo hoàn thành</button>
@@ -254,6 +283,7 @@ export function ProductionOrderScreen() {
         <div className="panel-tabs">
           <button className={'tab' + (tab === 'lines' ? ' on' : '')} onClick={() => setTab('lines')}>Thành phẩm {detail ? `— ${detail.code} (${detail.percent.toLocaleString('vi-VN')}%)` : ''}</button>
           <button className={'tab' + (tab === 'materials' ? ' on' : '')} onClick={() => setTab('materials')}>Nguyên vật liệu</button>
+          <button className={'tab' + (tab === 'byproducts' ? ' on' : '')} onClick={() => setTab('byproducts')} data-testid="po-tab-by">Phụ phẩm, phế liệu ({detail?.byproducts.length ?? 0})</button>
           <button className={'tab' + (tab === 'operations' ? ' on' : '')} onClick={() => setTab('operations')} data-testid="po-tab-ops">Công đoạn ({detail?.operations.length ?? 0})</button>
           <button className={'tab' + (tab === 'opreports' ? ' on' : '')} onClick={() => setTab('opreports')} data-testid="po-tab-opreports">Báo cáo công đoạn ({detail?.operation_reports.length ?? 0})</button>
           <button className={'tab' + (tab === 'completions' ? ' on' : '')} onClick={() => setTab('completions')}>Báo hoàn thành ({detail?.completions.length ?? 0})</button>
@@ -283,6 +313,8 @@ export function ProductionOrderScreen() {
           emptyText={sel ? 'Lệnh chưa có thành phẩm' : 'Chọn một lệnh để xem tiến độ'} />}
         {tab === 'materials' && <DataGrid rows={detail?.materials ?? []} columns={matCols} rowKey={(r) => r.item_id} storageKey="costing/production-orders/materials"
           emptyText={sel ? 'Thành phẩm chưa có định mức NVL, chưa xuất NVL theo lệnh' : ''} />}
+        {tab === 'byproducts' && <DataGrid rows={detail?.byproducts ?? []} columns={byCols} rowKey={(r) => r.item_id} storageKey="costing/production-orders/byproducts"
+          emptyText={sel ? 'Định mức của lệnh không khai phụ phẩm, phế liệu; chưa nhập thu hồi' : ''} />}
         {tab === 'operations' && <DataGrid rows={detail?.operations ?? []} columns={opCols} rowKey={(r) => r.id} storageKey="costing/production-orders/operations"
           selectedKey={selOp?.id ?? null} onSelect={(r) => setSelOp(r ?? null)}
           onOpen={(r) => canEdit && detail?.status === 'open' && !r.closed && (setSelOp(r), setOpDlg('report'))}

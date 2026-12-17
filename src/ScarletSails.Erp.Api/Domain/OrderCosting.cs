@@ -3,7 +3,8 @@ using System.Text.RegularExpressions;
 namespace ScarletSails.Erp.Api.Domain;
 
 /// <summary>Một nhóm bút toán sổ cái của một vụ việc (đã gộp theo TK, TK đối ứng); không gồm chứng từ kết chuyển lãi lỗ (KC).</summary>
-public sealed record JobMove(string Account, string? Contra, decimal Debit, decimal Credit);
+/// <param name="Recovery">Thu hồi phụ phẩm, phế liệu (266): Có 154 làm giảm chi phí, không phải giá thành đã ra.</param>
+public sealed record JobMove(string Account, string? Contra, decimal Debit, decimal Credit, bool Recovery = false);
 
 /// <summary>Chi phí, giá thành, doanh thu luỹ kế của một đối tượng tập hợp chi phí (đơn hàng).</summary>
 /// <param name="Incurred">Chi phí sản xuất đã tập hợp (gồm dở dang đầu kỳ khai báo và chi phí chung được phân bổ) = dở dang hiện tại + đã chuyển ra khỏi 154.</param>
@@ -40,6 +41,7 @@ public static class OrderCosting
 
     /// <summary>
     /// Tổng hợp theo đối tượng. Dở dang = dở dang đầu kỳ + Σ(Nợ − Có) 154/62x. Giá thành đã ra = Σ Có 154 đối ứng ngoài 154/62x.
+    /// Thu hồi phụ phẩm, phế liệu trừ thẳng vào chi phí.
     /// Chi phí đã tập hợp = dở dang + đã ra (chuyển nội bộ 62x → 154 cùng đối tượng tự triệt tiêu; chi phí chung phân bổ vào 154 được tính).
     /// Doanh thu = Σ(Có − Nợ) 511, 521; giá vốn = Σ(Nợ − Có) 632.
     /// </summary>
@@ -51,7 +53,7 @@ public static class OrderCosting
             if (Production.IsMatch(m.Account))
             {
                 wip += m.Debit - m.Credit;
-                if (m.Account.StartsWith("154") && !Production.IsMatch(m.Contra ?? "")) output += m.Credit;
+                if (m.Account.StartsWith("154") && !m.Recovery && !Production.IsMatch(m.Contra ?? "")) output += m.Credit;
             }
             else if (m.Account.StartsWith("511") || m.Account.StartsWith("521")) revenue += m.Credit - m.Debit;
             else if (m.Account.StartsWith("632")) cogs += m.Debit - m.Credit;

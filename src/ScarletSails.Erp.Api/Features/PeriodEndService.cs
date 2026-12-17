@@ -25,9 +25,14 @@ public sealed record CostingPool(int JobId, decimal WipClosing, decimal? WipQuan
 /// <param name="WipMethod">"manual" nhập tay (mặc định) hoặc "material" theo chi phí NVL trực tiếp.</param>
 /// <param name="SharedBasis">Căn cứ phân bổ chi phí chung cho vụ việc: "621", "622", "direct" (mặc định), theo giờ báo cáo công đoạn (162):
 /// "labor-hours", "machine-hours", "hours" (622 theo giờ công, còn lại theo giờ máy).</param>
+/// <param name="Excess">Vật tư vượt mức bình thường kế toán xác nhận (266): Nợ 632 / Có 621, không tính vào giá thành.</param>
+/// <param name="ExcessAccount">TK 632 chi tiết ghi phần vượt; trống = TK 632 duy nhất đang dùng.</param>
 public sealed record CostingInput(int Year, int Month, decimal WipClosing, List<CostingProduct> Products,
     string? Mode = null, string? AllocMethod = null, string? WipMethod = null, decimal? WipQuantity = null,
-    string? SharedBasis = null, List<CostingPool>? Pools = null);
+    string? SharedBasis = null, List<CostingPool>? Pools = null, List<CostingExcess>? Excess = null, string? ExcessAccount = null);
+
+/// <summary>Một dòng vật tư vượt mức: khoá (lệnh sản xuất, vật tư, TK 621, vụ việc) như số đã xuất trong tháng.</summary>
+public sealed record CostingExcess(int? OrderId, int MaterialId, string Account, int? JobId, decimal Amount, string? Reason);
 public sealed record JobPreview(List<GenLine> Lines, decimal Total, List<string> Notes);
 
 /// <summary>
@@ -234,8 +239,9 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         var jobs = (await conn.QueryAsync<(int Id, string Code, string Name)>(
             "select id, code, name from jobs where company_id = @companyId", new { companyId }, tx)).ToDictionary(j => j.Id);
         var run = await conn.QuerySingleOrDefaultAsync<CostingRun>("""
-            select j.detail::text as "Detail", j.voucher_id as "GtId", v.voucher_no as "GtNo", v2.voucher_no as "NkNo", j.voucher2_id as "NkId" from period_jobs j
-            left join vouchers v on v.id = j.voucher_id left join vouchers v2 on v2.id = j.voucher2_id
+            select j.detail::text as "Detail", j.voucher_id as "GtId", v.voucher_no as "GtNo", v2.voucher_no as "NkNo", j.voucher2_id as "NkId",
+                   j.voucher3_id as "ExcessId", v3.voucher_no as "ExcessNo" from period_jobs j
+            left join vouchers v on v.id = j.voucher_id left join vouchers v2 on v2.id = j.voucher2_id left join vouchers v3 on v3.id = j.voucher3_id
             where j.company_id = @companyId and j.job = 'costing' and j.year = @y and j.month = @m
             """, new { companyId, y, m }, tx);
         // Các tháng sau đã tính giá thành: tính lại tháng này làm dở dang đầu kỳ các tháng đó đổi theo.
@@ -246,6 +252,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             later.Add(new { year = x.Year, month = x.Month, stale = await CostingStaleAsync(conn, tx, companyId, x.Year, x.Month) });
         var stale = run is not null && await CostingStaleAsync(conn, tx, companyId, y, m);
         var provisional = await CompletionReceipts.MonthAsync(conn, tx, companyId, y, m);
+        var recovered = (await RecoveredAsync(conn, tx, companyId, y, m, exclude)).Sum(r => r.Amount);
+        var excess = await ExcessInfoAsync(conn, tx, companyId, y, m);
         await tx.RollbackAsync();
         object Entry(CostEntry c) => new
         {
@@ -255,7 +263,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         return new
         {
             year = y, month = m,
-            wip_before = info.Wip154,
+            // Thu hồi phụ phẩm, phế liệu trong tháng (266) đã ghi Có 154: cộng trả vào dở dang đầu kỳ, nêu riêng.
+            wip_before = info.Wip154 + recovered, recovered, excess,
             costs = info.Costs.Select(c => new { account = c.Account, name = c.Name, amount = c.Amount }),
             total_cost = info.Costs.Sum(c => c.Amount),
             // Theo vụ việc: chi phí và dở dang 154 tách theo vụ việc (null = không vụ việc).
@@ -264,7 +273,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             run = run is CostingRun r ? new
             {
                 detail = r.Detail is null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(r.Detail),
-                gt_voucher_id = r.GtId, gt_voucher_no = r.GtNo, nk_voucher_no = r.NkNo, nk_voucher_id = r.NkId, stale,
+                gt_voucher_id = r.GtId, gt_voucher_no = r.GtNo, excess_voucher_id = r.ExcessId, excess_voucher_no = r.ExcessNo, nk_voucher_no = r.NkNo, nk_voucher_id = r.NkId, stale,
             } : null,
             later,
             // Thành phẩm đã nhập kho khi báo hoàn thành (242): số phiếu, giá trị theo giá tạm tính.
@@ -317,6 +326,10 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         var genLines = plan.Pools.SelectMany(p => p.Lines).ToList();
         if (genLines.Count > 0)
             gtId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, SystemVoucher("GT", $"Kết chuyển chi phí sản xuất tháng {m:00}/{y}", MonthEnd(y, m), genLines));
+        long? excessId = null;
+        if (plan.Excess.Count > 0)
+            excessId = await vouchers.SaveInTxAsync(conn, tx, companyId, userId, SystemVoucher("PK", $"Vật tư vượt mức bình thường không tính vào giá thành tháng {m:00}/{y}", MonthEnd(y, m),
+                plan.Excess.Select(x => new GenLine(x.DebitAccount, x.Account, x.Amount, x.Description, x.JobId)).ToList()));
         if (plan.NkLines.Count > 0)
             nkId = await trade.SaveInTxAsync(conn, tx, companyId, userId, new TradeInput(
                 "NK", null, MonthEnd(y, m), null, null, null, null, null, $"Nhập kho thành phẩm hoàn thành tháng {m:00}/{y}", "154",
@@ -325,6 +338,12 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
 
         var z = plan.Pools.Sum(p => p.Total - p.TransferOut);
         var runId = await SaveRun(conn, tx, companyId, userId, "costing", y, m, gtId, nkId, z, plan.Detail);
+        if (excessId is not null) await conn.ExecuteAsync("update period_jobs set voucher3_id = @excessId where id = @runId", new { excessId, runId }, tx);
+        foreach (var x in plan.Excess)
+            await conn.ExecuteAsync("""
+                insert into costing_excess(period_job_id, company_id, year, month, order_id, material_id, account, job_id, quantity, amount, reason)
+                values (@runId, @companyId, @y, @m, @OrderId, @MaterialId, @Account, @JobId, @Quantity, @Amount, @Reason)
+                """, new { runId, companyId, y, m, x.OrderId, x.MaterialId, x.Account, x.JobId, x.Quantity, x.Amount, x.Reason }, tx);
         // Phiếu nhập thành phẩm đã gắn với lượt tính giá thành → lập phiếu kiểm (thành phẩm nhập từ sản xuất), gắn lại phiếu kiểm cũ.
         if (nkId is long nnk) await QcStore.SyncAsync(conn, tx, companyId, nnk, true);
         await QcStore.ReattachAsync(conn, tx, qcDetached, nkId);
@@ -334,12 +353,12 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         foreach (var (jobId, sp) in plan.Elements)
             for (var e = 0; e < CostElements.Keys.Length; e++)
                 await conn.ExecuteAsync("""
-                    insert into costing_elements(period_job_id, company_id, year, month, job_id, element, wip_open, cost, transfer_in, wip_close, product_cost)
-                    values (@runId, @companyId, @y, @m, @jobId, @el, @open, @cost, @tin, @close, @product)
+                    insert into costing_elements(period_job_id, company_id, year, month, job_id, element, wip_open, cost, transfer_in, wip_close, product_cost, recovered)
+                    values (@runId, @companyId, @y, @m, @jobId, @el, @open, @cost, @tin, @close, @product, @rec)
                     """, new { runId, companyId, y, m, jobId, el = CostElements.Keys[e], open = sp.Open[e], cost = sp.Cost[e],
-                        tin = e == 0 ? sp.TransferIn : 0, close = sp.Close[e], product = sp.Product[e] }, tx);
+                        tin = e == 0 ? sp.TransferIn : 0, rec = e == 0 ? sp.Recovered : 0, close = sp.Close[e], product = sp.Product[e] }, tx);
         await Audit.WriteAsync(conn, tx, companyId, userId, "run", "period-end", gtId,
-            $"costing {m:00}/{y} {z:0}{(receipts.Count > 0 ? $", {receipts.Count} phiếu nhập khi báo hoàn thành lấy giá thực tế" : "")}");
+            $"costing {m:00}/{y} {z:0}{(plan.Excess.Count > 0 ? $", vật tư vượt mức {plan.Excess.Sum(x => x.Amount):0} ghi 632" : "")}{(receipts.Count > 0 ? $", {receipts.Count} phiếu nhập khi báo hoàn thành lấy giá thực tế" : "")}");
         await tx.CommitAsync();
         // Đơn giá nhập trong tháng đổi: hàng đã bán / giao theo giá tạm tính lấy lại giá vốn. Lỗi ở bước này (đang có người tính giá…) không huỷ kết quả tính
         // giá thành — dấu "cần tính lại giá xuất kho" vẫn còn.
@@ -353,14 +372,151 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 warning = $"Đã tính giá thành nhưng chưa tính lại được giá vốn hàng đã xuất trong tháng: {e.Message} Chạy Tính giá xuất kho tháng {m:00}/{y}.";
             }
         }
-        return new { total = z, gt_voucher_id = gtId, nk_voucher_id = nkId, repriced, warning };
+        return new { total = z, gt_voucher_id = gtId, nk_voucher_id = nkId, excess_voucher_id = excessId, repriced, warning };
     }
 
     private sealed record CompletionLot(string? LotNo, DateTime? ExpiryDate, decimal Quantity, int ItemId, DateTime Date);
 
     /// <param name="Reprice">Đơn giá thực tế cho phiếu nhập đã lập khi báo hoàn thành (242) — không nằm trong NkLines.</param>
     private sealed record CostingPlan(List<CostPoolResult> Pools, List<TradeLineInput> NkLines, object Detail, List<(int? JobId, ElementSplit Split)> Elements,
-        List<CompletionReceipts.Price> Reprice);
+        List<CompletionReceipts.Price> Reprice, List<ExcessLine> Excess);
+
+    /// <summary>Dòng ghi Nợ 632 / Có 621 của vật tư vượt mức (266).</summary>
+    private sealed record ExcessLine(int? OrderId, int MaterialId, string DebitAccount, string Account, int? JobId, decimal Quantity, decimal Amount, string Reason, string Description);
+
+    /// <summary>
+    /// Dòng sổ cái (bí danh e) là thu hồi phụ phẩm, phế liệu (266): phiếu nhập kho đánh dấu thu hồi, hoặc bán ngay không qua kho (Nợ 111, 112, 131 / Có 154).
+    /// </summary>
+    internal const string RecoverySql = """
+        (e.account like '154%' and (exists(select 1 from vouchers rv where rv.id = e.voucher_id and rv.recovery)
+         or (e.credit <> 0 and e.voucher_type not in ('GT', 'KC') and e.contra_account ~ '^(111|112|131)')))
+        """;
+
+    /// <summary>Thu hồi phụ phẩm, phế liệu đã ghi Có 154 trong tháng theo vụ việc (số dương).</summary>
+    private static async Task<List<CostEntry>> RecoveredAsync(IDbConnection conn, IDbTransaction tx, int companyId, int y, int m, long[] exclude)
+        => (await conn.QueryAsync<(string Account, int? JobId, decimal Amount)>($"""
+            select e.account, e.job_id, sum(e.credit - e.debit) from ledger_entries e
+            where e.company_id = @companyId and e.posting_date between @from::date and @end::date and not (e.voucher_id = any(@exclude)) and {RecoverySql}
+              and not exists(select 1 from vouchers sv where sv.id = e.voucher_id and sv.subcontract_order_id is not null)
+            group by 1, 2 having sum(e.credit - e.debit) <> 0
+            """, new { companyId, from = new DateTime(y, m, 1), end = MonthEnd(y, m), exclude }, tx)).Select(x => new CostEntry(x.Account, x.JobId, x.Amount)).ToList();
+
+    /// <summary>Vật tư đã ghi Nợ 621 trong tháng theo lệnh sản xuất, vật tư, TK, vụ việc: phiếu xuất kho trừ phiếu nhập lại.</summary>
+    private static async Task<List<MaterialCost>> MaterialCostsAsync(IDbConnection conn, IDbTransaction tx, int companyId, int y, int m)
+        => (await conn.QueryAsync<MaterialCost>("""
+            select v.production_order_id as "OrderId", t.item_id as "MaterialId", v.header_account as "Account", t.job_id as "JobId",
+                   sum(case when v.voucher_type = 'XK' then t.quantity else -t.quantity end) as "Quantity", sum(case when v.voucher_type = 'XK' then t.cost_amount else -t.amount end) as "Amount"
+            from trade_lines t join vouchers v on v.id = t.voucher_id
+            where v.company_id = @companyId and v.status = 'posted' and v.voucher_type in ('XK', 'NK') and v.header_account like '621%' and v.posting_date between @from::date and @end::date
+            group by 1, 2, 3, 4 having sum(case when v.voucher_type = 'XK' then t.quantity else -t.quantity end) > 0
+            """, new { companyId, from = new DateTime(y, m, 1), end = MonthEnd(y, m) }, tx)).ToList();
+
+    /// <summary>
+    /// Vật tư vượt mức bình thường (266): mọi vật tư xuất trong tháng kèm SL, tiền gợi ý (đơn vị chưa khai mức vượt thì không gợi ý). Gợi ý theo từng lệnh sản xuất,
+    /// so luỹ kế đến cuối tháng với định mức của lệnh, trừ phần các tháng trước đã ghi 632. carried: phần vượt đã kết chuyển vào giá thành tháng trước, không còn trên 621.
+    /// </summary>
+    private static async Task<object> ExcessInfoAsync(IDbConnection conn, IDbTransaction tx, int companyId, int y, int m)
+    {
+        var (from, end) = (new DateTime(y, m, 1), MonthEnd(y, m));
+        var rate = await conn.ExecuteScalarAsync<decimal?>("select material_excess_rate from company_settings where company_id = @companyId", new { companyId }, tx);
+        var costs = await MaterialCostsAsync(conn, tx, companyId, y, m);
+        var suggest = new Dictionary<MaterialCost, (decimal Quantity, decimal Amount)>();
+        var carried = new List<(int OrderId, int MaterialId, decimal Quantity)>();
+        if (rate is decimal r)
+        {
+            // Lệnh có xuất vật tư hoặc báo hoàn thành trong tháng.
+            var ids = costs.Select(c => c.OrderId).OfType<int>().Concat(await conn.QueryAsync<int>("""
+                select distinct c.order_id from production_completions c join production_orders o on o.id = c.order_id where o.company_id = @companyId and c.completion_date between @from::date and @end::date
+                """, new { companyId, from, end }, tx)).Distinct().ToArray();
+            var lines = (await conn.QueryAsync<(int OrderId, int LineId, int ItemId, decimal Planned, decimal Completed, bool Closed)>("""
+                select l.order_id, l.id, l.item_id, l.quantity, coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id and c.completion_date <= @end::date), 0),
+                       o.status = 'done' and not exists(select 1 from production_completions c where c.order_id = o.id and c.completion_date > @end::date)
+                from production_order_lines l join production_orders o on o.id = l.order_id where l.order_id = any(@ids)
+                """, new { ids, end }, tx)).ToLookup(l => l.OrderId);
+            var orders = await ProductionOrderEndpoints.LoadMaterialsAsync(conn, tx, ids.ToDictionary(id => id, id => lines[id].Select(l => new OrderLineQty(l.LineId, l.ItemId, l.Planned, l.Completed)).ToList()), end);
+            var prior = (await conn.QueryAsync<(int OrderId, int MaterialId, decimal Quantity)>("""
+                select order_id, material_id, sum(quantity) from costing_excess where company_id = @companyId and order_id = any(@ids) and (year < @y or (year = @y and month < @m)) group by 1, 2
+                """, new { companyId, ids, y, m }, tx)).ToLookup(x => x.OrderId);
+            foreach (var id in ids)
+            {
+                var o = orders[id];
+                var finished = lines[id].All(l => l.Closed || l.Completed >= l.Planned);
+                // Phần tháng trước đã ghi 632 bằng vật tư thay: quy về vật tư chính.
+                decimal Prior(int material) => prior[id].Sum(p => p.MaterialId == material ? p.Quantity
+                    : o.Replacements.ContainsKey((material, p.MaterialId)) ? p.Quantity / o.Substitutes.First(s => s.MaterialId == material && s.SubstituteId == p.MaterialId).Factor : 0);
+                foreach (var mat in o.Materials)
+                {
+                    var over = MaterialExcess.Over(mat, finished, r) - Prior(mat.MaterialId);
+                    if (over <= 0) continue;
+                    var sources = costs.Where(c => c.OrderId == id && c.MaterialId == mat.MaterialId).Select(c => new ExcessSource(c, 1, c.Quantity))
+                        .Concat(o.Replacements.Where(x => x.Key.MaterialId == mat.MaterialId).SelectMany(x => costs.Where(c => c.OrderId == id && c.MaterialId == x.Key.SubstituteId)
+                            .Select(c => new ExcessSource(c, o.Substitutes.First(s => s.MaterialId == mat.MaterialId && s.SubstituteId == x.Key.SubstituteId).Factor, x.Value))));
+                    var (rows, left) = MaterialExcess.Spread(over, sources);
+                    foreach (var x in rows)
+                    {
+                        var had = suggest.GetValueOrDefault(x.Cost);
+                        suggest[x.Cost] = (Math.Min(x.Cost.Quantity, had.Quantity + x.Quantity), Math.Min(x.Cost.Amount, had.Amount + x.Amount));
+                    }
+                    if (left > 0) carried.Add((id, mat.MaterialId, left));
+                }
+            }
+        }
+        var items = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit)>("select id, code, name, unit from items where id = any(@ids)",
+            new { ids = costs.Select(c => c.MaterialId).Concat(carried.Select(c => c.MaterialId)).Distinct().ToArray() }, tx)).ToDictionary(x => x.Id);
+        var codes = (await conn.QueryAsync<(int Id, string Code)>("select id, code from production_orders where id = any(@ids)",
+            new { ids = costs.Select(c => c.OrderId).OfType<int>().Concat(carried.Select(c => c.OrderId)).Distinct().ToArray() }, tx)).ToDictionary(x => x.Id, x => x.Code);
+        var jobs = (await conn.QueryAsync<(int Id, string Code)>("select id, code from jobs where id = any(@ids)", new { ids = costs.Select(c => c.JobId).OfType<int>().Distinct().ToArray() }, tx))
+            .ToDictionary(x => x.Id, x => x.Code);
+        return new
+        {
+            rate,
+            accounts = (await CogsAccountsAsync(conn, tx, companyId)).Select(a => new { code = a.Code, name = a.Name }),
+            rows = costs.Select(c => new
+            {
+                order_id = c.OrderId, order_code = c.OrderId is int o ? codes[o] : null, material_id = c.MaterialId, item_code = items[c.MaterialId].Code, item_name = items[c.MaterialId].Name,
+                unit = items[c.MaterialId].Unit, account = c.Account, job_id = c.JobId, job_code = c.JobId is int j ? jobs[j] : null, quantity = c.Quantity, amount = c.Amount,
+                suggest_quantity = suggest.GetValueOrDefault(c).Quantity, suggest_amount = suggest.GetValueOrDefault(c).Amount,
+            }).OrderBy(x => x.order_code ?? "~", StringComparer.Ordinal).ThenBy(x => x.item_code, StringComparer.Ordinal),
+            carried = carried.Select(c => new { order_code = codes[c.OrderId], item_code = items[c.MaterialId].Code, item_name = items[c.MaterialId].Name, unit = items[c.MaterialId].Unit, quantity = c.Quantity }),
+        };
+    }
+
+    /// <summary>TK 632 chi tiết đang dùng.</summary>
+    private static async Task<List<AccountInfo>> CogsAccountsAsync(IDbConnection conn, IDbTransaction tx, int companyId)
+        => (await VoucherService.LoadAccounts(conn, tx, companyId)).Values.Where(a => a.Code.StartsWith("632", StringComparison.Ordinal) && a.IsDetail && a.IsActive)
+            .OrderBy(a => a.Code, StringComparer.Ordinal).ToList();
+
+    /// <summary>Kiểm số vật tư vượt mức kế toán nhập: đúng vật tư đã xuất trong tháng, không quá tiền đã xuất và số còn trên TK 621, phải có lý do.</summary>
+    private static async Task<List<ExcessLine>> ExcessLinesAsync(IDbConnection conn, IDbTransaction tx, int companyId, CostingInput input, List<CostEntry> costs)
+    {
+        var given = (input.Excess ?? []).Where(x => x.Amount != 0).ToList();
+        if (given.Count == 0) return [];
+        var accounts = (await CogsAccountsAsync(conn, tx, companyId)).Select(a => a.Code).ToList();
+        var debit = string.IsNullOrWhiteSpace(input.ExcessAccount) ? accounts.Count == 1 ? accounts[0] : throw new ErpException("Chọn TK 632 để ghi vật tư vượt mức.") : input.ExcessAccount.Trim();
+        if (!accounts.Contains(debit)) throw new ErpException($"TK {debit} không phải TK 632 chi tiết đang dùng.");
+        var issued = (await MaterialCostsAsync(conn, tx, companyId, input.Year, input.Month)).ToDictionary(c => (c.OrderId, c.MaterialId, c.Account, c.JobId));
+        var names = (await conn.QueryAsync<(int Id, string Code)>("select id, code from items where company_id = @companyId and id = any(@ids)", new { companyId, ids = given.Select(x => x.MaterialId).Distinct().ToArray() }, tx))
+            .ToDictionary(x => x.Id, x => x.Code);
+        var orders = (await conn.QueryAsync<(int Id, string Code)>("select id, code from production_orders where company_id = @companyId and id = any(@ids)", new { companyId, ids = given.Select(x => x.OrderId).OfType<int>().Distinct().ToArray() }, tx))
+            .ToDictionary(x => x.Id, x => x.Code);
+        var result = new List<ExcessLine>();
+        foreach (var g in given)
+        {
+            var code = names.GetValueOrDefault(g.MaterialId) ?? throw new ErpException("Vật tư vượt mức không thuộc đơn vị đang làm việc.");
+            var label = code + (g.OrderId is int o && orders.TryGetValue(o, out var oc) ? $" lệnh {oc}" : "");
+            if (!issued.TryGetValue((g.OrderId, g.MaterialId, g.Account, g.JobId), out var cost)) throw new ErpException($"Vật tư vượt mức {label}: không có số xuất vào TK {g.Account} trong tháng. Tải lại màn rồi nhập lại.");
+            if (result.Any(x => (x.OrderId, x.MaterialId, x.Account, x.JobId) == (g.OrderId, g.MaterialId, g.Account, g.JobId))) throw new ErpException($"Vật tư vượt mức {label} nhập hai lần.");
+            if (g.Amount < 0 || decimal.Round(g.Amount, 0) != g.Amount) throw new ErpException($"Vật tư vượt mức {label}: số tiền là số nguyên, không âm.");
+            if (g.Amount > cost.Amount) throw new ErpException($"Vật tư vượt mức {label}: số tiền lớn hơn giá trị đã xuất trong tháng ({FinancialReports.Fmt(cost.Amount)}).");
+            var reason = string.IsNullOrWhiteSpace(g.Reason) ? throw new ErpException($"Vật tư vượt mức {label}: nhập lý do.") : g.Reason.Trim();
+            if (reason.Length > 500) throw new ErpException($"Vật tư vượt mức {label}: lý do tối đa 500 ký tự.");
+            result.Add(new(g.OrderId, g.MaterialId, debit, g.Account, g.JobId, decimal.Round(cost.Quantity * g.Amount / cost.Amount, 3), g.Amount, reason, $"Vật tư vượt mức bình thường {label}: {reason}"));
+        }
+        foreach (var g in result.GroupBy(x => (x.Account, x.JobId)))
+            if (g.Sum(x => x.Amount) is var sum && sum > costs.Where(c => c.Account == g.Key.Account && c.JobId == g.Key.JobId).Sum(c => c.Amount))
+                throw new ErpException($"Vật tư vượt mức {FinancialReports.Fmt(sum)} lớn hơn số còn trên TK {g.Key.Account}: chi phí đã được kết chuyển hoặc ghi giảm bằng chứng từ khác.");
+        return result;
+    }
 
     /// <summary>
     /// Tính giá thành: tập hợp chi phí (giản đơn hoặc theo vụ việc), đánh giá dở dang, phân bổ cho thành phẩm theo hệ số
@@ -414,7 +570,11 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             group by o.job_id
             """, new { companyId, from = new DateTime(y, m, 1), to = new DateTime(y, m, 1).AddMonths(1).AddDays(-1) }, tx))
             .ToDictionary(x => x.JobId, x => (x.Labor, x.Machine));
-        var pools = PeriodEndRules.CostPools(entries.Costs, entries.Wip, specs, byJob, basis, steps, hours);
+        // Vật tư vượt mức (266) ghi 632, không vào giá thành. Chữ ký số liệu đầu vào vẫn tính trên số gốc.
+        var excess = await ExcessLinesAsync(conn, tx, companyId, input, entries.Costs);
+        var net = entries.Costs.Concat(excess.Select(x => new CostEntry(x.Account, x.JobId, -x.Amount))).GroupBy(c => (c.Account, c.JobId)).Select(g => new CostEntry(g.Key.Account, g.Key.JobId, g.Sum(c => c.Amount))).ToList();
+        var recovered = await RecoveredAsync(conn, tx, companyId, y, m, exclude);
+        var pools = PeriodEndRules.CostPools(net, entries.Wip, specs, byJob, basis, steps, hours, recovered);
         // Khoản mục (110): dở dang đầu kỳ theo tỷ lệ dở dang cuối kỳ của lần tính giá thành gần nhất trước tháng này.
         var prevClose = (await conn.QueryAsync<(int? JobId, string Element, decimal WipClose)>("""
             select job_id, element, wip_close from costing_elements
@@ -432,7 +592,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             return [o.Sum(x => x.M), o.Sum(x => x.L), o.Sum(x => x.Mc), o.Sum(x => x.O)];
         }
         var splits = pools.Select(r => (r.JobId, Split: CostElements.Split(CostElements.Opening(PrevOf(r.JobId), r.WipOpen),
-            r.ElementCost ?? new decimal[CostElements.Keys.Length], r.TransferIn, r.WipClosing, wipMethod))).ToList();
+            r.ElementCost ?? new decimal[CostElements.Keys.Length], r.TransferIn, r.WipClosing, wipMethod, r.Recovered))).ToList();
 
         var nk = new List<TradeLineInput>();
         var receipts = (await CompletionReceipts.MonthAsync(conn, tx, companyId, y, m)).ToDictionary(r => r.CompletionId);
@@ -493,11 +653,11 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 job_id = r.JobId, job_code = r.JobId is int jid ? jobs[jid].Code : null, job_name = r.JobId is int jn ? jobs[jn].Name : null,
                 wip_before = r.WipOpen, direct_cost = r.Direct, shared_cost = r.Shared, material = r.Material,
                 wip_quantity = g.WipQuantity, wip_closing = r.WipClosing, total = r.Total, products = rows,
-                transfer_in = r.TransferIn, transfer_out = r.TransferOut, output_quantity = g.OutputQuantity,
+                transfer_in = r.TransferIn, transfer_out = r.TransferOut, output_quantity = g.OutputQuantity, recovered = r.Recovered,
                 elements = CostElements.Keys.Select((k, e) => new
                 {
                     element = k, wip_open = splits[i].Split.Open[e], cost = splits[i].Split.Cost[e], wip_close = splits[i].Split.Close[e],
-                    product_cost = splits[i].Split.Product[e],
+                    product_cost = splits[i].Split.Product[e], recovered = e == 0 ? splits[i].Split.Recovered : 0,
                 }).ToArray(),
             });
         }
@@ -517,13 +677,18 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
                 : null,
             wip_before = pools.Sum(p => p.WipOpen), total_cost = totalCost, wip_closing = pools.Sum(p => p.WipClosing),
             total = pools.Sum(p => p.Total - p.TransferOut),
+            recovered = pools.Sum(p => p.Recovered),
+            // Thu hồi của vụ việc không tính (hoặc không ghi vụ việc) không trừ được vào giá thành nào.
+            recovered_unassigned = byJob ? recovered.Where(x => x.JobId is null || !groups.Any(g => g.JobId == x.JobId)).Sum(x => x.Amount) : 0,
+            excess_total = excess.Sum(x => x.Amount), excess_account = excess.FirstOrDefault()?.DebitAccount,
+            excess = excess.Select(x => new { order_id = x.OrderId, material_id = x.MaterialId, account = x.Account, job_id = x.JobId, quantity = x.Quantity, amount = x.Amount, reason = x.Reason }),
             products = allRows,
             pools = detailPools,
             // Chữ ký chi phí, dở dang đầu vào — phát hiện chứng từ đổi sau lần tính (CostingStaleAsync).
             cost_sig = CostEntryRules.Signature(entries.Costs, entries.Wip),
             unassigned_wip = byJob ? entries.Wip.Where(w => w.JobId is null || !groups.Any(g => g.JobId == w.JobId)).Sum(w => w.Amount) : 0,
         };
-        return new CostingPlan(pools, nk, detail, splits, reprice);
+        return new CostingPlan(pools, nk, detail, splits, reprice, excess);
     }
 
     private sealed record CostEntries2(List<CostEntry> Costs, List<CostEntry> Wip);
@@ -908,7 +1073,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
 
     private static async Task<long[]> RunVoucherIds(IDbConnection conn, IDbTransaction tx, int companyId, string job, int y, int m)
         => (await conn.QueryAsync<long?>("""
-            select unnest(array[voucher_id, voucher2_id]) from period_jobs
+            select unnest(array[voucher_id, voucher2_id, voucher3_id]) from period_jobs
             where company_id = @companyId and job = @job and year = @y and month = @m
             """, new { companyId, job, y, m }, tx)).Where(id => id is not null).Select(id => id!.Value)
             // Giá thành: cả phiếu nhập khi báo hoàn thành trong tháng (242) — đầu ra của tháng, không phải dở dang.
@@ -931,12 +1096,12 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
     {
         await VoucherService.EnsurePeriodOpen(conn, tx, companyId, MonthEnd(y, m));
         var row = await conn.QuerySingleOrDefaultAsync<JobRow>("""
-            select id as "Id", voucher_id as "V1", voucher2_id as "V2" from period_jobs where company_id = @companyId and job = @job and year = @y and month = @m for update
+            select id as "Id", voucher_id as "V1", voucher2_id as "V2", voucher3_id as "V3" from period_jobs where company_id = @companyId and job = @job and year = @y and month = @m for update
             """, new { companyId, job, y, m }, tx);
         if (row is not JobRow r) return false;
         if (job == "rebate-accrual" && r.V1 is long av) await RebateEndpoints.EnsureAccrualRemovable(conn, tx, av);
         if (r.V2 is long nk) await TradeService.DeleteInTxAsync(conn, tx, companyId, nk, checkSerials);
-        if (r.V1 is long v) await conn.ExecuteAsync("delete from vouchers where id = @v and company_id = @companyId", new { v, companyId }, tx);
+        await conn.ExecuteAsync("delete from vouchers where id = any(@ids) and company_id = @companyId", new { ids = new[] { r.V1, r.V3 }.OfType<long>().ToArray(), companyId }, tx);
         await conn.ExecuteAsync("delete from period_jobs where id = @id", new { id = r.Id }, tx);
         return true;
     }
@@ -951,8 +1116,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             returning id
             """, new { companyId, job, y, m, voucherId, voucher2Id, amount, detail = JsonSerializer.Serialize(detail, Json), userId }, tx);
 
-    private sealed record CostingRun(string? Detail, long? GtId, string? GtNo, string? NkNo, long? NkId);
-    private sealed record JobRow(int Id, long? V1, long? V2);
+    private sealed record CostingRun(string? Detail, long? GtId, string? GtNo, string? NkNo, long? NkId, long? ExcessId, string? ExcessNo);
+    private sealed record JobRow(int Id, long? V1, long? V2, long? V3);
     private sealed record DepAsset(int Id, decimal Cost, int Months, decimal Accumulated, string Expense, string Credit, int? JobId,
         DateTime StartDate, DateTime? DisposalDate, bool ByDay);
     internal sealed record RunRow(string Job, long? VoucherId, string? VoucherNo, long? Voucher2Id, string? Voucher2No, decimal Amount, DateTime RunAt, string? RunBy, string? Sig);

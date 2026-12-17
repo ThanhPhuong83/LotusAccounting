@@ -74,7 +74,7 @@ public static class CostingExtraEndpoints
             const string Lines = """
                 select t.item_id as "ItemId", sum(t.quantity) as "Qty", sum({0}) as "Value"
                 from trade_lines t join vouchers v on v.id = t.voucher_id
-                where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = @type and v.header_account like @acc
+                where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = @type and v.header_account like @acc and not v.recovery
                   and v.posting_date between @fromDate::date and @toDate::date
                 group by t.item_id
                 """;
@@ -118,7 +118,7 @@ public static class CostingExtraEndpoints
                 select t.item_id, n.material_id, round(sum(t.quantity * n.quantity * (1 + n.loss_rate / 100)), 6)
                 from trade_lines t join vouchers v on v.id = t.voucher_id
                 {bomAtDate}
-                where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = 'NK' and v.header_account like '154%'
+                where v.company_id = @companyId and v.status = 'posted' and v.voucher_type = 'NK' and v.header_account like '154%' and not v.recovery
                   and v.posting_date between @fromDate::date and @toDate::date
                 group by t.item_id, n.material_id
                 """, new { companyId, fromDate, toDate })).ToList();
@@ -185,7 +185,7 @@ public static class CostingExtraEndpoints
                 months.Add(new
                 {
                     month = run.Month, mode = root.TryGetProperty("mode", out var md) ? md.GetString() : null,
-                    wip_before = Num("wip_before"), c621 = Acc("621"), c622 = Acc("622"), c623 = Acc("623"), c627 = Acc("627"),
+                    wip_before = Num("wip_before"), recovered = Num("recovered"), excess = Num("excess_total"), c621 = Acc("621"), c622 = Acc("622"), c623 = Acc("623"), c627 = Acc("627"),
                     total_cost = Num("total_cost"), wip_closing = Num("wip_closing"), total = Num("total"),
                 });
                 if (!root.TryGetProperty("products", out var ps) || ps.ValueKind != JsonValueKind.Array) continue;

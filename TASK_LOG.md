@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 17/12/2026 — Phụ phẩm, phế liệu thu hồi, vật tư vượt mức bình thường (266)
+- CSDL: `266_byproducts_excess.sql` — `bom_byproducts`, `production_order_byproducts`, `vouchers.recovery`, `company_settings.material_excess_rate`, `costing_elements.recovered`, `costing_excess`, `period_jobs.voucher3_id`.
+- Thu hồi = phiếu nhập kho có dấu `recovery` (Có 154) hoặc bút toán Có 154 đối ứng 111, 112, 131 (bán ngay); một điều kiện dùng chung `PeriodEndService.RecoverySql`. Giá thành trừ vào NVL của vụ việc; loại khỏi thành phẩm ở báo cáo NVL so định mức và giá thành theo đơn hàng.
+- Vật tư vượt mức: `Domain/MaterialExcess.cs` tính gợi ý theo lệnh, luỹ kế, trừ phần tháng trước đã ghi. Kế toán nhập số tiền và lý do, ghi chứng từ PK riêng Nợ 632 / Có 621 (không gộp vào GT vì báo cáo dự án bỏ qua GT); huỷ giá thành thì xoá theo, không sửa tay được.
+- Web: BomScreen, ProductionOrderScreen, TradeEditor, CostingScreen (`ExcessCard`), CostBookScreens, CostingExtraScreens, SystemExtraScreens; hướng dẫn costing, inventory, sys.
+- Chưa làm: nhân công, chi phí chung vượt mức; hoạch định chưa coi phụ phẩm là nguồn cung.
+- Kiểm thử: MaterialExcessTests, CostElements; t323, ui/erp-333; hồi quy 19 bài định mức, lệnh, giá thành, kho: đạt hết. t009 đã chạy nhầm trên công ty 01 (mặt hàng mẫu ngừng dùng từ trước), đã dọn, số liệu không đổi.
+
 ## 16/12/2026 — Vật tư thay thế, hao cố định mỗi lệnh (265)
 - CSDL: `265_bom_substitutes.sql` — `bom_lines.fixed_loss`, `bom_substitutes`, `production_order_materials.fixed_qty`, `production_order_substitutes`; view `bom_norms` thêm fixed_loss.
 - `ProductionOrders.Replacements / Suggest / Materials`; `ProductionOrderEndpoints.LoadMaterialsAsync` dùng chung cho màn lệnh, hoạch định, báo cáo; API `GET /production-orders/{id}/issue-plan`.

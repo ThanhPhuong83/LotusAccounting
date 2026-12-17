@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 17/12/2026 — Phụ phẩm, phế liệu thu hồi, vật tư vượt mức bình thường
+- Khai phụ phẩm, phế liệu trên định mức: mặt hàng, số lượng dự kiến, giá thu hồi ước tính. Lệnh sản xuất có nút Nhập thu hồi lập sẵn phiếu nhập kho Có 154 và thẻ so dự kiến với đã thu.
+- Tính giá thành trừ giá trị thu hồi vào chi phí nguyên vật liệu của đúng vụ việc, kể cả phế liệu bán ngay không qua kho. Thẻ tính giá thành và báo cáo giá thành qua các kỳ có dòng riêng.
+- Vật tư xuất vượt định mức quá mức đơn vị chấp nhận: màn Tính giá thành nêu tên, gợi ý số tiền. Kế toán nhập số cuối cùng và lý do, phần đó ghi Nợ 632 / Có 621, không vào giá thành. Mức chấp nhận khai ở Tuỳ chọn đơn vị, để trống là không gợi ý.
+
 ## 16/12/2026 — Vật tư thay thế, hao cố định mỗi lệnh
 - Khai vật tư thay ngay trên dòng định mức: tỷ lệ quy đổi, thứ tự ưu tiên, thời gian cho phép. Kho thiếu vật tư chính khi xuất theo lệnh thì phần mềm gợi ý số thay, người lập quyết định.
 - Vật tư thay được quy về vật tư chính ở lệnh sản xuất và báo cáo So sánh NVL thực tế với định mức: không còn báo một bên thiếu, một bên vượt.

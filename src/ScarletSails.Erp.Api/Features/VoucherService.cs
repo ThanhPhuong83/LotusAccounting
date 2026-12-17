@@ -518,6 +518,8 @@ public sealed class VoucherService(Db db)
     {
         if (await conn.ExecuteScalarAsync<string?>("select order_no from assembly_orders where cost_voucher_id = @id limit 1", new { id }, tx) is { } no)
             throw new ErpException($"Phiếu này do lệnh lắp ráp / tháo dỡ {no} lập — hãy huỷ thực hiện ở màn Lắp ráp, tháo dỡ.");
+        if (await conn.QuerySingleOrDefaultAsync<(int Y, int M)>("select year, month from period_jobs where voucher3_id = @id", new { id }, tx) is { Y: > 0 } c)
+            throw new ErpException($"Phiếu này ghi phần vật tư vượt mức của lần tính giá thành tháng {c.M:00}/{c.Y}. Muốn đổi thì huỷ và tính lại ở màn Tính giá thành.");
         if (await conn.ExecuteScalarAsync<DateTime?>("select period_start::timestamp from resource_tax_returns where voucher_id = @id limit 1", new { id }, tx) is DateTime rp)
             throw new ErpException($"Phiếu này lập từ tờ khai thuế tài nguyên tháng {rp:MM'/'yyyy} — sửa / xoá ở màn Thuế tài nguyên.");
         if (await conn.ExecuteScalarAsync<DateTime?>("select period_start::timestamp from excise_deductions where voucher_id = @id limit 1", new { id }, tx) is DateTime ep)

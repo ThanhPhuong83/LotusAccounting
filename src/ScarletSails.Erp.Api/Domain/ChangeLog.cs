@@ -200,7 +200,7 @@ public static class ChangeLogRules
         ["fx_base_vnd"] = "Gốc tính chênh lệch tỷ giá", ["credit_job_split"] = "Chia công trình bên Có", ["credit_job_id"] = "Công trình bên Có",
         ["debt_voucher_id"] = "Chứng từ công nợ", ["voucher_id"] = "Chứng từ", ["order_line_id"] = "Dòng đơn hàng", ["net_vnd"] = "Tiền hàng quy đổi",
         ["vat_vnd"] = "Thuế GTGT quy đổi", ["bin_id"] = "Vị trí kho", ["to_bin_id"] = "Vị trí kho nhận", ["promotion_id"] = "Khuyến mại",
-        ["cost_method"] = "Cách tính giá vốn", ["reversal_of"] = "Đảo của chứng từ", ["customs_no"] = "Số tờ khai hải quan", ["is_import"] = "Nhập khẩu", ["debit"] = "Dư Nợ", ["credit"] = "Dư Có", ["opening_debit"] = "Dư Nợ đầu kỳ", ["opening_credit"] = "Dư Có đầu kỳ",
+        ["recovery"] = "Thu hồi phụ phẩm, phế liệu", ["material_excess_rate"] = "Mức vật tư vượt chấp nhận (%)", ["cost_method"] = "Cách tính giá vốn", ["reversal_of"] = "Đảo của chứng từ", ["customs_no"] = "Số tờ khai hải quan", ["is_import"] = "Nhập khẩu", ["debit"] = "Dư Nợ", ["credit"] = "Dư Có", ["opening_debit"] = "Dư Nợ đầu kỳ", ["opening_credit"] = "Dư Có đầu kỳ",
     };
 
     public static string FieldLabel(string field) => FieldLabels.TryGetValue(field, out var l) ? l : field;

@@ -42,6 +42,8 @@ export type CompanySettings = {
   lot_no_prefix?: string; lot_no_date?: string; lot_no_digits?: number;
   contractor_tax_period?: 'D' | 'M';
   scan_ai?: 'off' | 'local' | 'any';
+  /** % vật tư dùng vượt định mức còn coi là bình thường (266); trống = không gợi ý. Gửi -1 để bỏ khai. */
+  material_excess_rate?: number | null;
   completion_receipt?: boolean; completion_price?: 'standard' | 'last';
   /** Chiết khấu thương mại theo doanh số (157): TK ghi Nợ khoản chiết khấu cho khách; TK Nợ / Có trích trước hằng tháng (trống = không trích).
    *  Gửi chuỗi rỗng để bỏ chọn (null = giữ nguyên). */
@@ -101,7 +103,7 @@ export function CompanySettingsScreen() {
     setBusy(true);
     try {
       // Hạn mức tệp: gửi 0 = không giới hạn (máy chủ hiểu trống là giữ nguyên).
-      const r = await put<CompanySettings>('/system/settings', { ...s, holidays: holidays.filter(Boolean), attachment_quota_mb: s.attachment_quota_mb ?? 0 });
+      const r = await put<CompanySettings>('/system/settings', { ...s, holidays: holidays.filter(Boolean), attachment_quota_mb: s.attachment_quota_mb ?? 0, material_excess_rate: s.material_excess_rate ?? -1 });
       setS(r);
       setSavedMode(r.fx_rate_mode);
       setHolidays(r.holidays.map((d) => d.slice(0, 10)));
@@ -258,6 +260,15 @@ export function CompanySettingsScreen() {
               Bật: mỗi lần báo hoàn thành lập và ghi sổ ngay một phiếu nhập Nợ TK thành phẩm / Có 154 theo giá tạm tính, bán / giao được ngay trong tháng; khi tính giá thành
               tháng, chính các phiếu đó lấy giá thành thực tế và giá vốn hàng đã xuất được tính lại. Tắt: thành phẩm nhập kho ngày cuối tháng khi tính giá thành.
               Áp dụng cho lần báo hoàn thành từ khi đổi; nên đổi vào đầu tháng.
+            </span>
+          </div>
+          <div className="panel-title" style={{ marginTop: 12 }}>Vật tư vượt định mức khi tính giá thành</div>
+          <div className="form-grid">
+            <label className="fld"><span>Vượt còn coi là bình thường (%)</span>
+              <span data-testid="material-excess"><MoneyInput value={s.material_excess_rate ?? null} decimals={2} placeholder="Chưa khai" disabled={!canEdit} onChange={(v) => set({ material_excess_rate: v })} /></span></label>
+            <span className="muted small span2">
+              Vật tư xuất cho lệnh sản xuất vượt định mức quá mức này thì màn Tính giá thành nêu tên và gợi ý số tiền ghi thẳng giá vốn (632). Kế toán quyết định số cuối cùng và ghi lý do.
+              Để trống: không gợi ý. Nhập 0: vượt là nêu.
             </span>
           </div>
           <div className="panel-title" style={{ marginTop: 12 }}>Nhập kho từ ảnh phiếu</div>

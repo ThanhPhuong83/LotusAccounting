@@ -70,6 +70,8 @@ type Head = {
   invoice_later: boolean;
   /** Phiếu xuất kho là phiếu giao hàng cho khách (141): Nợ 157, chờ xuất hoá đơn. */
   delivery: boolean;
+  /** Phiếu nhập kho thu hồi phụ phẩm, phế liệu (266). */
+  recovery: boolean;
   /** Đã nhận hoá đơn: "ký hiệu-số ngày …" (chỉ đọc). */
   receipt_label: string | null;
   customs_no: string;
@@ -125,7 +127,7 @@ export function TradeEditor(props: {
     voucher_no: '', voucher_date: isoToday(), posting_date: isoToday(), partner_id: null, partner_name: '', partner_address: '',
     contact_person: '', description: '', header_account: def.headerDefault ?? null, invoice_series: '', invoice_no: '',
     invoice_date: def.hasVat ? isoToday() : null, due_date: null, order_id: null, order_no: null, salesperson_id: null, contract_id: null, production_order_id: null, price_only: false, attachments_count: 0,
-    currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, invoice_later: false, delivery: false, receipt_label: null, customs_no: '', customs_date: null, customs_rate: null,
+    currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, invoice_later: false, delivery: false, recovery: false, receipt_label: null, customs_no: '', customs_date: null, customs_rate: null,
   });
   const [costs, setCosts] = useState<TradeCost[]>([]);
   const [picker, setPicker] = useState(false);
@@ -175,7 +177,7 @@ export function TradeEditor(props: {
         currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1, cost_method: h.cost_method === 'quantity' ? 'quantity' : 'value',
         is_import: !!h.is_import, customs_no: isCopy ? '' : h.customs_no ?? '', customs_date: isCopy ? null : h.customs_date ?? null,
         invoice_later: !!h.invoice_later,
-        delivery: !!h.is_delivery,
+        delivery: !!h.is_delivery, recovery: !!h.recovery,
         receipt_label: !isCopy && h.invoice_receipt_id ? `${h.invoice_series ? h.invoice_series + '-' : ''}${h.invoice_no} ngày ${fmtDate(h.invoice_date)}` : null,
         // Tỷ giá tính thuế bằng tỷ giá chứng từ → để trống (đi theo tỷ giá chứng từ khi sửa).
         customs_rate: h.customs_rate === null || h.customs_rate === undefined || Number(h.customs_rate) === Number(h.exchange_rate) ? null : Number(h.customs_rate),
@@ -357,6 +359,7 @@ export function TradeEditor(props: {
   // Hàng về chưa có hoá đơn: không thuế GTGT trên hoá đơn mua (ghi khi nhận hoá đơn).
   const invoiceLater = def.code === 'MH' && !head.is_import && head.invoice_later;
   const isDelivery = def.code === 'XK' && head.delivery;
+  const canRecover = props.type === 'NK' && !!head.header_account?.startsWith('154') && (moduleOn('production') || head.recovery);
   const [deliveryPick, setDeliveryPick] = useState(false);
   const [serialOf, setSerialOf] = useState<number | null>(null);
   const calc = lines.map((l) => {
@@ -624,7 +627,7 @@ export function TradeEditor(props: {
       invoice_no: invoiceLater ? null : head.invoice_no || null,
       invoice_date: invoiceLater ? null : head.invoice_date,
       invoice_later: invoiceLater,
-      delivery: isDelivery,
+      delivery: isDelivery, recovery: canRecover && head.recovery,
       due_date: head.due_date,
       order_id: head.order_id,
       salesperson_id: def.side === 'sale' ? head.salesperson_id : null,
@@ -810,6 +813,11 @@ export function TradeEditor(props: {
             <label className="fld" title="Phiếu xuất NVL / nhập lại NVL thừa theo lệnh sản xuất: theo dõi NVL đã xuất so với định mức của lệnh">
               <span>Lệnh sản xuất</span>
               <ProductionOrderCombo value={head.production_order_id} onChange={(v) => setHead((h) => ({ ...h, production_order_id: v }))} />
+            </label>
+          )}
+          {canRecover && (
+            <label className="fld fld-check" title="Hàng nhập là phụ phẩm, phế liệu từ sản xuất: giá trị trừ vào chi phí nguyên vật liệu của lệnh, vụ việc khi tính giá thành; không tính là thành phẩm">
+              <input type="checkbox" data-testid="trade-recovery" checked={head.recovery} onChange={(e) => setHead((h) => ({ ...h, recovery: e.target.checked }))} /> Thu hồi phụ phẩm, phế liệu
             </label>
           )}
           {moduleOn('maintenance') && ((props.type === 'XK' && !isDelivery) || props.type === 'NK' || props.type === 'MH') && (

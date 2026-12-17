@@ -40,7 +40,8 @@ Tính giá thành sản phẩm của một tháng: gom chi phí 621, 622, 623, 6
 3. Chọn Đối tượng, Chia giá thành, Dở dang cuối kỳ và cách phân bổ chi phí chung (xem các mục dưới).
 4. Bấm Lấy SL hoàn thành từ lệnh sản xuất để điền số đã báo hoàn thành trong tháng, hoặc bấm Thêm dòng để tự nhập Thành phẩm, Kho, Số lượng.
 5. Nhập Dở dang cuối kỳ (hoặc SL dở dang đã quy đổi nếu tính theo NVL). Giá thành, Đơn giá hiện ngay khi nhập để kiểm tra.
-6. Bấm Tính giá thành và nhập kho.
+6. Nếu có bảng Vật tư vượt mức bình thường: nhập số tiền không tính vào giá thành và lý do (xem mục dưới).
+7. Bấm Tính giá thành và nhập kho.
 
 # Chọn phương pháp
 - Giản đơn (cả kỳ): toàn bộ chi phí của tháng là một giỏ, chia cho các thành phẩm.
@@ -49,13 +50,25 @@ Tính giá thành sản phẩm của một tháng: gom chi phí 621, 622, 623, 6
 - Chia giá thành theo hệ số: nhập Hệ số quy đổi từng sản phẩm. Theo định mức: chia theo Giá ĐM / SP; để trống thì lấy ở [[costing/standard-costs]].
 - Dở dang cuối kỳ: Nhập số tiền (theo kiểm kê), hoặc Theo NVL trực tiếp (nhập số lượng dở dang, phần mềm tính).
 
+# Vật tư vượt mức bình thường
+1. Khai Vượt còn coi là bình thường (%) ở [[sys/settings]]. Chưa khai thì phần mềm không gợi ý, vẫn tự nhập được.
+2. Bảng nêu vật tư xuất cho lệnh vượt định mức quá mức đó, kèm số lượng và số tiền gợi ý.
+3. Bấm Lấy theo gợi ý hoặc tự nhập Số tiền ghi 632, ghi Lý do. Vật tư không có trong bảng: chọn ở ô Thêm vật tư khác.
+4. Để trống số tiền thì toàn bộ vật tư vẫn vào giá thành.
+
+Ví dụ: lệnh định mức 100 kg thép, mức chấp nhận 5%, thực xuất 130 kg. Phần vượt quá 105 kg là 25 kg được gợi ý ghi 632.
+
+# Thu hồi phụ phẩm, phế liệu
+- Phiếu nhập kho đánh dấu Thu hồi phụ phẩm, phế liệu ([[costing/receipts]]), hoặc phế liệu bán ngay ghi Nợ 111, 112, 131 / Có 154: giá trị trừ vào chi phí nguyên vật liệu của đúng vụ việc.
+
 # Công thức
-- Giá thành = dở dang đầu kỳ + chi phí trong kỳ − dở dang cuối kỳ.
-- Dở dang theo NVL = (dở dang đầu kỳ + NVL trong kỳ) × SL dở dang / (SL hoàn thành quy đổi + SL dở dang).
+- Giá thành = dở dang đầu kỳ + chi phí trong kỳ − thu hồi phụ phẩm, phế liệu − dở dang cuối kỳ. Vật tư vượt mức ghi 632 không nằm trong chi phí trong kỳ.
+- Dở dang theo NVL = (dở dang đầu kỳ + NVL trong kỳ − thu hồi) × SL dở dang / (SL hoàn thành quy đổi + SL dở dang).
 - Chi phí chung phân bổ theo: chi phí trực tiếp, 621, 622, giờ công hoặc giờ máy thực tế (lấy từ báo cáo công đoạn ở [[costing/operations]]), hay 622 theo giờ công và phần còn lại theo giờ máy.
 
 # Hạch toán phần mềm tự sinh
 - Chứng từ kết chuyển (GT), ngày cuối tháng: Nợ 154 / Có 621, 622, 623, 627. Phân bước có thêm bút toán 154 bước sau / 154 bước trước.
+- Vật tư vượt mức: chứng từ riêng Nợ 632 / Có 621, kèm lý do trên từng dòng. Huỷ kết quả giá thành thì chứng từ này bị xoá theo.
 - Phiếu nhập kho (NK): Nợ TK kho thành phẩm / Có 154 theo giá thành.
 - Đơn vị bật nhập kho khi báo hoàn thành ([[sys/settings]]): dòng ghi "Đã nhập kho …" không lập phiếu mới; phần mềm thay giá tạm tính trên chính phiếu đã lập bằng giá thành thực tế, rồi tính lại giá vốn hàng đã xuất trong tháng.
 
@@ -66,14 +79,18 @@ Tính giá thành sản phẩm của một tháng: gom chi phí 621, 622, 623, 6
 - Không bật nhập kho khi báo hoàn thành: phiếu nhập thành phẩm do bước này lập ghi sổ ngay cả khi đơn vị có quy trình duyệt phiếu nhập kho, lịch sử duyệt ghi là tự duyệt. Muốn duyệt số lượng trước thì bật nhập kho khi báo hoàn thành ở [[sys/settings]].
 - Mọi phiếu nhập theo giá tạm tính trong tháng phải có trong bảng; thiếu thì không tính được, bấm Lấy SL hoàn thành từ lệnh sản xuất. Tháng chưa có chi phí sản xuất thì chưa tính được.
 - Dòng lấy từ lần báo hoàn thành phải đúng số lượng đã báo; thành phẩm theo dõi serial phải đủ serial.
+- Vật tư vượt mức: phải có lý do, số tiền không lớn hơn giá trị đã xuất trong tháng của vật tư đó.
 - Kỳ đã khoá sổ thì không tính, không huỷ. Huỷ mà làm tồn kho thành phẩm âm thì bị chặn.
 
 # Lưu ý
 ! Dải vàng "Chi phí hoặc dở dang đã thay đổi sau lần tính": có chứng từ 621, 622, 623, 627 hoặc 154 được thêm, sửa, xoá. Phần mềm báo nhưng không tự tính lại: bấm Huỷ để tính lại, tính lại, rồi chạy [[inventory/recalc-cost]]. Cảnh báo này cũng hiện ở [[costing/period-end]] và kiểm tra trước khi khoá sổ.
 ! Tính lại một tháng cũ thì phải tính lại lần lượt các tháng sau, vì dở dang và giá vốn chuyển sang tháng sau. Màn liệt kê các tháng sau đã tính; tháng chữ đỏ là cần tính lại, bấm để mở.
 ! Vụ việc có dở dang mà không đưa vào lần tính thì chi phí vẫn nằm lại TK 154; phần mềm nhắc ở màn.
+! Vật tư vượt của tháng trước đã nằm trong giá thành tháng đó thì màn chỉ nhắc, không ghi 632 ở tháng này được. Muốn ghi thì tính lại tháng trước.
+! Thu hồi không ghi vụ việc, hoặc ghi vụ việc không có trong lần tính, thì chưa trừ vào giá thành nào; màn nêu số tiền.
 ! Huỷ kết quả: các phiếu nhập lập khi báo hoàn thành trở về giá tạm tính. Nếu không tính lại giá thành ngay, chạy [[inventory/recalc-cost]] để giá vốn khớp.
 - Sửa hệ số hoặc giá định mức ở một dòng lấy từ lần báo hoàn thành thì áp cho mọi dòng cùng thành phẩm trong nhóm.
+- Gợi ý vượt mức chỉ có với vật tư xuất theo lệnh sản xuất, và tính cộng dồn từ đầu lệnh. Lệnh còn dở dang: chưa làm hết kế hoạch thì chỉ nêu khi đã xuất quá định mức của cả lệnh.
 - Khi tính theo vụ việc, số hoàn thành của lệnh sản xuất không gắn vụ việc bị bỏ qua lúc lấy số từ lệnh.
 - Đổi phương pháp giữa năm cần có lý do và thuyết minh trên báo cáo tài chính.
 
@@ -104,6 +121,11 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 3. Sửa số thực xuất nếu cần, lưu và ghi sổ.
 4. Vật tư thừa: lập phiếu nhập ở [[costing/receipts]] với TK Có 621 và chọn đúng lệnh; số đã xuất của lệnh tự giảm.
 
+# Nhập phụ phẩm, phế liệu thu hồi
+1. Chọn lệnh, bấm Nhập thu hồi. Phiếu nhập kho mở ra với TK Có 154, đã đánh dấu Thu hồi phụ phẩm, phế liệu, số dự kiến còn phải thu và giá ước tính khai ở [[costing/boms]].
+2. Sửa số lượng theo số cân, đếm thật; kế toán sửa giá thu hồi nếu cần. Lưu và ghi sổ.
+3. Thẻ Phụ phẩm, phế liệu so số dự kiến với số đã thu hồi.
+
 # Báo hoàn thành
 1. Chọn lệnh, bấm Báo hoàn thành, nhập ngày và số lượng lần này.
 2. Thành phẩm theo dõi lô: ghi Số lô hoặc để trống cho tự sinh. Theo dõi hạn dùng: bắt buộc nhập Hạn dùng.
@@ -113,6 +135,7 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 
 # Các thẻ chi tiết
 - Nguyên vật liệu: Định mức theo kế hoạch, Đã xuất (chỉ phiếu đã ghi sổ, đã trừ nhập lại), Còn phải xuất; Chênh lệch màu đỏ là xuất vượt định mức của số đã hoàn thành. Đã thay (quy đổi) là phần vật tư này được vật tư khác thay, tính theo tỷ lệ đã khai. Định mức gồm cả hao cố định mỗi lệnh.
+- Phụ phẩm, phế liệu: Dự kiến cả lệnh, Dự kiến theo SL hoàn thành, Đã thu hồi (phiếu đã ghi sổ), Giá trị đã thu hồi. Chênh lệch màu đỏ là thu về ít hơn dự kiến.
 - Công đoạn, Báo cáo công đoạn: như ở [[costing/operations]], cho riêng lệnh này.
 - Phiếu kho: các phiếu xuất, nhập gắn lệnh; bấm đúp để mở.
 
@@ -132,6 +155,7 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 ! Mặc định báo hoàn thành chưa làm tăng tồn kho, thành phẩm vào kho khi tính giá thành cuối tháng. Cần bán, giao ngay trong tháng thì bật nhập kho khi báo hoàn thành ở [[sys/settings]].
 - Thẻ Báo hoàn thành có cột Giá tạm tính và Giá thành thực tế; giá thực tế có sau khi tính giá thành tháng.
 - Vật tư thay xuất ngoài thời gian cho phép, hoặc không khai là vật tư thay, vẫn hiện ngoài định mức.
+- Lệnh đã kết thúc mà còn phế liệu nhập sau: bấm Mở lại, nhập thu hồi rồi kết thúc lệnh.
 ! Đổi định mức sau khi lập lệnh không tự ảnh hưởng lệnh đã lập. Muốn lệnh lấy định mức mới: bấm Đưa vào lệnh ở [[costing/boms]], hoặc Sửa lệnh và chọn bộ khác. Chỉ làm được khi lệnh chưa xuất vật tư, chưa báo hoàn thành.
 - Lệnh lập từ [[costing/mrp]] chưa có kho: bấm Sửa để chọn Kho xuất NVL, Kho nhập thành phẩm.
 
@@ -378,6 +402,7 @@ So sánh nguyên vật liệu thực xuất cho sản xuất với định mức
 - Thực tế: phiếu xuất kho đã ghi sổ có TK Nợ 621 trong kỳ, trừ vật tư thừa nhập lại kho (phiếu nhập TK Có 621).
 - Định mức: thành phẩm nhập kho từ TK 154 trong kỳ × định mức có hiệu lực tại ngày nhập kho ở [[costing/boms]] × (1 + hao hụt %), cộng hao cố định của lệnh có lần hoàn thành đầu tiên trong kỳ.
 - Vật tư thay xuất theo lệnh sản xuất được quy về vật tư chính, ghi ở cột Trong đó vật tư thay. Tiền giữ nguyên theo giá đã xuất.
+- Phụ phẩm, phế liệu thu hồi không tính là thành phẩm, không làm giảm số vật tư đã dùng.
 - Giá trị định mức: theo giá xuất bình quân thực tế của vật tư trong kỳ; vật tư chưa xuất lần nào thì theo giá mua trong danh mục.
 
 # Lưu ý
@@ -395,7 +420,7 @@ Xem giá thành các tháng trong một năm cạnh nhau: chi phí từng khoả
 
 # Cách xem
 1. Chọn Năm.
-2. Bảng trên: mỗi tháng đã tính giá thành một dòng, gồm Dở dang đầu kỳ, NVL trực tiếp (621), Nhân công (622), Máy thi công (623), Sản xuất chung (627), Dở dang cuối kỳ, Tổng giá thành.
+2. Bảng trên: mỗi tháng đã tính giá thành một dòng, gồm Dở dang đầu kỳ, NVL trực tiếp (621), Nhân công (622), Máy thi công (623), Sản xuất chung (627), Vật tư vượt mức ghi 632 (ngoài giá thành), Thu hồi phế liệu (đã trừ), Dở dang cuối kỳ, Tổng giá thành.
 3. Bảng dưới: giá thành đơn vị của từng sản phẩm theo từng tháng, kèm số lượng, giá thành cả năm và giá bình quân.
 4. Ô màu đỏ: đơn giá cao hơn tháng đã tính liền trước quá 5%.
 
@@ -435,6 +460,7 @@ Cho biết từng đơn hàng bán đã tốn bao nhiêu chi phí sản xuất, 
 - % đã giao: số lượng đã giao (chứng từ đã ghi sổ đến ngày xem) trên số lượng đặt.
 - Chi phí đã tập hợp = Dở dang + Giá thành đã ra.
 - Dở dang: số còn trên 154, 621, 622, 623, 627 của đơn, gồm cả dở dang khai ban đầu.
+- Phụ phẩm, phế liệu thu hồi làm giảm Dở dang, không tính vào Giá thành đã ra.
 - Giá thành đã ra: phần đã nhập kho thành phẩm hoặc kết chuyển giá vốn.
 - Lãi gộp = Doanh thu − Giá vốn ghi đúng vụ việc của đơn. % lãi gộp tính trên doanh thu.
 - Giá trị đơn − chi phí: phần còn lại nếu không phát sinh thêm chi phí.
@@ -458,7 +484,8 @@ Thẻ tính giá thành sản phẩm, dịch vụ theo mẫu S37-DN của một 
 3. Bấm Xuất Excel để in, lưu hồ sơ.
 
 # Cách đọc thẻ
-- Dở dang đầu kỳ + Chi phí trong kỳ − Dở dang cuối kỳ = Giá thành sản phẩm.
+- Dở dang đầu kỳ + Chi phí trong kỳ − Thu hồi phụ phẩm, phế liệu − Dở dang cuối kỳ = Giá thành sản phẩm.
+- Dòng Trừ: thu hồi phụ phẩm, phế liệu chỉ hiện khi tháng có thu hồi, trừ ở cột nguyên vật liệu. Vật tư vượt mức đã ghi 632 không có trên thẻ.
 - Phân bước: có thêm dòng bán thành phẩm bước trước chuyển sang.
 - Bảng sản phẩm bên dưới: tổng giá thành và giá thành một đơn vị, chia theo từng khoản mục.
 - Cột máy thi công (623) chỉ hiện khi có số.
@@ -676,6 +703,13 @@ Ví dụ: 1 m vải A = 1,1 m vải B. Cần 250 m A, kho còn 200 m: gợi ý 2
 - Lượng hao của mỗi lệnh dù làm nhiều hay ít: chỉnh máy, cắt thử, đầu cuộn. Cộng thêm vào hao hụt %.
 - Áp dụng cho lệnh sản xuất, [[costing/material-plan]] và [[costing/mrp]]. Gia công ngoài, lắp ráp và thuế tiêu thụ đặc biệt được khấu trừ không tính phần này.
 
+# Phụ phẩm, phế liệu thu hồi
+1. Bấm Thêm phụ phẩm, phế liệu. Chọn mặt hàng (khai trước ở [[inventory/items]]), nhập số lượng dự kiến thu được khi làm số sản phẩm ở đầu bảng.
+2. Nhập Giá thu hồi ước tính một đơn vị, để trống nếu chưa có. Bấm Lưu định mức.
+3. Khi nhập kho ở [[costing/production-orders]], phiếu điền sẵn số và giá này, người lập sửa theo thực tế.
+
+Ví dụ: làm 100 cái ghế thu được 8 kg sắt vụn, giá 9.000 đ/kg: nhập 8 và 9.000.
+
 # Nhiều bộ định mức cho một sản phẩm
 - Bấm Thêm bộ khi cùng sản phẩm có cách làm khác: dùng gỗ khác, gia công ngoài, làm thử. Bộ mới chép số đang có trên màn.
 - Bộ mặc định: lệnh sản xuất và hoạch định tự lấy. Bấm Đặt mặc định để đổi, chọn ngày bắt đầu.
@@ -694,7 +728,7 @@ Ví dụ: 1 m vải A = 1,1 m vải B. Cần 250 m A, kho còn 200 m: gợi ý 2
 - Ngừng dùng: bộ không chọn được cho lệnh mới; lệnh đã lập và số liệu các kỳ trước giữ nguyên.
 
 # Phần mềm tự kiểm tra
-- Số lượng lớn hơn 0; hao hụt từ 0 đến dưới 100%; mỗi vật tư một dòng; chỉ chọn hàng có theo dõi kho.
+- Số lượng lớn hơn 0; hao hụt từ 0 đến dưới 100%; mỗi vật tư, mỗi phụ phẩm một dòng; phụ phẩm không trùng thành phẩm; chỉ chọn hàng có theo dõi kho.
 - Định mức lặp vòng (A cần B, B cần A) thì không lưu được.
 - Ngày áp dụng phải sau ngày bắt đầu của bản đang dùng.
 - Bộ đã dùng ở lệnh sản xuất hoặc từng là mặc định thì không xoá được, chỉ ngừng dùng.
@@ -702,6 +736,7 @@ Ví dụ: 1 m vải A = 1,1 m vải B. Cần 250 m A, kho còn 200 m: gợi ý 2
 # Lưu ý
 ! Chọn Sửa sai thì báo cáo [[costing/material-usage]] và thuế tiêu thụ đặc biệt được khấu trừ ([[tax/excise]]) của các kỳ trước cũng tính theo số mới. Sản xuất đổi thật thì dùng Áp dụng từ ngày.
 ! [[costing/material-usage]] so theo bộ mặc định. Lệnh dùng bộ khác thì xem chênh lệch ở thẻ Nguyên vật liệu của lệnh.
+- Giá thu hồi ước tính chỉ để điền sẵn phiếu. Giá thành trừ theo giá trên phiếu nhập đã ghi sổ.
 - Tiền vật tư chỉ để so sánh: lấy giá bình quân tồn kho hiện tại, hết tồn thì lấy giá mua ở danh mục.
 - [[costing/mrp]] lấy định mức có hiệu lực vào ngày bắt đầu sản xuất của từng lệnh dự kiến.
 

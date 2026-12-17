@@ -54,8 +54,9 @@ public sealed record CostPoolSpec(int? JobId, string WipMethod, decimal WipClosi
 /// <param name="TransferIn">Giá thành bán thành phẩm nhận từ bước trước (giá thành phân bước).</param>
 /// <param name="TransferOut">Giá thành bán thành phẩm chuyển sang bước sau (bước này không nhập kho thành phẩm).</param>
 /// <param name="ElementCost">Chi phí trong kỳ (trực tiếp + phân bổ) theo khoản mục 621 / 622 / 623 / 627 (<see cref="CostElements"/>).</param>
+/// <param name="Recovered">Thu hồi phụ phẩm, phế liệu trong kỳ (266), đã trừ trong Material và Total.</param>
 public sealed record CostPoolResult(int? JobId, decimal WipOpen, decimal Direct, decimal Shared, decimal Material, decimal WipClosing,
-    decimal Total, List<GenLine> Lines, decimal TransferIn = 0, decimal TransferOut = 0, decimal[]? ElementCost = null);
+    decimal Total, List<GenLine> Lines, decimal TransferIn = 0, decimal TransferOut = 0, decimal[]? ElementCost = null, decimal Recovered = 0);
 
 public sealed record AssetAssignment(string? Department, string ExpenseAccount, int? JobId);
 
@@ -343,9 +344,11 @@ public static class PeriodEndRules
     /// </summary>
     /// <param name="steps">Giá thành phân bước: các nhóm là các bước theo thứ tự; giá thành bước trước (bán thành phẩm) chuyển hết
     /// sang bước sau (Nợ 154 vụ việc sau / Có 154 vụ việc trước) và tính như NVL chính của bước sau khi đánh giá dở dang.</param>
+    /// <param name="recovered">Thu hồi phụ phẩm, phế liệu trong kỳ theo vụ việc (số dương): đã làm giảm số dư <paramref name="wip154"/> nên được cộng trả lại vào dở
+    /// dang đầu kỳ và trừ vào chi phí NVL trong kỳ (266).</param>
     public static List<CostPoolResult> CostPools(IReadOnlyList<CostEntry> costs, IReadOnlyList<CostEntry> wip154,
         IReadOnlyList<CostPoolSpec> pools, bool byJob, string basis = "direct", bool steps = false,
-        IReadOnlyDictionary<int, (decimal Labor, decimal Machine)>? hours = null)
+        IReadOnlyDictionary<int, (decimal Labor, decimal Machine)>? hours = null, IReadOnlyList<CostEntry>? recovered = null)
     {
         if (steps && !byJob) throw new ErpException("Giá thành phân bước cần mỗi bước là một vụ việc.");
         if (steps && pools.Count < 2) throw new ErpException("Giá thành phân bước cần ít nhất hai bước.");
@@ -426,6 +429,13 @@ public static class PeriodEndRules
             }
         }
 
+        var rec = pools.Select(p => (recovered ?? []).Where(r => !byJob || r.JobId == p.JobId).Sum(r => r.Amount)).ToArray();
+        for (var i = 0; i < pools.Count; i++)
+        {
+            wipOpen[i] += rec[i];
+            material[i] -= rec[i];
+        }
+
         var result = new List<CostPoolResult>();
         decimal carry = 0;
         for (var i = 0; i < pools.Count; i++)
@@ -446,8 +456,9 @@ public static class PeriodEndRules
                 wipClose = Money0(p.WipClosing);
             }
             else throw new ErpException("Cách đánh giá dở dang phải là nhập tay hoặc theo nguyên vật liệu trực tiếp.");
-            var total = wipOpen[i] + direct[i] + shared[i] + transferIn - wipClose;
-            if (total < 0) throw new ErpException($"{label}: dở dang cuối kỳ lớn hơn tổng chi phí ({FinancialReports.Fmt(wipOpen[i] + direct[i] + shared[i] + transferIn)}).");
+            var net = wipOpen[i] + direct[i] + shared[i] + transferIn - rec[i];
+            var total = net - wipClose;
+            if (total < 0) throw new ErpException($"{label}: dở dang cuối kỳ lớn hơn tổng chi phí ({FinancialReports.Fmt(net)}{(rec[i] != 0 ? $", đã trừ thu hồi phụ phẩm, phế liệu {FinancialReports.Fmt(rec[i])}" : "")}).");
             decimal transferOut = 0;
             if (steps && i < pools.Count - 1)
             {
@@ -458,7 +469,7 @@ public static class PeriodEndRules
                         pools[i + 1].JobId, null, null, p.JobId, true));
             }
             result.Add(new CostPoolResult(p.JobId, wipOpen[i], direct[i], shared[i], wipOpen[i] + material[i] + transferIn, wipClose, total, lines[i],
-                transferIn, transferOut, elems[i]));
+                transferIn, transferOut, elems[i], rec[i]));
         }
         return result;
     }

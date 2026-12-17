@@ -433,7 +433,14 @@ public static class ProductionOrderEndpoints
                 insert into production_order_substitutes(material_row, substitute_id, factor, priority, valid_from, valid_to)
                 select m.id, s.material_id, s.factor, s.priority, s.valid_from, s.valid_to from m, bom_substitutes s where s.line_id = @bomLine
                 """, new { orderId, lineId, b.MaterialId, b.PerUnit, b.FixedLoss, bomLine = b.LineId }, tx);
-        await conn.ExecuteAsync("update production_order_lines set bom_version_id = @v where id = @lineId", new { lineId, v = norms.FirstOrDefault()?.VersionId }, tx);
+        var v = norms.FirstOrDefault()?.VersionId;
+        await conn.ExecuteAsync("update production_order_lines set bom_version_id = @v where id = @lineId", new { lineId, v }, tx);
+        // Phụ phẩm, phế liệu dự kiến của bản định mức (266).
+        await conn.ExecuteAsync("""
+            delete from production_order_byproducts where line_id = @lineId;
+            insert into production_order_byproducts(order_id, line_id, item_id, per_unit, price)
+            select @orderId, @lineId, b.item_id, round(b.quantity / v.base_quantity, 10), b.price from bom_byproducts b join bom_versions v on v.id = b.version_id where v.id = @v order by b.line_no
+            """, new { orderId, lineId, v }, tx);
     }
 
     /// <summary>Lưu thành phẩm, chụp định mức NVL hiệu lực tại ngày lệnh (263) và quy trình công nghệ hiện hành (162).</summary>
@@ -473,7 +480,9 @@ public static class ProductionOrderEndpoints
     /// Vật tư của các lệnh (màn lệnh, hoạch định, báo cáo so định mức). Đã xuất = phiếu xuất kho đã ghi sổ − phiếu nhập lại NVL (nhập kho ghi Có 621) gắn lệnh.
     /// Vật tư thay chỉ được quy đổi khi xuất trong thời gian cho phép.
     /// </summary>
-    internal static async Task<Dictionary<int, OrderMaterials>> LoadMaterialsAsync(IDbConnection conn, IDbTransaction? tx, IReadOnlyDictionary<int, List<OrderLineQty>> orders)
+    /// <param name="to">Chỉ tính phiếu hạch toán đến hết ngày này; null = mọi phiếu.</param>
+    internal static async Task<Dictionary<int, OrderMaterials>> LoadMaterialsAsync(IDbConnection conn, IDbTransaction? tx, IReadOnlyDictionary<int, List<OrderLineQty>> orders,
+        DateTime? to = null)
     {
         var ids = orders.Keys.ToArray();
         var norms = (await conn.QueryAsync<NormRow>("""
@@ -487,8 +496,9 @@ public static class ProductionOrderEndpoints
             select v.production_order_id, t.item_id, v.posting_date::timestamp, sum(case when v.voucher_type = 'XK' then t.quantity else -t.quantity end)
             from trade_lines t join vouchers v on v.id = t.voucher_id
             where v.production_order_id = any(@ids) and v.status = 'posted' and (v.voucher_type = 'XK' or (v.voucher_type = 'NK' and v.header_account like '621%'))
+              and (@to::date is null or v.posting_date <= @to::date)
             group by 1, 2, 3
-            """, new { ids }, tx)).ToLookup(x => x.OrderId);
+            """, new { ids, to }, tx)).ToLookup(x => x.OrderId);
         return orders.ToDictionary(o => o.Key, o =>
         {
             var mine = moves[o.Key].ToList();
@@ -525,9 +535,24 @@ public static class ProductionOrderEndpoints
             where c.order_id = @id order by c.completion_date, c.id
             """, new { id, companyId });
         var vouchers = await conn.QueryAsync("""
-            select v.id, v.voucher_type, v.voucher_no, v.voucher_date, v.description, v.status, v.header_account,
+            select v.id, v.voucher_type, v.voucher_no, v.voucher_date, v.description, v.status, v.header_account, v.recovery,
                    (select sum(t.cost_amount) from trade_lines t where t.voucher_id = v.id) as amount
             from vouchers v where v.production_order_id = @id order by v.voucher_date, v.voucher_no
+            """, new { id });
+        // Phụ phẩm, phế liệu (266): dự kiến theo định mức đã chụp, đã thu hồi = phiếu nhập thu hồi đã ghi sổ gắn lệnh (kể cả mặt hàng không có trong định mức).
+        var byproducts = await conn.QueryAsync("""
+            with norm as (
+                select b.item_id, sum(b.per_unit * l.quantity) as planned,
+                       sum(b.per_unit * coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0)) as completed, max(b.price) as price
+                from production_order_byproducts b join production_order_lines l on l.id = b.line_id where b.order_id = @id group by 1
+            ), got as (
+                select t.item_id, sum(t.quantity) filter (where v.status = 'posted') as quantity, sum(t.amount) filter (where v.status = 'posted') as amount,
+                       sum(t.quantity) filter (where v.status <> 'posted') as pending
+                from trade_lines t join vouchers v on v.id = t.voucher_id where v.production_order_id = @id and v.recovery group by 1
+            )
+            select i.id as item_id, i.code as item_code, i.name as item_name, i.unit, round(coalesce(n.planned, 0), 3) as planned, round(coalesce(n.completed, 0), 3) as expected, n.price,
+                   coalesce(g.quantity, 0) as recovered, coalesce(g.amount, 0) as amount, coalesce(g.pending, 0) as pending, n.item_id is not null as in_norm
+            from norm n full join got g on g.item_id = n.item_id join items i on i.id = coalesce(n.item_id, g.item_id) order by i.code
             """, new { id });
         var (operations, reports) = await RoutingEndpoints.OrderOperationsAsync(conn, id);
         return new
@@ -547,7 +572,7 @@ public static class ProductionOrderEndpoints
                 in_norm = norms.Any(n => n.MaterialId == m.MaterialId), covered = m.Covered, replacing = m.Replacing, fixed_loss = norms.Where(n => n.MaterialId == m.MaterialId).Sum(n => n.Fixed),
                 replaces = om.Replacements.Where(x => x.Key.SubstituteId == m.MaterialId).Select(x => items[x.Key.MaterialId].Code), has_substitute = om.Options[m.MaterialId].Any(),
             }).OrderBy(m => m.item_code),
-            completions, vouchers,
+            completions, vouchers, byproducts,
         };
     }
 }

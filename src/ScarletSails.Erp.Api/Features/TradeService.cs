@@ -42,7 +42,8 @@ public sealed record TradeInput(
     bool InvoiceLater = false,
     bool Delivery = false,
     int? ServiceTicketId = null,
-    int? MaintenanceOrderId = null);
+    int? MaintenanceOrderId = null,
+    bool Recovery = false);
 
 /// <summary>Chi phí mua (VND) phân bổ vào giá kho: của hoá đơn mua (TK riêng), hoặc chứng từ chi phí mua về sau (có thuế suất).</summary>
 /// <param name="InCurrency">Chi phí trên hoá đơn mua ngoại tệ nhập theo loại tiền của hoá đơn (quy đổi theo tỷ giá hoá đơn); false = VND.
@@ -435,6 +436,11 @@ public sealed class TradeService(Db db)
             if (input.PartnerId is null) throw new ErpException("Phiếu giao hàng phải chọn khách hàng.");
             if (input.ProductionOrderId is not null) throw new ErpException("Phiếu giao hàng không gắn lệnh sản xuất.");
         }
+        // Thu hồi phụ phẩm, phế liệu (266): Nợ 152, 155 / Có 154, trừ vào chi phí NVL khi tính giá thành.
+        if (input.Recovery && (def.Code != "NK" || !(Clean(input.HeaderAccount) ?? def.HeaderDefault).StartsWith("154", StringComparison.Ordinal)))
+            throw new ErpException("Thu hồi phụ phẩm, phế liệu ghi bằng phiếu nhập kho có TK Có 154.");
+        if (input.Recovery && (input.Lines ?? []).Any(l => l.CompletionId is not null))
+            throw new ErpException("Phiếu nhập thành phẩm hoàn thành không đánh dấu thu hồi phụ phẩm.");
         if ((input.Lines ?? []).Any(l => l.DeliveryLineId is not null) && def.Code != "HD")
             throw new ErpException("Chỉ hoá đơn bán hàng lập từ phiếu giao hàng.");
         var voucherDate = input.VoucherDate.Date;
@@ -640,7 +646,7 @@ public sealed class TradeService(Db db)
             invoiceDate = def.HasVat ? input.InvoiceDate?.Date : null,
             dueDate = input.DueDate?.Date,
             orderId = input.OrderId,
-            delivery = input.Delivery,
+            delivery = input.Delivery, recovery = input.Recovery,
             salespersonId = def.Kind is TradeKind.Sale or TradeKind.SaleReturn or TradeKind.SaleAllowance ? input.SalespersonId : null,
             priceOnly = def.Kind == TradeKind.SaleAllowance || (def.Kind == TradeKind.PurchaseCost && input.PriceOnly),
             contractId,
@@ -663,12 +669,12 @@ public sealed class TradeService(Db db)
                     invoice_date = @invoiceDate::date, due_date = @dueDate::date, order_id = @orderId, salesperson_id = @salespersonId, contract_id = @contractId, production_order_id = @productionOrderId, price_only = @priceOnly,
                     attachments_count = @attachmentsCount, currency = @currency, exchange_rate = @rate, cost_method = @costMethod,
                     is_import = @isImport, customs_no = @customsNo, customs_date = @customsDate::date, customs_rate = @customsRate, invoice_later = @invoiceLater,
-                    is_delivery = @delivery, updated_by = @userId, updated_at = now()
+                    is_delivery = @delivery, recovery = @recovery, updated_by = @userId, updated_at = now()
                 where id = @id
                 """, new { header.voucherNo, header.voucherDate, header.postingDate, header.partnerId, header.partnerName,
                     header.partnerAddress, header.contactPerson, header.description, header.headerAccount, header.invoiceSeries,
                     header.invoiceNo, header.invoiceDate, header.dueDate, header.orderId, header.salespersonId, header.contractId, header.productionOrderId, header.priceOnly, header.attachmentsCount,
-                    currency, rate, costMethod, header.isImport, header.customsNo, header.customsDate, header.customsRate, invoiceLater, delivery = input.Delivery, userId, id = updateId }, tx);
+                    currency, rate, costMethod, header.isImport, header.customsNo, header.customsDate, header.customsRate, invoiceLater, delivery = input.Delivery, recovery = input.Recovery, userId, id = updateId }, tx);
             // Kho thay đổi (bớt dòng, đổi kho) phải kiểm lại cả cặp hàng–kho cũ.
             var oldPairs = await StockPairs(conn, tx, updateId);
             await conn.ExecuteAsync("delete from stock_entries where voucher_id = @id", new { id = updateId }, tx);
@@ -684,11 +690,11 @@ public sealed class TradeService(Db db)
                 insert into vouchers(company_id, voucher_type, voucher_no, voucher_date, posting_date, partner_id, partner_name,
                     partner_address, contact_person, description, currency, exchange_rate, header_account, contra_account,
                     invoice_series, invoice_no, invoice_date, due_date, order_id, salesperson_id, contract_id, production_order_id, price_only, attachments_count, cost_method,
-                    is_import, customs_no, customs_date, customs_rate, invoice_later, is_delivery, status, created_by)
+                    is_import, customs_no, customs_date, customs_rate, invoice_later, is_delivery, recovery, status, created_by)
                 values (@companyId, @voucherType, @voucherNo, @voucherDate::date, @postingDate::date, @partnerId, @partnerName,
                     @partnerAddress, @contactPerson, @description, @currency, @rate, @headerAccount, @headerAccount,
                     @invoiceSeries, @invoiceNo, @invoiceDate::date, @dueDate::date, @orderId, @salespersonId, @contractId, @productionOrderId, @priceOnly, @attachmentsCount, @costMethod,
-                    @isImport, @customsNo, @customsDate::date, @customsRate, @invoiceLater, @delivery, 'draft', @userId)
+                    @isImport, @customsNo, @customsDate::date, @customsRate, @invoiceLater, @delivery, @recovery, 'draft', @userId)
                 returning id
                 """, header, tx);
         }

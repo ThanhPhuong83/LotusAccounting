@@ -11,7 +11,7 @@ namespace ScarletSails.Erp.Api.Features;
 /// </summary>
 public static class CostBookEndpoints
 {
-    private sealed record ElemRow(int? JobId, string Element, decimal WipOpen, decimal Cost, decimal TransferIn, decimal WipClose, decimal ProductCost);
+    private sealed record ElemRow(int? JobId, string Element, decimal WipOpen, decimal Cost, decimal TransferIn, decimal WipClose, decimal ProductCost, decimal Recovered);
     private sealed record LedgerRow(DateTime PostingDate, string VoucherNo, DateTime VoucherDate, long VoucherId, string VoucherType, string? Description,
         string Account, string? ContraAccount, decimal Debit, decimal Credit, int? ItemId, int? PartnerId);
 
@@ -31,7 +31,7 @@ public static class CostBookEndpoints
             if (run.Id == 0) return Results.Ok(new { year, month, run = false, has_elements = false, pools = Array.Empty<object>() });
             var elems = (await conn.QueryAsync<ElemRow>("""
                 select job_id as "JobId", element as "Element", wip_open as "WipOpen", cost as "Cost", transfer_in as "TransferIn", wip_close as "WipClose",
-                       product_cost as "ProductCost"
+                       product_cost as "ProductCost", recovered as "Recovered"
                 from costing_elements where period_job_id = @id
                 """, new { id = run.Id })).ToList();
             var items = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit)>(
@@ -59,11 +59,11 @@ public static class CostBookEndpoints
                     {
                         job_id = jobId, job_code = Str("job_code"), job_name = Str("job_name"), transfer_out = Num("transfer_out"), has_elements = has,
                         wip_open = Num("wip_before"), cost = Num("direct_cost") + Num("shared_cost") + Num("transfer_in"), transfer_in = Num("transfer_in"),
-                        wip_close = Num("wip_closing"), total = Num("total"),
+                        wip_close = Num("wip_closing"), total = Num("total"), recovered = Num("recovered"),
                         elements = has ? mine.Select((e, i) => new
                         {
                             element = e!.Element, name = CostElements.Names[i], wip_open = e.WipOpen, cost = e.Cost, transfer_in = e.TransferIn,
-                            wip_close = e.WipClose, product_cost = e.ProductCost,
+                            wip_close = e.WipClose, product_cost = e.ProductCost, recovered = e.Recovered,
                         }).ToArray() : null,
                         products = products.Select((x, k) =>
                         {

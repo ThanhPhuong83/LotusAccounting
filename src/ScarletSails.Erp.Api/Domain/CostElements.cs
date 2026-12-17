@@ -2,13 +2,14 @@ namespace ScarletSails.Erp.Api.Domain;
 
 /// <summary>Chi phí sản xuất của một nhóm giá thành theo khoản mục (thứ tự <see cref="CostElements.Keys"/>).</summary>
 /// <param name="TransferIn">Giá thành bán thành phẩm bước trước nhận vào (giá thành phân bước) — đã gộp trong <paramref name="Cost"/> khoản mục 621.</param>
-public sealed record ElementSplit(decimal[] Open, decimal[] Cost, decimal[] Close, decimal[] Product, decimal TransferIn = 0);
+/// <param name="Recovered">Thu hồi phụ phẩm, phế liệu (266) — trừ vào khoản mục 621, không gộp trong <paramref name="Cost"/>.</param>
+public sealed record ElementSplit(decimal[] Open, decimal[] Cost, decimal[] Close, decimal[] Product, decimal TransferIn = 0, decimal Recovered = 0);
 
 /// <summary>
 /// Tách giá thành theo khoản mục (thẻ tính giá thành S37-DN): 621 NVL trực tiếp, 622 nhân công trực tiếp, 623 máy thi công, 627 sản xuất chung.
 /// Dở dang đầu kỳ = dở dang cuối kỳ theo khoản mục của lần tính trước (điều chỉnh theo tỷ lệ nếu số dư 154 khác; chưa có thì coi là NVL trực tiếp).
 /// Dở dang cuối kỳ: đánh giá theo NVL trực tiếp — chia theo (dở dang đầu kỳ từng khoản mục + NVL trong kỳ), đúng các thành phần của công thức;
-/// nhập tay — chia theo (dở dang đầu kỳ + phát sinh) từng khoản mục. Giá thành = đầu kỳ + phát sinh − cuối kỳ từng khoản mục.
+/// nhập tay — chia theo (dở dang đầu kỳ + phát sinh) từng khoản mục. Giá thành = đầu kỳ + phát sinh − thu hồi (621) − cuối kỳ từng khoản mục.
 /// </summary>
 public static class CostElements
 {
@@ -29,16 +30,17 @@ public static class CostElements
         return Prorate(wipOpen, w);
     }
 
-    public static ElementSplit Split(decimal[] open, decimal[] cost, decimal transferIn, decimal wipClose, string wipMethod)
+    public static ElementSplit Split(decimal[] open, decimal[] cost, decimal transferIn, decimal wipClose, string wipMethod, decimal recovered = 0)
     {
         var c = cost.ToArray();
         c[0] += transferIn;
+        decimal Net(int i) => i == 0 ? c[0] - recovered : c[i];
         var weights = wipMethod == "material"
-            ? open.Select((o, i) => Math.Max(0, o + (i == 0 ? c[0] : 0))).ToArray()
-            : open.Select((o, i) => Math.Max(0, o + c[i])).ToArray();
+            ? open.Select((o, i) => Math.Max(0, o + (i == 0 ? Net(0) : 0))).ToArray()
+            : open.Select((o, i) => Math.Max(0, o + Net(i))).ToArray();
         var close = Prorate(wipClose, weights);
-        var product = open.Select((o, i) => o + c[i] - close[i]).ToArray();
-        return new(open.ToArray(), c, close, product, transferIn);
+        var product = open.Select((o, i) => o + Net(i) - close[i]).ToArray();
+        return new(open.ToArray(), c, close, product, transferIn, recovered);
     }
 
     /// <summary>Chia số tiền theo trọng số (làm tròn đồng, phần lẻ vào khoản mục có trọng số lớn nhất); trọng số đều 0 → vào 621.</summary>

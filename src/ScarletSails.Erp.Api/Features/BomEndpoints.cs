@@ -10,11 +10,15 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record BomLineInput(int MaterialId, decimal Quantity, decimal? LossRate, string? Note, decimal? FixedLoss = null, List<BomSubstituteInput>? Substitutes = null);
 /// <param name="Factor">1 đơn vị vật tư chính bằng bao nhiêu đơn vị vật tư thay.</param>
 public sealed record BomSubstituteInput(int MaterialId, decimal Factor, int Priority = 1, DateTime? ValidFrom = null, DateTime? ValidTo = null, string? Note = null);
+/// <param name="Quantity">SL phụ phẩm, phế liệu dự kiến thu được khi làm BaseQuantity sản phẩm (266).</param>
+/// <param name="Price">Giá thu hồi ước tính một đơn vị; null = chưa ước tính.</param>
+public sealed record BomByproductInput(int ItemId, decimal Quantity, decimal? Price = null, string? Note = null);
 /// <param name="BomId">Bộ cần sửa; null = bộ mặc định của sản phẩm (chưa có bộ nào thì tạo bộ 01).</param>
 /// <param name="ValidFrom">Áp dụng từ ngày; null = sửa bản đang dùng.</param>
 /// <param name="Reason">Lý do đổi; bắt buộc khi bộ đã có bản đang dùng.</param>
-public sealed record BomInput(List<BomLineInput>? Lines, DateTime? ValidFrom = null, decimal BaseQuantity = 1, int? BomId = null, string? Reason = null);
-public sealed record BomSetInput(string? Code, string? Name, string? Note, string? Kind = null, List<BomLineInput>? Lines = null, DateTime? ValidFrom = null, decimal BaseQuantity = 1, string? Reason = null);
+/// <param name="Byproducts">Phụ phẩm, phế liệu; null = giữ như bản đang dùng của bộ, rỗng = không có.</param>
+public sealed record BomInput(List<BomLineInput>? Lines, DateTime? ValidFrom = null, decimal BaseQuantity = 1, int? BomId = null, string? Reason = null, List<BomByproductInput>? Byproducts = null);
+public sealed record BomSetInput(string? Code, string? Name, string? Note, string? Kind = null, List<BomLineInput>? Lines = null, DateTime? ValidFrom = null, decimal BaseQuantity = 1, string? Reason = null, List<BomByproductInput>? Byproducts = null);
 public sealed record BomSetEditInput(string? Code, string? Name, string? Note, bool? IsActive = null);
 /// <param name="BomId">null = ngừng dùng định mức của sản phẩm từ ngày này.</param>
 public sealed record BomDefaultInput(string? Kind, int? BomId, DateTime? ValidFrom);
@@ -105,12 +109,31 @@ public static class BomEndpoints
         await EnsureNoCycleAsync(conn, tx, companyId, productId, ids);
     }
 
+    private static async Task CheckByproductsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int productId, List<BomByproductInput> list)
+    {
+        if (list.Any(b => b.Quantity <= 0)) throw new ErpException("Số lượng phụ phẩm, phế liệu phải lớn hơn 0.");
+        if (list.Any(b => b.Price is decimal p && (p < 0 || decimal.Round(p, 2) != p))) throw new ErpException("Giá thu hồi ước tính không âm, tối đa 2 số lẻ.");
+        if (list.Any(b => b.ItemId == productId)) throw new ErpException("Phụ phẩm, phế liệu không được trùng thành phẩm.");
+        var ids = list.Select(b => b.ItemId).Distinct().ToArray();
+        if (ids.Length != list.Count) throw new ErpException("Mỗi phụ phẩm, phế liệu chỉ một dòng.");
+        if (await conn.ExecuteScalarAsync<int>("select count(*) from items where company_id = @companyId and id = any(@ids) and item_type <> 'service'", new { companyId, ids }, tx) != ids.Length)
+            throw new ErpException("Phụ phẩm, phế liệu phải là hàng tồn kho của đơn vị (không phải dịch vụ).");
+    }
+
     /// <summary>Thêm bản mới vào bộ: không phải duyệt thì dùng ngay (thay bản cùng ngày bắt đầu), phải duyệt thì lưu nháp (thay bản nháp trước).</summary>
     private static async Task<(int Id, int No, bool Draft)> AddVersionAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, SetRow set, List<BomLineInput> lines, decimal baseQuantity,
-        DateTime? validFrom, string? reason)
+        DateTime? validFrom, string? reason, List<BomByproductInput>? byproducts)
     {
         await CheckLinesAsync(conn, tx, companyId, set.ProductId, lines, baseQuantity);
         var (has, from) = await CurrentAsync(conn, tx, set.Id);
+        // Không gửi phụ phẩm: giữ như bản đang dùng, quy theo số sản phẩm của bản mới.
+        byproducts ??= (await conn.QueryAsync<BomByproductInput>("""
+            select b.item_id as "ItemId", round(b.quantity / v.base_quantity * @baseQuantity, 6) as "Quantity", b.price as "Price", b.note as "Note"
+            from bom_byproducts b join bom_versions v on v.id = b.version_id
+            where v.id = (select id from bom_versions where bom_id = @Id and status = 'active' and (valid_from is null or valid_from <= current_date) order by valid_from desc nulls last limit 1)
+            order by b.line_no
+            """, new { set.Id, baseQuantity }, tx)).ToList();
+        await CheckByproductsAsync(conn, tx, companyId, set.ProductId, byproducts);
         var start = Boms.Start(validFrom, has, from);
         reason = Clean(reason, 500, "Lý do đổi");
         if (has && reason is null) throw new ErpException("Nhập lý do đổi định mức.");
@@ -133,6 +156,10 @@ public static class BomEndpoints
                     insert into bom_substitutes(company_id, line_id, material_id, factor, priority, valid_from, valid_to, note) values (@companyId, @lineId, @MaterialId, @Factor, @Priority, @f::date, @t::date, @note)
                     """, new { companyId, lineId, s.MaterialId, s.Factor, s.Priority, f = s.ValidFrom?.Date, t = s.ValidTo?.Date, note = Clean(s.Note, 300, "Ghi chú vật tư thay") }, tx);
         }
+        n = 0;
+        foreach (var b in byproducts)
+            await conn.ExecuteAsync("insert into bom_byproducts(company_id, version_id, line_no, item_id, quantity, price, note) values (@companyId, @id, @n, @ItemId, @Quantity, @Price, @note)",
+                new { companyId, id, n = ++n, b.ItemId, b.Quantity, b.Price, note = Clean(b.Note, 300, "Ghi chú phụ phẩm") }, tx);
         return (id, no, draft);
     }
 
@@ -252,7 +279,12 @@ public static class BomEndpoints
                 from bom_substitutes s join bom_lines l on l.id = s.line_id join bom_versions v on v.id = l.version_id join boms b on b.id = v.bom_id join items m on m.id = s.material_id
                 where s.company_id = @companyId and b.product_id = @productId order by s.priority, m.code
                 """, p);
-            return Results.Ok(new { sets, versions, lines, defaults, substitutes });
+            var byproducts = await conn.QueryAsync("""
+                select x.version_id, x.item_id, m.code as item_code, m.name as item_name, m.unit as item_unit, x.quantity, x.price, x.note
+                from bom_byproducts x join bom_versions v on v.id = x.version_id join boms b on b.id = v.bom_id join items m on m.id = x.item_id
+                where x.company_id = @companyId and b.product_id = @productId order by x.version_id, x.line_no
+                """, p);
+            return Results.Ok(new { sets, versions, lines, defaults, substitutes, byproducts });
         }).RequirePerm(Perm.CatView);
 
         // Giá ước tính của các vật tư (so sánh tiền vật tư giữa hai bản).
@@ -286,7 +318,7 @@ public static class BomEndpoints
             else set = await CreateSetAsync(conn, tx, companyId, userId, productId, null, null, "production", null);
             if (set.ProductId != productId) throw new ErpException("Bộ định mức không thuộc sản phẩm này.");
             if (!set.Active) throw new ErpException($"Bộ định mức {set.Code} đã ngừng dùng: bật lại trước khi sửa.");
-            var v = await AddVersionAsync(conn, tx, companyId, userId, set, lines, i.BaseQuantity, i.ValidFrom, i.Reason);
+            var v = await AddVersionAsync(conn, tx, companyId, userId, set, lines, i.BaseQuantity, i.ValidFrom, i.Reason, i.Byproducts);
             var reason = Clean(i.Reason, 500, "Lý do đổi");
             await Audit.WriteAsync(conn, tx, companyId, userId, "update", "bom", productId,
                 $"Bộ {set.Code} bản {v.No}{(v.Draft ? " (chờ duyệt)" : "")}, {lines.Count} vật tư{(i.ValidFrom is DateTime f ? ", áp dụng " + FromText(f) : "")}{(reason is null ? "" : $": {reason}")}");
@@ -301,7 +333,7 @@ public static class BomEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             await LockAsync(conn, tx, companyId);
             var set = await CreateSetAsync(conn, tx, companyId, userId, productId, i.Code, i.Name, i.Kind ?? "production", i.Note);
-            var v = await AddVersionAsync(conn, tx, companyId, userId, set, i.Lines ?? [], i.BaseQuantity, i.ValidFrom, i.Reason);
+            var v = await AddVersionAsync(conn, tx, companyId, userId, set, i.Lines ?? [], i.BaseQuantity, i.ValidFrom, i.Reason, i.Byproducts);
             await Audit.WriteAsync(conn, tx, companyId, userId, "create", "bom", productId, $"Thêm bộ {set.Code} {set.Name} ({Boms.Kinds[set.Kind].ToLowerInvariant()}){(v.Draft ? ", chờ duyệt" : "")}");
             await tx.CommitAsync();
             return Results.Ok(new { bom_id = set.Id, version_id = v.Id, version_no = v.No, draft = v.Draft });
