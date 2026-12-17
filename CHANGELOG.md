@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 17/12/2026 — Hoạch định theo lịch đã xếp, tính cả phụ phẩm thu hồi
+- Lệnh sản xuất đã xếp lịch: hoạch định vật tư, khả năng đáp ứng đơn bán lấy ngày có hàng và ngày cần vật tư theo lịch, không phải sửa ngày trên lệnh bằng tay.
+- Lịch xong sau ngày cần: cảnh báo lệnh nào trễ, không đề xuất làm thêm một lệnh trùng.
+- Phụ phẩm, phế liệu khai ở định mức được tính là nguồn vào ngày xong lệnh, nên bớt đề xuất mua thừa. Bỏ chọn **Tính phụ phẩm thu hồi** để chạy như trước.
+
 ## 17/12/2026 — Xếp lịch theo giờ máy còn trống, bảng lịch kéo thả
 - Nút **Xếp lịch** ở Công đoạn & năng lực: đặt từng công đoạn vào giờ máy còn trống, lệnh ưu tiên trước. Xem trước lệnh nào đổi ngày, trễ mấy ngày, trung tâm nào thiếu giờ, vật tư nào chưa về, rồi mới lưu.
 - Thẻ **Bảng lịch** trung tâm × ngày: kéo công đoạn sang ngày hoặc trung tâm khác, ô quá tải hiện đỏ ngay.

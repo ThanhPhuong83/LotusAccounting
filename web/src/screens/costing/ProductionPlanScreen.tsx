@@ -30,7 +30,7 @@ type Tab = 'load' | 'detail' | 'progress' | 'versions';
 
 const VSTATUS: Record<VStatus | 'stopped', string> = { draft: 'Đang soạn', pending: 'Chờ duyệt', active: 'Đang dùng', replaced: 'Bản cũ', stopped: 'Ngừng dùng' };
 const BADGE: Record<VStatus | 'stopped', string> = { draft: 'badge', pending: 'badge badge-warn', active: 'badge badge-ok', replaced: 'badge', stopped: 'badge badge-err' };
-const KIND: Record<string, string> = { SO: 'Đơn bán', FC: 'Dự báo', MO: 'Lệnh sản xuất', OUT: 'Xuất kho', DEP: 'Vật tư cho kế hoạch, lệnh dự kiến', PO: 'Đơn mua', PR: 'Đề nghị mua', WIP: 'Đã hoàn thành chưa nhập kho', SC: 'Gia công ngoài', IN: 'Nhập kho' };
+const KIND: Record<string, string> = { SO: 'Đơn bán', FC: 'Dự báo', MO: 'Lệnh sản xuất', OUT: 'Xuất kho', DEP: 'Vật tư cho kế hoạch, lệnh dự kiến', PO: 'Đơn mua', PR: 'Đề nghị mua', BY: 'Phụ phẩm lệnh sản xuất', BYP: 'Phụ phẩm lệnh dự kiến', WIP: 'Đã hoàn thành chưa nhập kho', SC: 'Gia công ngoài', IN: 'Nhập kho' };
 const PART: Record<Part['kind'], string> = { plan: 'Kế hoạch này', other: 'Kế hoạch khác', mrp: 'Ngoài kế hoạch, phần mềm dự tính', order: 'Lệnh đang có' };
 const OSTATUS: Record<string, string> = { open: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
 const q = (v: number | null | undefined) => (v === null || v === undefined ? '' : fmtMoney(v, 3));

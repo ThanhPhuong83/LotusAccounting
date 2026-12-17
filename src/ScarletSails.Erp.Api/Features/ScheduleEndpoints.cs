@@ -353,6 +353,9 @@ public static class ScheduleEndpoints
         var demands = x.Demands.Select(f => f.Kind == "MO" && f.Doc is int o && starts.TryGetValue(o, out var s) ? f with { Date = Day(s) } : f).ToList();
         var supplies = x.Supplies.Select(f => f.Kind == "MO" && f.Line is int l && ends.TryGetValue(l, out var e) ? f with { Date = Day(e) } : f).ToList();
         // Nhắc điều chỉnh bật: đơn đang có mà về muộn vẫn tính là nguồn của lệnh, để nêu đúng đơn và ngày về thay vì nêu là chưa đặt.
+        // Phụ phẩm về khi thành phẩm cuối của lệnh xong.
+        var done = x.Supplies.Where(f => f.Kind == "MO" && f.Doc is not null && f.Line is int l && ends.ContainsKey(l)).GroupBy(f => f.Doc!.Value).ToDictionary(g => g.Key, g => g.Max(f => ends[f.Line!.Value]));
+        supplies = [.. supplies.Select(f => f.Kind == "BY" && f.Doc is int o && done.TryGetValue(o, out var e) ? f with { Date = Day(e) } : f)];
         var r = Mrp.Run(today, end, "day", x.Items, x.Bom, demands, supplies, x.Release, new MrpOptions { Advice = new() });
         var planned = r.Orders.ToDictionary(o => o.Seq);
         var gaps = new List<MaterialGap>();

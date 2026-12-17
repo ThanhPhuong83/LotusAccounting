@@ -223,7 +223,7 @@ Biểu tượng hộp hàng có dấu x trên công đoạn đầu của lệnh:
 # Lưu ý
 ! Sửa quy trình chỉ áp dụng cho lệnh lập sau đó. Lệnh đã lập sửa ở [[costing/production-orders]], thẻ Công đoạn, nút Sửa công đoạn.
 - Quyền: lập / sửa chứng từ để báo cáo; sửa danh mục để khai trung tâm, quy trình; quản trị hệ thống để đặt số ngày xét quá tải, thứ tự xếp lệnh ở nút Tuỳ chọn.
-- [[costing/mrp]] vẫn lấy ngày xong của lệnh theo Hoàn thành dự kiến, không theo lịch đã xếp. Lệnh trễ thì sửa ngày trên lệnh để hoạch định tính đúng.
+- Xếp lịch không sửa ngày Hoàn thành dự kiến trên lệnh. [[costing/mrp]] và khả năng đáp ứng đơn bán lấy ngày theo lịch đã xếp.
 
 # Liên quan
 - [[costing/run]], [[costing/mrp]], [[assets/maintenance]].
@@ -241,7 +241,7 @@ Tính xem từ nay đến cuối kỳ kế hoạch cần mua gì, sản xuất g
 
 # Chạy hoạch định
 1. Chọn Ngày tính, Đến ngày (mặc định 90 ngày), cách gộp ngày / tuần / tháng, kho (Mọi kho hoặc một kho).
-2. Chọn các tuỳ chọn: Tồn an toàn (giữ lại mức tồn tối thiểu), Dự báo, Trừ đơn bán khỏi dự báo, Tính đề nghị mua.
+2. Chọn các tuỳ chọn: Tồn an toàn (giữ lại mức tồn tối thiểu), Dự báo, Trừ đơn bán khỏi dự báo, Tính đề nghị mua, Tính phụ phẩm thu hồi.
 3. Bấm Chạy MRP. Dòng đỏ là lệnh đã trễ: đáng ra phải đặt trước ngày tính.
 4. Bấm một dòng để xem thẻ Diễn biến tồn dự kiến: vì sao thiếu, thiếu từ ngày nào.
 
@@ -252,6 +252,15 @@ Tính xem từ nay đến cuối kỳ kế hoạch cần mua gì, sản xuất g
 4. Lập đề nghị mua: chọn Người đề nghị trước; gom tất cả vào một đề nghị.
 
 Dòng đã lập hiện số chứng từ ở cột Đã lập và không lập lại được.
+
+# Phụ phẩm, phế liệu thu hồi
+- Phụ phẩm khai ở [[costing/boms]] được tính là nguồn về kho vào ngày xong lệnh, nên phần mềm chỉ đề xuất mua phần còn thiếu. Gồm lệnh đang làm (trừ phần đã nhập thu hồi) và lệnh dự kiến.
+- Chỉ tính phụ phẩm đang có nơi cần dùng hoặc bán. Số thu hồi là dự kiến theo định mức: muốn chắc chắn thì bỏ chọn Tính phụ phẩm thu hồi rồi chạy lại để so.
+
+# Lệnh sản xuất đã xếp lịch
+- Lệnh đã bấm Xếp lịch hoặc kéo trên Bảng lịch ở [[costing/operations]]: ngày có hàng là ngày xong theo lịch, ngày cần nguyên vật liệu là ngày bắt đầu theo lịch. Lệnh chưa xếp thì lấy ngày ghi trên lệnh.
+- Lịch xong sau ngày cần: phần mềm không đề xuất làm thêm lệnh khác, mà cảnh báo lệnh nào trễ. Cách xử lý: xếp lại lịch, nâng mức ưu tiên hoặc dời ngày giao.
+- Lịch đã qua ngày kết thúc mà công đoạn chưa xong thì không dùng nữa, lấy lại ngày ghi trên lệnh. Cần xếp lịch lại.
 
 # Mặt hàng có kế hoạch sản xuất đã chốt
 - Trong khoảng ngày của kế hoạch ở [[costing/production-plan]], phần mềm lấy đúng số đã chốt trừ phần đã ra lệnh, không tự đề xuất số khác. Dưới tên hàng ghi "theo kế hoạch sản xuất".
@@ -284,7 +293,7 @@ Bật ở nút Tuỳ chọn (quyền quản trị), mặc định tắt. Khi b�
 
 # Phần mềm tính thế nào
 - Nhu cầu: đơn bán còn phải giao, dự báo, nguyên vật liệu còn phải xuất của lệnh đang thực hiện và lệnh gia công.
-- Nguồn: tồn kho, đơn mua còn phải nhận, đề nghị mua chưa đặt, thành phẩm còn phải làm, thành phẩm đã báo hoàn thành chờ tính giá thành.
+- Nguồn: tồn kho, đơn mua còn phải nhận, đề nghị mua chưa đặt, thành phẩm còn phải làm, thành phẩm đã báo hoàn thành chờ tính giá thành, phụ phẩm còn phải thu.
 - Không tính vào tồn: hàng kiểm tra không đạt, lô đang thu hồi có chặn; hàng chờ kiểm tuỳ theo Tuỳ chọn đơn vị.
 - Ngày đặt = ngày cần − thời gian mua / sản xuất. Sản phẩm có quy trình công nghệ thì ngày bắt đầu tính theo năng lực ở [[costing/operations]].
 - Vật tư có khai vật tư thay mà vật tư thay còn tồn: ghi chú dưới tên hàng để cân nhắc, không trừ vào số cần mua.

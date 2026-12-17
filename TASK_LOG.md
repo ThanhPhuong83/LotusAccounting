@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 17/12/2026 — Hoạch định theo lịch công đoạn, phụ phẩm là nguồn
+- Không đổi CSDL. `MrpFlow.Due` (ngày ghi trên lệnh, `Date` là ngày xong theo lịch), `MrpOptions.Byproducts`, `MrpResult.Slips`; loại nguồn mới `BY`, `BYP`.
+- `Mrp.Run`: lệnh hẹn đúng ngày mà lịch trễ vẫn phục vụ nhu cầu, không đề xuất thêm; lệnh dự kiến sinh phụ phẩm vào ngày xong; phụ phẩm tạo vòng lặp với định mức thì bỏ. Nhắc điều chỉnh so với ngày ghi trên lệnh.
+- `MrpPegging`: phụ phẩm đi theo lệnh sinh ra nó, chặn đi vòng. `RoutingStore.PlacedDatesAsync`; `ProductionFlowsAsync` dùng chung cho hoạch định và khả năng đáp ứng.
+- Web: ô Tính phụ phẩm thu hồi ở MrpScreen, tên loại nguồn ở bốn màn; hướng dẫn costing/mrp, costing/operations.
+- Kiểm thử: MrpByproductTests (10 bài), toàn bộ .NET 1.853; t327, ui/erp-337; hồi quy t147, 150, 162, 176, 190, 203, 206, 209, 280, 290, 297, 304, 315–317, 319–326: đạt hết.
+
 ## 17/12/2026 — Xếp lịch theo giờ máy còn trống (269)
 - CSDL: `269_finite_schedule.sql` — `production_orders.priority`, `company_settings.schedule_order`; bảng `routing_operation_alternatives`, `production_operation_alternatives`, `production_operation_days`.
 - `Domain/FiniteSchedule.cs`: lùi từ ngày phải xong trong giờ còn trống, không đủ thì tiến từ hôm nay; công đoạn giữ nguyên chiếm giờ trước. `Routing.Allocate`: giờ từng ngày theo lịch đã xếp, không có thì rải như `Spread`.

@@ -9,13 +9,14 @@
 - [x] Kỹ thuật sản phẩm đợt 1: quản lý định mức (263), theo [đề xuất](docs/DE_XUAT_KY_THUAT_SAN_PHAM.md).
 - [x] Đợt 2: vật tư thay thế, hao hụt cố định mỗi lệnh (265).
 - [x] Đợt 3: phụ phẩm, phế liệu thu hồi; vật tư vượt mức bình thường (kế toán xác nhận) (266).
-- [ ] Nhân công, chi phí sản xuất chung vượt mức bình thường: chưa có; hoạch định vật tư chưa coi phụ phẩm là nguồn cung.
+- [ ] Nhân công, chi phí sản xuất chung vượt mức bình thường: chưa có.
+- [x] Hoạch định vật tư tính phụ phẩm thu hồi là nguồn, lấy ngày theo lịch đã xếp (17/12).
 - [x] Định mức thực tế nộp hải quan: tuỳ chọn bật theo đơn vị (264).
 - [ ] Nếu đơn vị cần trọn bộ quyết toán hải quan: mẫu 25 (nhập, xuất, tồn vật tư nhập khẩu theo loại hình), mẫu 26 (sản phẩm). Cần thêm loại hình nhập khẩu trên chứng từ kho.
 - [x] Kế hoạch sản xuất tổng thể theo tuần, tháng: [đề xuất](docs/DE_XUAT_KE_HOACH_SAN_XUAT.md) đợt 1 (267).
 - [x] Đợt 2: giữ ổn định kế hoạch, nhắc điều chỉnh đơn mua, lệnh, truy nhu cầu (268).
 - [x] Đợt 3: xếp lịch theo giờ máy còn trống, bảng lịch kéo thả (269).
-- [ ] Chưa làm: hoạch định vật tư lấy ngày xong của lệnh theo lịch đã xếp (đang lấy ngày Hoàn thành dự kiến trên lệnh); xếp theo giờ, ca.
+- [ ] Chưa làm: xếp theo giờ, ca.
 - [ ] Sau đó: nhiều nhà máy, chất lượng, phụ tùng và khuôn, nhận gia công.
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)

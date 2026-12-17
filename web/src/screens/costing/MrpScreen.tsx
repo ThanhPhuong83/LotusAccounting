@@ -17,7 +17,7 @@ type Bucket = 'day' | 'week' | 'month';
 const BUCKET: Record<Bucket, string> = { day: 'Theo ngày', week: 'Gộp theo tuần', month: 'Gộp theo tháng' };
 const KIND: Record<string, string> = {
   OH: 'Tồn kho', SO: 'Đơn bán', FC: 'Dự báo / kế hoạch', MO: 'Lệnh sản xuất', OUT: 'Xuất kho', DEP: 'NVL cho lệnh dự kiến',
-  PO: 'Đơn mua', PR: 'Đề nghị mua', WIP: 'Đã hoàn thành chưa nhập kho', SC: 'Lệnh gia công ngoài', IN: 'Nhập kho', PLAN: 'Lệnh dự kiến', MPS: 'Kế hoạch sản xuất đã chốt',
+  PO: 'Đơn mua', PR: 'Đề nghị mua', WIP: 'Đã hoàn thành chưa nhập kho', BY: 'Phụ phẩm lệnh sản xuất', BYP: 'Phụ phẩm lệnh dự kiến', SC: 'Lệnh gia công ngoài', IN: 'Nhập kho', PLAN: 'Lệnh dự kiến', MPS: 'Kế hoạch sản xuất đã chốt',
 };
 
 type RunRow = { id: number; run_date: string; end_date: string; bucket: Bucket; note: string | null; created_at: string; created_by_name: string | null;
@@ -50,7 +50,7 @@ export function MrpScreen() {
   const canEdit = can('voucher.edit');
   const [p, setP] = useState({
     date: isoToday() as string | null, to: addDays(isoToday(), 90) as string | null, bucket: 'day' as Bucket, warehouse: null as number | null,
-    safety: true, forecasts: true, consume: true, requests: true,
+    safety: true, forecasts: true, consume: true, requests: true, byproducts: true,
   });
   const [runs, setRuns] = useState<RunRow[]>([]);
   const [run, setRun] = useState<RunDetail | null>(null);
@@ -95,7 +95,7 @@ export function MrpScreen() {
     try {
       const d = await post<RunDetail>('/mrp/runs', {
         date: p.date, to: p.to, bucket: p.bucket, use_safety_stock: p.safety, include_forecasts: p.forecasts, consume_forecasts: p.consume,
-        include_requests: p.requests, warehouse_ids: p.warehouse ? [p.warehouse] : null, note: null,
+        include_requests: p.requests, include_byproducts: p.byproducts, warehouse_ids: p.warehouse ? [p.warehouse] : null, note: null,
       });
       show(d);
       setFilter('open');
@@ -210,6 +210,7 @@ export function MrpScreen() {
         <label className="tb-field"><input type="checkbox" checked={p.forecasts} onChange={(e) => setP({ ...p, forecasts: e.target.checked })} /> Dự báo</label>
         <label className="tb-field" title="Dự báo được trừ bởi đơn bán cùng mặt hàng cùng tháng"><input type="checkbox" disabled={!p.forecasts} checked={p.consume} onChange={(e) => setP({ ...p, consume: e.target.checked })} /> Trừ đơn bán khỏi dự báo</label>
         <label className="tb-field" title="Đề nghị mua đang mở, phần chưa đặt mua, coi như nguồn sẽ về"><input type="checkbox" checked={p.requests} onChange={(e) => setP({ ...p, requests: e.target.checked })} /> Tính đề nghị mua</label>
+        <label className="tb-field" title="Phụ phẩm, phế liệu thu hồi khai ở định mức, coi như nguồn về kho ngày xong lệnh"><input type="checkbox" data-testid="mrp-byproducts" checked={p.byproducts} onChange={(e) => setP({ ...p, byproducts: e.target.checked })} /> Tính phụ phẩm thu hồi</label>
         <button className="btn btn-primary" disabled={busy || !canEdit} onClick={execute}><Play size={14} /> Chạy MRP</button>
         <span className="toolbar-sep" />
         <select className="inp tb-select" aria-label="Lần chạy" value={run?.id ?? ''} onChange={(e) => e.target.value && void open(Number(e.target.value))}>

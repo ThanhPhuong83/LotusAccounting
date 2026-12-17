@@ -30,7 +30,7 @@ export function AtpState({ r }: { r: Pick<SoRow, 'state' | 'days_late'> }) {
   return <span className="badge badge-err" title="Hàng hiện có và sắp về (đơn mua, lệnh sản xuất) không đủ — cần đặt mua / sản xuất thêm">Chưa có nguồn</span>;
 }
 
-const KIND: Record<string, string> = { SO: 'Đơn bán', PO: 'Đơn mua', MO: 'Lệnh sản xuất', WIP: 'Đã hoàn thành', SC: 'Lệnh gia công', MAT: 'NVL sản xuất / gia công', IN: 'Nhập kho', OUT: 'Xuất kho' };
+const KIND: Record<string, string> = { SO: 'Đơn bán', PO: 'Đơn mua', MO: 'Lệnh sản xuất', WIP: 'Đã hoàn thành', BY: 'Phụ phẩm', SC: 'Lệnh gia công', MAT: 'NVL sản xuất / gia công', IN: 'Nhập kho', OUT: 'Xuất kho' };
 
 /** Khả năng đáp ứng đơn bán (156): các dòng đơn bán đang mở giao đúng hạn được bao nhiêu (đến hạn trước giao trước), ngày đủ hàng. */
 export function AvailabilityScreen() {

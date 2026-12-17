@@ -14,14 +14,22 @@ public static class MrpPegging
 {
     private const int MaxDepth = 15;
 
-    private static bool Planned(string kind) => kind is "PLAN" or "MPS";
+    private static bool Planned(string kind) => kind is "PLAN" or "MPS" or "BYP";
+
+    /// <summary>Phụ phẩm đi theo lệnh sinh ra nó: lệnh muộn thì phụ phẩm muộn.</summary>
+    private static string Root(string kind) => Planned(kind) ? "PLAN" : kind == "BY" ? "MO" : kind;
 
     /// <summary>Nguồn (kind, doc) đang phục vụ ai.</summary>
     public static (List<PegNode> Tree, List<PegSale> Sales) Serves(IReadOnlyCollection<MrpPeg> pegs, string kind, int doc)
     {
-        var from = pegs.Where(p => p.FromDoc is not null).ToLookup(p => (Planned(p.FromKind) ? "PLAN" : p.FromKind, p.FromDoc!.Value));
+        var from = pegs.Where(p => p.FromDoc is not null && !(p.FromKind is "BY" or "BYP" && p.ToKind == "FREE")).ToLookup(p => (Root(p.FromKind), p.FromDoc!.Value));
+        // Phụ phẩm có thể dùng lại cho chính lệnh sinh ra nó: không đi lại nút đang đứng trên đường đi.
+        var path = new HashSet<(string, int)>();
         var sales = new List<PegSale>();
-        List<PegNode> Walk(string k, int d, int delay, int depth) => [.. from[(k, d)].OrderBy(p => p.ToDate).Select(p =>
+        List<PegNode> Walk(string k, int d, int delay, int depth)
+        {
+            if (!path.Add((k, d))) return [];
+            List<PegNode> r = [.. from[(k, d)].OrderBy(p => p.ToDate).Select(p =>
         {
             var late = Math.Max(0, (p.FromDate.AddDays(delay) - p.ToDate).Days);
             if (p.ToKind == "SO" && p.ToDoc is int so) sales.Add(new PegSale(so, p.ItemId, p.ToSource, p.ToDate, p.Quantity, late));
@@ -29,7 +37,10 @@ public static class MrpPegging
             return new PegNode(p.ItemId, p.Quantity, p.ToKind, p.ToDoc, p.ToSource, p.ToDate, p.ToKind == "FREE" ? 0 : late,
                 up is not null && p.ToDoc is int next && depth < MaxDepth ? Walk(up, next, late, depth + 1) : []);
         })];
-        var tree = Walk(Planned(kind) ? "PLAN" : kind, doc, 0, 0);
+            path.Remove((k, d));
+            return r;
+        }
+        var tree = Walk(Root(kind), doc, 0, 0);
         return (tree, [.. sales.GroupBy(s => (s.OrderId, s.ItemId, s.Date)).Select(g => g.First() with { Quantity = g.Sum(x => x.Quantity), LateDays = g.Max(x => x.LateDays) })
             .OrderByDescending(s => s.LateDays).ThenBy(s => s.Date)]);
     }
@@ -38,15 +49,22 @@ public static class MrpPegging
     public static List<PegNode> Sources(IReadOnlyCollection<MrpPeg> pegs, string kind, int doc)
     {
         var to = pegs.Where(p => p.ToDoc is not null).ToLookup(p => (p.ToKind, p.ToDoc!.Value));
-        List<PegNode> Walk(string k, int d, int depth) => [.. to[(k, d)].OrderBy(p => p.ToDate).ThenBy(p => p.FromDate).Select(p =>
+        var path = new HashSet<(string, int)>();
+        List<PegNode> Walk(string k, int d, int depth)
         {
-            var down = Planned(p.FromKind) ? "DEP" : p.FromKind is "MO" or "SC" ? p.FromKind : null;
+            if (!path.Add((k, d))) return [];
+            List<PegNode> r = [.. to[(k, d)].OrderBy(p => p.ToDate).ThenBy(p => p.FromDate).Select(p =>
+        {
+            var down = Planned(p.FromKind) ? "DEP" : p.FromKind is "MO" or "BY" ? "MO" : p.FromKind == "SC" ? "SC" : null;
             List<PegNode> children = down is not null && p.FromDoc is int next && depth < MaxDepth ? Walk(down, next, depth + 1) : [];
             // Vật tư muộn thì lệnh muộn thêm bấy nhiêu ngày.
             var delay = children.Count == 0 ? 0 : children.Max(c => c.LateDays);
             var late = p.FromKind is "OH" or "NONE" ? 0 : Math.Max(0, (p.FromDate.AddDays(delay) - p.ToDate).Days);
             return new PegNode(p.ItemId, p.Quantity, p.FromKind, p.FromDoc, p.FromSource, p.FromDate, late, children);
         })];
+            path.Remove((k, d));
+            return r;
+        }
         return Walk(Planned(kind) ? "DEP" : kind, doc, 0);
     }
 }

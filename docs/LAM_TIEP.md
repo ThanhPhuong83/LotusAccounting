@@ -102,6 +102,7 @@ Lưu ý:
 - t324 (kế hoạch sản xuất 267 — đơn vị T324; chạy `python`; ngày theo hôm nay, kế hoạch từ thứ Hai tuần sau; `run ui` đợi Enter rồi dừng) → ui/erp-334-shot.js <cid T324>
 - t325 (nhắc điều chỉnh, số ngày giữ nguyên, truy nhu cầu 268 — đơn vị T325; chạy `python`; ngày theo hôm nay; `run ui` đợi Enter rồi dừng) → ui/erp-335-shot.js <cid T325>
 - t326 (xếp lịch theo giờ máy còn trống, bảng lịch, trung tâm làm thay, mức ưu tiên 269 — đơn vị T326; chạy `python`; ngày theo hôm nay; `run ui` đợi Enter rồi dừng) → ui/erp-336-shot.js <cid T326>
+- t327 (hoạch định theo lịch công đoạn, tính phụ phẩm thu hồi — đơn vị T327; chạy `python`; ngày theo hôm nay; `run ui` đợi Enter rồi dừng) → ui/erp-337-shot.js <cid T327>
 - t321 (định mức thực tế nộp hải quan 264 — đơn vị T321; chạy `python`, cần openpyxl; `run ui` đợi Enter rồi dừng) → ui/erp-331-shot.js <cid T321>
 - t320 (quản lý định mức 263 — đơn vị T320; chạy `python`; `run ui` đợi Enter rồi dừng) → ui/erp-330-shot.js <cid T320>
 - t319 (phân hệ sử dụng 262 — đơn vị T319, T319B; chạy `python`; `run ui` đợi Enter) → ui/erp-329-shot.js <cid T319>

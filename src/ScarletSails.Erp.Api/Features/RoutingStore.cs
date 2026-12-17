@@ -111,6 +111,23 @@ public static class RoutingStore
         };
     }
 
+    /// <summary>
+    /// Lệnh đang thực hiện đã xếp theo giờ máy còn trống (269): ngày xong của từng thành phẩm (dòng lệnh), ngày bắt đầu phần còn phải làm của từng lệnh. Chỉ xét công đoạn
+    /// chưa xong; lịch đã qua ngày <paramref name="today"/> mà chưa xong thì không còn đúng nên bỏ. Lệnh chưa xếp không có ở đây, nơi gọi dùng ngày ghi trên lệnh.
+    /// </summary>
+    public static async Task<(Dictionary<int, DateTime> Finish, Dictionary<int, DateTime> Start)> PlacedDatesAsync(IDbConnection conn, IDbTransaction? tx, int companyId, DateTime today)
+    {
+        var rows = (await conn.QueryAsync<(int OrderId, int LineId, DateTime Start, DateTime End)>("""
+            select p.order_id, p.line_id, min(p.start_date)::timestamp, max(p.end_date)::timestamp
+            from production_order_operations p join production_orders o on o.id = p.order_id join production_order_lines l on l.id = p.line_id
+            where o.company_id = @companyId and o.status = 'open' and not p.closed and p.start_date is not null
+              and coalesce((select sum(r.good_qty + r.scrap_qty) from production_operation_reports r where r.operation_id = p.id), 0) < l.quantity
+            group by p.order_id, p.line_id
+            having bool_or(exists(select 1 from production_operation_days d where d.operation_id = p.id))
+            """, new { companyId }, tx)).Where(r => r.End >= today.Date).ToList();
+        return (rows.ToDictionary(r => r.LineId, r => r.End), rows.GroupBy(r => r.OrderId).ToDictionary(g => g.Key, g => g.Min(r => r.Start)));
+    }
+
     public sealed record LoadRow(string Source, int? OrderId, string OrderCode, int? OperationId, int Seq, string OpName, int WorkCenterId, string ItemCode,
         string ItemName, decimal Planned, decimal Done, DateTime Start, DateTime End, decimal Remaining, bool Late, bool Overdue, Dictionary<DateTime, decimal> Days);
 

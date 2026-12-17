@@ -165,6 +165,7 @@ public static class ProductionPlanEndpoints
             }
             var bucketOf = ProductionPlans.BucketOf(periods, today);
             var result = Mrp.Run(today, plan.To, "day", x.Items, x.Bom, x.Demands, x.Supplies, x.Release, x.Options(today, fixedCells, closed, bucketOf));
+            warnings.AddRange(x.SlipWarnings(result));
             warnings.AddRange(x.FenceWarnings(result with { Held = [.. result.Held.Where(h => suggest.Contains(h.ItemId))] }));
             MrpEndpoints.NoBomWarning(warnings, result, x);
             foreach (var r in result.Items.Where(r => items.Contains(r.ItemId))) lines[r.ItemId] = r.Lines;
