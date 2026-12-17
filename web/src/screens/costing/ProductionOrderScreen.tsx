@@ -22,7 +22,7 @@ type Status = 'open' | 'done' | 'cancelled';
 const STATUS: Record<Status, string> = { open: 'Đang thực hiện', done: 'Hoàn thành', cancelled: 'Huỷ' };
 type OrderRow = {
   id: number; code: string; order_date: string; due_date: string | null; job_id: number | null; job_code: string | null; job_name: string | null;
-  warehouse_id: number | null; finished_warehouse_id: number | null; status: Status; description: string | null; priority: number; plant_id: number | null; plant_code: string | null; products: string;
+  warehouse_id: number | null; finished_warehouse_id: number | null; status: Status; description: string | null; priority: number; plant_id: number | null; plant_code: string | null; toll_order_id: number | null; toll_order_no: string | null; products: string;
   planned: number; completed: number; percent: number; overdue: boolean; voucher_count: number;
 };
 type Line = { id: number; line_no: number; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; note: string | null;
@@ -118,13 +118,14 @@ export function ProductionOrderScreen() {
     { key: 'priority', title: 'Ưu tiên', width: 74, value: (r) => PRIORITY[r.priority] },
     ...(multi.enabled ? [{ key: 'plant_code', title: 'Nhà máy', width: 80 } as Column<OrderRow>] : []),
     { key: 'products', title: 'Thành phẩm', width: 260 },
+    ...(rows.some((r) => r.toll_order_no) ? [{ key: 'toll_order_no', title: 'Đơn gia công', width: 110, render: (r) => r.toll_order_id && <button className="link-btn" onClick={() => drillTo('costing/toll-orders', { open: r.toll_order_id })}>{r.toll_order_no}</button> } as Column<OrderRow>] : []),
     { key: 'job_code', title: 'Vụ việc (đối tượng tính giá)', width: 150, value: (r) => (r.job_code ? `${r.job_code} - ${r.job_name ?? ''}` : '') },
     { key: 'percent', title: '% hoàn thành', width: 96, align: 'right', value: (r) => `${r.percent.toLocaleString('vi-VN')}%` },
     { key: 'voucher_count', title: 'Phiếu kho', type: 'number', width: 76 },
     { key: 'status', title: 'Trạng thái', width: 110, value: (r) => STATUS[r.status] + (r.overdue ? ' (trễ hạn)' : ''),
       cellClass: (r) => (r.overdue ? 'text-err' : undefined) },
     { key: 'description', title: 'Diễn giải', width: 220 },
-  ], [multi.enabled]);
+  ], [multi.enabled, rows]);
   const lineCols = useMemo<Column<Line>[]>(() => [
     { key: 'item_code', title: 'Mã', width: 90 },
     { key: 'item_name', title: 'Thành phẩm', width: 240, value: (r) => r.item_name + (r.has_norm ? '' : ' (chưa có định mức NVL)') },

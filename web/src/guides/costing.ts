@@ -61,6 +61,13 @@ Ví dụ: lệnh định mức 100 kg thép, mức chấp nhận 5%, thực xu�
 # Thu hồi phụ phẩm, phế liệu
 - Phiếu nhập kho đánh dấu Thu hồi phụ phẩm, phế liệu ([[costing/receipts]]), hoặc phế liệu bán ngay ghi Nợ 111, 112, 131 / Có 154: giá trị trừ vào chi phí nguyên vật liệu của đúng vụ việc.
 
+# Đơn nhận gia công
+Tháng có chi phí của đơn ở [[costing/toll-orders]] thì phải chọn Theo vụ việc và chọn đủ vụ việc của các đơn đó.
+- Nhóm của đơn không có bảng thành phẩm: sản phẩm là hàng của khách, không nhập kho.
+- Giá thành tính được ghi Nợ 632 / Có 154 cho số đã giao trong tháng. Có nhiều TK 632 thì chọn ở ô Ghi giá vốn vào.
+- Hàng làm xong chưa giao: bấm Dùng số này để ghi phần chi phí tương ứng vào dở dang. Còn hàng đang làm trên chuyền thì cộng thêm.
+- Tháng chưa giao cái nào thì ghi toàn bộ chi phí vào dở dang cuối kỳ.
+
 # Công thức
 - Giá thành = dở dang đầu kỳ + chi phí trong kỳ − thu hồi phụ phẩm, phế liệu − dở dang cuối kỳ. Vật tư vượt mức ghi 632 không nằm trong chi phí trong kỳ.
 - Dở dang theo NVL = (dở dang đầu kỳ + NVL trong kỳ − thu hồi) × SL dở dang / (SL hoàn thành quy đổi + SL dở dang).
@@ -159,6 +166,7 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 - Vật tư thay xuất ngoài thời gian cho phép, hoặc không khai là vật tư thay, vẫn hiện ngoài định mức.
 - Lệnh đã kết thúc mà còn phế liệu nhập sau: bấm Mở lại, nhập thu hồi rồi kết thúc lệnh.
 ! Đổi định mức sau khi lập lệnh không tự ảnh hưởng lệnh đã lập. Muốn lệnh lấy định mức mới: bấm Đưa vào lệnh ở [[costing/boms]], hoặc Sửa lệnh và chọn bộ khác. Chỉ làm được khi lệnh chưa xuất vật tư, chưa báo hoàn thành.
+- Lệnh của đơn nhận gia công lập ở [[costing/toll-orders]]: định mức chỉ gồm vật tư của đơn vị, báo hoàn thành không nhập kho, vụ việc là vụ việc của đơn.
 - Lệnh lập từ [[costing/mrp]] chưa có kho: bấm Sửa để chọn Kho xuất NVL, Kho nhập thành phẩm.
 
 # Liên quan
@@ -268,6 +276,69 @@ Khai các nhà máy của đơn vị, kho và trung tâm công việc nào thu�
 
 # Liên quan
 - [[inventory/plant-transfers]], [[costing/production-orders]], [[costing/operations]], [[costing/mrp]], [[costing/run]].
+`;
+
+g['costing/toll-orders'] = `
+# Màn này dùng để làm gì
+Theo dõi việc nhận gia công cho khách: khách giao vật tư, đơn vị làm và thu tiền công. Màn giữ sổ vật tư của khách, lập lệnh sản xuất, giao hàng, lập hoá đơn tiền công và quyết toán vật tư.
+Thuê bên ngoài làm cho mình thì dùng [[inventory/subcontract]].
+
+# Trước khi bắt đầu
+- Quản trị bật Nhận gia công cho khách ở [[sys/modules]].
+- Khách hàng đã có trong danh mục và được đánh dấu khách hàng.
+- Khai một mặt hàng loại Dịch vụ (ví dụ Tiền công gia công) ở [[inventory/items]] để ghi trên hoá đơn.
+- Khai sản phẩm và vật tư của khách như mặt hàng thường. Chúng không vào tồn kho của đơn vị khi nhận ở màn này.
+
+# Lập đơn
+1. Bấm Thêm đơn. Chọn Khách hàng, Ngày giao, Khách hẹn giao vật tư, Nơi để hàng của khách, Dịch vụ ghi trên hoá đơn.
+2. Nhập sản phẩm, Số lượng, Đơn giá công, VAT.
+3. Khai vật tư cho 1 sản phẩm và Hao hụt cho phép %. Cột Ai cung cấp: Khách giao hoặc Của đơn vị (chỉ, bao bì…). Sản phẩm có định mức ở [[costing/boms]] thì tự điền, hoặc bấm Lấy từ định mức sản xuất.
+4. Bấm Lưu. Phần mềm lập một vụ việc riêng để tập hợp chi phí của đơn.
+
+# Các bước thực hiện
+1. Nhận vật tư: ghi số thực nhận, số lô, quy cách, phẩm chất, số phiếu của khách.
+2. Lập lệnh sản xuất: lệnh nằm ở [[costing/production-orders]], xếp lịch và báo công đoạn như lệnh thường. Vật tư của đơn vị xuất bằng phiếu xuất kho theo lệnh.
+3. Đưa vào sản xuất: ghi số vật tư của khách giao cho xưởng. Xưởng trả lại thì chọn Phiếu khác, Nhập lại từ xưởng.
+4. Báo hoàn thành ở lệnh sản xuất, rồi bấm Giao thành phẩm. In phiếu ở thẻ Phiếu để khách ký.
+5. Lập hoá đơn tiền công: số lượng lấy theo số đã giao. Hoá đơn chưa ghi sổ, kiểm tra rồi ghi sổ và phát hành ở [[sales/invoices]].
+6. Quyết toán: khi đã làm xong, giao hết và không còn giữ vật tư của khách. In biên bản cho hai bên ký.
+
+# Phiếu khác
+- Trả vật tư cho khách: phần thừa.
+- Vật tư hỏng, mất: phải có lý do, tính vào số đã dùng khi quyết toán.
+- Chuyển sang đơn khác: chỉ giữa hai đơn của cùng khách.
+- Phần được giữ: khách cho đơn vị phần thừa. Phần mềm nhập kho theo đơn giá bạn nhập, ghi Có tài khoản đã chọn.
+- Trả phế liệu: chỉ để ghi nhận và in lên biên bản.
+
+# Cách tính
+- Được dùng = định mức × (1 + hao hụt cho phép) × số sản phẩm hoàn thành.
+- Vượt mức = đã dùng + hỏng mất − được dùng.
+
+Ví dụ: nhận 1.050 m vải, làm 500 áo, định mức 2 m, hao hụt 3%. Được dùng 1.030 m, thực dùng 1.040 m, trả khách 10 m. Vượt mức 10 m.
+
+# Hạch toán phần mềm tự sinh
+- Nhận, dùng, trả vật tư và giao thành phẩm của khách: không có bút toán.
+- Hoá đơn tiền công: Nợ 131 / Có 511, 3331. Doanh thu chỉ gồm tiền công.
+- Giá vốn: cuối tháng tính giá thành Theo vụ việc ở [[costing/run]], phần chi phí của đơn ghi Nợ 632 / Có 154.
+- Bồi thường vật tư dùng quá mức: Nợ, Có theo tài khoản bạn chọn khi quyết toán.
+
+# Phần mềm tự kiểm tra
+- Vật tư của khách không âm ở bất kỳ ngày nào. Giao không quá số làm xong, hoá đơn không quá số đã giao.
+- Lệnh sản xuất không quá số lượng của đơn.
+- Tháng đã tính giá thành hoặc đã khoá sổ: không thêm, xoá phiếu giao thành phẩm, vì số giao là căn cứ ghi giá vốn. Huỷ tính giá thành tháng đó trước.
+- Phần vượt mức phải ghi cách xử lý đã thống nhất: khách chấp nhận hoặc bồi thường.
+- Đơn đã có phiếu, lệnh hoặc hoá đơn thì không xoá, không huỷ được. Lệnh sản xuất còn vật tư của khách trong xưởng thì phải nhập lại rồi mới huỷ.
+- Khách chưa giao đủ vật tư cho lệnh: bảng lịch và Việc cần làm nhắc, [[costing/mrp]] không đề xuất mua.
+
+# Lưu ý
+! Vượt mức xem lúc đang làm chưa chính xác: vật tư đã vào xưởng nhưng sản phẩm chưa xong vẫn tính là đã dùng.
+! Hoá đơn sửa số lượng ở màn khác thì đơn không tự đổi theo, thẻ Hoá đơn tiền công báo chữ đỏ. Xoá hoá đơn rồi lập lại từ đơn.
+- Thẻ Hàng của khách đang giữ: số lượng theo khách, đơn, lô, quy cách tại một ngày. Dùng đối chiếu với khách và thuyết minh báo cáo tài chính.
+- Đã quyết toán mà cần sửa: bấm Mở lại. Phiếu bồi thường bị xoá theo.
+- Bảng định mức nộp hải quan ở [[costing/customs-norms]] không tính các lệnh của đơn nhận gia công ở màn này.
+
+# Liên quan
+- [[costing/production-orders]], [[costing/operations]], [[costing/run]], [[inventory/subcontract]].
 `;
 
 g['costing/mrp'] = `

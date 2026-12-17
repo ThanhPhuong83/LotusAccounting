@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 17/12/2026 — Nhận gia công cho khách (tuỳ chọn, mặc định tắt)
+- Bật ở Phân hệ sử dụng. Màn **Nhận gia công** ở phân hệ Giá thành: đơn gia công, định mức vật tư khách giao và hao hụt cho phép, đơn giá công.
+- Sổ vật tư của khách theo đơn, lô: nhận, đưa vào sản xuất, nhập lại, trả, hỏng mất, chuyển đơn, phần được giữ. Chỉ ghi số lượng, không lẫn vào tồn kho của đơn vị.
+- Lập lệnh sản xuất từ đơn, dùng chung công đoạn, xếp lịch. Thiếu vật tư thì nhắc khách giao, không đề xuất mua.
+- Giao thành phẩm, lập hoá đơn tiền công theo số đã giao. Chi phí của đơn ghi thẳng giá vốn khi tính giá thành.
+- Quyết toán vật tư, xử lý phần dùng quá mức, in biên bản cho hai bên ký.
+- Thẻ **Hàng của khách đang giữ** tại một ngày, xuất Excel để đối chiếu và thuyết minh báo cáo tài chính.
+
 ## 17/12/2026 — Nhiều nhà máy (tuỳ chọn, mặc định tắt)
 - Bật ở Phân hệ sử dụng. Màn **Nhà máy**: kho, trung tâm công việc nào thuộc nhà máy nào; mặt hàng làm ở đâu, lấy từ nhà máy nào, đi đường mấy ngày.
 - Lệnh sản xuất, quy trình công nghệ, định mức, kế hoạch, bảng lịch theo từng nhà máy.

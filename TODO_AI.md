@@ -18,7 +18,9 @@
 - [x] Đợt 3: xếp lịch theo giờ máy còn trống, bảng lịch kéo thả (269).
 - [ ] Chưa làm: xếp theo giờ, ca.
 - [x] Nhiều nhà máy (270), theo [đề xuất](docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md) đợt 1, duyệt 17/12.
-- [ ] Đợt 2: nhận gia công cho khách (tuỳ chọn). Đợt 3: chất lượng trong sản xuất. Đợt 4: nhân công, chi phí chung vượt mức.
+- [x] Đợt 2: nhận gia công cho khách (271, tuỳ chọn).
+- [ ] Nhận gia công, chưa làm: đưa vật tư của khách vào bảng định mức nộp hải quan (264); nhập số dư vật tư của khách đầu kỳ từ Excel (hiện ghi phiếu nhận từng đơn); sản phẩm hỏng làm lại chờ đợt 3.
+- [ ] Đợt 3: chất lượng trong sản xuất. Đợt 4: nhân công, chi phí chung vượt mức.
 - [ ] Nhiều nhà máy, chưa làm: khả năng đáp ứng đơn bán, báo cáo tồn kho lọc theo nhà máy (hiện lọc theo kho); in phiếu xuất kho kiêm vận chuyển nội bộ cho cả lệnh điều chuyển (in từng phiếu chuyển kho).
 - [ ] Sau đó: MES, kèm phụ tùng và khuôn.
 

@@ -1,6 +1,6 @@
 # Đề xuất: Nhiều nhà máy, nhận gia công, chất lượng trong sản xuất, chi phí vượt mức
 
-Ngày 17/12/2026. Đã duyệt cả bốn đợt, giá thành tính riêng từng nhà máy. **Đợt 1 (270) xong 17/12/2026.** Đây là các phần còn lại của lõi sản xuất trước khi sang điều hành xưởng (MES).
+Ngày 17/12/2026. Đã duyệt cả bốn đợt, giá thành tính riêng từng nhà máy. **Đợt 1 (270), đợt 2 (271) xong 17/12/2026.** Đây là các phần còn lại của lõi sản xuất trước khi sang điều hành xưởng (MES).
 
 **Nhiều nhà máy** và **Nhận gia công** là hai tuỳ chọn bật theo từng đơn vị, mặc định tắt. Không bật thì phần mềm chạy như hiện nay, không thêm ô nhập nào.
 
@@ -89,4 +89,4 @@ Ví dụ (số minh hoạ): khấu hao, thuê xưởng tháng này 100 triệu, 
 - Thông tư 99/2025/TT-BTC, mẫu thuyết minh báo cáo tài chính: vật tư, hàng hoá nhận giữ hộ, nhận gia công phải nêu chi tiết số lượng, chủng loại, quy cách, phẩm chất cuối kỳ.
 - Nghị định 181/2025/NĐ-CP, Điều 7 khoản 2: giá tính thuế GTGT với gia công hàng hoá là giá gia công theo hợp đồng chưa có thuế, gồm tiền công, nhiên liệu, vật liệu phụ và chi phí khác phục vụ gia công.
 
-Các đoạn trên đọc từ bản đăng lại của văn bản, chưa đối chiếu bản trên Công báo. Nghị định 181/2025/NĐ-CP đã được sửa đổi năm 2026; trước khi làm đợt 2 phải kiểm lại khoản này trong văn bản hợp nhất.
+Các đoạn trên đọc từ bản đăng lại của văn bản, chưa đối chiếu bản trên Công báo. Nghị định 181/2025/NĐ-CP đã được sửa đổi năm 2026; đã kiểm khoản này trong [văn bản hợp nhất 18/VBHN-BTC ngày 4/6/2026](https://thuvienphapluat.vn/van-ban/Thue-Phi-Le-Phi/Van-ban-hop-nhat-18-VBHN-BTC-2026-Nghi-dinh-huong-dan-thi-hanh-Luat-Thue-gia-tri-gia-tang-708369.aspx): không đổi. Nghị định 273/2026/NĐ-CP ban hành sau đó, theo danh mục văn bản của Chính phủ là về kinh doanh hàng miễn thuế; chưa đọc toàn văn.

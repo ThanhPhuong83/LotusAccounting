@@ -8,7 +8,12 @@ namespace ScarletSails.Erp.Api.Features;
 /// <param name="BomId">Bộ định mức (263); null = bộ mặc định tại ngày lệnh; khi sửa lệnh null = giữ định mức đã chụp.</param>
 public sealed record ProductionLineInput(int ItemId, decimal Quantity, string? Note, int? BomId = null);
 public sealed record ProductionOrderInput(string? Code, DateTime OrderDate, DateTime? DueDate, int? JobId, int? WarehouseId, int? FinishedWarehouseId,
-    string? Description, List<ProductionLineInput> Lines, int? Priority = null, int? PlantId = null);
+    string? Description, List<ProductionLineInput> Lines, int? Priority = null, int? PlantId = null)
+{
+    /// <summary>Đơn nhận gia công (271), chỉ mã nguồn đặt: thành phẩm là hàng của khách, không nhập kho.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? TollOrderId { get; init; }
+}
 public sealed record ProductionStatusInput(string Status);
 /// <param name="LotNo">Số lô thành phẩm của lần hoàn thành (159) — thành phẩm theo dõi lô để trống thì tự sinh; <paramref name="ExpiryDate"/> bắt buộc với
 /// thành phẩm theo dõi hạn dùng. <paramref name="UnitCost"/> (giá tạm tính, trống = gợi ý), <paramref name="Serials"/>, <paramref name="BinId"/>: chỉ dùng
@@ -24,7 +29,7 @@ public sealed record CompletionInput(DateTime Date, List<CompletionLineInput> Li
 public static class ProductionOrderEndpoints
 {
     private sealed record Header(int Id, string Code, DateTime OrderDate, DateTime? DueDate, int? JobId, string? JobCode, string? JobName, int? WarehouseId,
-        int? FinishedWarehouseId, string Status, string? Description, int Priority, int? PlantId, string? PlantCode);
+        int? FinishedWarehouseId, string Status, string? Description, int Priority, int? PlantId, string? PlantCode, int? TollOrderId, string? TollOrderNo);
     private sealed record LineRow(int Id, int OrderId, int LineNo, int ItemId, string ItemCode, string ItemName, string Unit, decimal Quantity, string? Note,
         decimal Completed, int? BomId, string? Bom);
 
@@ -32,7 +37,7 @@ public static class ProductionOrderEndpoints
         select o.id as "Id", o.code as "Code", o.order_date::timestamp as "OrderDate", o.due_date::timestamp as "DueDate", o.job_id as "JobId",
                j.code as "JobCode", j.name as "JobName", o.warehouse_id as "WarehouseId", o.finished_warehouse_id as "FinishedWarehouseId",
                o.status as "Status", o.description as "Description", o.priority::int as "Priority",
-               o.plant_id as "PlantId", pl.code as "PlantCode"
+               o.plant_id as "PlantId", pl.code as "PlantCode", o.toll_order_id as "TollOrderId", (select t.order_no from toll_orders t where t.id = o.toll_order_id) as "TollOrderNo"
         from production_orders o left join jobs j on j.id = o.job_id left join plants pl on pl.id = o.plant_id
         """;
 
@@ -71,7 +76,7 @@ public static class ProductionOrderEndpoints
                 return new
                 {
                     id = h.Id, code = h.Code, order_date = h.OrderDate, due_date = h.DueDate, job_id = h.JobId, job_code = h.JobCode, job_name = h.JobName,
-                    warehouse_id = h.WarehouseId, finished_warehouse_id = h.FinishedWarehouseId, status = h.Status, description = h.Description, priority = h.Priority, plant_id = h.PlantId, plant_code = h.PlantCode,
+                    warehouse_id = h.WarehouseId, finished_warehouse_id = h.FinishedWarehouseId, status = h.Status, description = h.Description, priority = h.Priority, plant_id = h.PlantId, plant_code = h.PlantCode, toll_order_id = h.TollOrderId, toll_order_no = h.TollOrderNo,
                     products = string.Join(", ", ls.Select(l => $"{l.ItemCode} × {l.Quantity:0.###}")),
                     planned = ls.Sum(l => l.Quantity), completed = ls.Sum(l => l.Completed), percent = ProductionOrders.Percent(qty),
                     overdue = h.Status == "open" && h.DueDate is DateTime d && d < today && ProductionOrders.Percent(qty) < 100,
@@ -148,7 +153,7 @@ public static class ProductionOrderEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            i = await PlantStore.FillOrderAsync(conn, tx, companyId, id, i);
+            i = await PlantStore.FillOrderAsync(conn, tx, companyId, id, await TollStore.FillOrderAsync(conn, tx, companyId, id, i));
             var code = await ValidateAsync(conn, tx, companyId, id, i);
             // Đổi nhà máy (270): định mức, quy trình của nhà máy cũ không còn đúng nên lập lại dòng; đã xuất vật tư, báo cáo thì không đổi.
             var movedPlant = i.PlantId is not null && await conn.ExecuteScalarAsync<int?>("select plant_id from production_orders where id = @id", new { id }, tx) is int was && was != i.PlantId;
@@ -182,7 +187,7 @@ public static class ProductionOrderEndpoints
                     await conn.ExecuteAsync("update production_order_lines set quantity = @q, note = @note where id = @lid",
                         new { q = decimal.Round(l.Quantity, 3), note = Clean(l.Note), lid = old.Id }, tx);
                     // Chọn bộ định mức khác: chỉ khi chưa xuất vật tư, chưa báo hoàn thành.
-                    if (l.BomId is null || l.BomId == old.BomId) continue;
+                    if (l.BomId is null || l.BomId == old.BomId || i.TollOrderId is not null) continue;
                     if (old.Completed > 0) throw new ErpException($"{old.Code}: đã báo hoàn thành, không đổi bộ định mức được.");
                     if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where production_order_id = @id and voucher_type = 'XK')", new { id }, tx))
                         throw new ErpException($"{old.Code}: lệnh đã có phiếu xuất vật tư, không đổi bộ định mức được.");
@@ -219,6 +224,7 @@ public static class ProductionOrderEndpoints
                      + (select count(*) from production_operation_reports where order_id = @id)
                 """, new { id }, tx);
             if (used > 0) throw new ErpException($"Lệnh {code} đã có phiếu xuất NVL / báo hoàn thành / báo cáo công đoạn — không xoá được, hãy chuyển sang Huỷ hoặc Hoàn thành.", 409);
+            await TollStore.EnsureStatusAsync(conn, tx, id, null);
             await conn.ExecuteAsync("delete from production_orders where id = @id", new { id }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "delete", "production_orders", id, code);
             await tx.CommitAsync();
@@ -239,6 +245,7 @@ public static class ProductionOrderEndpoints
                 throw new ErpException($"Lệnh {code} đã có báo cáo công đoạn (giờ máy / giờ công vào giá thành) — không huỷ được; xoá báo cáo hoặc chuyển sang Hoàn thành.");
             await conn.ExecuteAsync("update production_orders set status = @s, updated_by = @userId, updated_at = now() where id = @id",
                 new { s = i.Status, userId = ctx.UserId(), id }, tx);
+            await TollStore.EnsureStatusAsync(conn, tx, id, i.Status);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "status", "production_orders", id, $"{code}: {i.Status}");
             await tx.CommitAsync();
             return Results.Ok();
@@ -348,12 +355,12 @@ public static class ProductionOrderEndpoints
                        v.voucher_no as receipt_no, c.provisional_cost
                 from production_completions c join production_order_lines l on l.id = c.line_id join production_orders o on o.id = c.order_id
                 join items i on i.id = l.item_id left join vouchers v on v.id = c.receipt_voucher_id
-                where o.company_id = @companyId and c.completion_date between @from::date and @to::date and (i.track_lot or i.track_expiry or c.receipt_voucher_id is not null)
+                where o.company_id = @companyId and o.toll_order_id is null and c.completion_date between @from::date and @to::date and (i.track_lot or i.track_expiry or c.receipt_voucher_id is not null)
                 union all
                 select o.job_id, l.item_id, o.finished_warehouse_id, sum(c.quantity), string_agg(distinct o.code, ', '), null, null, null, null, null
                 from production_completions c join production_order_lines l on l.id = c.line_id join production_orders o on o.id = c.order_id
                 join items i on i.id = l.item_id
-                where o.company_id = @companyId and c.completion_date between @from::date and @to::date and not (i.track_lot or i.track_expiry) and c.receipt_voucher_id is null
+                where o.company_id = @companyId and o.toll_order_id is null and c.completion_date between @from::date and @to::date and not (i.track_lot or i.track_expiry) and c.receipt_voucher_id is null
                 group by o.job_id, l.item_id, o.finished_warehouse_id
                 order by 1 nulls first, 2, 6
                 """, new { companyId = ctx.CompanyId(), from, to = from.AddMonths(1).AddDays(-1) }));
@@ -366,14 +373,14 @@ public static class ProductionOrderEndpoints
     internal static async Task<(int Id, string Code)> CreateInTxAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, int userId,
         ProductionOrderInput i)
     {
-        i = await PlantStore.FillOrderAsync(conn, tx, companyId, null, i);
+        i = await PlantStore.FillOrderAsync(conn, tx, companyId, null, await TollStore.FillOrderAsync(conn, tx, companyId, null, i));
         var code = await ValidateAsync(conn, tx, companyId, null, i);
         var id = await conn.ExecuteScalarAsync<int>("""
-            insert into production_orders(company_id, code, order_date, due_date, job_id, warehouse_id, finished_warehouse_id, description, priority, plant_id, created_by)
-            values (@companyId, @code, @d::date, @due::date, @JobId, @WarehouseId, @FinishedWarehouseId, @desc, coalesce(@Priority::smallint, 3), @PlantId, @userId)
+            insert into production_orders(company_id, code, order_date, due_date, job_id, warehouse_id, finished_warehouse_id, description, priority, plant_id, toll_order_id, created_by)
+            values (@companyId, @code, @d::date, @due::date, @JobId, @WarehouseId, @FinishedWarehouseId, @desc, coalesce(@Priority::smallint, 3), @PlantId, @TollOrderId, @userId)
             returning id
             """, new { companyId, code, d = i.OrderDate.Date, due = i.DueDate?.Date, i.JobId, i.WarehouseId, i.FinishedWarehouseId,
-                desc = Clean(i.Description), i.Priority, i.PlantId, userId }, tx);
+                desc = Clean(i.Description), i.Priority, i.PlantId, i.TollOrderId, userId }, tx);
         await SaveLinesAsync(conn, tx, companyId, id, i.Lines, i.OrderDate);
         await RoutingStore.ScheduleOrderAsync(conn, tx, companyId, id);
         await Audit.WriteAsync(conn, tx, companyId, userId, "create", "production_orders", id, code);
@@ -387,7 +394,7 @@ public static class ProductionOrderEndpoints
         if (await conn.ExecuteScalarAsync<bool>(
                 "select exists(select 1 from period_jobs where company_id = @companyId and job = 'costing' and year = @y and month = @m)",
                 new { companyId, y = date.Year, m = date.Month }, tx))
-            throw new ErpException($"Tháng {date:MM'/'yyyy} đã tính giá thành — huỷ kết quả tính giá thành tháng đó trước khi thêm / xoá báo hoàn thành.");
+            throw new ErpException($"Tháng {date:MM'/'yyyy} đã tính giá thành — huỷ kết quả tính giá thành tháng đó trước khi thêm / xoá báo hoàn thành, phiếu giao hàng gia công.");
     }
 
     /// <summary>
@@ -472,7 +479,8 @@ public static class ProductionOrderEndpoints
             var lineId = await conn.ExecuteScalarAsync<int>("""
                 insert into production_order_lines(order_id, line_no, item_id, quantity, note) values (@orderId, @n, @ItemId, @q, @note) returning id
                 """, new { orderId, n = ++n, l.ItemId, q = decimal.Round(l.Quantity, 3), note = Clean(l.Note) }, tx);
-            await SnapshotBomAsync(conn, tx, orderId, lineId, await BomStore.ForOrderAsync(conn, tx, companyId, l.ItemId, l.BomId, orderDate));
+            if (!await TollStore.SnapshotAsync(conn, tx, orderId, lineId, l.ItemId))
+                await SnapshotBomAsync(conn, tx, orderId, lineId, await BomStore.ForOrderAsync(conn, tx, companyId, l.ItemId, l.BomId, orderDate));
             await RoutingStore.SnapshotAsync(conn, tx, companyId, orderId, lineId, l.ItemId, plant);
         }
     }
@@ -578,7 +586,7 @@ public static class ProductionOrderEndpoints
         return new
         {
             id = h.Id, code = h.Code, order_date = h.OrderDate, due_date = h.DueDate, job_id = h.JobId, job_code = h.JobCode, job_name = h.JobName,
-            warehouse_id = h.WarehouseId, finished_warehouse_id = h.FinishedWarehouseId, status = h.Status, description = h.Description, priority = h.Priority, plant_id = h.PlantId, plant_code = h.PlantCode,
+            warehouse_id = h.WarehouseId, finished_warehouse_id = h.FinishedWarehouseId, status = h.Status, description = h.Description, priority = h.Priority, plant_id = h.PlantId, plant_code = h.PlantCode, toll_order_id = h.TollOrderId, toll_order_no = h.TollOrderNo,
             percent = ProductionOrders.Percent(qty), operations, operation_reports = reports,
             lines = lines.Select(l => new
             {

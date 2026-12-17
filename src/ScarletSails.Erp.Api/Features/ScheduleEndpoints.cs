@@ -376,6 +376,10 @@ public static class ScheduleEndpoints
             else if (p.FromDate < today) gaps.Add(new(order, Real(p.ItemId), p.Quantity, p.FromKind, p.FromDoc, p.FromSource, null, true));
             else if (p.FromDate > need) gaps.Add(new(order, Real(p.ItemId), p.Quantity, p.FromKind, p.FromDoc, p.FromSource, p.FromDate, false));
         }
+        // Vật tư khách giao của đơn nhận gia công (271): nhắc khách giao, không đề xuất mua.
+        foreach (var s in await TollStore.ShortagesAsync(conn, tx, companyId, starts))
+            if (s.Expected is not DateTime due || due < today || due > starts[s.ProductionOrderId])
+                gaps.Add(new(s.ProductionOrderId, s.ItemId, s.Short, "TOLL", s.TollOrderId, $"Khách chưa giao, đơn {s.No}", s.Expected, s.Expected < today));
         return gaps;
     }
 

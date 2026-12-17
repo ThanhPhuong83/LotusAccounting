@@ -26,10 +26,11 @@ public sealed record CostingPool(int JobId, decimal WipClosing, decimal? WipQuan
 /// <param name="SharedBasis">Căn cứ phân bổ chi phí chung cho vụ việc: "621", "622", "direct" (mặc định), theo giờ báo cáo công đoạn (162):
 /// "labor-hours", "machine-hours", "hours" (622 theo giờ công, còn lại theo giờ máy).</param>
 /// <param name="Excess">Vật tư vượt mức bình thường kế toán xác nhận (266): Nợ 632 / Có 621, không tính vào giá thành.</param>
+/// <param name="TollAccount">TK 632 chi tiết ghi giá vốn gia công (271); trống = TK 632 duy nhất đang dùng.</param>
 /// <param name="ExcessAccount">TK 632 chi tiết ghi phần vượt; trống = TK 632 duy nhất đang dùng.</param>
 public sealed record CostingInput(int Year, int Month, decimal WipClosing, List<CostingProduct> Products,
     string? Mode = null, string? AllocMethod = null, string? WipMethod = null, decimal? WipQuantity = null,
-    string? SharedBasis = null, List<CostingPool>? Pools = null, List<CostingExcess>? Excess = null, string? ExcessAccount = null);
+    string? SharedBasis = null, List<CostingPool>? Pools = null, List<CostingExcess>? Excess = null, string? ExcessAccount = null, string? TollAccount = null);
 
 /// <summary>Một dòng vật tư vượt mức: khoá (lệnh sản xuất, vật tư, TK 621, vụ việc) như số đã xuất trong tháng.</summary>
 public sealed record CostingExcess(int? OrderId, int MaterialId, string Account, int? JobId, decimal Amount, string? Reason);
@@ -254,6 +255,8 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         var provisional = await CompletionReceipts.MonthAsync(conn, tx, companyId, y, m);
         var recovered = (await RecoveredAsync(conn, tx, companyId, y, m, exclude)).Sum(r => r.Amount);
         var excess = await ExcessInfoAsync(conn, tx, companyId, y, m);
+        var toll = (await TollStore.MonthAsync(conn, tx, companyId, y, m)).ToDictionary(t => t.JobId);
+        var cogs = toll.Count == 0 ? [] : await CogsAccountsAsync(conn, tx, companyId);
         await tx.RollbackAsync();
         object Entry(CostEntry c) => new
         {
@@ -265,6 +268,12 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             year = y, month = m,
             // Thu hồi phụ phẩm, phế liệu trong tháng (266) đã ghi Có 154: cộng trả vào dở dang đầu kỳ, nêu riêng.
             wip_before = info.Wip154 + recovered, recovered, excess,
+            // Đơn nhận gia công (271): số đã giao trong tháng, làm xong chưa giao — gợi ý dở dang cuối kỳ.
+            toll = new
+            {
+                accounts = cogs.Select(a => new { code = a.Code, name = a.Name }),
+                jobs = toll.Values.Select(t => new { job_id = t.JobId, order_no = t.No, delivered = t.Delivered, waiting = t.Waiting, pending = t.Pending }),
+            },
             costs = info.Costs.Select(c => new { account = c.Account, name = c.Name, amount = c.Amount }),
             total_cost = info.Costs.Sum(c => c.Amount),
             // Theo vụ việc: chi phí và dở dang 154 tách theo vụ việc (null = không vụ việc).
@@ -561,8 +570,23 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
 
         decimal Units(CostingProduct p) => alloc == "norm" ? p.Quantity : p.Quantity * (p.Coefficient ?? 1m);
         bool IsLast(int i) => i == groups.Count - 1;
+        // Đơn nhận gia công (271): vụ việc của đơn không nhập kho thành phẩm, giá thành kết chuyển thẳng vào giá vốn.
+        var tolls = await TollStore.JobsAsync(conn, tx, companyId);
+        var touched = entries.Costs.Concat(entries.Wip).Where(c => c.Amount != 0 && c.JobId is int j && tolls.ContainsKey(j)).Select(c => c.JobId!.Value).Distinct().ToList();
+        if (touched.Count > 0 && mode != "job") throw new ErpException($"Tháng có chi phí của đơn nhận gia công {string.Join(", ", touched.Select(j => tolls[j].No))}. Chọn cách tính Theo vụ việc.");
+        if (byJob && touched.FirstOrDefault(j => groups.All(g => g.JobId != j)) is > 0 and var absent) throw new ErpException($"Chưa chọn vụ việc của đơn nhận gia công {tolls[absent].No}: để ngoài thì chi phí của đơn bị chia cho vụ việc khác.");
+        bool IsToll(int i) => byJob && tolls.ContainsKey(groups[i].JobId);
+        if (groups.Where((g, i) => IsToll(i) && (g.Products ?? []).Any(p => p.Quantity > 0)).FirstOrDefault() is { } wrong) throw new ErpException($"Đơn nhận gia công {tolls[wrong.JobId].No}: sản phẩm là hàng của khách, không nhập kho. Bỏ dòng thành phẩm.");
+        var tollMonth = tolls.Count == 0 ? [] : (await TollStore.MonthAsync(conn, tx, companyId, y, m)).ToDictionary(t => t.JobId);
+        string? tollAccount = null;
+        if (groups.Where((_, i) => IsToll(i)).Any())
+        {
+            var cogs = (await CogsAccountsAsync(conn, tx, companyId)).Select(a => a.Code).ToList();
+            tollAccount = string.IsNullOrWhiteSpace(input.TollAccount) ? cogs.Count == 1 ? cogs[0] : throw new ErpException("Chọn TK 632 để ghi giá vốn gia công.") : input.TollAccount.Trim();
+            if (!cogs.Contains(tollAccount)) throw new ErpException($"TK {tollAccount} không phải TK 632 chi tiết đang dùng.");
+        }
         var specs = groups.Select((g, i) => new CostPoolSpec(byJob ? g.JobId : null, wipMethod, g.WipClosing, g.WipQuantity ?? 0,
-            steps && !IsLast(i) ? g.OutputQuantity ?? 0 : (g.Products ?? []).Where(p => p.Quantity > 0).Sum(Units),
+            IsToll(i) ? tollMonth.GetValueOrDefault(g.JobId).Delivered : steps && !IsLast(i) ? g.OutputQuantity ?? 0 : (g.Products ?? []).Where(p => p.Quantity > 0).Sum(Units),
             byJob ? jobs[g.JobId].Code : null)).ToList();
         // Giờ công / giờ máy thực tế báo cáo công đoạn trong tháng theo vụ việc của lệnh sản xuất (162) — căn cứ phân bổ chi phí chung theo giờ.
         var hours = (await conn.QueryAsync<(int JobId, decimal Labor, decimal Machine)>("""
@@ -607,9 +631,15 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             var r = pools[i];
             var label = byJob ? $"{(steps ? $"Bước {i + 1}" : "Vụ việc")} {jobs[g.JobId].Code}: " : "";
             var products = steps && !IsLast(i) ? [] : g.Products ?? [];
-            if (r.Total > 0 && r.TransferOut == 0 && products.Count == 0) throw new ErpException($"{label}chưa nhập sản phẩm hoàn thành để nhận giá thành.");
+            if (IsToll(i))
+            {
+                var mt = tollMonth.GetValueOrDefault(g.JobId);
+                if (r.Total > 0 && mt.Delivered <= 0 && mt.Pending) throw new ErpException($"{label}tháng này chưa giao sản phẩm gia công. Ghi toàn bộ {FinancialReports.Fmt(r.Total + r.WipClosing)} vào dở dang cuối kỳ.");
+                if (r.Total > 0) r.Lines.Add(new GenLine(tollAccount!, "154", r.Total, $"Giá vốn gia công đơn {tolls[g.JobId].No}", g.JobId));
+            }
+            else if (r.Total > 0 && r.TransferOut == 0 && products.Count == 0) throw new ErpException($"{label}chưa nhập sản phẩm hoàn thành để nhận giá thành.");
             var rows = new List<object>();
-            if (r.Total > 0 && r.TransferOut == 0)
+            if (r.Total > 0 && r.TransferOut == 0 && !IsToll(i))
             {
                 if (alloc == "norm" && products.Any(p => (p.NormCost ?? 0) <= 0))
                     throw new ErpException($"{label}phân bổ theo định mức cần giá thành định mức của từng sản phẩm.");
@@ -654,7 +684,9 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             {
                 job_id = r.JobId, job_code = r.JobId is int jid ? jobs[jid].Code : null, job_name = r.JobId is int jn ? jobs[jn].Name : null,
                 wip_before = r.WipOpen, direct_cost = r.Direct, shared_cost = r.Shared, material = r.Material,
-                wip_quantity = g.WipQuantity, wip_closing = r.WipClosing, total = r.Total, products = rows,
+                wip_quantity = g.WipQuantity, wip_closing = r.WipClosing, total = r.Total, products = rows, toll_order_no = IsToll(i) ? tolls[g.JobId].No : null,
+                // Gợi ý dở dang của đơn gia công: phần chi phí của sản phẩm làm xong chưa giao.
+                wip_suggested = IsToll(i) ? TollRules.WipForUndelivered(r.Total + r.WipClosing, tollMonth.GetValueOrDefault(g.JobId).Delivered, tollMonth.GetValueOrDefault(g.JobId).Waiting) : (decimal?)null,
                 transfer_in = r.TransferIn, transfer_out = r.TransferOut, output_quantity = g.OutputQuantity, recovered = r.Recovered,
                 elements = CostElements.Keys.Select((k, e) => new
                 {
@@ -682,6 +714,7 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
             recovered = pools.Sum(p => p.Recovered),
             // Thu hồi của vụ việc không tính (hoặc không ghi vụ việc) không trừ được vào giá thành nào.
             recovered_unassigned = byJob ? recovered.Where(x => x.JobId is null || !groups.Any(g => g.JobId == x.JobId)).Sum(x => x.Amount) : 0,
+            toll_account = tollAccount,
             excess_total = excess.Sum(x => x.Amount), excess_account = excess.FirstOrDefault()?.DebitAccount,
             excess = excess.Select(x => new { order_id = x.OrderId, material_id = x.MaterialId, account = x.Account, job_id = x.JobId, quantity = x.Quantity, amount = x.Amount, reason = x.Reason }),
             products = allRows,

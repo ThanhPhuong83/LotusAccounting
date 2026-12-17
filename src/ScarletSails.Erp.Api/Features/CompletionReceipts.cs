@@ -59,6 +59,8 @@ public static class CompletionReceipts
     {
         var s = await SystemExtraEndpoints.SettingsAsync(conn, companyId);
         if (!s.CompletionReceipt) return null;
+        // Sản phẩm nhận gia công (271) là hàng của khách: không nhập kho đơn vị.
+        if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_completions c join production_orders o on o.id = c.order_id where c.id = @completionId and o.toll_order_id is not null)", new { completionId }, tx)) return null;
         var c = await conn.QuerySingleAsync<Completion>("""
             select o.id as "OrderId", o.code as "Code", o.job_id as "JobId", o.finished_warehouse_id as "WarehouseId", l.item_id as "ItemId", i.code as "ItemCode",
                    c.completion_date::timestamp as "Date", c.quantity as "Quantity", c.lot_no as "LotNo", c.expiry_date::timestamp as "ExpiryDate", i.track_serial as "TrackSerial"
@@ -110,6 +112,7 @@ public static class CompletionReceipts
     /// <summary>Xoá một lần báo hoàn thành (bên gọi đã kiểm tháng còn mở): xoá luôn phiếu nhập của lần đó — hàng đã xuất thì bị chặn vì âm kho.</summary>
     internal static async Task DeleteCompletionAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int completionId)
     {
+        var order = await conn.ExecuteScalarAsync<int>("select order_id from production_completions where id = @completionId", new { completionId }, tx);
         var own = await conn.ExecuteScalarAsync<long?>("select receipt_voucher_id from production_completions where id = @completionId", new { completionId }, tx);
         if (own is long v) await TradeService.DeleteInTxAsync(conn, tx, companyId, v);
         // Lô thành phẩm (159): lần hoàn thành đã nhập kho thành một lô ở phiếu tính giá thành — xoá thì mất liên kết truy xuất lô về NVL của lệnh.
@@ -119,6 +122,7 @@ public static class CompletionReceipts
         if (receipt is not null)
             throw new ErpException($"Lần báo hoàn thành đã nhập kho thành phẩm ({receipt}) — huỷ tính giá thành tháng / sửa phiếu nhập trước khi xoá.", 409);
         await conn.ExecuteAsync("delete from production_completions where id = @completionId", new { completionId }, tx);
+        await TollStore.EnsureCompletionsAsync(conn, tx, order);
     }
 
     /// <summary>Phiếu nhập do báo hoàn thành lập chỉ xoá bằng xoá lần báo hoàn thành.</summary>

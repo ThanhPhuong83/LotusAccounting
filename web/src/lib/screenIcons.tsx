@@ -228,6 +228,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'costing/mrp': (s) => <Route size={s} />,
   'costing/operations': (s) => <Gauge size={s} />,
   'costing/plants': (s) => <Factory size={s} />,
+  'costing/toll-orders': (s) => <Handshake size={s} />,
   'inventory/plant-transfers': (s) => <Truck size={s} />,
   'purchase/mrp': (s) => <Route size={s} />,
   'costing/mrp-forecasts': (s) => <CalendarClock size={s} />,

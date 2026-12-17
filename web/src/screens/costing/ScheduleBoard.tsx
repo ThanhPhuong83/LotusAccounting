@@ -40,6 +40,8 @@ type Board = {
 };
 
 function gapText(g: Gap) {
+  // Vật tư khách giao của đơn nhận gia công (271).
+  if (g.kind === 'TOLL') return `${g.item_code} thiếu ${fmtMoney(g.quantity, 3)} ${g.unit}: ${g.source}, ${g.arrive_date ? `hẹn ${dm(g.arrive_date)}${g.overdue ? ', đã quá hẹn' : ''}` : 'chưa hẹn ngày'}`;
   const when = g.arrive_date ? (g.kind === 'PLAN' ? (g.overdue ? `đặt hôm nay thì ${dm(g.arrive_date)} mới về` : `cần có ngày ${dm(g.arrive_date)}`) : `về ${dm(g.arrive_date)}`)
     : g.overdue && g.doc ? 'đã quá ngày về mà chưa nhập kho' : 'chưa biết ngày về';
   return `${g.item_code} thiếu ${fmtMoney(g.quantity, 3)} ${g.unit}: ${g.source}, ${when}`;

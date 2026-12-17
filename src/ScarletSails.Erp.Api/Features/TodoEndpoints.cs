@@ -506,6 +506,22 @@ public static class TodoEndpoints
                 items.Add(new("plan-order", "info", $"{plans.Cells.Count} mặt hàng trong kỳ kế hoạch này chưa ra lệnh đủ", "Kỳ đã bắt đầu: ra lệnh sản xuất từ ô kế hoạch, hoặc sửa kế hoạch.", plans.Cells.Count, null, "costing/production-plan"));
         });
 
+        // Nhận gia công (271): khách hẹn giao vật tư mà chưa đủ; quá ngày giao; giao rồi chưa lập hoá đơn.
+        await Try("toll", async () =>
+        {
+            if (!await TollStore.OnAsync(conn, null, companyId)) return;
+            var open = (await conn.QueryAsync<(int Id, DateTime? Due, DateTime? Material)>("select id, due_date::timestamp, material_date::timestamp from toll_orders where company_id = @companyId and status = 'open'", new { companyId })).ToList();
+            if (open.Count == 0) return;
+            var lines = (await TollStore.LinesAsync(conn, null, open.Select(o => o.Id).ToArray())).ToLookup(l => l.OrderId);
+            var late = open.Count(o => o.Due < today && lines[o.Id].Any(l => l.Delivered < l.Quantity));
+            if (late > 0) items.Add(new("toll-late", "warn", $"{late} đơn nhận gia công quá ngày giao", "Giao sản phẩm hoặc thống nhất lại ngày giao với khách.", late, null, "costing/toll-orders"));
+            var bill = open.Count(o => lines[o.Id].Any(l => l.ToInvoice > 0));
+            if (bill > 0) items.Add(new("toll-invoice", "info", $"{bill} đơn nhận gia công đã giao chưa lập hoá đơn", "Mở đơn, bấm Lập hoá đơn tiền công.", bill, null, "costing/toll-orders"));
+            var starts = (await conn.QueryAsync<(int Id, DateTime Date)>("select id, order_date::timestamp from production_orders where company_id = @companyId and status = 'open' and toll_order_id is not null", new { companyId })).ToDictionary(o => o.Id, o => o.Date);
+            var miss = (await TollStore.ShortagesAsync(conn, null, companyId, starts)).Where(s => s.Expected is null || s.Expected < today).Select(s => s.TollOrderId).Distinct().Count();
+            if (miss > 0) items.Add(new("toll-material", "warn", $"{miss} đơn nhận gia công thiếu vật tư khách giao", "Lệnh sản xuất đã lập mà khách chưa giao đủ, đã quá ngày hẹn hoặc chưa hẹn ngày.", miss, null, "costing/toll-orders"));
+        });
+
         await Try("production-ops", async () =>
         {
             var late = await conn.QuerySingleAsync<(int Count, DateTime? Oldest)>("""

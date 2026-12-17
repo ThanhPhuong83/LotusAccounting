@@ -342,6 +342,7 @@ MrpAdviceEndpoints.Map(api);
 ScheduleEndpoints.Map(api);
 PlantEndpoints.Map(api);
 PlantTransferEndpoints.Map(api);
+TollEndpoints.Map(api);
 ProductionPlanEndpoints.Map(api);
 BinEndpoints.Map(api);
 FxLedgerEndpoints.Map(api);

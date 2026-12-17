@@ -15,6 +15,8 @@ export function ModulesScreen() {
   const [on, setOn] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const plants = usePlants();
+  const [toll, setToll] = useState(false);
+  useEffect(() => { get<{ enabled: boolean }>('/toll-orders/settings').then((r) => setToll(r.enabled), () => undefined); }, []);
   const load = () => get<Data>('/system/modules').then((x) => { setD(x); setOn(x.modules.filter((m) => m.enabled).map((m) => m.code)); }, (e) => toast(errorText(e), 'error'));
   useEffect(() => { void load(); }, []);
   if (!d) return <Empty text="Đang tải…" />;
@@ -58,6 +60,16 @@ export function ModulesScreen() {
       await put('/plants/settings', { enabled, costing: plants.costing });
       toast(enabled ? 'Đã bật nhiều nhà máy.' : 'Đã tắt nhiều nhà máy.');
       plantsChanged();
+      window.dispatchEvent(new Event(MODULES_CHANGED));
+    } catch (e) { toast(errorText(e), 'error'); } finally { setBusy(false); }
+  }
+
+  async function tollOrders(enabled: boolean) {
+    setBusy(true);
+    try {
+      await put('/toll-orders/settings', { enabled });
+      setToll(enabled);
+      toast(enabled ? 'Đã bật nhận gia công. Mở ở Giá thành › Nhận gia công.' : 'Đã tắt nhận gia công.');
       window.dispatchEvent(new Event(MODULES_CHANGED));
     } catch (e) { toast(errorText(e), 'error'); } finally { setBusy(false); }
   }
@@ -112,6 +124,10 @@ export function ModulesScreen() {
               <input type="checkbox" checked={plants.enabled} disabled={busy} onChange={(e) => void multiPlant(e.target.checked)} data-testid="mod-multi-plant" />
               <span><b>Nhiều nhà máy</b><small className="muted">Kho, máy, quy trình, hoạch định, giá thành theo từng nhà máy; điều chuyển hàng giữa các nhà máy. Dùng khi các nhà máy chung một sổ kế toán.</small>
                 {plants.enabled && plants.plants.filter((p) => p.is_active).length > 1 && <small className="mod-lock"><Lock size={11} /> Đang dùng {plants.plants.filter((p) => p.is_active).length} nhà máy, gom về một mới tắt được.</small>}</span>
+            </label>
+            <label className={'fld-check mod-row' + (toll ? ' is-on' : '')}>
+              <input type="checkbox" checked={toll} disabled={busy} onChange={(e) => void tollOrders(e.target.checked)} data-testid="mod-toll" />
+              <span><b>Nhận gia công cho khách</b><small className="muted">Khách giao vật tư, đơn vị làm và thu tiền công: sổ vật tư của khách tách khỏi tồn kho, hoá đơn tiền công, quyết toán vật tư. Chiều ngược lại, thuê ngoài gia công, đã có sẵn ở phân hệ Kho.</small></span>
             </label>
           </div>
         </div>

@@ -30,8 +30,9 @@ public static class AccessControlEndpoints
             {
                 restricted = s.Restricted,
                 // Phân hệ đã tắt (262): web ẩn màn, ô nhập theo hai danh sách này.
-                modules_off = AppModules.All.Where(m => !AppModules.IsOn(ctx.Modules(), m.Code)).Select(m => m.Code).Concat(await PlantStore.OnAsync(conn, null, ctx.CompanyId()) ? [] : ["multi-plant"]),
-                hidden_screens = await PlantStore.OnAsync(conn, null, ctx.CompanyId()) ? AppModules.ScreenLists(ctx.Modules()).Hidden : [.. AppModules.ScreenLists(ctx.Modules()).Hidden, "costing/plants", "inventory/plant-transfers"],
+                modules_off = AppModules.All.Where(m => !AppModules.IsOn(ctx.Modules(), m.Code)).Select(m => m.Code).Concat(await PlantStore.OnAsync(conn, null, ctx.CompanyId()) ? [] : ["multi-plant"]).Concat(await TollStore.OnAsync(conn, null, ctx.CompanyId()) ? [] : ["toll"]),
+                hidden_screens = (string[])[.. AppModules.ScreenLists(ctx.Modules()).Hidden, .. await PlantStore.OnAsync(conn, null, ctx.CompanyId()) ? Array.Empty<string>() : ["costing/plants", "inventory/plant-transfers"],
+                    .. await TollStore.OnAsync(conn, null, ctx.CompanyId()) ? Array.Empty<string>() : ["costing/toll-orders"]],
                 shown_screens = AppModules.ScreenLists(ctx.Modules()).Shown,
                 warehouses = s.Warehouses is null ? null : await conn.QueryAsync("select id, code, name from warehouses where id = any(@ids) order by code", new { ids = s.Warehouses }),
                 stat_codes = s.StatCodes is null ? null : await conn.QueryAsync("select id, code, name from stat_codes where id = any(@ids) order by code", new { ids = s.StatCodes }),

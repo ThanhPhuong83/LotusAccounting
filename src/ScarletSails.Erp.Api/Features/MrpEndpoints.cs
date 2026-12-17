@@ -47,7 +47,7 @@ public static class MrpEndpoints
     }
 
     private sealed record ItemRow(int Id, string Code, string Name, string Unit, int LeadTimeDays, decimal MinOrderQty, decimal OrderMultiple, string SupplyType, int? FenceDays);
-    private sealed record PoLine(int OrderId, string Code, DateTime OrderDate, DateTime Due, int LineId, int ItemId, decimal Quantity, decimal Completed, int? Wh, int? FinishedWh);
+    private sealed record PoLine(int OrderId, string Code, DateTime OrderDate, DateTime Due, int LineId, int ItemId, decimal Quantity, decimal Completed, int? Wh, int? FinishedWh, bool Toll);
     private sealed record PlannedRow(int Id, int Seq, int ItemId, string ItemCode, bool Make, decimal Quantity, DateTime ReleaseDate, DateTime NeedDate,
         int? SupplierId, decimal? UnitPrice, int? OrderId, int? ProductionOrderId, decimal? VatRate, int? PlanId, DateTime? Period, int? PlantId, int? SourcePlantId, int? TransferId);
 
@@ -291,7 +291,7 @@ public static class MrpEndpoints
             select o.id as "OrderId", o.code as "Code", o.order_date::timestamp as "OrderDate", coalesce(o.due_date, o.order_date)::timestamp as "Due",
                    l.id as "LineId", l.item_id as "ItemId", l.quantity as "Quantity",
                    coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0) as "Completed",
-                   o.warehouse_id as "Wh", o.finished_warehouse_id as "FinishedWh"
+                   o.warehouse_id as "Wh", o.finished_warehouse_id as "FinishedWh", o.toll_order_id is not null as "Toll"
             from production_orders o join production_order_lines l on l.order_id = o.id
             where o.company_id = @companyId and o.status = 'open'
             """, p, tx)).ToList();
@@ -300,7 +300,8 @@ public static class MrpEndpoints
         foreach (var o in poLines.GroupBy(l => l.OrderId))
         {
             var h = o.First();
-            foreach (var l in o.Where(l => l.Quantity > l.Completed))
+            // Sản phẩm nhận gia công (271) là hàng của khách: không phải nguồn.
+            foreach (var l in o.Where(l => l.Quantity > l.Completed && !l.Toll))
             {
                 var moved = placed.Finish.TryGetValue(l.LineId, out var f) && f != h.Due;
                 supplies.Add(new MrpFlow(l.ItemId, moved ? f : h.Due, l.Quantity - l.Completed, "MO", $"Lệnh sản xuất {h.Code}{(moved ? $" (lịch xong {f:dd'/'MM})" : "")}")
@@ -332,7 +333,7 @@ public static class MrpEndpoints
             select l.item_id, @start::timestamp, sum(c.quantity),
                    'Đã báo hoàn thành tháng ' || to_char(c.completion_date, 'MM/YYYY') || ', chưa nhập kho (chờ tính giá thành)', o.finished_warehouse_id
             from production_completions c join production_order_lines l on l.id = c.line_id join production_orders o on o.id = c.order_id
-            where o.company_id = @companyId and c.receipt_voucher_id is null -- đã nhập kho khi báo hoàn thành (242): nằm trong tồn kho
+            where o.company_id = @companyId and o.toll_order_id is null and c.receipt_voucher_id is null -- đã nhập kho khi báo hoàn thành (242): nằm trong tồn kho
               and c.completion_date <= @start::date
               and date_trunc('month', c.completion_date) > coalesce((select m from last), (date_trunc('month', @start::date) - interval '2 month')::date)
             group by l.item_id, to_char(c.completion_date, 'MM/YYYY'), o.finished_warehouse_id

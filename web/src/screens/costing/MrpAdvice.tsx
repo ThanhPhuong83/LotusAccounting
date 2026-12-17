@@ -23,7 +23,7 @@ const KIND: Record<string, string> = {
 };
 
 export function openMrpDoc(kind: string, id: number) {
-  const path = { PO: 'purchase/orders', PR: 'purchase/requests', SO: 'sales/orders', MO: 'costing/production-orders', BY: 'costing/production-orders', TR: 'inventory/plant-transfers', SC: 'inventory/subcontract' }[kind];
+  const path = { PO: 'purchase/orders', PR: 'purchase/requests', SO: 'sales/orders', MO: 'costing/production-orders', BY: 'costing/production-orders', TR: 'inventory/plant-transfers', SC: 'inventory/subcontract', TOLL: 'costing/toll-orders' }[kind];
   if (path) drillTo(path, { open: id });
 }
 

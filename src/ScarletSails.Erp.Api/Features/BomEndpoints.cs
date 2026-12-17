@@ -596,7 +596,7 @@ public static class BomEndpoints
                     when exists(select 1 from vouchers v where v.production_order_id = o.id and v.voucher_type = 'XK') then 'đã xuất vật tư'
                     when c.q > 0 then 'đã báo hoàn thành' end as "Blocked"
         from bom_versions t join boms tb on tb.id = t.bom_id
-        join production_order_lines l on l.item_id = tb.product_id join production_orders o on o.id = l.order_id and o.company_id = t.company_id and o.status = 'open'
+        join production_order_lines l on l.item_id = tb.product_id join production_orders o on o.id = l.order_id and o.company_id = t.company_id and o.status = 'open' and o.toll_order_id is null -- lệnh gia công lấy định mức ở đơn (271)
         cross join lateral (select coalesce(sum(quantity), 0) as q from production_completions where line_id = l.id) c
         left join bom_versions cv on cv.id = l.bom_version_id left join boms b on b.id = cv.bom_id
         where t.id = @id and t.company_id = @companyId order by o.order_date, o.code

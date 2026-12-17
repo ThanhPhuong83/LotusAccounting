@@ -44,6 +44,7 @@ Chọn phân hệ mà đơn vị đang làm việc dùng. Đơn vị chỉ làm 
 
 # Tính năng thêm, mặc định tắt
 - Nhiều nhà máy: kho, máy, quy trình, hoạch định, giá thành theo từng nhà máy. Đánh dấu là bật ngay, rồi khai ở [[costing/plants]]. Muốn tắt thì gom về một nhà máy trước.
+- Nhận gia công cho khách: sổ vật tư của khách, hoá đơn tiền công, quyết toán vật tư ở [[costing/toll-orders]]. Còn đơn chưa quyết toán thì chưa tắt được.
 
 # Các ô / cột chính
 - Cần bật cả …: bật phân hệ này thì phân hệ kia bật theo; tắt phân hệ kia thì phân hệ này tắt theo.

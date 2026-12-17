@@ -123,6 +123,7 @@ public sealed class TradeService(Db db)
         // Gia công ngoài (161): chứng từ do lệnh gia công lập chỉ sửa / xoá qua màn Gia công ngoài.
         await SubcontractEndpoints.EnsureVoucherFreeAsync(conn, tx, id);
         await PlantTransferEndpoints.EnsureVoucherFreeAsync(conn, tx, id);
+        await TollStore.EnsureVoucherFreeAsync(conn, tx, id);
         // Nhập kho thành phẩm theo lần báo hoàn thành (242).
         await CompletionReceipts.EnsureVoucherFreeAsync(conn, tx, id);
     }

@@ -304,6 +304,8 @@ type PlanPool = {
   job_id: number | null; job_code: string | null; job_name: string | null; wip_before: number; direct_cost: number; shared_cost: number;
   material: number; wip_quantity: number | null; wip_closing: number; total: number; products: PlanProduct[]; recovered?: number;
   transfer_in?: number; transfer_out?: number; output_quantity?: number | null;
+  /** Đơn nhận gia công (271): phần chi phí của sản phẩm làm xong chưa giao. */
+  toll_order_no?: string | null; wip_suggested?: number | null;
 };
 type CostingPlan = {
   mode?: CostMode; alloc_method?: 'coefficient' | 'norm'; wip_method?: 'manual' | 'material'; shared_basis?: string;
@@ -311,6 +313,8 @@ type CostingPlan = {
   /** Giờ báo cáo công đoạn trong tháng theo vụ việc khi phân bổ theo giờ (162). */
   hours?: { job_id: number; labor_hours: number; machine_hours: number }[] | null;
   /** Phụ phẩm, phế liệu thu hồi trừ vào giá thành; phần không thuộc vụ việc đang tính; vật tư vượt mức ghi 632 (266). */
+  /** TK 632 đã ghi giá vốn của đơn nhận gia công (271). */
+  toll_account?: string | null;
   recovered?: number; recovered_unassigned?: number; excess_total?: number; excess_account?: string | null; excess?: (ExcessKey & { quantity: number; amount: number; reason: string })[];
 };
 /** Một khoản vật tư đã xuất trong tháng: lệnh, vật tư, TK chi phí, vụ việc. */
@@ -333,6 +337,8 @@ type CostingInfo = {
   later?: { year: number; month: number; stale: boolean }[];
   /** Phiếu nhập thành phẩm lập khi báo hoàn thành trong tháng, theo giá tạm tính (242). */
   provisional?: { count: number; amount: number };
+  /** Đơn nhận gia công (271): vụ việc của đơn, số đã giao trong tháng, số làm xong chưa giao cuối tháng. */
+  toll?: { accounts: { code: string; name: string }[]; jobs: { job_id: number; order_no: string; delivered: number; waiting: number; pending: boolean }[] };
 };
 type ProductRow = { item_id: string | null; warehouse_id: string | null; bin_id?: string | null; quantity: number | null; coefficient: number | null; norm_cost: number | null;
   serials?: string[];
@@ -434,6 +440,7 @@ export function CostingScreen() {
   const [pools, setPools] = useState<PoolRow[]>([emptyPool()]);
   const [exRows, setExRows] = useState<ExcessRow[]>([]);
   const [exAcc, setExAcc] = useState<string | null>(null);
+  const [tollAcc, setTollAcc] = useState<string | null>(null);
   const [plan, setPlan] = useState<CostingPlan | null>(null);
   const [planErr, setPlanErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -473,6 +480,7 @@ export function CostingScreen() {
         const kept = keep ? cur.filter((x) => known.has(x.key)) : [];
         return [...kept, ...(r.excess?.rows ?? []).filter((x) => Number(x.suggest_amount) > 0 && !kept.some((k) => k.key === exKey(x))).map((x) => ({ key: exKey(x), amount: null, reason: '' }))];
       });
+      setTollAcc((a) => d?.toll_account ?? (r.toll?.accounts.length === 1 ? r.toll.accounts[0].code : a));
       setExAcc((a) => d?.excess_account ?? (r.excess?.accounts.length === 1 ? r.excess.accounts[0].code : keep ? a : null));
       if (d) {
         setMode(d.mode ?? 'simple');
@@ -497,14 +505,16 @@ export function CostingScreen() {
   }, [year, month]);
 
   const exSource = (key: string) => info?.excess?.rows.find((x) => exKey(x) === key);
+  const tollOf = (job: string | null) => (mode === 'job' && job ? info?.toll?.jobs.find((t) => t.job_id === Number(job)) : undefined);
   const body = () => ({
+    toll_account: tollAcc,
     excess_account: exAcc,
     excess: exRows.flatMap((x) => { const s = exSource(x.key); return s && x.amount ? [{ order_id: s.order_id, material_id: s.material_id, account: s.account, job_id: s.job_id, amount: x.amount, reason: x.reason.trim() || null }] : []; }),
     year, month, mode, alloc_method: allocMethod, wip_method: wipMethod, shared_basis: basis,
     wip_closing: pools[0]?.wip_closing ?? 0, wip_quantity: pools[0]?.wip_quantity ?? 0,
     products: mode === 'simple' ? toProducts(pools[0]?.products ?? []) : [],
     pools: byJob
-      ? pools.filter((p) => p.job_id).map((p) => ({ job_id: Number(p.job_id), wip_closing: p.wip_closing ?? 0, wip_quantity: p.wip_quantity ?? 0, output_quantity: p.output_quantity ?? 0, products: toProducts(p.products) }))
+      ? pools.filter((p) => p.job_id).map((p) => ({ job_id: Number(p.job_id), wip_closing: p.wip_closing ?? 0, wip_quantity: p.wip_quantity ?? 0, output_quantity: p.output_quantity ?? 0, products: tollOf(p.job_id) ? [] : toProducts(p.products) }))
       : null,
   });
   function toProducts(rows: ProductRow[]) {
@@ -748,6 +758,7 @@ export function CostingScreen() {
             {pools.map((pool, i) => {
               const pp = planPool(i);
               const semi = steps && i < pools.length - 1;
+              const toll = tollOf(pool.job_id);
               return (
                 <div className="card" key={i}>
                   <div className="card-title">
@@ -776,7 +787,18 @@ export function CostingScreen() {
                       <label className="tb-field">SL bán thành phẩm hoàn thành <MoneyInput value={pool.output_quantity ?? 0} decimals={3} onChange={(v) => setPool(i, { output_quantity: v })} disabled={off} className="w-160" /></label>
                     )}
                   </div>
-                  {semi ? <div className="muted small">Bước trung gian: không nhập kho, giá thành chuyển sang bước {i + 2}.</div> : <>
+                  {toll ? (
+                    <div data-testid="costing-toll">
+                      <div className="muted small">Đơn nhận gia công {toll.order_no}: trong tháng đã giao {fmtMoney(toll.delivered, 3)}, làm xong chưa giao {fmtMoney(toll.waiting, 3)}. Sản phẩm là hàng của khách nên không nhập kho, giá thành ghi Nợ 632 / Có 154.</div>
+                      {!off && wipMethod === 'manual' && pp?.wip_suggested != null && Number(pp.wip_suggested) !== Number(pool.wip_closing ?? 0) && (
+                        <div className="small">Dở dang của phần làm xong chưa giao: {fmtMoney(pp.wip_suggested)} <button className="link-btn" onClick={() => setPool(i, { wip_closing: Number(pp.wip_suggested) })} data-testid="costing-toll-wip">Dùng số này</button> <span className="muted">Còn hàng đang làm trên chuyền thì cộng thêm.</span></div>
+                      )}
+                      {(info?.toll?.accounts.length ?? 0) > 1 && (
+                        <label className="tb-field">Ghi giá vốn vào <select className="inp tb-select" value={tollAcc ?? ''} disabled={off} onChange={(e) => setTollAcc(e.target.value || null)} data-testid="costing-toll-acc">
+                          <option value="">Chọn TK 632</option>{info!.toll!.accounts.map((a) => <option key={a.code} value={a.code}>{a.code} – {a.name}</option>)}</select></label>
+                      )}
+                    </div>
+                  ) : semi ? <div className="muted small">Bước trung gian: không nhập kho, giá thành chuyển sang bước {i + 2}.</div> : <>
                   <table className="plain-table">
                     <thead>
                       <tr>

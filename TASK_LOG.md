@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 17/12/2026 — Nhận gia công cho khách (271)
+- CSDL: `271_toll_orders.sql` — `toll_orders`, `toll_order_lines`, `toll_order_materials`, `toll_docs` (+ `_lines`), `toll_invoices`, `toll_settlements`; `production_orders.toll_order_id`; `company_settings.toll_processing`.
+- `TollRules` (quyết toán, dở dang của phần chưa giao), `TollStore` (số dư vật tư của khách theo ngày, chụp định mức của đơn vị vào lệnh, vật tư khách còn thiếu), `TollEndpoints` (`/toll-orders`), `TollPrint` (biên bản quyết toán, phiếu giao nhận).
+- Lệnh sản xuất của đơn gia công: không nhập kho khi báo hoàn thành, không là nguồn hoạch định, không vào danh sách thành phẩm khi tính giá thành; xếp lịch và Việc cần làm nhắc vật tư khách chưa giao.
+- Tính giá thành: vụ việc của đơn gia công ghi Nợ 632 / Có 154, bắt chọn Theo vụ việc và đủ vụ việc; gợi ý dở dang theo số làm xong chưa giao.
+- Web: TollOrderScreen; nhóm gia công ở màn Tính giá thành; cột đơn gia công ở Lệnh sản xuất; ô bật ở Phân hệ sử dụng; bảng nhập trong hộp Điều chuyển giữa nhà máy không còn tràn ngang. Hướng dẫn một màn mới, ba màn đổi.
+- Kiểm thử: TollTests (7), .NET 1.864 bài; t329, ui/erp-339; hồi quy 31 kịch bản t147–t329 (t319 sửa kỳ vọng: màn mới ẩn mặc định); guides-check 372/372.
+
 ## 17/12/2026 — Nhiều nhà máy (270)
 - CSDL: `270_plants.sql` — `plants`, `item_plants`, `plant_transfers` (+ `_lines`, `_moves`); `plant_id` ở kho, trung tâm, lệnh, kế hoạch, quy trình, phạm vi dữ liệu; `warehouses.is_transit`; trigger `plant_fill` điền nhà máy mặc định khi đơn vị bật; `user_scope_ids` hiểu nhà máy.
 - `PlantStore` (ngữ cảnh, quy trình theo nhà máy, điền lệnh sản xuất, phạm vi phân bổ chi phí, khoá mặt hàng × nhà máy), `PlantEndpoints`, `PlantTransferEndpoints`.

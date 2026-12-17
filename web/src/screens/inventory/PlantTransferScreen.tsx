@@ -144,7 +144,7 @@ function EditDialog({ row, onClose, onDone }: { row: Detail | null; onClose: () 
         <label className="fld"><span>Kho nhận<i className="req">*</i></span><Combo value={f.to ? String(f.to) : null} options={whOpts} disabled={locked} dropdownWidth={320} onChange={(v) => setF({ ...f, to: v ? Number(v) : null })} /></label>
         <label className="fld"><span>Ghi chú</span><input className="inp" value={f.note} maxLength={500} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
       </div>
-      <table className="lines-table" style={{ marginTop: 10 }}>
+      <table className="lines-table tl-table" style={{ marginTop: 10 }}>
         <thead><tr><th>Mặt hàng</th><th style={{ width: 140 }}>Số lượng</th><th style={{ width: 220 }}>Ghi chú</th><th style={{ width: 36 }} /></tr></thead>
         <tbody>{lines.map((l, k) => (
           <tr key={k}><td><Combo value={l.item_id ? String(l.item_id) : null} options={itemOpts} dropdownWidth={420} onChange={(v) => set(k, { item_id: v ? Number(v) : null })} /></td>
@@ -188,7 +188,7 @@ function MoveDialog({ kind, d, onClose, onDone }: { kind: Kind; d: Detail; onClo
         {kind === 'loss' && <label className="fld span2"><span>Ghi Nợ tài khoản<i className="req">*</i></span><Combo value={account} options={accOpts} dropdownWidth={380} onChange={setAccount} /></label>}
         {(kind === 'loss' || kind === 'return') && <label className="fld span3"><span>Lý do<i className="req">*</i></span><input className="inp" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} data-testid="ptm-reason" /></label>}
       </div>
-      <table className="lines-table" style={{ marginTop: 10 }}>
+      <table className="lines-table tl-table" style={{ marginTop: 10 }}>
         <thead><tr><th>Mặt hàng</th><th className="num" style={{ width: 140 }}>{kind === 'ship' ? 'Còn phải xuất' : 'Đang đi đường'}</th><th style={{ width: 150 }}>Số lượng</th></tr></thead>
         <tbody>{rows.map((l, n) => (
           <tr key={l.item_id}><td>{l.item_code} {l.item_name}{l.track_serial && <textarea className="inp" rows={2} placeholder={kind === 'ship' ? 'Serial xuất đi, mỗi dòng một số' : 'Để trống khi nhận hết số đang đi đường'} value={serials[n]} onChange={(e) => setSerials((s) => s.map((x, k) => (k === n ? e.target.value : x)))} />}</td>

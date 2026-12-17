@@ -527,6 +527,7 @@ public sealed class VoucherService(Db db)
         await MaintenanceStore.EnsureVoucherFreeAsync(conn, tx, id);
         await SubcontractEndpoints.EnsureVoucherFreeAsync(conn, tx, id);
         await PlantTransferEndpoints.EnsureVoucherFreeAsync(conn, tx, id);
+        await TollStore.EnsureVoucherFreeAsync(conn, tx, id);
     }
 
     private sealed record PartnerRef(string Name, string? Address);
