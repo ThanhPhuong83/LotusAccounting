@@ -8,11 +8,16 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record GatewayInput(string? Code, string? Name, bool IsActive = true);
-public sealed record MachineLinkInput(int StationId, int GatewayId, string? Protocol, JsonElement Config, decimal UnitsPerCount = 1, bool AutoDowntime = true, int MinStopSeconds = 120, bool IsActive = true);
+public sealed record MachineLinkInput(int StationId, int GatewayId, string? Protocol, JsonElement Config, decimal UnitsPerCount = 1, bool AutoDowntime = true, int MinStopSeconds = 180, bool IsActive = true,
+    int OfflineSeconds = 180);
 public sealed record GatewayMinute(DateTime Minute, decimal Counts, int RunSeconds);
 public sealed record GatewayState(DateTime At, string? State);
-public sealed record GatewayLinkData(int StationId, List<GatewayMinute>? Minutes, List<GatewayState>? States, string? Error);
-public sealed record GatewayDataInput(string? Version, int? Buffered, List<GatewayLinkData>? Links);
+public sealed record GatewaySample(DateTime At, decimal Odometer);
+public sealed record GatewayLinkData(int StationId, List<GatewayMinute>? Minutes, List<GatewayState>? States, string? Error, List<GatewaySample>? Samples = null);
+public sealed record GatewayCert(string? Thumbprint, string? Subject, DateTime? NotAfter);
+public sealed record GatewayDataInput(string? Version, int? Buffered, List<GatewayLinkData>? Links, int? Dropped = null, int? Quarantined = null, GatewayCert? OwnCert = null, List<GatewayCert>? RejectedCerts = null);
+public sealed record MachineSettingsInput(int? RetentionDays);
+public sealed record DowntimeOrderInput(int MaintenanceOrderId);
 
 /// <summary>
 /// Kết nối máy (277): bộ thu số liệu đặt tại xưởng (header X-Gateway-Token, chỉ lưu bản băm) lấy cấu hình các máy nó đọc, gửi số đếm, số giây chạy theo phút và lúc
@@ -46,7 +51,8 @@ public static class MachineEndpoints
                 select l.station_id, s.code, l.protocol, l.config::text, l.units_per_count from machine_links l join shopfloor_stations s on s.id = l.station_id
                 where l.gateway_id = @Id and l.is_active and s.is_active order by s.code
                 """, new { g.Id })).Select(l => new { station_id = l.StationId, station_code = l.Code, protocol = l.Protocol, config = JsonNode.Parse(l.Config), units_per_count = l.Units });
-            return Results.Ok(new { gateway = new { code = g.Code, name = g.Name }, server_time = DateTime.UtcNow, links });
+            var trusted = await conn.ExecuteScalarAsync<string[]>("select trusted_certs from machine_gateways where id = @Id", new { g.Id });
+            return Results.Ok(new { gateway = new { code = g.Code, name = g.Name }, server_time = DateTime.UtcNow, trusted_certs = trusted, links });
         });
 
         gw.MapPost("/data", async (HttpContext ctx, Db db, GatewayDataInput i) =>
@@ -55,8 +61,13 @@ public static class MachineEndpoints
             var g = await AuthAsync(ctx, conn);
             var data = i.Links ?? [];
             if (data.Count > 200 || data.Sum(x => (x.Minutes?.Count ?? 0) + (x.States?.Count ?? 0)) > 20000) throw new ErpException("Gửi tối đa 200 máy, 20.000 dòng một lần.");
-            await conn.ExecuteAsync("update machine_gateways set version = @v, buffered = @b where id = @Id",
-                new { v = i.Version is { Length: > 30 } v0 ? v0[..30] : i.Version, b = i.Buffered, g.Id });
+            static object? Cert(GatewayCert? c) => c?.Thumbprint is { Length: > 0 and <= 64 } t ? new { thumbprint = t.ToUpperInvariant(), subject = c.Subject is { Length: > 300 } s ? s[..300] : c.Subject, not_after = c.NotAfter } : null;
+            await conn.ExecuteAsync("""
+                update machine_gateways set version = @v, buffered = @b, dropped = @Dropped, quarantined = @Quarantined, own_cert = @own::jsonb,
+                    rejected_certs = (select jsonb_agg(x) from jsonb_array_elements(@rej::jsonb) x where not (x->>'thumbprint' = any(trusted_certs))) where id = @Id
+                """, new { v = i.Version is { Length: > 30 } v0 ? v0[..30] : i.Version, b = i.Buffered, i.Dropped, i.Quarantined, own = JsonSerializer.Serialize(Cert(i.OwnCert)),
+                    rej = JsonSerializer.Serialize((i.RejectedCerts ?? []).Take(50).Select(Cert).Where(x => x is not null)), g.Id });
+            await PruneAsync(conn, g.CompanyId);
             var now = DateTime.UtcNow;
             var accepted = new List<int>();
             foreach (var d in data)
@@ -75,17 +86,47 @@ public static class MachineEndpoints
         {
             await using var conn = await db.OpenAsync();
             var c = ctx.CompanyId();
-            var gateways = await conn.QueryAsync("select id, code, name, token_hint, is_active, last_seen, last_ip, version, buffered from machine_gateways where company_id = @c order by code", new { c });
+            var gateways = (await conn.QueryAsync("select id, code, name, token_hint, is_active, last_seen, last_ip, version, buffered, dropped, quarantined, own_cert::text as own_cert, rejected_certs::text as rejected_certs, trusted_certs from machine_gateways where company_id = @c order by code", new { c })).ToList();
+            foreach (var gwr in gateways) { var d = (IDictionary<string, object?>)gwr; d["own_cert"] = gwr.own_cert is string oc ? JsonNode.Parse(oc) : null; d["rejected_certs"] = gwr.rejected_certs is string rc ? JsonNode.Parse(rc) : null; }
+            var settings = await conn.QuerySingleOrDefaultAsync("select machine_retention_days as retention_days, machine_pruned_at as pruned_at from company_settings where company_id = @c", new { c });
             var links = (await conn.QueryAsync("""
                 select l.station_id, s.code as station_code, s.name as station_name, l.gateway_id, gw.code as gateway_code, l.protocol, l.config::text as config, l.units_per_count, l.auto_downtime,
-                       l.min_stop_seconds, l.is_active, l.last_data_at, l.last_state, l.last_state_at, l.last_error, l.last_error_at,
+                       l.min_stop_seconds, l.offline_seconds, l.is_active, l.last_data_at, l.last_state, l.last_state_at, l.last_error, l.last_error_at,
+                       coalesce(l.last_data_at < now() - make_interval(secs => l.offline_seconds), true) as offline,
                        (select coalesce(sum(m.counts), 0) * l.units_per_count from machine_minutes m where m.station_id = l.station_id and m.minute >= @from) as qty_today,
                        (select coalesce(sum(m.run_seconds), 0) from machine_minutes m where m.station_id = l.station_id and m.minute >= @from) as run_seconds_today
                 from machine_links l join shopfloor_stations s on s.id = l.station_id join machine_gateways gw on gw.id = l.gateway_id where l.company_id = @c order by s.code
                 """, new { c, from = ShopfloorStore.Utc(ShopfloorStore.VnNow().Date) })).ToList();
             foreach (var l in links) { var d = (IDictionary<string, object?>)l; d["config"] = JsonNode.Parse((string)l.config); }
-            return Results.Ok(new { gateways, links });
+            return Results.Ok(new { gateways, links, settings });
         }).RequirePerm(Perm.VoucherView);
+
+        g.MapPut("/settings", async (HttpContext ctx, Db db, MachineSettingsInput i) =>
+        {
+            if (i.RetentionDays is < 30 or > 36500) throw new ErpException("Giữ số liệu máy ít nhất 30 ngày, hoặc để trống để giữ hết.");
+            await using var conn = await db.OpenAsync();
+            await conn.ExecuteAsync("""
+                insert into company_settings(company_id, machine_retention_days, updated_by, updated_at) values (@c, @RetentionDays, @u, now())
+                on conflict (company_id) do update set machine_retention_days = excluded.machine_retention_days, updated_by = excluded.updated_by, updated_at = now()
+                """, new { c = ctx.CompanyId(), i.RetentionDays, u = ctx.UserId() });
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "update", "company_settings", ctx.CompanyId(), $"Giữ số liệu máy: {(i.RetentionDays is int d ? $"{d} ngày" : "giữ hết")}");
+            return Results.Ok();
+        }).RequirePerm(Perm.SysAdmin);
+
+        // Tin cậy chứng thư máy chủ OPC UA bộ thu đã báo bị từ chối; bộ thu chuyển sang kho tin cậy ở lần lấy cấu hình sau.
+        g.MapPost("/gateways/{id:int}/trust", async (HttpContext ctx, Db db, int id, GatewayCert i) =>
+        {
+            var t = (i.Thumbprint ?? "").Trim().ToUpperInvariant();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(t, "^[0-9A-F]{40,64}$")) throw new ErpException("Dấu vân tay chứng thư không hợp lệ.");
+            await using var conn = await db.OpenAsync();
+            var subject = await conn.ExecuteScalarAsync<string?>("""
+                update machine_gateways set trusted_certs = array_append(array_remove(trusted_certs, @t), @t),
+                    rejected_certs = (select jsonb_agg(x) from jsonb_array_elements(coalesce(rejected_certs, '[]')) x where x->>'thumbprint' <> @t)
+                where id = @id and company_id = @c returning code
+                """, new { t, id, c = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy bộ thu.", 404);
+            await Audit.WriteAsync(conn, null, ctx.CompanyId(), ctx.UserId(), "trust", "machine_gateways", id, $"Tin cậy chứng thư máy chủ OPC UA {t}");
+            return Results.Ok();
+        }).RequirePerm(Perm.SysAdmin);
 
         g.MapPost("/gateways", async (HttpContext ctx, Db db, GatewayInput i) =>
         {
@@ -135,6 +176,7 @@ public static class MachineEndpoints
             var config = NormalizeConfig(protocol, i.Config);
             if (i.UnitsPerCount <= 0 || decimal.Round(i.UnitsPerCount, 4) != i.UnitsPerCount) throw new ErpException("Số sản phẩm mỗi lần đếm lớn hơn 0, tối đa 4 số lẻ.");
             if (i.MinStopSeconds is < 0 or > 86400) throw new ErpException("Dừng bao lâu thì ghi dừng máy: 0 đến 86.400 giây.");
+            if (i.OfflineSeconds is < 30 or > 86400) throw new ErpException("Không nhận số liệu bao lâu thì báo mất tín hiệu: 30 đến 86.400 giây.");
             await using var conn = await db.OpenAsync();
             await ShopfloorEndpointsGuard(conn, c);
             var st = await conn.QuerySingleOrDefaultAsync<(string? Code, string Kind)>("select code, kind from shopfloor_stations where id = @StationId and company_id = @c", new { i.StationId, c });
@@ -142,12 +184,12 @@ public static class MachineEndpoints
             if (st.Kind != "station") throw new ErpException("Màn hình tổng xưởng không gắn máy.");
             if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from machine_gateways where id = @GatewayId and company_id = @c)", new { i.GatewayId, c })) throw new ErpException("Không tìm thấy bộ thu.", 404);
             await conn.ExecuteAsync("""
-                insert into machine_links(station_id, company_id, gateway_id, protocol, config, units_per_count, auto_downtime, min_stop_seconds, is_active, updated_by)
-                values (@StationId, @c, @GatewayId, @protocol, @config::jsonb, @UnitsPerCount, @AutoDowntime, @MinStopSeconds, @IsActive, @u)
+                insert into machine_links(station_id, company_id, gateway_id, protocol, config, units_per_count, auto_downtime, min_stop_seconds, offline_seconds, is_active, updated_by)
+                values (@StationId, @c, @GatewayId, @protocol, @config::jsonb, @UnitsPerCount, @AutoDowntime, @MinStopSeconds, @OfflineSeconds, @IsActive, @u)
                 on conflict (station_id) do update set gateway_id = excluded.gateway_id, protocol = excluded.protocol, config = excluded.config, units_per_count = excluded.units_per_count,
-                    auto_downtime = excluded.auto_downtime, min_stop_seconds = excluded.min_stop_seconds, is_active = excluded.is_active, updated_by = excluded.updated_by, updated_at = now(),
+                    auto_downtime = excluded.auto_downtime, min_stop_seconds = excluded.min_stop_seconds, offline_seconds = excluded.offline_seconds, is_active = excluded.is_active, updated_by = excluded.updated_by, updated_at = now(),
                     stop_since = case when excluded.is_active and excluded.auto_downtime then machine_links.stop_since end
-                """, new { i.StationId, c, i.GatewayId, protocol, config = config.ToJsonString(), i.UnitsPerCount, i.AutoDowntime, i.MinStopSeconds, i.IsActive, u = ctx.UserId() });
+                """, new { i.StationId, c, i.GatewayId, protocol, config = config.ToJsonString(), i.UnitsPerCount, i.AutoDowntime, i.MinStopSeconds, i.OfflineSeconds, i.IsActive, u = ctx.UserId() });
             await Audit.WriteAsync(conn, null, c, ctx.UserId(), "update", "machine_links", i.StationId, $"Trạm {st.Code}: {protocol} {config.ToJsonString()}");
             return Results.Ok();
         }).RequirePerm(Perm.SysAdmin);
@@ -199,7 +241,23 @@ public static class MachineEndpoints
             return n;
         }
         JsonElement O(JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Object ? v : default;
-        var host = S(cfg, "host") ?? throw new ErpException("Nhập địa chỉ (IP hoặc tên máy) của máy, PLC hoặc máy chủ MQTT.");
+        // Bộ đếm cộng dồn tụt xuống: rollover = quay vòng qua giá trị lớn nhất (cộng phần còn lại), positive = chỉ cộng phần tăng, bỏ qua lần tụt.
+        (string Reset, decimal? Max) Reset(JsonElement o, string resetKey, string maxKey, string def, decimal? defMax)
+        {
+            var r = S(o, resetKey) ?? def;
+            if (r is not ("rollover" or "positive")) throw new ErpException("Bộ đếm tụt xuống: rollover (quay vòng) hoặc positive (chỉ cộng phần tăng).");
+            decimal? max = o.TryGetProperty(maxKey, out var mv) && mv.ValueKind == JsonValueKind.Number ? mv.GetDecimal() : defMax;
+            if (r == "rollover" && (max is null or <= 0 or > uint.MaxValue)) throw new ErpException("Bộ đếm quay vòng: nhập giá trị lớn nhất của bộ đếm (ví dụ 65535, 32767, 999999).");
+            return (r, r == "rollover" ? max : null);
+        }
+        // OPC UA khai bằng địa chỉ điểm cuối opc.tcp://máy:cổng/đường_dẫn; máy, cổng lấy từ đó để hiển thị.
+        Uri? opc = null;
+        if (protocol == "opcua")
+        {
+            var u = S(cfg, "endpoint_url") ?? throw new ErpException("Nhập địa chỉ điểm cuối OPC UA, dạng opc.tcp://192.168.1.10:4840.");
+            if (!Uri.TryCreate(u, UriKind.Absolute, out opc) || opc.Scheme != "opc.tcp" || u.Length > 300) throw new ErpException("Địa chỉ điểm cuối OPC UA dạng opc.tcp://máy:cổng/đường dẫn.");
+        }
+        var host = opc?.Host ?? S(cfg, "host") ?? throw new ErpException("Nhập địa chỉ (IP hoặc tên máy) của máy, PLC hoặc máy chủ MQTT.");
         if (host.Length > 100 || host.Any(char.IsWhiteSpace)) throw new ErpException("Địa chỉ không hợp lệ.");
         var idle = I(cfg, "idle_seconds", 60, 5, 3600, "Không đếm thêm bao lâu thì coi là dừng");
         switch (protocol)
@@ -213,7 +271,8 @@ public static class MachineEndpoints
                 var words = I(counter, "words", 1, 1, 2, "Số thanh ghi của bộ đếm");
                 var order = S(counter, "word_order") ?? "big";
                 if (order is not ("big" or "little")) throw new ErpException("Thứ tự thanh ghi: big hoặc little.");
-                var c = new JsonObject { ["area"] = area, ["address"] = I(counter, "address", -1, 0, 65535, "Địa chỉ bộ đếm"), ["words"] = words, ["word_order"] = order };
+                var (reset, max) = Reset(counter, "reset", "max", "rollover", words == 2 ? uint.MaxValue : ushort.MaxValue);
+                var c = new JsonObject { ["area"] = area, ["address"] = I(counter, "address", -1, 0, 65535, "Địa chỉ bộ đếm"), ["words"] = words, ["word_order"] = order, ["reset"] = reset, ["max"] = max };
                 var run = O(cfg, "run");
                 JsonNode? r = null;
                 if (run.ValueKind == JsonValueKind.Object)
@@ -234,14 +293,45 @@ public static class MachineEndpoints
                 if (env is not null && !System.Text.RegularExpressions.Regex.IsMatch(env, "^[A-Za-z_][A-Za-z0-9_]{0,60}$")) throw new ErpException("Tên biến môi trường chứa mật khẩu chỉ gồm chữ, số, gạch dưới.");
                 if (cfg.TryGetProperty("password", out _)) throw new ErpException("Không lưu mật khẩu MQTT ở ERP: đặt mật khẩu vào biến môi trường trên máy chạy bộ thu, ghi tên biến ở ô Biến môi trường chứa mật khẩu.");
                 var values = cfg.TryGetProperty("run_values", out var rv) && rv.ValueKind == JsonValueKind.Array ? rv.EnumerateArray().Select(x => x.ToString()).Where(x => x.Length > 0).Take(10).ToArray() : ["1", "true", "run", "RUN", "on", "ON"];
+                var (reset, max) = Reset(cfg, "counter_reset", "counter_max", "positive", null);
                 return new JsonObject
                 {
+                    ["counter_reset"] = reset, ["counter_max"] = max,
                     ["host"] = host, ["port"] = I(cfg, "port", 1883, 1, 65535, "Cổng"), ["tls"] = cfg.TryGetProperty("tls", out var tls) && tls.ValueKind == JsonValueKind.True,
                     ["username"] = S(cfg, "username"), ["password_env"] = env, ["counter_topic"] = ct, ["counter_mode"] = mode, ["counter_field"] = S(cfg, "counter_field"),
                     ["run_topic"] = S(cfg, "run_topic"), ["run_field"] = S(cfg, "run_field"), ["run_values"] = new JsonArray([.. values.Select(v => (JsonNode)v)]), ["idle_seconds"] = idle,
                 };
             }
-            default: throw new ErpException("Giao thức: modbus (Modbus TCP) hoặc mqtt.");
+            case "opcua":
+            {
+                // Mặc định như các bộ đọc OPC UA công nghiệp: SignAndEncrypt, Basic256Sha256 (Basic128Rsa15, Basic256 đã bị loại khỏi chuẩn); không tự tin cậy chứng thư máy chủ.
+                var mode = S(cfg, "security_mode") ?? "SignAndEncrypt";
+                if (mode is not ("None" or "Sign" or "SignAndEncrypt")) throw new ErpException("Chế độ bảo mật OPC UA: None, Sign hoặc SignAndEncrypt.");
+                var policy = S(cfg, "security_policy") ?? (mode == "None" ? "None" : "Basic256Sha256");
+                if (cfg.TryGetProperty("auto_accept_server_cert", out _)) throw new ErpException("Không tự tin cậy chứng thư máy chủ OPC UA: bấm Tin cậy ở bộ thu sau khi đối chiếu dấu vân tay chứng thư.");
+                if (policy is not ("None" or "Basic256Sha256" or "Aes128_Sha256_RsaOaep" or "Aes256_Sha256_RsaPss")) throw new ErpException("Chính sách bảo mật OPC UA: None, Basic256Sha256, Aes128_Sha256_RsaOaep hoặc Aes256_Sha256_RsaPss.");
+                if ((mode == "None") != (policy == "None")) throw new ErpException("Chế độ None đi với chính sách None; Sign, SignAndEncrypt cần chính sách có mã hoá.");
+                var cn = S(cfg, "counter_node") ?? throw new ErpException("Nhập mã điểm (NodeId) bộ đếm, dạng ns=2;s=Machine1.Counter.");
+                var rn = S(cfg, "run_node");
+                foreach (var node in new[] { cn, rn }.OfType<string>())
+                    if (node.Length > 300 || !System.Text.RegularExpressions.Regex.IsMatch(node, @"^(ns=\d+;|nsu=[^;]+;)?[isgb]=.+$")) throw new ErpException($"Mã điểm {node} không đúng dạng NodeId (ns=2;s=..., ns=3;i=1001).");
+                var cmode = S(cfg, "counter_mode") ?? "total";
+                if (cmode is not ("total" or "delta")) throw new ErpException("Bộ đếm là số cộng dồn (total) hoặc số tăng thêm (delta).");
+                var env = S(cfg, "password_env");
+                if (env is not null && !System.Text.RegularExpressions.Regex.IsMatch(env, "^[A-Za-z_][A-Za-z0-9_]{0,60}$")) throw new ErpException("Tên biến môi trường chứa mật khẩu chỉ gồm chữ, số, gạch dưới.");
+                if (cfg.TryGetProperty("password", out _)) throw new ErpException("Không lưu mật khẩu OPC UA ở ERP: đặt vào biến môi trường trên máy chạy bộ thu.");
+                var values = cfg.TryGetProperty("run_values", out var rv) && rv.ValueKind == JsonValueKind.Array ? rv.EnumerateArray().Select(x => x.ToString()).Where(x => x.Length > 0).Take(10).ToArray() : ["true", "1"];
+                var (reset, max) = Reset(cfg, "counter_reset", "counter_max", "positive", null);
+                var sampling = cfg.TryGetProperty("sampling_ms", out var sm) && sm.ValueKind == JsonValueKind.Number && sm.GetInt32() == -1 ? -1 : I(cfg, "sampling_ms", -1, 50, 60000, "Chu kỳ lấy mẫu (ms; -1 = bằng chu kỳ gửi)");
+                return new JsonObject
+                {
+                    ["endpoint_url"] = opc!.ToString().TrimEnd('/'), ["host"] = host, ["port"] = opc.Port, ["security_mode"] = mode, ["security_policy"] = policy, ["counter_reset"] = reset, ["counter_max"] = max,
+                    ["username"] = S(cfg, "username"), ["password_env"] = env, ["counter_node"] = cn, ["counter_mode"] = cmode, ["run_node"] = rn,
+                    ["run_values"] = new JsonArray([.. values.Select(v => (JsonNode)v)]), ["sampling_ms"] = sampling,
+                    ["publishing_ms"] = I(cfg, "publishing_ms", 1000, 100, 60000, "Chu kỳ gửi (ms)"), ["idle_seconds"] = idle,
+                };
+            }
+            default: throw new ErpException("Giao thức: modbus (Modbus TCP), mqtt hoặc opcua.");
         }
     }
 
@@ -262,6 +352,8 @@ public static class MachineEndpoints
             """, minutes, tx);
         var states = (d.States ?? []).Where(s => s.State is "run" or "stop" && s.At <= now.AddMinutes(2) && s.At >= now.AddDays(-7)).Select(s => (At: s.At.ToUniversalTime(), State: s.State!)).ToList();
         await conn.ExecuteAsync("insert into machine_states(station_id, at, state) values (@st, @At, @State) on conflict do nothing", states.Select(s => new { st = link.Station, s.At, s.State }).ToList(), tx);
+        await conn.ExecuteAsync("insert into machine_counter_samples(station_id, at, odometer) values (@st, @At, @Odometer) on conflict do nothing",
+            (d.Samples ?? []).Where(x => x.Odometer >= 0 && x.At <= now.AddMinutes(2) && x.At >= now.AddDays(-7)).Select(x => new { st = link.Station, At = x.At.ToUniversalTime(), Odometer = decimal.Round(x.Odometer, 3) }).ToList(), tx);
 
         var open = await conn.QuerySingleOrDefaultAsync<(int Id, string Source, DateTime Start)?>("select id, source, started_at from shopfloor_downtimes where station_id = @Station and ended_at is null", new { link.Station }, tx);
         var (actions, stopSince, lastAt, last) = MachineRules.Apply(new MachineRules.State(link.StopSince, link.LastStateAt, open?.Source == "machine", open?.Source == "station"), states, link.MinStop, now);
@@ -315,12 +407,32 @@ public static class MachineEndpoints
                 new { r.Id, at, r.LastPause }, tx);
     }
 
-    /// <summary>Số máy đếm được (đã nhân số sản phẩm mỗi lần đếm) trong khoảng. Số lưu theo phút: phút bắt đầu thuộc lượt này, trừ khi lượt trước của trạm kết thúc trong phút đó (thì thuộc lượt trước) — hai lượt nối tiếp không chia trùng một phút.</summary>
+    /// <summary>
+    /// Số máy đếm được trong khoảng (đã nhân số sản phẩm mỗi lần đếm): lấy số cộng dồn của bộ thu ở mẫu cuối cùng trước lúc bắt đầu làm mốc, cộng các phần tăng giữa các mẫu
+    /// đến lúc kết thúc (số cộng dồn tụt — bộ thu mất tệp lưu — thì tính từ 0). Sai lệch tối đa một chu kỳ gửi của bộ thu ở mỗi đầu; hai lượt nối tiếp không trùng.
+    /// </summary>
     public static async Task<decimal?> QtySinceAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction? tx, int stationId, DateTime fromUtc, DateTime? toUtc = null)
         => await conn.ExecuteScalarAsync<decimal?>("""
-            select (select coalesce(sum(m.counts), 0) from machine_minutes m where m.station_id = l.station_id and m.minute <= coalesce(@toUtc::timestamptz, now())
-                and m.minute >= date_trunc('minute', @fromUtc) + case when exists(select 1 from shopfloor_runs r where r.station_id = l.station_id and r.status = 'done'
-                    and r.ended_at >= date_trunc('minute', @fromUtc) and r.ended_at <= @fromUtc) then interval '1 minute' else interval '0' end) * l.units_per_count
+            with s as (
+                select at, odometer, lag(odometer) over (order by at) as prev from machine_counter_samples
+                where station_id = @stationId and at <= coalesce(@toUtc::timestamptz, now())
+                  and at >= coalesce((select max(at) from machine_counter_samples where station_id = @stationId and at <= @fromUtc), @fromUtc))
+            select (select coalesce(sum(case when odometer >= prev then odometer - prev else odometer end), 0) from s where prev is not null) * l.units_per_count
             from machine_links l where l.station_id = @stationId and l.is_active
             """, new { stationId, fromUtc, toUtc }, tx);
+
+    /// <summary>Xoá số liệu máy cũ hơn số ngày đơn vị khai giữ (mỗi ngày một lần, khi bộ thu gửi số); không khai thì giữ hết.</summary>
+    private static async Task PruneAsync(NpgsqlConnection conn, int companyId)
+    {
+        var days = await conn.ExecuteScalarAsync<int?>("""
+            update company_settings set machine_pruned_at = now() where company_id = @companyId and machine_retention_days is not null
+              and coalesce(machine_pruned_at, '-infinity') < now() - interval '1 day' returning machine_retention_days
+            """, new { companyId });
+        if (days is not int d) return;
+        await conn.ExecuteAsync("""
+            delete from machine_minutes m using shopfloor_stations s where s.id = m.station_id and s.company_id = @companyId and m.minute < now() - make_interval(days => @d);
+            delete from machine_counter_samples m using shopfloor_stations s where s.id = m.station_id and s.company_id = @companyId and m.at < now() - make_interval(days => @d);
+            delete from machine_states m using shopfloor_stations s where s.id = m.station_id and s.company_id = @companyId and m.at < now() - make_interval(days => @d);
+            """, new { companyId, d }, commandTimeout: 300);
+    }
 }

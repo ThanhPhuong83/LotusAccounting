@@ -66,9 +66,9 @@ public static class StationEndpoints
             await using var conn = await db.OpenAsync();
             var s = await AuthAsync(ctx, conn);
             // Kết nối máy (277): trạng thái, số máy đếm từ lúc bắt đầu lượt làm.
-            var ml = await conn.QuerySingleOrDefaultAsync<(string? State, DateTime? Data, string? Error)?>("select last_state, last_data_at, last_error from machine_links where station_id = @Id and is_active", new { s.Id });
+            var ml = await conn.QuerySingleOrDefaultAsync<(string? State, DateTime? Data, string? Error, int Offline)?>("select last_state, last_data_at, last_error, offline_seconds from machine_links where station_id = @Id and is_active", new { s.Id });
             var runStart = await conn.ExecuteScalarAsync<DateTime?>("select started_at from shopfloor_runs where station_id = @Id and status <> 'done'", new { s.Id });
-            object? machine = ml is { } m ? new { state = m.State, online = m.Data > DateTime.UtcNow.AddMinutes(-3), last_data_at = m.Data, error = m.Error,
+            object? machine = ml is { } m ? new { state = m.State, online = m.Data > DateTime.UtcNow.AddSeconds(-m.Offline), last_data_at = m.Data, error = m.Error,
                 qty_run = runStart is DateTime rs ? await MachineEndpoints.QtySinceAsync(conn, null, s.Id, rs) : null } : null;
             return Results.Ok(new
             {

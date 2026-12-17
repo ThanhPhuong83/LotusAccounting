@@ -30,7 +30,8 @@
 - [x] MES đợt 2: sản lượng công nhân sang HRM, khuôn, chỉ số máy tự động, truy xuất tại máy (275, 276).
 - [ ] MES đợt 2, chưa làm: tổ trưởng xác nhận ngay tại trạm (hiện cần tài khoản ERP); chọn khuôn ở hộp báo cáo công đoạn văn phòng (máy chủ đã nhận `tool_ids`); trạm chọn mặt hàng khi nhiều mặt hàng cùng số lô (hiện báo lỗi kèm danh sách); kéo hơn 1.000 công nhân từ HRM (API HRM chưa phân trang); in nhãn mã khuôn.
 - [x] MES đợt 3: kết nối máy qua bộ thu số liệu, Modbus TCP, MQTT (277).
-- [ ] MES đợt 3, chưa làm: OPC UA (cần mã điểm dữ liệu của máy thật và máy chủ OPC UA để thử; bộ thu đã có chỗ cắm trình đọc mới); thử với máy, PLC thật ở một chuyền; dọn `machine_minutes` cũ (hiện giữ hết, khoảng 525 nghìn dòng / máy / năm); cảnh báo khi bộ thu mất liên lạc vào việc cần làm.
+- [x] Kết nối máy theo thực tế: OPC UA (278), số cộng dồn, chế độ bộ đếm, mất tín hiệu, cách ly, giữ số liệu, lệnh bảo trì từ lần dừng, chỉ tiêu ca (279).
+- [ ] Kết nối máy, chưa làm: thử với máy, PLC thật ở một chuyền (mới thử máy giả Modbus, máy chủ MQTT giả, máy chủ OPC UA asyncua); OPC UA đăng nhập bằng chứng thư người dùng; đổi sang API mới của thư viện OPC UA (bản đang dùng còn cảnh báo hàm cũ); ngưỡng dừng theo từng sản phẩm (các hệ thống tham khảo khai theo sản phẩm; hiện theo máy); giờ nghỉ giữa ca có giờ cụ thể (hiện chia đều).
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)
 - [x] Khung agent + agent 1 Lấy hoá đơn từ hộp thư (252). Còn: thử với Gmail, Microsoft 365 thật (cần tài khoản của người dùng); công cụ lấy hoá đơn từ cổng cơ quan thuế do người dùng bấm chạy.

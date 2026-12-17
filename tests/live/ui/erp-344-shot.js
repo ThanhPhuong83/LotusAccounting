@@ -24,10 +24,16 @@ const E = process.env.WEB || 'http://localhost:5180';
 
     await go('costing/shopfloor');
     say(/đang chạy · đếm hôm nay 180/.test(flat(await id('sf-m-TCAT').innerText())), 'tình hình xưởng: máy cắt đang chạy, đếm hôm nay 180'); await shot('tinh-hinh');
+    say(/Ca C1: đạt 178 \/ chỉ tiêu/.test(flat(await id('sf-target-TCAT').innerText())), 'tình hình xưởng: ca C1 đạt 178 so với chỉ tiêu');
+    await id('sf-tab-down').click(); await p.waitForTimeout(1500);
+    let bd = await body(); say(/Máy/.test(bd) && /BT/.test(bd) || /Ghi bởi/.test(bd), 'dừng máy: cột Ghi bởi (máy / trạm), số lệnh bảo trì'); await shot('dung-may');
     await id('sf-tab-machines').click(); await p.waitForTimeout(2000);
     let b = await body();
     say(/GW1/.test(b) && /Máy tính chuyền 1/.test(b) && /Modbus TCP/.test(b) && /MQTT/.test(b) && /127\.0\.0\.1:15020/.test(b), 'kết nối máy: bộ thu, hai máy Modbus và MQTT');
     say(/Đang chạy/.test(b) && /dừng > 3 giây/.test(b), 'trạng thái máy, ngưỡng tự ghi dừng');
+    await p.locator('.dg-row, tbody tr', { hasText: 'Máy tính chuyền 1' }).first().click(); await p.waitForTimeout(800);
+    say(/Chứng thư của bộ thu: .*dấu vân tay/.test(flat(await id('sf-gw-certs').innerText())), 'bộ thu: chứng thư của bộ thu (dấu vân tay) để máy OPC UA tin cậy'); await shot('chung-thu');
+    say(/OPC UA/.test(await body()) && (await id('sf-ml-keep').inputValue()) === '30', 'máy OPC UA trong danh sách; giữ số liệu máy 30 ngày');
     await p.locator('.dg-row, tbody tr', { hasText: '127.0.0.1:15020' }).first().click(); await p.waitForTimeout(1500);
     say(/180/.test(flat(await id('sf-ml-hours').innerText())), 'số đếm theo giờ hôm nay của máy cắt'); await shot('ket-noi-may');
     await id('sf-ml-new').click(); await p.waitForTimeout(800); await id('sf-ml-save').click(); await p.waitForTimeout(600);
@@ -54,6 +60,7 @@ const E = process.env.WEB || 'http://localhost:5180';
     await v.setViewportSize({ width: 1920, height: 1080 });
     await v.goto(E + '/#/xuong?t=' + encodeURIComponent(tvTok)); await v.reload(); await v.waitForTimeout(2500);
     say(/Máy: đang chạy · đếm hôm nay 180/.test(flat(await v.locator('[data-testid="xg-board"]').innerText())), 'TV: trạng thái máy, số đếm hôm nay');
+    say(/Ca C1: đạt 178 \/ chỉ tiêu/.test(flat(await v.locator('[data-testid="xg-target-TCAT"]').innerText())), 'TV: chỉ tiêu và thực tế theo ca');
     if (dir) await v.screenshot({ path: `${dir}/344-tv.png` });
     say(errs.length === 0, 'không lỗi trang: ' + errs.join(' | '));
   } catch (e) { say(false, String(e).slice(0, 600)); } finally { await browser.close(); }

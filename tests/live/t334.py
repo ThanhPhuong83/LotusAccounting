@@ -146,6 +146,49 @@ class Broker:
             c.close()
 
 
+# ---------------- máy chủ OPC UA thật (thư viện asyncua): ns=2;s=M3.Counter (UInt32 cộng dồn), ns=2;s=M3.Running (Boolean)
+OPC = {"count": 1000, "run": False, "loop": None}
+
+
+def opcua_server():
+    import asyncio
+    from asyncua import Server, ua
+
+    async def main():
+        srv = Server(); await srv.init(); srv.set_endpoint("opc.tcp://127.0.0.1:48400/t334"); srv.set_security_policy([ua.SecurityPolicyType.NoSecurity])
+        idx = await srv.register_namespace("urn:t334"); obj = await srv.nodes.objects.add_object(ua.NodeId("M3", idx), "M3")
+        c = await obj.add_variable(ua.NodeId("M3.Counter", idx), "Counter", ua.Variant(OPC["count"], ua.VariantType.UInt32))
+        r = await obj.add_variable(ua.NodeId("M3.Running", idx), "Running", False)
+        async with srv:
+            while True:
+                await c.write_value(ua.Variant(OPC["count"], ua.VariantType.UInt32)); await r.write_value(OPC["run"]); await asyncio.sleep(0.2)
+    asyncio.run(main())
+
+
+SEC = {"count": 500}
+
+
+def opcua_secure_server():
+    """Máy chủ OPC UA có bảo mật thật: SignAndEncrypt, Basic256Sha256, chứng thư tự ký (bộ thu phải được tin cậy chứng thư này)."""
+    import asyncio
+    from pathlib import Path
+    from asyncua import Server, ua
+    from asyncua.crypto.cert_gen import setup_self_signed_certificate
+    from cryptography.x509.oid import ExtendedKeyUsageOID
+
+    async def main():
+        d = Path(tempfile.mkdtemp(prefix="t334sec-")); cert, key = d / "cert.der", d / "key.pem"
+        await setup_self_signed_certificate(key, cert, "urn:t334:secure", "127.0.0.1", [ExtendedKeyUsageOID.CLIENT_AUTH, ExtendedKeyUsageOID.SERVER_AUTH], {"countryName": "VN", "organizationName": "t334", "commonName": "t334 secure"})
+        srv = Server(); await srv.init(); srv.set_endpoint("opc.tcp://127.0.0.1:48401/sec"); await srv.set_application_uri("urn:t334:secure")
+        srv.set_security_policy([ua.SecurityPolicyType.Basic256Sha256_SignAndEncrypt]); await srv.load_certificate(str(cert)); await srv.load_private_key(str(key))
+        idx = await srv.register_namespace("urn:t334"); o = await srv.nodes.objects.add_object(ua.NodeId("M4", idx), "M4")
+        c = await o.add_variable(ua.NodeId("M4.Counter", idx), "Counter", ua.Variant(SEC["count"], ua.VariantType.UInt32))
+        async with srv:
+            while True:
+                await c.write_value(ua.Variant(SEC["count"], ua.VariantType.UInt32)); await asyncio.sleep(0.2)
+    asyncio.run(main())
+
+
 GW = {"proc": None, "dir": None}
 
 
@@ -181,7 +224,16 @@ if step == "run":
     call("PUT", "/shopfloor/settings", {"enabled": True})
     call("POST", "/shopfloor/workers", {"code": "NV1", "name": "Công nhân Một", "team": "Tổ cắt", "pin": "1234"})
     S = lambda code, kind, wc: call("POST", "/shopfloor/stations", {"code": code, "name": "Trạm " + code, "kind": kind, "work_center_id": wc, "asset_id": None})
-    s_cat, s_may, s_tv = S("TCAT", "station", cat), S("TMAY", "station", may), S("TV", "board", None)
+    def asset(code, name):
+        return {"kind": "fixed", "code": code, "name": name, "category": "May moc", "asset_account": "2112", "dep_account": "2141", "expense_account": "6274", "department": "Xuong", "job_id": None,
+                "original_cost": 120_000_000, "start_date": "2026-01-01", "months": 60, "accumulated_opening": 0, "disposal_date": None, "note": None, "prorate_by_day": False}
+    may01 = call("POST", "/assets", asset("MAY01", "Máy cắt 01"))["id"]
+    wcs = call("GET", f"/work-centers/{cat}")["center"]
+    call("PUT", f"/work-centers/{cat}", {"code": "CAT", "name": "Tổ CAT", "units": 1, "hours_per_shift": 8, "shifts": 1, "efficiency": 100, "work_days": "1111111", "queue_days": 0, "labor_rate": 0, "machine_rate": 0,
+                                       "overhead_rate": 0, "note": None, "is_active": True, "asset_ids": [may01], "exceptions": []})
+    s_cat = call("POST", "/shopfloor/stations", {"code": "TCAT", "name": "Trạm TCAT", "kind": "station", "work_center_id": cat, "asset_id": may01})
+    s_may, s_tv, s_dan, s_bao = S("TMAY", "station", may), S("TV", "board", None), S("TDAN", "station", may), S("TBAO", "station", may)
+    call("PUT", "/shopfloor/shifts", {"shifts": [{"code": "C1", "name": "Cả ngày", "start": "00:00", "end": "23:59", "break_minutes": 0, "work_center_ids": [cat]}]})
     r_vt = call("POST", "/shopfloor/reasons", {"code": "CHOVT", "name": "Chờ vật tư", "planned": False, "maintenance": False})["id"]
 
     # ---- Bộ thu, kết nối máy
@@ -193,17 +245,25 @@ if step == "run":
     MQ = {"host": "127.0.0.1", "port": 18830, "counter_topic": "may/count", "counter_mode": "total", "counter_field": "count", "run_topic": "may/state", "run_values": ["RUN"]}
     L(s_may["id"], "mqtt", MQ | {"password": "bi-mat"}, 400); L(s_may["id"], "mqtt", MQ | {"username": "gw", "password_env": "MQTT PASS"}, 400)
     L(s_cat["id"], "modbus", MB, units_per_count=2); L(s_may["id"], "mqtt", MQ | {"username": "gw", "password_env": "MQTT_PASS"})
+    OU = {"endpoint_url": "opc.tcp://127.0.0.1:48400/t334", "security_mode": "None", "counter_node": "ns=2;s=M3.Counter", "run_node": "ns=2;s=M3.Running", "sampling_ms": 200, "publishing_ms": 500}
+    L(s_dan["id"], "opcua", OU | {"endpoint_url": "http://x"}, 400); L(s_dan["id"], "opcua", OU | {"counter_node": "M3.Counter"}, 400)
+    L(s_dan["id"], "opcua", OU | {"security_mode": "SignAndEncrypt", "security_policy": "None"}, 400); L(s_dan["id"], "opcua", OU | {"auto_accept_server_cert": True}, 400)
+    L(s_dan["id"], "opcua", OU | {"counter_reset": "rollover"}, 400); L(s_dan["id"], "opcua", OU)
+    OS = {"endpoint_url": "opc.tcp://127.0.0.1:48401/sec", "counter_node": "ns=2;s=M4.Counter", "sampling_ms": -1, "publishing_ms": 500}
+    L(s_bao["id"], "opcua", OS)
     lk = {x["station_code"]: x for x in call("GET", "/shopfloor/machines")["links"]}
+    check((lk["TBAO"]["config"]["security_mode"], lk["TBAO"]["config"]["security_policy"], lk["TMAY"]["config"]["counter_reset"], lk["TCAT"]["config"]["counter"]["reset"], lk["TCAT"]["config"]["counter"]["max"]) == ("SignAndEncrypt", "Basic256Sha256", "positive", "rollover", 4294967295),
+          "mặc định: OPC UA SignAndEncrypt Basic256Sha256; bộ đếm Modbus 32 bit quay vòng ở 4.294.967.295, MQTT chỉ cộng phần tăng")
     check(lk["TCAT"]["config"]["counter"]["words"] == 2 and lk["TCAT"]["config"]["run"]["run_value"] == 1 and lk["TMAY"]["config"]["password_env"] == "MQTT_PASS" and "password" not in lk["TMAY"]["config"], "cấu hình chuẩn hoá; MQTT chỉ lưu tên biến môi trường chứa mật khẩu")
     GH = {"X-Gateway-Token": g["token"]}
     call("GET", "/gateway/config", h={}, expect=401); call("GET", "/gateway/config", h={"X-Gateway-Token": "sai"}, expect=401)
-    cfg = call("GET", "/gateway/config", h=GH); check(sorted(x["station_code"] for x in cfg["links"]) == ["TCAT", "TMAY"], "bộ thu lấy cấu hình hai máy")
+    cfg = call("GET", "/gateway/config", h=GH); check(sorted(x["station_code"] for x in cfg["links"]) == ["TBAO", "TCAT", "TDAN", "TMAY"], "bộ thu lấy cấu hình bốn máy")
     r = call("POST", "/gateway/data", {"version": "t", "links": [{"station_id": s_tv["id"], "minutes": [], "states": [], "error": None}]}, h=GH); check(r["ignored"] == [s_tv["id"]], "máy không gắn bộ thu này: bỏ qua")
 
     # ---- Chạy máy giả, bộ thu thật
-    threading.Thread(target=modbus_server, daemon=True).start(); broker = Broker()
+    threading.Thread(target=modbus_server, daemon=True).start(); broker = Broker(); threading.Thread(target=opcua_server, daemon=True).start(); threading.Thread(target=opcua_secure_server, daemon=True).start()
     GW["dir"] = tempfile.mkdtemp(prefix="t334q-")
-    env = dict(os.environ, Gateway__ErpUrl="http://localhost:5190", Gateway__Token=g["token"], Gateway__DataDir=GW["dir"], Gateway__FlushSeconds="2", MQTT_PASS="x")
+    env = dict(os.environ, Gateway__ErpUrl="http://localhost:5190", Gateway__Token=g["token"], Gateway__DataDir=GW["dir"], Gateway__FlushSeconds="2", Gateway__ConfigRefreshSeconds="5", MQTT_PASS="x")
     GW["proc"] = subprocess.Popen(["dotnet", os.path.join(out, "ScarletSails.MachineGateway.dll")], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     tc = {"X-Station-Token": s_cat["token"]}
     call("POST", "/station/login", {"code": "NV1", "pin": "1234"}, h=tc)
@@ -230,8 +290,7 @@ if step == "run":
     check(N(f["machine_hours"]) < N(sql(f"select extract(epoch from (now() - started_at)) / 3600 from shopfloor_runs where run_key = '{key}'")), "giờ máy bỏ thời gian máy dừng")
     # Lượt sau bắt đầu ngay: số đếm theo phút, đầu cuối tính tròn phút nên hai lượt không chia trùng một phút.
     key2 = U(); call("POST", "/station/runs", {"client_id": key2, "operation_id": op10, "at": None}, h=tc)
-    check(N(call("GET", "/station/me", h=tc)["machine"]["qty_run"]) == 0, "lượt sau vừa bắt đầu: chưa có số đếm (phút giáp nhau thuộc lượt trước)")
-    time.sleep(61 - datetime.datetime.now().second)
+    check(N(call("GET", "/station/me", h=tc)["machine"]["qty_run"]) == 0, "lượt sau vừa bắt đầu: chưa có số đếm (số lúc kết thúc lượt trước làm mốc)")
     for _ in range(2): PLC["count"] += 5; time.sleep(0.5)
     q2 = wait(lambda: (lambda v: v if v + q >= 180 else None)(N(call("GET", "/station/me", h=tc)["machine"]["qty_run"])), "lượt sau: máy đếm thêm 20", 90)
     call("POST", f"/station/runs/{key2}/finish", {"client_id": U(), "at": None, "good": q2, "scrap": 0, "rework": 0, "defects": [], "note": None}, h=tc)
@@ -240,8 +299,40 @@ if step == "run":
     # ---- MQTT: bộ đếm cộng dồn, đặt lại về 0
     broker.publish("may/state", "RUN"); broker.publish("may/count", '{"count": 100}'); time.sleep(2.5)
     broker.publish("may/count", '{"count": 130}'); time.sleep(1.5); broker.publish("may/count", '{"count": 5}')
-    wait(lambda: N({x["station_code"]: x for x in call("GET", "/shopfloor/machines")["links"]}["TMAY"]["qty_today"]) == 35, "MQTT: 100 → 130 → đặt lại 5: đếm 35")
+    wait(lambda: N({x["station_code"]: x for x in call("GET", "/shopfloor/machines")["links"]}["TMAY"]["qty_today"]) == 30, "MQTT chỉ cộng phần tăng: 100 → 130 → tụt về 5 (bỏ qua): đếm 30")
+    broker.publish("may/count", '{"count": 12}')
+    wait(lambda: N({x["station_code"]: x for x in call("GET", "/shopfloor/machines")["links"]}["TMAY"]["qty_today"]) == 37, "sau lần tụt lấy 5 làm mốc: 5 → 12 thêm 7")
     lk = {x["station_code"]: x for x in call("GET", "/shopfloor/machines")["links"]}; check(lk["TMAY"]["last_state"] == "run" and lk["TCAT"]["last_error"] is None, "trạng thái máy MQTT, không lỗi")
+    # ---- OPC UA: bộ đếm cộng dồn 1000 → 1050, trạng thái chạy Boolean
+    OPC["run"] = True; time.sleep(3); OPC["count"] = 1030; time.sleep(1.5); OPC["count"] = 1050
+    wait(lambda: N({x["station_code"]: x for x in call("GET", "/shopfloor/machines")["links"]}["TDAN"]["qty_today"]) == 50, "OPC UA: bộ đếm 1000 → 1050: đếm 50", 60)
+    lk = {x["station_code"]: x for x in call("GET", "/shopfloor/machines")["links"]}; check(lk["TDAN"]["last_state"] == "run" and lk["TDAN"]["last_error"] is None and lk["TDAN"]["config"]["port"] == 48400, "OPC UA: máy đang chạy, không lỗi")
+    OPC["run"] = False
+    wait(lambda: {x["station_code"]: x for x in call("GET", "/shopfloor/machines")["links"]}["TDAN"]["last_state"] == "stop", "OPC UA: máy dừng")
+    # ---- OPC UA có bảo mật: chứng thư máy chủ lạ bị từ chối, báo về ERP; bấm Tin cậy thì bộ thu kết nối được
+    gw0 = wait(lambda: (lambda x: x if x["rejected_certs"] else None)(call("GET", "/shopfloor/machines")["gateways"][0]), "chứng thư máy chủ OPC UA lạ: bị từ chối, báo về ERP", 60)
+    check(gw0["own_cert"] and len(gw0["own_cert"]["thumbprint"]) >= 40 and "t334 secure" in gw0["rejected_certs"][0]["subject"], "ERP thấy chứng thư của bộ thu và chứng thư máy chủ chờ tin cậy")
+    check("chứng thư chưa được tin cậy" in ({x["station_code"]: x for x in call("GET", "/shopfloor/machines")["links"]}["TBAO"]["last_error"] or ""), "máy OPC UA bảo mật báo lỗi chứng thư, chưa có số")
+    call("POST", f"/shopfloor/machines/gateways/{g['id']}/trust", {"thumbprint": "xyz"}, expect=400)
+    call("POST", f"/shopfloor/machines/gateways/{g['id']}/trust", {"thumbprint": gw0["rejected_certs"][0]["thumbprint"]})
+    wait(lambda: {x["station_code"]: x for x in call("GET", "/shopfloor/machines")["links"]}["TBAO"]["last_error"] is None, "tin cậy rồi: kết nối được (SignAndEncrypt)", 90)
+    SEC["count"] = 520; time.sleep(2); SEC["count"] = 545
+    wait(lambda: N({x["station_code"]: x for x in call("GET", "/shopfloor/machines")["links"]}["TBAO"]["qty_today"]) == 45, "OPC UA bảo mật: 500 → 545: đếm 45", 60)
+    check(call("GET", "/shopfloor/machines")["gateways"][0]["rejected_certs"] in (None, []), "hết chứng thư chờ tin cậy")
+
+    # ---- Lần dừng máy → lệnh bảo trì; chỉ tiêu ca
+    dt = [x for x in call("GET", f"/shopfloor/downtimes?from={D(0)}&to={D(0)}") if x["source"] == "machine" and x["station_code"] == "TCAT"][0]
+    mo_ = call("POST", "/maintenance/orders", {"asset_id": may01, "plan_id": None, "kind": "routine", "order_date": D(0), "description": "Sửa máy dừng", "planned_date": None, "estimate": None, "expense_account": None,
+                                               "job_id": None, "performer": None, "downtime_start": dt["started_at"], "downtime_end": dt["ended_at"], "costs": []})
+    call("PUT", f"/shopfloor/downtimes/{dt['id']}/maintenance-order", {"maintenance_order_id": mo_["id"]})
+    check([x for x in call("GET", f"/shopfloor/downtimes?from={D(0)}&to={D(0)}") if x["id"] == dt["id"]][0]["maintenance_order_no"], "lần dừng máy gắn lệnh bảo trì của máy")
+    fl0 = {x["code"]: x for x in call("GET", "/shopfloor/floor")["stations"]}["TCAT"]
+    check(fl0["shift_code"] == "C1" and N(fl0["shift_good"]) == 178 and N(fl0["shift_target"]) > 0, "tình hình xưởng: ca C1, đạt 178, có chỉ tiêu theo thời gian chuẩn")
+
+    # ---- Giữ số liệu máy 30 ngày: phút cũ bị xoá ở lần nhận số sau
+    call("PUT", "/shopfloor/machines/settings", {"retention_days": 10}, expect=400); call("PUT", "/shopfloor/machines/settings", {"retention_days": 30})
+    sql(f"insert into machine_minutes(station_id, minute, counts, run_seconds) values ({s_cat['id']}, date_trunc('minute', now()) - interval '40 days', 9, 60)")
+    wait(lambda: sql(f"select count(*) from machine_minutes where station_id = {s_cat['id']} and minute < now() - interval '30 days'") == "0", "xoá số liệu máy quá 30 ngày")
     hrs = call("GET", f"/shopfloor/machines/{s_cat['id']}/hours"); check(sum(N(h["qty"]) for h in hrs) == 180, "số đếm theo giờ trong ngày")
     fl = {x["code"]: x for x in call("GET", "/station/floor", h={"X-Station-Token": s_tv["token"]})["stations"]}
     check(fl["TCAT"]["machine_online"] and N(fl["TCAT"]["machine_qty_today"]) == 180 and fl["TMAY"]["machine_state"] == "run", "màn hình tổng xưởng: trạng thái, số đếm từng máy")
@@ -253,19 +344,23 @@ if step == "run":
     check(N(sql(f"select sum(counts) from machine_minutes where station_id = {s_cat['id']}")) == 90, "gửi lại phút cũ: thay số, không cộng hai lần")
     if len(sys.argv) > 2 and sys.argv[2] == "ui": save(); print(f"UI cid={cid}|{s_cat['token']}|{s_tv['token']}", flush=True); input()
     stop()
+    L(s_may["id"], "mqtt", MQ | {"username": "gw", "password_env": "MQTT_PASS"}, offline_seconds=30)
+    wait(lambda: {x["station_code"]: x for x in call("GET", "/shopfloor/machines")["links"]}["TMAY"]["offline"], "bộ thu dừng: máy báo mất tín hiệu sau 30 giây", 60)
+    check("machine-offline" in [i["key"] for i in call("GET", "/todo")["items"]], "việc cần làm: máy mất tín hiệu")
+    check(sql(f"select count(*) from shopfloor_downtimes where station_id = {s_may['id']}") == "0", "mất tín hiệu không ghi thành dừng máy")
     nt = call("POST", f"/shopfloor/machines/gateways/{g['id']}/token")["token"]; call("GET", "/gateway/config", h=GH, expect=401); call("GET", "/gateway/config", h={"X-Gateway-Token": nt})
     call("DELETE", f"/shopfloor/machines/gateways/{g['id']}", expect=409)
-    call("DELETE", f"/shopfloor/machines/links/{s_may['id']}"); call("DELETE", f"/shopfloor/machines/links/{s_cat['id']}"); call("DELETE", f"/shopfloor/machines/gateways/{g['id']}")
+    call("DELETE", f"/shopfloor/machines/links/{s_bao['id']}"); call("DELETE", f"/shopfloor/machines/links/{s_dan['id']}"); call("DELETE", f"/shopfloor/machines/links/{s_may['id']}"); call("DELETE", f"/shopfloor/machines/links/{s_cat['id']}"); call("DELETE", f"/shopfloor/machines/gateways/{g['id']}")
     shutil.rmtree(GW["dir"], ignore_errors=True)
     print("XONG")
     sys.stdout.flush(); os._exit(0)
 elif step == "clean":
     cid = st.get("cid")
     if cid:
-        print(sql(f"delete from machine_links where company_id = {cid}; delete from machine_gateways where company_id = {cid}; delete from shopfloor_andon where company_id = {cid}; delete from shopfloor_downtimes where company_id = {cid}; "
+        print(sql(f"delete from machine_links where company_id = {cid}; delete from machine_gateways where company_id = {cid}; delete from shopfloor_shifts where company_id = {cid}; delete from shopfloor_andon where company_id = {cid}; delete from shopfloor_downtimes where company_id = {cid}; "
                   f"delete from production_report_workers w using production_operation_reports r, production_orders o where r.id = w.report_id and o.id = r.order_id and o.company_id = {cid}; "
                   f"delete from shopfloor_runs where company_id = {cid}; delete from shopfloor_stations where company_id = {cid}; delete from shopfloor_workers where company_id = {cid}; "
-                  + "".join(f"delete from {t} where company_id = {cid}; " for t in ("period_jobs", "vouchers", "production_orders", "routing_operations", "downtime_reasons", "work_centers", "items", "warehouses", "audit_log"))
+                  + "".join(f"delete from {t} where company_id = {cid}; " for t in ("period_jobs", "vouchers", "production_orders", "routing_operations", "downtime_reasons", "work_centers", "maintenance_orders", "fixed_assets", "items", "warehouses", "audit_log"))
                   + f"delete from companies where id = {cid}"))
     print(sql("select count(*) from companies"))
     if sql("select count(*) from companies where code = 'T334'") == "0" and os.path.exists(SP):

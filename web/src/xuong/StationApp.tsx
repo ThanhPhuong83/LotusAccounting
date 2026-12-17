@@ -15,7 +15,8 @@ type Me = { id: number; code: string; name: string; kind: 'station' | 'board'; c
 type Job = { operation_id: number; order_code: string; priority: number; due_date: string | null; seq: number; operation_name: string; item_code: string; item_name: string; unit: string; planned: number; good: number; scrap: number;
   pending_rework: number; available: number | null; qc_required: boolean; issued: boolean };
 type Floor = { now: string; stations: { id: number; code: string; name: string; work_center_code: string; state: string; workers: Worker[]; order_code: string | null; seq: number | null; operation_name: string | null; item_code: string | null;
-  good_today: number; andon_open: number; down_reason: string | null; down_started: string | null; run_started: string | null; machine_state: string | null; machine_online: boolean | null; machine_qty_today: number | null }[];
+  good_today: number; andon_open: number; down_reason: string | null; down_started: string | null; run_started: string | null; machine_state: string | null; machine_online: boolean | null; machine_qty_today: number | null;
+    shift_code: string | null; shift_target: number | null; shift_good: number | null }[];
   andon: { id: number; kind: string; station_code: string; called_at: string; accepted_at: string | null; wait_minutes: number; note: string | null }[] };
 
 const KIND: Record<string, string> = { material: 'Vật tư', quality: 'Chất lượng', maintenance: 'Bảo trì', leader: 'Tổ trưởng' };
@@ -311,6 +312,7 @@ function Board({ me, onReset }: { me: Me; onReset: () => void }) {
           <div className="xg-muted">{s.name} · {s.work_center_code}</div>
           {s.state === 'down' ? <div>{s.down_reason ?? 'Chưa ghi lý do'} · {s.down_started ? since(s.down_started, now) : ''}</div>
             : s.order_code ? <div>{s.order_code} · {s.item_code} · CĐ {s.seq} {s.operation_name}</div> : <div className="xg-muted">Không có việc đang làm</div>}
+          {s.shift_code && <div className="xg-m-tile" data-testid={`xg-target-${s.code}`}>Ca {s.shift_code}: đạt {n(s.shift_good)}{s.shift_target != null ? ` / chỉ tiêu ${n(s.shift_target)}${s.shift_target > 0 ? ` (${Math.round((Number(s.shift_good) / s.shift_target) * 100)}%)` : ''}` : ''}</div>}
           {s.machine_qty_today != null && <div className="xg-m-tile">Máy: {!s.machine_online ? 'mất tín hiệu' : s.machine_state === 'run' ? 'đang chạy' : 'đang dừng'} · đếm hôm nay {n(s.machine_qty_today)}</div>}
           <div className="xg-row"><span>Đạt hôm nay: <b>{n(s.good_today)}</b></span><span className="grow" /><span className="xg-muted">{s.workers.map((w) => w.name).join(', ')}</span></div>
         </div>))}</div>

@@ -410,6 +410,13 @@ public static class TodoEndpoints
                        (select count(*) from production_report_workers w join production_operation_reports p on p.id = w.report_id join production_orders o on o.id = p.order_id
                           where o.company_id = @companyId and w.send_error is not null)::int
                 """, new { companyId });
+            // Kết nối máy (277): máy mất tín hiệu, bộ thu có dòng bị cách ly hoặc bị bỏ vì hàng đợi đầy, chứng thư OPC UA chờ tin cậy.
+            var mc = await conn.QuerySingleAsync<(int Offline, int Gw)>("""
+                select (select count(*) from machine_links l where l.company_id = @companyId and l.is_active and coalesce(l.last_data_at < now() - make_interval(secs => l.offline_seconds), true))::int,
+                       (select count(*) from machine_gateways g where g.company_id = @companyId and g.is_active and (coalesce(g.quarantined, 0) > 0 or coalesce(g.dropped, 0) > 0 or jsonb_array_length(coalesce(g.rejected_certs, '[]')) > 0))::int
+                """, new { companyId });
+            if (mc.Offline > 0) items.Add(new("machine-offline", "warn", $"{mc.Offline} máy mất tín hiệu", "Bộ thu không gửi số liệu của máy: kiểm tra máy, mạng, bộ thu ở Điều hành xưởng, thẻ Kết nối máy.", mc.Offline, null, "costing/shopfloor"));
+            if (mc.Gw > 0) items.Add(new("gateway-attention", "warn", $"{mc.Gw} bộ thu cần xem", "Có số liệu bị cách ly, bị bỏ vì hàng đợi đầy, hoặc chứng thư máy chủ OPC UA chờ tin cậy.", mc.Gw, null, "costing/shopfloor"));
             if (m.Mold > 0) items.Add(new("mold-life", "warn", $"{m.Mold} khuôn sắp hết hoặc đã quá tuổi thọ", "Chuẩn bị khuôn thay. Xem ở Điều hành xưởng, thẻ Khuôn, chỉ số máy.", m.Mold, null, "costing/shopfloor"));
             if (m.Draft > 0) items.Add(new("output-draft", "info", $"{m.Draft} dòng sản lượng công nhân chưa xác nhận quá 3 ngày", "Tổ trưởng xác nhận ở Sản lượng công nhân để còn chốt tháng.", m.Draft, null, "costing/worker-output"));
             if (m.HrmErr > 0) items.Add(new("output-hrm-error", "warn", $"{m.HrmErr} dòng sản lượng gửi HRM bị lỗi", "Xem lỗi ở Sản lượng công nhân, sửa rồi gửi lại.", m.HrmErr, null, "costing/worker-output"));

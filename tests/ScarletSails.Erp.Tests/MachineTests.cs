@@ -41,11 +41,55 @@ public class MachineTests
     }
 
     [Fact]
-    public void Bo_dem_quay_vong_va_dat_lai()
+    public void Bo_dem_quay_vong_hoac_chi_cong_phan_tang()
     {
-        Assert.Equal(5m, Counter.Delta(10, 15, ushort.MaxValue));
-        Assert.Equal(10m, Counter.Delta(65530, 4, ushort.MaxValue));
-        Assert.Equal(3m, Counter.Delta(500, 3, ushort.MaxValue));
+        Assert.Equal(5m, Counter.Delta(10, 15, "rollover", ushort.MaxValue));
+        Assert.Equal(10m, Counter.Delta(65530, 4, "rollover", ushort.MaxValue));
+        Assert.Equal(10m, Counter.Delta(32760, 2, "rollover", 32767));
+        Assert.Equal(0m, Counter.Delta(500, 3, "positive", 0));
+        Assert.Equal(7m, Counter.Delta(3, 10, "positive", 0));
+    }
+
+    [Fact]
+    public void Chua_nhan_tin_hieu_chay_thi_khong_coi_la_dung()
+    {
+        var g = new MinuteAggregator(60);
+        g.Sample(S(0), 2, null, stateUnknown: true);
+        g.Sample(S(20), 1, true);
+        var (m, states) = g.TakeClosed(S(61));
+        Assert.Equal([new StateOut(S(20), "run")], states);
+        Assert.Equal(3m, m[0].Counts);
+    }
+
+    [Fact]
+    public void So_cong_don_cua_bo_thu_tang_theo_so_dem()
+    {
+        var g = new MinuteAggregator(60) { Odometer = 1000 };
+        g.Sample(S(0), 0, true);
+        g.Sample(S(5), 7, true);
+        g.Sample(S(9), 3, true);
+        Assert.Equal(1010m, g.Odometer);
+    }
+
+    [Fact]
+    public void Hang_doi_day_bo_dong_cu_hoac_moi_va_cach_ly_lo_bi_tu_choi()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gwq-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            DiskQueue.Item M(int k) => new(k, new MinuteOut(T0.AddMinutes(k), k, 60), null);
+            var q = new DiskQueue(dir) { MaxItems = 3, DropOldest = true };
+            q.Add([M(1), M(2)]); q.Add([M(3), M(4)]);
+            Assert.Equal([2, 3, 4], q.Peek(10).Select(x => x.StationId));
+            Assert.Equal(1, q.Dropped);
+            var n = new DiskQueue(Path.Combine(dir, "b")) { MaxItems = 3, DropOldest = false };
+            n.Add([M(1), M(2)]); n.Add([M(3), M(4)]);
+            Assert.Equal([1, 2, 3], n.Peek(10).Select(x => x.StationId));
+            q.Quarantine(2, "400: sai");
+            Assert.Equal([4], q.Peek(10).Select(x => x.StationId));
+            Assert.Equal(2, q.QuarantineCount);
+        }
+        finally { Directory.Delete(dir, true); }
     }
 
     [Fact]

@@ -14,13 +14,22 @@ public sealed record StateOut(
     [property: JsonPropertyName("at")] DateTime At,
     [property: JsonPropertyName("state")] string State);
 
+/// <summary>Số lấy mẫu bộ đếm cộng dồn của bộ thu, kèm lúc lấy (ERP lấy số lúc kết thúc trừ số lúc bắt đầu lượt làm).</summary>
+public sealed record SampleOut(
+    [property: JsonPropertyName("at")] DateTime At,
+    [property: JsonPropertyName("odometer")] decimal Odometer);
+
 public static class Counter
 {
-    /// <summary>Số đếm tăng thêm giữa hai lần đọc bộ đếm cộng dồn. Số nhỏ đi: gần giá trị lớn nhất rồi về gần 0 là quay vòng; còn lại là bộ đếm bị đặt lại về 0.</summary>
-    public static decimal Delta(decimal previous, decimal current, decimal max)
+    /// <summary>
+    /// Số tăng thêm giữa hai lần đọc bộ đếm cộng dồn của máy. Chế độ khai ở ERP:
+    /// <c>rollover</c> — số nhỏ đi là bộ đếm quay vòng qua giá trị lớn nhất <paramref name="max"/> (cộng phần còn lại);
+    /// <c>positive</c> — chỉ cộng phần tăng, số nhỏ đi (đặt lại, mất kết nối về 0) thì bỏ qua và lấy làm mốc mới.
+    /// </summary>
+    public static decimal Delta(decimal previous, decimal current, string mode, decimal max)
     {
         if (current >= previous) return current - previous;
-        return previous > max * 0.9m && current < max * 0.1m ? current + (max - previous + 1) : current;
+        return mode == "rollover" && max > 0 && previous <= max ? current + (max - previous + 1) : 0;
     }
 }
 
@@ -36,20 +45,34 @@ public sealed class MinuteAggregator(int idleSeconds)
     private bool? _running;
     private DateTime? _lastCountAt;
 
+    /// <summary>Số cộng dồn của bộ thu (không đặt lại); lưu ra đĩa để khởi động lại vẫn tiếp tục.</summary>
+    public decimal Odometer { get; set; }
+
     private static DateTime Minute(DateTime t) => new(t.Ticks / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute, DateTimeKind.Utc);
 
     public bool? Running => _running;
 
-    public void Sample(DateTime at, decimal delta, bool? runSignal)
+    /// <param name="stateUnknown">Có tín hiệu chạy nhưng chưa nhận giá trị nào (mới kết nối): cộng số đếm, không coi là chạy hay dừng.</param>
+    public void Sample(DateTime at, decimal delta, bool? runSignal, bool stateUnknown = false)
     {
         at = DateTime.SpecifyKind(at, DateTimeKind.Utc);
         if (_lastAt is DateTime prev && at < prev) return;
+        if (stateUnknown)
+        {
+            Advance(at);
+            var um = Minute(at);
+            var ub = _buckets.GetValueOrDefault(um);
+            _buckets[um] = (ub.Counts + delta, ub.Run);
+            Odometer += delta;
+            return;
+        }
         if (delta > 0) _lastCountAt = at;
         var running = runSignal ?? (_lastCountAt is DateTime c && (at - c).TotalSeconds <= idleSeconds);
         Advance(at);
         var m = Minute(at);
         var b = _buckets.GetValueOrDefault(m);
         _buckets[m] = (b.Counts + delta, b.Run);
+        Odometer += delta;
         if (_running != running)
         {
             // Không có tín hiệu chạy: máy dừng từ lần đếm cuối, không phải lúc phát hiện.
@@ -106,7 +129,8 @@ public sealed class DiskQueue
     public sealed record Item(
         [property: JsonPropertyName("station_id")] int StationId,
         [property: JsonPropertyName("minute")] MinuteOut? Minute,
-        [property: JsonPropertyName("state")] StateOut? State);
+        [property: JsonPropertyName("state")] StateOut? State,
+        [property: JsonPropertyName("sample")] SampleOut? Sample = null);
 
     private readonly string _path;
     private readonly Lock _lock = new();
@@ -118,12 +142,52 @@ public sealed class DiskQueue
         _path = Path.Combine(dir, "queue.jsonl");
     }
 
+    /// <summary>Giới hạn số dòng chờ (0 = không giới hạn) và cách xử lý khi đầy: bỏ dòng cũ nhất hoặc bỏ dòng mới.</summary>
+    public int MaxItems { get; init; }
+    public bool DropOldest { get; init; } = true;
+    public int Dropped { get; private set; }
+
     public void Add(IEnumerable<Item> items)
     {
         var lines = items.Select(i => JsonSerializer.Serialize(i, Json)).ToList();
         if (lines.Count == 0) return;
-        lock (_lock) File.AppendAllLines(_path, lines);
+        lock (_lock)
+        {
+            if (MaxItems > 0)
+            {
+                var have = File.Exists(_path) ? File.ReadLines(_path).Count(l => l.Length > 0) : 0;
+                var over = have + lines.Count - MaxItems;
+                if (over > 0 && !DropOldest) { Dropped += Math.Min(over, lines.Count); lines = lines.Take(Math.Max(0, MaxItems - have)).ToList(); }
+                else if (over > 0)
+                {
+                    var keep = File.ReadLines(_path).Where(l => l.Length > 0).Skip(over).ToList();
+                    Dropped += Math.Min(over, have);
+                    if (over > have) { Dropped += over - have; lines = lines.Skip(over - have).ToList(); }
+                    var tmp = _path + ".tmp";
+                    File.WriteAllLines(tmp, keep);
+                    File.Move(tmp, _path, true);
+                }
+            }
+            if (lines.Count > 0) File.AppendAllLines(_path, lines);
+        }
     }
+
+    /// <summary>Lô ERP từ chối vì dữ liệu sai (không phải mất mạng): chuyển sang tệp cách ly để không chặn các lô sau.</summary>
+    public void Quarantine(int n, string reason)
+    {
+        lock (_lock)
+        {
+            if (!File.Exists(_path)) return;
+            var all = File.ReadLines(_path).Where(l => l.Length > 0).ToList();
+            File.AppendAllLines(Path.Combine(Path.GetDirectoryName(_path)!, "quarantine.jsonl"),
+                all.Take(n).Select(l => JsonSerializer.Serialize(new { at = DateTime.UtcNow, reason, item = JsonDocument.Parse(l).RootElement })));
+            var tmp = _path + ".tmp";
+            File.WriteAllLines(tmp, all.Skip(n));
+            File.Move(tmp, _path, true);
+        }
+    }
+
+    public int QuarantineCount { get { var q = Path.Combine(Path.GetDirectoryName(_path)!, "quarantine.jsonl"); lock (_lock) return File.Exists(q) ? File.ReadLines(q).Count(l => l.Length > 0) : 0; } }
 
     public int Count { get { lock (_lock) return File.Exists(_path) ? File.ReadLines(_path).Count(l => l.Length > 0) : 0; } }
 

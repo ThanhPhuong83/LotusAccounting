@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 17/12/2026 — Kết nối máy theo cách các hệ thống đang dùng: OPC UA, số cộng dồn, cách ly, chỉ tiêu ca (278, 279)
+- Đối chiếu tài liệu của các hệ thống điều hành xưởng, bộ thu công nghiệp đang bán (nguồn trong chat) rồi sửa các chỗ đợt 3 tự quyết.
+- CSDL: `278_machine_opcua.sql` (giao thức opcua); `279_machine_data_practice.sql` — `machine_counter_samples`, `machine_links.offline_seconds`, ngưỡng dừng mặc định 180 giây, chứng thư bộ thu / chờ tin cậy / đã tin cậy, số dòng bị bỏ / cách ly ở `machine_gateways`, `company_settings.machine_retention_days`, `shopfloor_downtimes.maintenance_order_id`.
+- Bộ thu: OPC UA client (thư viện OPC Foundation 1.5.378, subscription, SignAndEncrypt/Basic256Sha256 mặc định, không tự tin cậy chứng thư, báo chứng thư bị từ chối, nhận danh sách tin cậy từ ERP); chế độ bộ đếm quay vòng / chỉ cộng phần tăng; số cộng dồn lưu đĩa, gửi kèm mốc thời gian; hàng đợi có giới hạn, bỏ cũ / bỏ mới, cách ly lô bị từ chối; trạng thái chưa biết không coi là dừng; lấy cấu hình theo giây.
+- ERP: số máy đếm của lượt = số cộng dồn lúc kết thúc − lúc bắt đầu; mất tín hiệu theo thời gian khai (việc cần làm, không ghi dừng máy); tin cậy chứng thư; xoá số liệu máy cũ theo số ngày khai; lập lệnh bảo trì từ lần dừng (gắn lần dừng); chỉ tiêu / thực tế theo ca ở Tình hình xưởng và TV.
+- Kiểm thử: MachineTests (10), .NET 1.889 bài; t334 thêm máy chủ OPC UA thật (asyncua) không bảo mật và SignAndEncrypt với bước tin cậy chứng thư, lệnh bảo trì, chỉ tiêu ca, mất tín hiệu, xoá số liệu cũ; ui/erp-344; hồi quy t332, t333, t207, t330, ui/erp-342, erp-343; guides-check 378/378.
+
 ## 17/12/2026 — Điều hành xưởng đợt 3: kết nối máy (277)
 - CSDL: `277_machine_data.sql` — `machine_gateways` (mã bộ thu băm), `machine_links` (giao thức, cấu hình jsonb, sản phẩm mỗi lần đếm, ngưỡng tự ghi dừng, trạng thái, lỗi), `machine_minutes`, `machine_states`; `shopfloor_downtimes.source`, `shopfloor_runs.machine_qty`.
 - `Domain/MachineRules` (dừng vặt, mở / đóng / ghi bù lần dừng); `MachineEndpoints` (`/gateway/config`, `/gateway/data` xác thực header mã bộ thu; `/shopfloor/machines`: bộ thu, gắn máy, chuẩn hoá cấu hình Modbus / MQTT — mật khẩu MQTT chỉ ghi tên biến môi trường, số đếm theo giờ); trạm: trạng thái máy, số máy đếm của lượt, chọn lý do cho lần dừng máy tự ghi; kết thúc lưu số máy đếm; công nhân kết thúc lần dừng thì máy không mở lại; màn hình xưởng có trạng thái, số đếm từng máy.

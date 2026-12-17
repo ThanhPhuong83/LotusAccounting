@@ -189,9 +189,9 @@ public static class ShopfloorEndpoints
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
                 select d.id, d.started_at, d.ended_at, round(extract(epoch from (coalesce(d.ended_at, now()) - d.started_at)) / 60)::int as minutes, s.code as station_code, w.code as work_center_code, a.code as asset_code, s.asset_id,
-                       d.reason_id, r.name as reason_name, r.planned, r.maintenance, k.name as worker_name, d.note
+                       d.reason_id, r.name as reason_name, r.planned, r.maintenance, k.name as worker_name, d.note, d.source, d.maintenance_order_id, mo.order_no as maintenance_order_no
                 from shopfloor_downtimes d join shopfloor_stations s on s.id = d.station_id left join work_centers w on w.id = s.work_center_id left join fixed_assets a on a.id = s.asset_id
-                left join downtime_reasons r on r.id = d.reason_id left join shopfloor_workers k on k.id = d.worker_id
+                left join downtime_reasons r on r.id = d.reason_id left join shopfloor_workers k on k.id = d.worker_id left join maintenance_orders mo on mo.id = d.maintenance_order_id
                 where d.company_id = @c and d.started_at < @to and coalesce(d.ended_at, now()) > @from order by d.started_at desc limit 5000
                 """, new { c = ctx.CompanyId(), from = ShopfloorStore.Utc(from.Date), to = ShopfloorStore.Utc(to.Date.AddDays(1)) }));
         }).RequirePerm(Perm.VoucherView);
@@ -206,6 +206,20 @@ public static class ShopfloorEndpoints
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "shopfloor_downtimes", id, $"Sửa lý do dừng: {old.Reason} → {i.ReasonId}; ghi chú cũ: {old.Note}");
             return Results.Ok();
         }).RequirePerm(Perm.VoucherEdit);
+
+        // Lần dừng máy → lệnh bảo trì người dùng đã lập ở Bảo trì thiết bị (cùng máy của trạm).
+        g.MapPut("/downtimes/{id:int}/maintenance-order", async (HttpContext ctx, Db db, int id, DowntimeOrderInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var ok = await conn.ExecuteScalarAsync<bool>("""
+                select exists(select 1 from shopfloor_downtimes d join shopfloor_stations s on s.id = d.station_id join maintenance_orders o on o.id = @MaintenanceOrderId and o.company_id = d.company_id and o.asset_id = s.asset_id
+                              where d.id = @id and d.company_id = @companyId)
+                """, new { id, companyId, i.MaintenanceOrderId });
+            if (!ok) throw new ErpException("Lệnh bảo trì phải của máy gắn với trạm có lần dừng này.");
+            await conn.ExecuteAsync("update shopfloor_downtimes set maintenance_order_id = @MaintenanceOrderId where id = @id", new { id, i.MaintenanceOrderId });
+            return Results.Ok();
+        }).RequirePerm(Perm.MaintenanceEdit);
 
         // ---------------- OEE
         g.MapGet("/oee", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? by) =>

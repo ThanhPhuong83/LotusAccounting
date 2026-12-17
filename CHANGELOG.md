@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 17/12/2026 — Kết nối máy: OPC UA và các chỉnh sửa theo thực tế
+- Bộ thu đọc thêm **OPC UA** (mặc định ký và mã hoá). Chứng thư máy chủ lạ không tự chấp nhận: người quản trị đối chiếu dấu vân tay rồi bấm **Tin cậy** ở ERP.
+- Số máy đếm của một lượt làm lấy **số bộ đếm lúc kết thúc trừ lúc bắt đầu**. Bộ đếm tụt xuống xử lý theo cách khai: quay vòng hoặc chỉ cộng phần tăng.
+- **Mất tín hiệu** là trạng thái riêng, không tính là dừng máy, có nhắc ở việc cần làm. Ngưỡng tự ghi dừng máy mặc định 180 giây.
+- Bộ thu giới hạn hàng đợi được, lô bị từ chối được cách ly để không chặn số liệu sau.
+- Khai **số ngày giữ số liệu máy**; để trống thì giữ hết.
+- **Lập lệnh bảo trì từ lần dừng máy** ở thẻ Dừng máy.
+- Tình hình xưởng và TV hiện **chỉ tiêu và số đạt của ca**.
+
 ## 17/12/2026 — Điều hành xưởng, đợt 3: lấy số liệu thẳng từ máy
 - **Bộ thu số liệu** cài trên một máy tính nhỏ ở xưởng: đọc bộ đếm và tín hiệu chạy, dừng của máy qua Modbus TCP hoặc MQTT, gửi về ERP theo phút; mất mạng thì giữ số, có mạng gửi bù.
 - Thẻ **Kết nối máy** ở Điều hành xưởng: khai bộ thu, gắn máy vào trạm, xem trạng thái, số đếm hôm nay, số đếm theo giờ, lỗi đọc máy.

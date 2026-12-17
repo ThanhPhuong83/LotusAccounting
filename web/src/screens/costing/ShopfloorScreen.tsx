@@ -19,10 +19,10 @@ type Center = { id: number; code: string; name: string };
 type Andon = { id: number; kind: string; note: string | null; called_at: string; accepted_at: string | null; done_at: string | null; station_code: string; station_name: string; work_center_code: string | null; worker_name: string | null;
   accepted_by_name: string | null; done_by_name: string | null; wait_minutes: number };
 type Down = { id: number; started_at: string; ended_at: string | null; minutes: number; station_code: string; work_center_code: string | null; asset_code: string | null; asset_id: number | null; reason_id: number | null; reason_name: string | null;
-  planned: boolean | null; maintenance: boolean | null; worker_name: string | null; note: string | null };
+  planned: boolean | null; maintenance: boolean | null; worker_name: string | null; note: string | null; source: string; maintenance_order_id: number | null; maintenance_order_no: string | null };
 type FloorStation = { id: number; code: string; name: string; work_center_code: string | null; asset_code: string | null; last_seen: string | null; workers: { id: number; code: string; name: string }[]; state: 'running' | 'paused' | 'down' | 'idle';
   run_started: string | null; order_code: string | null; seq: number | null; operation_name: string | null; item_code: string | null; item_name: string | null; down_started: string | null; down_reason: string | null; good_today: number; andon_open: number;
-  machine_state: string | null; machine_online: boolean | null; machine_qty_today: number | null };
+  machine_state: string | null; machine_online: boolean | null; machine_qty_today: number | null; shift_code: string | null; shift_target: number | null; shift_good: number | null };
 type Floor = { now: string; stations: FloorStation[]; andon: Andon[] };
 
 export const ANDON_KIND: Record<string, string> = { material: 'Vật tư', quality: 'Chất lượng', maintenance: 'Bảo trì', leader: 'Tổ trưởng' };
@@ -89,6 +89,7 @@ function FloorTab() {
           {s.state === 'down'
             ? <div>{s.down_reason ?? <i>Chưa ghi lý do</i>} · {mins(s.down_started)} phút</div>
             : s.order_code ? <div>{s.order_code} · {s.item_code} · CĐ {s.seq} {s.operation_name}</div> : <div className="muted">Không có việc đang làm</div>}
+          {s.shift_code && <div className="small" data-testid={`sf-target-${s.code}`}>Ca {s.shift_code}: đạt <b>{fmtMoney(s.shift_good, 3)}</b>{s.shift_target != null ? <> / chỉ tiêu <b>{fmtMoney(s.shift_target)}</b>{s.shift_target > 0 ? ` (${Math.round((Number(s.shift_good) / s.shift_target) * 100)}%)` : ''}</> : ' (công đoạn chưa có thời gian chuẩn)'}</div>}
           {s.machine_qty_today != null && <div className="small" data-testid={`sf-m-${s.code}`}>Máy {!s.machine_online ? <b className="sf-alert">mất tín hiệu</b> : s.machine_state === 'run' ? 'đang chạy' : <b className="sf-alert">đang dừng</b>} · đếm hôm nay <b>{fmtMoney(s.machine_qty_today, 3)}</b></div>}
           <div className="small">Đạt hôm nay <b>{fmtMoney(s.good_today, 3)}</b>{s.andon_open > 0 && <b className="sf-alert"> · gọi hỗ trợ {s.andon_open}</b>}</div>
           <div className="muted small">{s.workers.length ? s.workers.map((w) => w.name).join(', ') : 'Chưa ai đăng nhập'}{s.last_seen && mins(s.last_seen) > 5 ? ` · mất liên lạc ${mins(s.last_seen)} phút` : ''}</div>
@@ -139,13 +140,25 @@ function DownTab() {
     { key: 'started_at', title: 'Từ', width: 130, value: (r) => fmtDateTime(r.started_at) }, { key: 'ended_at', title: 'Đến', width: 130, value: (r) => (r.ended_at ? fmtDateTime(r.ended_at) : 'đang dừng') },
     { key: 'minutes', title: 'Phút', width: 70, type: 'number', total: true }, { key: 'station_code', title: 'Trạm', width: 90 }, { key: 'work_center_code', title: 'Trung tâm', width: 90 }, { key: 'asset_code', title: 'Máy', width: 90 },
     { key: 'reason_name', title: 'Lý do', width: 180, value: (r) => r.reason_name ?? '(chưa ghi)' }, { key: 'planned', title: 'Có kế hoạch', width: 90, value: (r) => (r.planned ? '✓' : '') },
-    { key: 'worker_name', title: 'Người báo', width: 140 }, { key: 'note', title: 'Ghi chú', width: 220 },
+    { key: 'worker_name', title: 'Người báo', width: 140 }, { key: 'source', title: 'Ghi bởi', width: 80, value: (r) => (r.source === 'machine' ? 'Máy' : 'Trạm') },
+    { key: 'maintenance_order_no', title: 'Lệnh bảo trì', width: 110 }, { key: 'note', title: 'Ghi chú', width: 220 },
   ], []);
+  async function order() {
+    if (!sel?.asset_id) return;
+    if (!(await confirmDialog(`Lập lệnh bảo trì thường xuyên cho máy ${sel.asset_code} từ lần dừng ${fmtDateTime(sel.started_at)}${sel.reason_name ? ` (${sel.reason_name})` : ''}? Lệnh mở ra ở Bảo trì thiết bị để ghi chi phí và hoàn thành.`))) return;
+    try {
+      const o = await post<{ id: number; order_no?: string }>('/maintenance/orders', { asset_id: sel.asset_id, plan_id: null, kind: 'routine', order_date: isoToday(), description: `Sửa máy dừng ${fmtDateTime(sel.started_at)} ở trạm ${sel.station_code}${sel.reason_name ? `: ${sel.reason_name}` : ''}${sel.note ? `. ${sel.note}` : ''}`.slice(0, 500),
+        planned_date: null, estimate: null, expense_account: null, job_id: null, performer: null, downtime_start: sel.started_at, downtime_end: sel.ended_at, costs: [] });
+      await put(`/shopfloor/downtimes/${sel.id}/maintenance-order`, { maintenance_order_id: o.id });
+      toast('Đã lập lệnh bảo trì.'); setSel(null); void load();
+    } catch (e) { toast(errorText(e), 'error'); }
+  }
   return (
     <>
       <div className="toolbar">
         <button className="btn" disabled={!sel || !can('voucher.edit')} onClick={() => setEditing(sel)} data-testid="sf-down-edit"><Pencil size={14} /> Sửa lý do</button>
-        {moduleOn('assets') && <button className="btn" disabled={!sel?.asset_id} onClick={() => drillTo('assets/maintenance', {})} title="Mở Bảo trì thiết bị để lập lệnh sửa chữa cho máy"><Wrench size={14} /> Lập lệnh bảo trì</button>}
+        {moduleOn('assets') && <button className="btn" disabled={!sel?.asset_id || !!sel.maintenance_order_id || !can('maintenance.edit')} onClick={() => void order()} data-testid="sf-down-order" title="Lập lệnh bảo trì cho máy của trạm từ lần dừng này"><Wrench size={14} /> Lập lệnh bảo trì</button>}
+        {moduleOn('assets') && <button className="btn" disabled={!sel?.maintenance_order_id} onClick={() => drillTo('assets/maintenance', {})}>Mở Bảo trì thiết bị</button>}
         <span className="toolbar-sep" />
         <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label><label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
       </div>
@@ -554,12 +567,15 @@ function TraceTab() {
 }
 
 // ---------------- Kết nối máy (277)
-type Gw = { id: number; code: string; name: string; token_hint: string; is_active: boolean; last_seen: string | null; last_ip: string | null; version: string | null; buffered: number | null };
-type MLink = { station_id: number; station_code: string; station_name: string; gateway_id: number; gateway_code: string; protocol: 'modbus' | 'mqtt'; config: Record<string, unknown>; units_per_count: number;
-  auto_downtime: boolean; min_stop_seconds: number; is_active: boolean; last_data_at: string | null; last_state: string | null; last_state_at: string | null; last_error: string | null; qty_today: number; run_seconds_today: number };
+type Cert = { thumbprint: string; subject: string | null; not_after: string | null };
+type Gw = { id: number; code: string; name: string; token_hint: string; is_active: boolean; last_seen: string | null; last_ip: string | null; version: string | null; buffered: number | null;
+  dropped: number | null; quarantined: number | null; own_cert: Cert | null; rejected_certs: Cert[] | null; trusted_certs: string[] };
+type MLink = { station_id: number; station_code: string; station_name: string; gateway_id: number; gateway_code: string; protocol: 'modbus' | 'mqtt' | 'opcua'; config: Record<string, unknown>; units_per_count: number;
+  auto_downtime: boolean; min_stop_seconds: number; offline_seconds: number; offline: boolean; is_active: boolean; last_data_at: string | null; last_state: string | null; last_state_at: string | null; last_error: string | null; qty_today: number; run_seconds_today: number };
 
 function MachinesTab() {
-  const [d, load] = useLoad<{ gateways: Gw[]; links: MLink[] }>('/shopfloor/machines', undefined, 15000);
+  const [d, load] = useLoad<{ gateways: Gw[]; links: MLink[]; settings: { retention_days: number | null; pruned_at: string | null } | null }>('/shopfloor/machines', undefined, 15000);
+  const [keep, setKeep] = useState<string | null>(null);
   const [selGw, setSelGw] = useState<Gw | null>(null);
   const [selLink, setSelLink] = useState<MLink | null>(null);
   const [editGw, setEditGw] = useState<Gw | 'new' | null>(null);
@@ -572,12 +588,14 @@ function MachinesTab() {
     { key: 'code', title: 'Mã', width: 80 }, { key: 'name', title: 'Bộ thu số liệu', width: 200 }, { key: 'token_hint', title: 'Mã bắt đầu bằng', width: 110 },
     { key: 'last_seen', title: 'Liên lạc lần cuối', width: 140, value: (r) => (r.last_seen ? fmtDateTime(r.last_seen) : 'chưa'), cellClass: (r) => (!r.last_seen || mins(r.last_seen) > 3 ? 'sf-err' : undefined) },
     { key: 'last_ip', title: 'Địa chỉ', width: 110 }, { key: 'version', title: 'Phiên bản', width: 80 }, { key: 'buffered', title: 'Đang chờ gửi', width: 90, type: 'number' },
+    { key: 'dropped', title: 'Bị bỏ (đầy)', width: 80, type: 'number', cellClass: (r) => (r.dropped ? 'sf-err' : undefined) }, { key: 'quarantined', title: 'Cách ly', width: 70, type: 'number', cellClass: (r) => (r.quarantined ? 'sf-err' : undefined) },
+    { key: 'rejected', title: 'Chứng thư chờ tin cậy', width: 130, value: (r) => (r.rejected_certs?.length ?? 0) || '', cellClass: (r) => (r.rejected_certs?.length ? 'sf-err' : undefined) },
     { key: 'is_active', title: 'Đang dùng', width: 80, value: (r) => (r.is_active ? '✓' : '') },
   ], []);
   const lcols = useMemo<Column<MLink>[]>(() => [
-    { key: 'station_code', title: 'Trạm', width: 80 }, { key: 'gateway_code', title: 'Bộ thu', width: 70 }, { key: 'protocol', title: 'Giao thức', width: 90, value: (r) => (r.protocol === 'modbus' ? 'Modbus TCP' : 'MQTT') },
+    { key: 'station_code', title: 'Trạm', width: 80 }, { key: 'gateway_code', title: 'Bộ thu', width: 70 }, { key: 'protocol', title: 'Giao thức', width: 90, value: (r) => (r.protocol === 'modbus' ? 'Modbus TCP' : r.protocol === 'opcua' ? 'OPC UA' : 'MQTT') },
     { key: 'host', title: 'Địa chỉ máy', width: 140, value: (r) => `${String(r.config.host)}:${String(r.config.port)}` },
-    { key: 'state', title: 'Trạng thái', width: 110, value: (r) => (!r.last_data_at || mins(r.last_data_at) > 3 ? 'Mất tín hiệu' : r.last_state === 'run' ? 'Đang chạy' : 'Đang dừng'), cellClass: (r) => (!r.last_data_at || mins(r.last_data_at) > 3 || r.last_state !== 'run' ? 'sf-err' : undefined) },
+    { key: 'state', title: 'Trạng thái', width: 110, value: (r) => (r.offline ? 'Mất tín hiệu' : r.last_state === 'run' ? 'Đang chạy' : 'Đang dừng'), cellClass: (r) => (r.offline || r.last_state !== 'run' ? 'sf-err' : undefined) },
     { key: 'last_data_at', title: 'Số liệu lần cuối', width: 130, value: (r) => (r.last_data_at ? fmtDateTime(r.last_data_at) : '') },
     { key: 'qty_today', title: 'Đếm hôm nay', width: 100, type: 'number', decimals: 3 }, { key: 'run', title: 'Chạy hôm nay', width: 100, value: (r) => `${Math.round(r.run_seconds_today / 60)} phút` },
     { key: 'units_per_count', title: 'Sp / lần đếm', width: 90, type: 'number', decimals: 4 }, { key: 'auto', title: 'Tự ghi dừng', width: 110, value: (r) => (r.auto_downtime ? `dừng > ${r.min_stop_seconds} giây` : 'không') },
@@ -586,6 +604,13 @@ function MachinesTab() {
   async function reissue() {
     if (!selGw || !(await confirmDialog(`Cấp mã mới cho bộ thu ${selGw.code}? Bộ thu đang chạy phải đổi mã mới.`))) return;
     try { const r = await post<{ token: string }>(`/shopfloor/machines/gateways/${selGw.id}/token`); setToken({ code: selGw.code, token: r.token }); void load(); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  async function trust(c: Cert) {
+    if (!selGw || !(await confirmDialog(<>Tin cậy chứng thư máy chủ OPC UA <b>{c.subject}</b>?<br />Dấu vân tay: <code>{c.thumbprint}</code><br />Đối chiếu với dấu vân tay người quản trị máy cung cấp trước khi đồng ý.</>))) return;
+    try { await post(`/shopfloor/machines/gateways/${selGw.id}/trust`, { thumbprint: c.thumbprint }); toast('Đã tin cậy. Bộ thu áp dụng ở lần lấy cấu hình sau (tối đa 5 phút).'); void load(); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  async function saveKeep() {
+    try { await put('/shopfloor/machines/settings', { retention_days: keep ? Number(keep) : null }); toast('Đã lưu.'); setKeep(null); void load(); } catch (e) { toast(errorText(e), 'error'); }
   }
   async function removeGw() {
     if (!selGw || !(await confirmDialog(`Xoá bộ thu ${selGw.code}?`, { danger: true }))) return;
@@ -605,6 +630,13 @@ function MachinesTab() {
         <button className="btn" disabled={!admin || !selGw} onClick={() => void removeGw()}><Trash2 size={14} /> Xoá</button>
       </div>
       <div className="muted small pad">Bộ thu là chương trình chạy trên một máy tính nhỏ đặt ở xưởng, nối mạng với máy, PLC hoặc máy chủ MQTT, đọc bộ đếm và tín hiệu chạy rồi gửi về ERP theo phút. Mất mạng thì bộ thu giữ số, có mạng gửi bù. Bộ phận tin học cài theo tài liệu đi kèm chương trình.</div>
+      {selGw && (() => { const g = d?.gateways.find((x) => x.id === selGw.id) ?? selGw; return (
+        <div className="pad small" data-testid="sf-gw-certs">
+          <div>Chứng thư của bộ thu: {g.own_cert ? <><b>{g.own_cert.subject}</b> · dấu vân tay <code>{g.own_cert.thumbprint}</code> (đưa người quản trị máy OPC UA để máy tin cậy)</> : 'chưa có (bộ thu chưa kết nối OPC UA)'}</div>
+          {(g.rejected_certs ?? []).map((c) => <div key={c.thumbprint}>Chứng thư máy chủ chờ tin cậy: <b>{c.subject}</b> · <code>{c.thumbprint}</code> {admin && <button className="btn btn-sm" onClick={() => void trust(c)} data-testid="sf-gw-trust">Tin cậy</button>}</div>)}
+          {(g.quarantined ?? 0) > 0 && <div className="sf-alert">{g.quarantined} dòng bị ERP từ chối nằm trong tệp quarantine.jsonl của bộ thu: báo bộ phận tin học xem.</div>}
+          {(g.dropped ?? 0) > 0 && <div className="sf-alert">{g.dropped} dòng bị bỏ vì hàng đợi của bộ thu đầy (mất mạng quá lâu).</div>}
+        </div>); })()}
       <div style={{ height: 180 }}><DataGrid rows={d?.gateways ?? []} columns={gcols} rowKey={(r) => r.id} loading={!d} selectedKey={selGw?.id ?? null} onSelect={(r) => setSelGw(r ?? null)} onOpen={(r) => admin && setEditGw(r)}
         storageKey="costing/shopfloor/gateways" exportName="Bo thu so lieu" emptyText="Chưa có bộ thu" /></div>
       <div className="toolbar">
@@ -612,7 +644,10 @@ function MachinesTab() {
         <button className="btn btn-primary" disabled={!admin || !d?.gateways.length} onClick={() => setEditLink('new')} data-testid="sf-ml-new"><Plus size={14} /> Gắn máy</button>
         <button className="btn" disabled={!admin || !selLink} onClick={() => selLink && setEditLink(selLink)}><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!admin || !selLink} onClick={() => void removeLink()}><Trash2 size={14} /> Bỏ kết nối</button>
-        <span className="grow" /><button className="btn btn-sm" onClick={() => void load()}><RefreshCw size={13} /> Tải lại</button>
+        <span className="grow" />
+        <label className="tb-field">Giữ số liệu máy <input className="inp" style={{ width: 70 }} inputMode="numeric" placeholder="giữ hết" disabled={!admin} value={keep ?? String(d?.settings?.retention_days ?? '')} onChange={(e) => setKeep(e.target.value.replace(/\D/g, ''))} data-testid="sf-ml-keep" /> ngày</label>
+        {keep != null && <button className="btn btn-sm" onClick={() => void saveKeep()}>Lưu</button>}
+        <button className="btn btn-sm" onClick={() => void load()}><RefreshCw size={13} /> Tải lại</button>
       </div>
       <div style={{ height: 200 }}><DataGrid rows={d?.links ?? []} columns={lcols} rowKey={(r) => r.station_id} loading={!d} selectedKey={selLink?.station_id ?? null} onSelect={(r) => setSelLink(r ?? null)} onOpen={(r) => admin && setEditLink(r)}
         storageKey="costing/shopfloor/machine-links" exportName="Ket noi may" emptyText="Chưa gắn máy nào" /></div>
@@ -655,22 +690,30 @@ function LinkDialog({ row, gateways, taken, onClose, onDone }: { row: MLink | nu
     station_id: row?.station_id ?? null as number | null, gateway_id: row?.gateway_id ?? gateways[0]?.id ?? null, protocol: row?.protocol ?? 'modbus' as MLink['protocol'],
     host: String(c.host ?? ''), port: String(c.port ?? ''), idle: String(c.idle_seconds ?? 60), units: String(row?.units_per_count ?? 1), auto: row?.auto_downtime ?? true, min_stop: String(row?.min_stop_seconds ?? 120), active: row?.is_active ?? true,
     unit_id: String(c.unit_id ?? 1), poll: String(c.poll_ms ?? 1000), c_area: c.counter?.area ?? 'holding', c_addr: String(c.counter?.address ?? 0), c_words: String(c.counter?.words ?? 1), c_order: c.counter?.word_order ?? 'big',
+    c_reset: c.counter?.reset ?? c.counter_reset ?? (row?.protocol && row.protocol !== 'modbus' ? 'positive' : 'rollover'), c_max: String(c.counter?.max ?? c.counter_max ?? ''), offline: String(row?.offline_seconds ?? 180),
     has_run: row ? !!c.run : true, r_area: c.run?.area ?? 'coil', r_addr: String(c.run?.address ?? 0), r_bit: String(c.run?.bit ?? 0), r_value: String(c.run?.run_value ?? 1),
     counter_topic: c.counter_topic ?? '', counter_mode: c.counter_mode ?? 'total', counter_field: c.counter_field ?? '', run_topic: c.run_topic ?? '', run_field: c.run_field ?? '',
-    run_values: (c.run_values as string[] | undefined)?.join(', ') ?? 'RUN, 1, on', username: c.username ?? '', password_env: c.password_env ?? '', tls: !!c.tls,
+    run_values: (c.run_values as string[] | undefined)?.join(', ') ?? (row?.protocol === 'opcua' ? 'true, 1' : 'RUN, 1, on'), username: c.username ?? '', password_env: c.password_env ?? '', tls: !!c.tls,
+    endpoint_url: c.endpoint_url ?? '', security_mode: c.security_mode ?? 'SignAndEncrypt', security_policy: c.security_policy ?? 'Basic256Sha256',
+    counter_node: c.counter_node ?? '', run_node: c.run_node ?? '', sampling: String(c.sampling_ms ?? -1), publishing: String(c.publishing_ms ?? 1000),
   });
   const [err, setErr] = useState('');
   const n = (s: string) => (s.trim() === '' ? null : Number(s));
   const fld = (label: string, k: keyof typeof f, extra?: { w?: string; ph?: string; testid?: string }) => (
     <label className={'fld' + (extra?.w ? ' ' + extra.w : '')}><span>{label}</span><input className="inp" value={String(f[k])} placeholder={extra?.ph} onChange={(e) => setF({ ...f, [k]: e.target.value })} data-testid={extra?.testid} /></label>);
   async function save() {
-    const config = f.protocol === 'modbus'
-      ? { host: f.host, port: n(f.port), unit_id: n(f.unit_id), poll_ms: n(f.poll), idle_seconds: n(f.idle), counter: { area: f.c_area, address: n(f.c_addr), words: n(f.c_words), word_order: f.c_order },
+    const config = f.protocol === 'opcua'
+      ? { endpoint_url: f.endpoint_url, security_mode: f.security_mode, security_policy: f.security_mode === 'None' ? 'None' : f.security_policy, counter_reset: f.c_reset, counter_max: n(f.c_max),
+        username: f.username || null, password_env: f.password_env || null, counter_node: f.counter_node, counter_mode: f.counter_mode, run_node: f.run_node || null,
+        run_values: f.run_values.split(',').map((x) => x.trim()).filter(Boolean), sampling_ms: n(f.sampling), publishing_ms: n(f.publishing), idle_seconds: n(f.idle) }
+      : f.protocol === 'modbus'
+      ? { host: f.host, port: n(f.port), unit_id: n(f.unit_id), poll_ms: n(f.poll), idle_seconds: n(f.idle), counter: { area: f.c_area, address: n(f.c_addr), words: n(f.c_words), word_order: f.c_order, reset: f.c_reset, max: n(f.c_max) },
         run: f.has_run ? { area: f.r_area, address: n(f.r_addr), bit: n(f.r_bit), run_value: n(f.r_value) } : null }
       : { host: f.host, port: n(f.port), tls: f.tls, username: f.username || null, password_env: f.password_env || null, counter_topic: f.counter_topic, counter_mode: f.counter_mode, counter_field: f.counter_field || null,
+        counter_reset: f.c_reset, counter_max: n(f.c_max),
         run_topic: f.run_topic || null, run_field: f.run_field || null, run_values: f.run_values.split(',').map((x) => x.trim()).filter(Boolean), idle_seconds: n(f.idle) };
     try {
-      await put('/shopfloor/machines/links', { station_id: f.station_id ?? 0, gateway_id: f.gateway_id ?? 0, protocol: f.protocol, config, units_per_count: Number(f.units.replace(',', '.')), auto_downtime: f.auto, min_stop_seconds: n(f.min_stop) ?? 0, is_active: f.active });
+      await put('/shopfloor/machines/links', { station_id: f.station_id ?? 0, gateway_id: f.gateway_id ?? 0, protocol: f.protocol, config, units_per_count: Number(f.units.replace(',', '.')), auto_downtime: f.auto, min_stop_seconds: n(f.min_stop) ?? 0, offline_seconds: n(f.offline) ?? 180, is_active: f.active });
       toast('Đã lưu kết nối máy. Bộ thu lấy cấu hình mới trong vài phút.'); onDone();
     } catch (e) { setErr(errorText(e)); }
   }
@@ -681,11 +724,23 @@ function LinkDialog({ row, gateways, taken, onClose, onDone }: { row: MLink | nu
       <div className="form-grid">
         <label className="fld"><span>Trạm<i className="req">*</i></span><Combo value={f.station_id ? String(f.station_id) : null} options={stationOpts} disabled={!!row} onChange={(v) => setF({ ...f, station_id: v ? Number(v) : null })} id="sf-ml-station" /></label>
         <label className="fld"><span>Bộ thu<i className="req">*</i></span><select className="inp" value={f.gateway_id ?? ''} onChange={(e) => setF({ ...f, gateway_id: Number(e.target.value) })}>{gateways.map((g) => <option key={g.id} value={g.id}>{g.code} {g.name}</option>)}</select></label>
-        <label className="fld"><span>Giao thức</span><select className="inp" value={f.protocol} onChange={(e) => setF({ ...f, protocol: e.target.value as MLink['protocol'] })} data-testid="sf-ml-protocol"><option value="modbus">Modbus TCP (PLC, bộ đếm)</option><option value="mqtt">MQTT</option></select></label>
-        {fld(f.protocol === 'modbus' ? 'Địa chỉ IP của máy, PLC*' : 'Máy chủ MQTT*', 'host', { w: 'span2', testid: 'sf-ml-host' })}
-        {fld('Cổng', 'port', { ph: f.protocol === 'modbus' ? '502' : '1883' })}
+        <label className="fld"><span>Giao thức</span><select className="inp" value={f.protocol} onChange={(e) => setF({ ...f, protocol: e.target.value as MLink['protocol'] })} data-testid="sf-ml-protocol"><option value="modbus">Modbus TCP (PLC, bộ đếm)</option><option value="opcua">OPC UA</option><option value="mqtt">MQTT</option></select></label>
+        {f.protocol === 'opcua' ? fld('Địa chỉ điểm cuối*', 'endpoint_url', { w: 'span3', ph: 'opc.tcp://192.168.1.10:4840', testid: 'sf-ml-endpoint' }) : <>
+          {fld(f.protocol === 'modbus' ? 'Địa chỉ IP của máy, PLC*' : 'Máy chủ MQTT*', 'host', { w: 'span2', testid: 'sf-ml-host' })}
+          {fld('Cổng', 'port', { ph: f.protocol === 'modbus' ? '502' : '1883' })}</>}
       </div>
-      {f.protocol === 'modbus' ? (<>
+      {f.protocol === 'opcua' ? (
+        <div className="form-grid">
+          <label className="fld"><span>Chế độ bảo mật</span><select className="inp" value={f.security_mode} onChange={(e) => setF({ ...f, security_mode: e.target.value, security_policy: e.target.value === 'None' ? 'None' : f.security_policy === 'None' ? 'Basic256Sha256' : f.security_policy })} data-testid="sf-ml-secmode">
+            <option value="None">None (không ký, không mã hoá)</option><option value="Sign">Sign</option><option value="SignAndEncrypt">SignAndEncrypt</option></select></label>
+          <label className="fld"><span>Chính sách bảo mật</span><select className="inp" value={f.security_policy} disabled={f.security_mode === 'None'} onChange={(e) => setF({ ...f, security_policy: e.target.value })}>
+            {f.security_mode === 'None' ? <option value="None">None</option> : ['Basic256Sha256', 'Aes128_Sha256_RsaOaep', 'Aes256_Sha256_RsaPss'].map((x) => <option key={x}>{x}</option>)}</select></label>
+          {fld('Mã điểm bộ đếm (NodeId)*', 'counter_node', { w: 'span2', ph: 'ns=2;s=Machine1.Counter', testid: 'sf-ml-cnode' })}
+          <label className="fld"><span>Bộ đếm là</span><select className="inp" value={f.counter_mode} onChange={(e) => setF({ ...f, counter_mode: e.target.value })}><option value="total">Số cộng dồn</option><option value="delta">Số tăng thêm</option></select></label>
+          {fld('Mã điểm trạng thái chạy', 'run_node', { w: 'span2', ph: 'ns=2;s=Machine1.Running' })}{fld('Giá trị nghĩa là đang chạy', 'run_values')}
+          {fld('Chu kỳ lấy mẫu (ms, -1 = bằng chu kỳ gửi)', 'sampling')}{fld('Chu kỳ gửi của máy chủ (ms)', 'publishing')}
+          {fld('Tên đăng nhập', 'username')}{fld('Biến môi trường chứa mật khẩu', 'password_env', { ph: 'OPCUA_PASS' })}
+        </div>) : f.protocol === 'modbus' ? (<>
         <div className="form-grid">
           {fld('Unit ID', 'unit_id')}{fld('Đọc mỗi (ms)', 'poll')}
           <label className="fld"><span>Bộ đếm ở thanh ghi</span><select className="inp" value={f.c_area} onChange={(e) => setF({ ...f, c_area: e.target.value })}><option value="holding">Holding (mã hàm 03)</option><option value="input">Input (mã hàm 04)</option></select></label>
@@ -710,12 +765,16 @@ function LinkDialog({ row, gateways, taken, onClose, onDone }: { row: MLink | nu
           <label className="fld-check"><input type="checkbox" checked={f.tls} onChange={(e) => setF({ ...f, tls: e.target.checked })} /> Dùng TLS</label>
         </div>)}
       <div className="form-grid">
+        {f.counter_mode !== 'delta' || f.protocol === 'modbus' ? <label className="fld"><span>Bộ đếm tụt xuống</span><select className="inp" value={f.c_reset} onChange={(e) => setF({ ...f, c_reset: e.target.value })} data-testid="sf-ml-reset">
+          <option value="rollover">Quay vòng qua giá trị lớn nhất</option><option value="positive">Chỉ cộng phần tăng (bỏ qua lần tụt)</option></select></label> : null}
+        {f.c_reset === 'rollover' && (f.counter_mode !== 'delta' || f.protocol === 'modbus') && fld('Giá trị lớn nhất của bộ đếm', 'c_max', { ph: f.protocol === 'modbus' ? (f.c_words === '2' ? '4294967295' : '65535') : 'bắt buộc' })}
         {fld('Sản phẩm mỗi lần đếm', 'units', { testid: 'sf-ml-units' })}{fld('Không đếm thêm bao lâu thì coi là dừng (giây)', 'idle')}
         <label className="fld-check"><input type="checkbox" checked={f.auto} onChange={(e) => setF({ ...f, auto: e.target.checked })} /> Tự ghi dừng máy</label>
         {f.auto && fld('khi dừng quá (giây)', 'min_stop')}
+        {fld('Không có số liệu quá (giây) thì báo mất tín hiệu', 'offline')}
         <label className="fld-check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Đang dùng</label>
       </div>
-      <p className="muted small">Địa chỉ thanh ghi, chủ đề MQTT lấy từ tài liệu của máy hoặc người lập trình PLC. Mật khẩu MQTT không lưu ở ERP: đặt vào biến môi trường trên máy chạy bộ thu. Dừng ngắn hơn ngưỡng là dừng vặt, tính vào hiệu suất, không thành lần dừng máy.</p>
+      <p className="muted small">Địa chỉ thanh ghi, mã điểm OPC UA, chủ đề MQTT lấy từ tài liệu của máy hoặc người lập trình PLC. OPC UA có bảo mật: chứng thư máy chủ chưa tin cậy nằm trong thư mục pki/rejected của bộ thu, người quản trị chuyển sang pki/trusted; chứng thư của bộ thu ở pki/own cần được máy chủ tin cậy. Bộ đếm reset về 0 khi đổi ca hoặc mất kết nối thì chọn Chỉ cộng phần tăng; không cho người vận hành reset bộ đếm khi dùng Quay vòng. Mất tín hiệu là trạng thái riêng, không tính là dừng máy. Mật khẩu không lưu ở ERP: đặt vào biến môi trường trên máy chạy bộ thu. Dừng ngắn hơn ngưỡng là dừng vặt, tính vào hiệu suất, không thành lần dừng máy.</p>
     </Dialog>
   );
 }

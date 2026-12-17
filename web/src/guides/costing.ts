@@ -386,12 +386,13 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 7. Mất mạng vẫn bấm được: màn hiện số thao tác chờ gửi, có mạng lại tự gửi bù, không ghi trùng.
 
 # Các thẻ ở văn phòng
-- Tình hình xưởng: mỗi trạm một ô màu (đang chạy, tạm dừng, máy dừng, chờ việc), lệnh đang làm, đạt hôm nay, người có mặt. Tự làm tươi 15 giây.
+- Tình hình xưởng: mỗi trạm một ô màu (đang chạy, tạm dừng, máy dừng, chờ việc), lệnh đang làm, đạt hôm nay, người có mặt. Trung tâm có ca: dòng Ca … đạt / chỉ tiêu. Tự làm tươi 15 giây.
 - Gọi hỗ trợ: chọn lời gọi, bấm Nhận rồi Đã xử lý xong. Lời gọi chờ quá 10 phút hiện ở việc cần làm.
-- Dừng máy: bấm Sửa lý do để sửa, bắt buộc ghi lý do sửa. Bấm Lập lệnh bảo trì để mở [[assets/maintenance]].
+- Dừng máy: bấm Sửa lý do để sửa, bắt buộc ghi lý do sửa. Cột Ghi bởi cho biết trạm bấm hay máy tự ghi. Chọn lần dừng của trạm có máy, bấm Lập lệnh bảo trì: phần mềm lập lệnh bảo trì thường xuyên cho máy, ghi sẵn thời gian dừng, gắn với lần dừng; ghi chi phí và hoàn thành ở [[assets/maintenance]].
 - Công nhân: bấm Nhập Excel (cột Mã nhân viên, Họ tên, Tổ, PIN) hoặc kéo từ phần mềm nhân sự ở [[costing/worker-output]], thẻ Kết nối HRM.
 - Khuôn, chỉ số máy: bấm Khai khuôn, chọn tài sản hoặc công cụ, nhập Sản phẩm mỗi lần dập, Tuổi thọ. Số lần dập = số làm / sản phẩm mỗi lần dập. Phần dưới khai chỉ số máy tự lấy từ xưởng: chọn máy hoặc khuôn, Đơn vị đo (trùng đơn vị ở kế hoạch bảo trì theo chỉ số), Lấy từ giờ chạy, số sản phẩm hoặc số lần dập, Ngày mốc, Chỉ số mốc.
-- Kết nối máy (quản trị): bấm Thêm bộ thu, ghi lại mã bộ thu (chỉ hiện một lần) để bộ phận tin học cài chương trình thu số liệu ở xưởng. Bấm Gắn máy: chọn trạm, bộ thu, giao thức Modbus TCP hoặc MQTT, địa chỉ máy, địa chỉ bộ đếm và tín hiệu chạy (lấy từ tài liệu máy hoặc người lập trình PLC), Sản phẩm mỗi lần đếm, Tự ghi dừng máy khi dừng quá bao nhiêu giây. Bảng dưới nêu trạng thái từng máy, số đếm hôm nay, lỗi bộ thu báo; chọn máy để xem số đếm theo giờ.
+- Kết nối máy (quản trị): bấm Thêm bộ thu, ghi lại mã bộ thu (chỉ hiện một lần) để bộ phận tin học cài chương trình thu số liệu ở xưởng. Bấm Gắn máy: chọn trạm, bộ thu, giao thức Modbus TCP, OPC UA hoặc MQTT, địa chỉ máy, địa chỉ bộ đếm và tín hiệu chạy (lấy từ tài liệu máy hoặc người lập trình PLC), Bộ đếm tụt xuống (Quay vòng qua giá trị lớn nhất, hoặc Chỉ cộng phần tăng khi máy reset bộ đếm), Sản phẩm mỗi lần đếm, Tự ghi dừng máy khi dừng quá bao nhiêu giây (mặc định 180), Báo mất tín hiệu sau bao nhiêu giây không có số liệu. Bảng dưới nêu trạng thái từng máy, số đếm hôm nay, lỗi bộ thu báo; chọn máy để xem số đếm theo giờ.
+- OPC UA mặc định SignAndEncrypt, Basic256Sha256. Chọn bộ thu để thấy dấu vân tay chứng thư của bộ thu (đưa người quản trị máy để máy tin cậy) và chứng thư máy chủ chờ tin cậy: đối chiếu dấu vân tay rồi bấm Tin cậy. Ô Giữ số liệu máy: số ngày giữ số đếm theo phút; để trống thì giữ hết.
 - Truy xuất tại máy: chọn Lô thành phẩm hoặc Lô vật tư, nhập số lô, bấm Truy xuất: ra trạm, máy, khuôn, người làm, lô vật tư đã nạp.
 
 # Cách tính
@@ -399,7 +400,9 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Giờ công = cộng giờ của từng người có mặt trong lúc máy chạy; giờ của từng người ghi riêng.
 - Ngày báo cáo là ngày kết thúc theo giờ Việt Nam.
 - Số làm, số lỗi của từng người chia theo giờ có mặt; xem, sửa, xác nhận ở [[costing/worker-output]].
-- Số máy đếm = số lần đếm × Sản phẩm mỗi lần đếm, cộng theo phút. Bộ thu gửi lại phút cũ thì thay số, không cộng hai lần. Số máy đếm của lượt làm lưu lại để đối chiếu với số công nhân báo.
+- Số máy đếm của lượt làm = số cộng dồn của bộ thu lúc kết thúc trừ số lúc bắt đầu, nhân Sản phẩm mỗi lần đếm; sai lệch tối đa một chu kỳ gửi của bộ thu ở mỗi đầu. Số lưu lại để đối chiếu với số công nhân báo. Số đếm theo phút dùng cho báo cáo theo giờ; bộ thu gửi lại phút cũ thì thay số, không cộng hai lần.
+- Chỉ tiêu ca = thời gian có kế hoạch đã trôi trong ca (đã trừ phần nghỉ giữa ca chia đều theo độ dài ca và lần dừng có kế hoạch) chia thời gian chuẩn một sản phẩm của công đoạn đang làm. Đạt = số đạt của các lượt kết thúc trong ca.
+- Mất tín hiệu (không có số liệu quá thời gian khai) là trạng thái riêng, không ghi thành dừng máy; hiện ở việc cần làm.
 - Dừng ngắn hơn ngưỡng là dừng vặt: không thành lần dừng máy, làm giảm hiệu suất ở [[costing/oee]].
 - Chỉ số máy tự động = chỉ số mốc + cộng dồn giờ máy, số làm hoặc số lần dập của báo cáo công đoạn sau ngày mốc; xoá báo cáo thì chỉ số tự tính lại.
 

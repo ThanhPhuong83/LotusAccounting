@@ -5,9 +5,12 @@ Chương trình chạy trên một máy tính nhỏ đặt ở xưởng (máy t�
 Hỗ trợ:
 
 - **Modbus TCP**: đọc bộ đếm ở thanh ghi holding hoặc input (16 hoặc 32 bit), tín hiệu chạy ở coil, discrete input hoặc một bit của thanh ghi.
+- **OPC UA**: theo dõi (subscription) điểm bộ đếm và điểm trạng thái chạy; chế độ bảo mật mặc định SignAndEncrypt, Basic256Sha256; đăng nhập ẩn danh hoặc tên, mật khẩu.
 - **MQTT 3.1.1**: nhận số đếm (cộng dồn hoặc tăng thêm) và trạng thái chạy qua chủ đề (topic), số có thể nằm trong một trường JSON. Có thể dùng TLS và đăng nhập.
 
 Máy không có tín hiệu chạy thì bộ thu coi máy đang chạy khi bộ đếm còn tăng.
+
+Bộ đếm cộng dồn của máy tụt xuống được xử lý theo cách khai ở ERP: **quay vòng** (cộng phần còn lại tới giá trị lớn nhất đã khai — không cho người vận hành reset bộ đếm), hoặc **chỉ cộng phần tăng** (bỏ qua lần tụt, ví dụ máy reset về 0 khi đổi ca hay mất điện).
 
 ## Chuẩn bị
 
@@ -32,7 +35,9 @@ dotnet publish tools/ScarletSails.MachineGateway -c Release -r linux-arm64 --sel
 | `Gateway__Token` | Mã bộ thu do ERP cấp | |
 | `Gateway__DataDir` | Thư mục hàng đợi trên đĩa | `data` |
 | `Gateway__FlushSeconds` | Bao nhiêu giây gửi một lần | `15` |
-| `Gateway__ConfigRefreshMinutes` | Bao nhiêu phút lấy lại cấu hình máy từ ERP | `5` |
+| `Gateway__ConfigRefreshSeconds` | Bao nhiêu giây lấy lại cấu hình máy, chứng thư đã tin cậy từ ERP | `300` |
+| `Gateway__MaxQueueItems` | Số dòng tối đa của hàng đợi trên đĩa; `0` = không giới hạn | `0` |
+| `Gateway__QueueFullPolicy` | Hàng đợi đầy: `drop_oldest` (bỏ dòng cũ nhất) hoặc `drop_newest` (bỏ dòng mới) | `drop_oldest` |
 | Tên biến ghi ở ô *Biến môi trường chứa mật khẩu* | Mật khẩu MQTT | |
 
 **Windows** (chạy thành dịch vụ, khởi động cùng máy):
@@ -63,6 +68,11 @@ WantedBy=multi-user.target
 
 Tệp `/etc/erp-gateway.env` chứa `Gateway__ErpUrl=...` và `Gateway__Token=...`. Chỉ cho root đọc tệp này (`chmod 600`). Sau đó chạy `systemctl enable --now erp-gateway`.
 
+## Chứng thư OPC UA
+
+- Lần đầu chạy, bộ thu tự tạo chứng thư của mình ở `data/pki/own`. Dấu vân tay hiện ở ERP (Kết nối máy, chọn bộ thu); đưa người quản trị máy để máy chủ OPC UA tin cậy chứng thư này.
+- Chứng thư máy chủ OPC UA chưa tin cậy được đưa vào `data/pki/rejected` và báo về ERP. Đối chiếu dấu vân tay với người quản trị máy rồi bấm **Tin cậy** ở ERP. Bộ thu chuyển chứng thư sang `data/pki/trusted` ở lần lấy cấu hình sau. Bộ thu không tự chấp nhận chứng thư lạ.
+
 ## Kiểm tra
 
 - ERP, **Kết nối máy**: bộ thu có *Liên lạc lần cuối* trong vài phút gần đây; từng máy có *Số liệu lần cuối*, *Trạng thái*, *Đếm hôm nay*. Cột *Lỗi bộ thu báo* nêu lỗi đọc máy (sai địa chỉ, máy tắt, không kết nối được).
@@ -74,4 +84,6 @@ Tệp `/etc/erp-gateway.env` chứa `Gateway__ErpUrl=...` và `Gateway__Token=..
 - Mỗi máy, mỗi phút một dòng: số lần đếm tăng thêm, số giây máy chạy. Phút đang chạy dở cũng gửi để màn hình xưởng thấy gần ngay; khi phút hết thì gửi số đủ thay vào.
 - Lúc máy chuyển chạy / dừng gửi kèm thời điểm. ERP dùng thời điểm này để tự ghi dừng máy khi dừng quá ngưỡng đã khai.
 - Bộ đếm quay vòng (16 bit sau 65.535) hoặc bị đặt lại về 0 vẫn tính đúng phần tăng thêm.
-- Hàng đợi `data/queue.jsonl` giữ các phút đã hết và lần chuyển trạng thái cho đến khi ERP nhận. Gửi lại một phút đã có thì ERP thay số, không cộng hai lần.
+- Mỗi lần gửi kèm **số cộng dồn** của bộ thu và mốc thời gian. ERP lấy số tại lúc kết thúc trừ số tại lúc bắt đầu lượt làm, nên sai lệch tối đa một chu kỳ gửi ở mỗi đầu. Số cộng dồn lưu ở `data/odometer.json`, khởi động lại vẫn tiếp tục.
+- Hàng đợi `data/queue.jsonl` giữ phút đã hết, lần chuyển trạng thái, số cộng dồn cho đến khi ERP nhận. Gửi lại một phút đã có thì ERP thay số, không cộng hai lần. Mất mạng, ERP lỗi tạm thời thì giữ lại gửi sau. Lô bị ERP từ chối vì dữ liệu sai được chuyển sang `data/quarantine.jsonl` để không chặn các lô sau; ERP báo số dòng cách ly.
+- Đặt `MaxQueueItems` thì khi đầy bỏ dòng theo `QueueFullPolicy`; số dòng bị bỏ báo về ERP.

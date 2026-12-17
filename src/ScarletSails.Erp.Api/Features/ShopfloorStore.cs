@@ -50,13 +50,14 @@ public static class ShopfloorStore
     {
         var today = VnNow().Date;
         var stations = (await conn.QueryAsync("""
-            select s.id, s.code, s.name, w.code as work_center_code, a.code as asset_code, s.last_seen,
+            select s.id, s.code, s.name, w.code as work_center_code, a.code as asset_code, s.last_seen, s.work_center_id,
+                   coalesce(p.run_hours, (select lp.run_hours from shopfloor_runs lr join production_order_operations lp on lp.id = lr.operation_id where lr.station_id = s.id and lr.status = 'done' order by lr.ended_at desc limit 1)) as std_hours,
                    (select json_agg(json_build_object('id', k.id, 'code', k.code, 'name', k.name) order by l.login_at) from shopfloor_logins l join shopfloor_workers k on k.id = l.worker_id where l.station_id = s.id and l.logout_at is null)::text as workers,
                    r.status as run_status, r.started_at as run_started, o.code as order_code, p.seq, p.name as operation_name, i.code as item_code, i.name as item_name,
                    d.started_at as down_started, dr.name as down_reason,
                    (select coalesce(sum(x.good_qty), 0) from shopfloor_runs x where x.station_id = s.id and x.status = 'done' and x.ended_at >= @from) as good_today,
                    (select count(*) from shopfloor_andon n where n.station_id = s.id and n.done_at is null)::int as andon_open,
-                   ml.last_state as machine_state, ml.last_data_at > now() - interval '3 minutes' as machine_online,
+                   ml.last_state as machine_state, ml.last_data_at > now() - make_interval(secs => ml.offline_seconds) as machine_online,
                    case when ml.station_id is not null then (select coalesce(sum(mm.counts), 0) from machine_minutes mm where mm.station_id = s.id and mm.minute >= @from) * ml.units_per_count end as machine_qty_today
             from shopfloor_stations s left join work_centers w on w.id = s.work_center_id left join fixed_assets a on a.id = s.asset_id
             left join shopfloor_runs r on r.station_id = s.id and r.status <> 'done' left join production_order_operations p on p.id = r.operation_id left join production_orders o on o.id = p.order_id
@@ -65,9 +66,31 @@ public static class ShopfloorStore
             left join machine_links ml on ml.station_id = s.id and ml.is_active
             where s.company_id = @companyId and s.kind = 'station' and s.is_active order by w.code, s.code
             """, new { companyId, from = Utc(today) })).ToList();
+        // Chỉ tiêu ca (như bảng sản xuất của các hệ thống điều hành xưởng): thời gian có kế hoạch đã trôi trong ca — trừ phần nghỉ giữa ca (chia đều theo độ dài ca) và lần dừng
+        // có kế hoạch — chia thời gian chuẩn một sản phẩm của công đoạn đang làm (hoặc vừa làm); thực tế = số đạt các lượt kết thúc trong ca.
+        var nowVn = VnNow();
+        var shifts = (await conn.QueryAsync<(int Wc, string Code, TimeSpan Start, TimeSpan End, int Break)>("""
+            select c.work_center_id, sh.code, sh.start_time::interval, sh.end_time::interval, sh.break_minutes from shopfloor_shifts sh join shopfloor_shift_centers c on c.shift_id = sh.id where sh.company_id = @companyId
+            """, new { companyId })).ToLookup(x => x.Wc);
         foreach (var s in stations)
         {
             var row = (IDictionary<string, object?>)s;
+            row["shift_code"] = null; row["shift_target"] = null; row["shift_good"] = null;
+            if (row["work_center_id"] is int wc && Oee.Windows(nowVn.Date.AddDays(-1), nowVn.Date, shifts[wc].Select(x => (x.Code, x.Start, x.End, x.Break)), _ => true)
+                    .FirstOrDefault(w => w.Shift.Window.Start <= nowVn && nowVn < w.Shift.Window.End) is { Code: not null } cur)
+            {
+                var win = cur.Shift.Window;
+                var len = (win.End - win.Start).TotalMinutes;
+                var elapsed = (nowVn - win.Start).TotalMinutes;
+                var planned = (await conn.QueryAsync<(DateTime Start, DateTime? End)>("""
+                    select d.started_at, d.ended_at from shopfloor_downtimes d join downtime_reasons r on r.id = d.reason_id where d.station_id = @id and r.planned and d.started_at < @to and coalesce(d.ended_at, now()) > @from
+                    """, new { id = (int)row["id"]!, from = Utc(win.Start), to = Utc(nowVn) })).Sum(d => new Span(Vn(d.Start), d.End is DateTime e ? Vn(e) : nowVn).Overlap(new Span(win.Start, nowVn)));
+                var minutes = Math.Max(0, elapsed * (1 - cur.Shift.BreakMinutes / len) - planned);
+                row["shift_code"] = cur.Code;
+                row["shift_target"] = row["std_hours"] is decimal std && std > 0 ? Math.Floor((decimal)minutes / 60 / std) : null;
+                row["shift_good"] = await conn.ExecuteScalarAsync<decimal>("select coalesce(sum(good_qty), 0) from shopfloor_runs where station_id = @id and status = 'done' and ended_at >= @from and ended_at <= now()",
+                    new { id = (int)row["id"]!, from = Utc(win.Start) });
+            }
             row["workers"] = row["workers"] is string j ? System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(j) : System.Text.Json.JsonDocument.Parse("[]").RootElement;
             row["state"] = row["down_started"] is not null ? "down" : row["run_status"] as string is "running" ? "running" : row["run_status"] as string is "paused" ? "paused" : "idle";
         }

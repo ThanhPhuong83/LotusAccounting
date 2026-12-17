@@ -69,7 +69,7 @@ Làm thử ở một chuyền trước, chạy song song với cách báo hiện
 3. **Tự điền số làm được** từ bộ đếm; công nhân chỉ xác nhận, ghi số hỏng và lý do. Máy dừng thì tự ghi dừng, công nhân chọn lý do.
 4. **Làm thử ở một chuyền** có máy kết nối được. Cần biết trước loại máy, có PLC hay bộ đếm không, ai giữ quyền truy cập máy.
 
-**Đã làm (277), khác đề xuất:** bộ thu đọc Modbus TCP và MQTT; OPC UA chưa làm vì cần mã điểm dữ liệu của máy thật và máy chủ OPC UA để thử (bộ thu có sẵn chỗ cắm trình đọc mới). Bộ thu gửi cả phút đang chạy dở mỗi 15 giây để màn hình xưởng thấy gần ngay; phút hết thì gửi số đủ thay vào. Dừng ngắn hơn ngưỡng khai cho từng máy là dừng vặt, không thành lần dừng máy. Số máy đếm của một lượt làm tính theo phút: phút bắt đầu thuộc lượt đó, trừ khi lượt trước kết thúc trong phút ấy. Đã thử bằng máy giả, chưa thử máy thật.
+**Đã làm (277–279):** bộ thu đọc Modbus TCP, OPC UA (ký và mã hoá mặc định, tin cậy chứng thư do người quản trị duyệt) và MQTT. Số máy đếm của một lượt làm = số bộ đếm cộng dồn lúc kết thúc trừ lúc bắt đầu; bộ đếm tụt xuống xử lý theo cách khai (quay vòng hoặc chỉ cộng phần tăng). Dừng ngắn hơn ngưỡng (mặc định 180 giây) là dừng vặt, tính vào hiệu suất. Mất tín hiệu là trạng thái riêng, không tính là dừng máy. Lập lệnh bảo trì từ lần dừng do người dùng bấm. Bảng xưởng có chỉ tiêu ca theo thời gian có kế hoạch và thời gian chuẩn. Đã thử bằng máy giả và máy chủ OPC UA chạy thật, chưa thử máy, PLC thật.
 
 ## Cần quyết
 

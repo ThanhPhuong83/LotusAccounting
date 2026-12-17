@@ -123,7 +123,7 @@ public sealed class ModbusLink : ILinkDriver
                         : ((await _mb.ReadRegistersAsync(area == "input", addr, 1, ct))[0] >> ((int?)r["bit"] ?? 0) & 1) == 1;
                     run = on == (((int?)r["run_value"] ?? 1) == 1);
                 }
-                var delta = _last is decimal p ? Counter.Delta(p, value, max) : 0;
+                var delta = _last is decimal p ? Counter.Delta(p, value, (string?)c["reset"] ?? "rollover", (decimal?)c["max"] ?? max) : 0;
                 _last = value;
                 lock (Aggregator) Aggregator.Sample(DateTime.UtcNow, delta, run);
                 LastError = null;
@@ -179,7 +179,7 @@ public sealed class MqttLink : ILinkDriver
             if (topic == (string?)_cfg["counter_topic"] && decimal.TryParse(Field(payload, (string?)_cfg["counter_field"]), NumberStyles.Number, CultureInfo.InvariantCulture, out var v) && v >= 0)
             {
                 if ((string?)_cfg["counter_mode"] == "delta") _pending += v;
-                else { if (_lastTotal is decimal p) _pending += Counter.Delta(p, v, decimal.MaxValue); _lastTotal = v; }
+                else { if (_lastTotal is decimal p) _pending += Counter.Delta(p, v, (string?)_cfg["counter_reset"] ?? "positive", (decimal?)_cfg["counter_max"] ?? 0); _lastTotal = v; }
             }
             if (topic == (string?)_cfg["run_topic"] && Field(payload, (string?)_cfg["run_field"]) is string s)
                 _run = (_cfg["run_values"] as JsonArray)?.Any(x => string.Equals(x?.ToString(), s, StringComparison.OrdinalIgnoreCase)) ?? s == "1";
@@ -207,7 +207,8 @@ public sealed class MqttLink : ILinkDriver
                 }
                 lock (Aggregator)
                 {
-                    Aggregator.Sample(DateTime.UtcNow, _pending, (string?)_cfg["run_topic"] is null ? null : _run ?? false);
+                    var hasRun = (string?)_cfg["run_topic"] is not null;
+                    Aggregator.Sample(DateTime.UtcNow, _pending, hasRun ? _run : null, hasRun && _run is null);
                     _pending = 0;
                 }
                 LastError = null;
