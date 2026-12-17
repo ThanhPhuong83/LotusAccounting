@@ -17,7 +17,8 @@
 - [x] Đợt 2: giữ ổn định kế hoạch, nhắc điều chỉnh đơn mua, lệnh, truy nhu cầu (268).
 - [x] Đợt 3: xếp lịch theo giờ máy còn trống, bảng lịch kéo thả (269).
 - [ ] Chưa làm: xếp theo giờ, ca.
-- [ ] Sau đó: nhiều nhà máy, chất lượng, phụ tùng và khuôn, nhận gia công.
+- [ ] Chờ duyệt: [nhiều nhà máy, nhận gia công (hai tuỳ chọn), chất lượng trong sản xuất, chi phí vượt mức](docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md).
+- [ ] Sau đó: MES, kèm phụ tùng và khuôn.
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)
 - [x] Khung agent + agent 1 Lấy hoá đơn từ hộp thư (252). Còn: thử với Gmail, Microsoft 365 thật (cần tài khoản của người dùng); công cụ lấy hoá đơn từ cổng cơ quan thuế do người dùng bấm chạy.

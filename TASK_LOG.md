@@ -1,5 +1,8 @@
 # TASK LOG
 
+## 17/12/2026 — Đề xuất phần còn lại của lõi sản xuất
+- `docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md`: bốn đợt, chờ duyệt. Chưa sửa mã.
+
 ## 17/12/2026 — Đóng gói cập nhật máy chủ
 - `deploy/build.ps1` thêm `restore-drill.sh` vào gói (install.sh cần tệp này, thiếu thì dừng). Máy chủ có cả PostgreSQL 16 và 17: kịch bản cập nhật gọi thẳng công cụ bản 17.
 
