@@ -120,6 +120,8 @@ Lưu ý:
 - t356 (đo tại trạm theo số sản phẩm, sau thay dao 300 — đơn vị T356; số máy đếm ghi thẳng `machine_counter_samples`; `run ui` mở lượt mới, máy đếm 60, in `UI cid=<cid>|<mã trạm>|<số phiếu đo sau thay dao>` rồi đợi Enter) → ui/erp-366-shot.js "<...>" <thư mục ảnh>
 - t357 (chuẩn bị theo thứ tự 301 — đơn vị T357; `run ui` in `UI cid=<cid>|<ngày mai>|<lệnh ghế trắng>|<lệnh bàn>|<lệnh ghế đen>` rồi đợi Enter) → ui/erp-368-shot.js "<...>" <thư mục ảnh>
 - t358 (gom theo nhóm chuẩn bị 302 — đơn vị T358; `run ui` in `UI cid=<cid>|<ngày mai>|<lệnh ghế trắng>|<lệnh ghế đen>|<lệnh bàn trắng>` rồi đợi Enter) → ui/erp-369-shot.js "<...>" <thư mục ảnh>
+- t360–t363 (chạy thông quy trình chính, docs/CHAY_THONG_QUY_TRINH_20261218.md — mua hàng T360 / bán hàng T361 tháng 12, sản xuất T362 / cuối kỳ T363 tháng 11/2026;
+  chỉ API, các phép kiểm không dừng ở lỗi đầu, in TỔNG KẾT; `run` rồi `clean`). Sau mỗi sửa ở luồng chính chạy lại cả bốn bài.
 - t359 (lịch ngày, tải năng lực theo giờ chuẩn bị của bảng giờ, ca — đơn vị T359; `run ui` in `UI cid=<cid>|<ngày lịch>|<lệnh ghế trắng>|<lệnh ghế đen>|<lệnh bàn trắng>` rồi đợi Enter) → ui/erp-370-shot.js "<...>" <thư mục ảnh>
 - t347 (làm thêm giờ ngoài ca 292 — đơn vị T347; ngày +2 là ngày nghỉ; `run ui` in `UI cid=<cid>|<ngày mai>` rồi đợi Enter) → ui/erp-357-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t344 (vật tư khách giao vào định mức hải quan — đơn vị T344; ngày trong năm nay; `run ui` in `UI cid=<cid>|<id bảng định mức>` rồi đợi Enter) → ui/erp-354-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
@@ -220,6 +222,8 @@ Lưu ý:
      xưởng (291), đơn bán lấy hàng từ kho khác — đổi kho xuất / chia dòng theo kho (không đổi CSDL), làm thêm giờ ngoài ca (292), kéo thả trên bảng giờ, ca (293), biểu đồ kiểm soát số khuyết tật c / u (294), biểu đồ p tỷ lệ hỏng từ báo cáo công đoạn (295). Nhóm Nhà máy lớn chỉ còn phần mở rộng nhỏ,
      **ưu tiên nghiệp vụ chung** (người dùng 18/12): SPC còn xét lại phiếu khi chốt giới hạn mới, giá trị chuẩn cho trước (TODO_AI.md). Phần theo ngành nghề (chuẩn bị theo thứ tự đổi khuôn / màu, đo theo số
      sản phẩm, đọc thước điện tử) để sau, khi có nhà máy cụ thể — mục riêng trong TODO_AI.md.
+   - 18/12 chiều: người dùng "quy trình cần thiết trước" → chạy thông mua / bán / sản xuất / cuối kỳ (t360–t363, docs/CHAY_THONG_QUY_TRINH_20261218.md):
+     số liệu khớp; chờ người dùng chọn quy tắc trạng thái đơn mua / đơn bán / lệnh sản xuất tự "Hoàn thành" (M1, M2, B1, S1).
    - Migration kế tiếp: **303**. API (5190) và web (5180) có thể còn chạy từ phiên trước; không thì xem mục 2.
    - Chạy kịch bản giao diện: `scratchpad/ui3.sh <t> <ui>` (chờ dòng `UI cid=`); t317 in `CID <id>` — dùng biến thể chờ `^CID `.
 000. **Làm tiếp từ 12/12/2026** (người dùng: "lưu lại mai làm tiếp"). Ngày 11/12 đã xong theo đề xuất đối chiếu SAP (TODO_AI.md ERP-SAP-GAPS):

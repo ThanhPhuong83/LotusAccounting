@@ -1,0 +1,65 @@
+# Chạy thông quy trình chính · 18/12/2026
+
+Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, chạy thông từng quy trình đầu – cuối trên một đơn vị thử; ghi chỗ đứt, số sai, bước thiếu rồi sửa. Phần theo ngành nghề (ma trận chuẩn bị...) để sau.
+
+## Cách làm
+
+- Mỗi quy trình có một bài thử live `tests/live/tNNN.py` (đơn vị thử riêng, `run` / `clean`), gọi API như người dùng thao tác trên màn hình, sau mỗi bước đối chiếu:
+  - bút toán của chứng từ (Nợ / Có, số tiền);
+  - số dư tài khoản liên quan, công nợ theo đối tượng;
+  - tồn kho (số lượng, giá trị) theo kho, mặt hàng;
+  - trạng thái chứng từ gốc (đơn mua / đơn bán / lệnh sản xuất: đã nhận, đã giao, đã lập hoá đơn);
+  - báo cáo, bảng kê thuế liên quan.
+- Phát hiện ghi ở bảng của từng quy trình: mức (P0 sai số liệu / chặn quy trình, P1 thiếu bước hoặc lệch giữa màn hình, P2 thuận tiện), tình huống tái hiện, kết quả sửa, bài thử, commit.
+
+## Theo dõi
+
+| Quy trình | Bài thử | Trạng thái |
+|---|---|---|
+| Mua hàng → nhập kho → công nợ → trả tiền | t360 | đã chạy, 1 điểm chờ quyết định (M1) |
+| Bán hàng → xuất kho → hoá đơn → thu tiền | t361 | đã chạy, 1 điểm chờ quyết định (B1) |
+| Kế hoạch → lệnh sản xuất → xuất vật tư → báo cáo công đoạn → nhập thành phẩm → giá thành | t362 | đã chạy, không sai số liệu; trạng thái lệnh đi cùng M1 (S1) |
+| Cuối kỳ: khấu hao, phân bổ, kết chuyển, khoá sổ → báo cáo tài chính, thuế | t363 | đã chạy, không sai số liệu |
+
+## Mua hàng
+
+Bài thử `tests/live/t360.py` (đơn vị T360): đơn mua 2 mặt hàng (vật tư bình quân VAT 10%, hàng hoá nhập trước xuất trước VAT 8%) → nhập mua 2 đợt theo dòng đơn (giá đợt 2 khác) → trả lại một phần theo dòng hoá đơn mua → chiết khấu / giảm giá được hưởng → công nợ, tuổi nợ, hạn theo điều khoản → trả tiền từ hoá đơn (tiền mặt một phần, ngân hàng phần còn lại) → bảng kê thuế đầu vào, tồn kho – sổ cái, cân đối phát sinh, tiến độ đơn.
+
+Đạt: bút toán từng chứng từ, thuế đầu vào gộp theo tài khoản, giá bình quân sau 2 đợt, trả lại ghi giảm đúng giá đã nhập, công nợ 331 theo đối tượng = sổ cái, hạn nợ theo điều khoản, trả tiền đối trừ đúng hoá đơn và công nợ về 0, bảng kê thuế theo thuế suất = 1331, tổng hợp tồn = 152 / 1561, cân đối phát sinh cân.
+
+| Mã | Mức | Phát hiện | Tình huống | Kết quả |
+|---|---|---|---|---|
+| M1 | P1 | Đơn mua đã nhận đủ và lập đủ hoá đơn vẫn ở "Đang thực hiện" — chỉ đổi tay mới thành "Hoàn thành" | t360 bước 2: nhận 120/120, hoá đơn 120/120 → `orders.status = open` | chờ người dùng chọn quy tắc |
+| M2 | P2 | Trả lại hàng mua theo dòng hoá đơn không mở lại số còn phải nhận của đơn mua (tiến độ đơn vẫn còn 0) | t360 bước 4: trả 10 VT → còn phải nhận 0 | chờ người dùng chọn (đi cùng M1) |
+
+## Bán hàng
+
+Bài thử `tests/live/t361.py` (đơn vị T361): nhập kho (bình quân và nhập trước xuất trước 2 lô giá khác) → báo giá → đơn bán (báo giá tự "Hoàn thành") → phiếu giao trước (157) → hoá đơn từ phiếu giao → hoá đơn phần còn lại (xuất kho luôn) → hoá đơn điện tử (nhà cung cấp thử) → trả lại một phần theo dòng hoá đơn → giảm giá hàng bán → thu tiền (tiền mặt một phần, ngân hàng phần còn lại) → bảng kê thuế đầu ra, phân tích bán hàng – sổ cái, tồn – sổ cái, cân đối, tiến độ đơn.
+
+Đạt: phiếu giao Nợ 157 / Có 1561, hoá đơn từ phiếu giao Nợ 632 / Có 157 (157 về 0), giá vốn nhập trước xuất trước lấy đúng lô, hoá đơn điện tử phát hành và ghi số về chứng từ, trả lại Nợ 5212 + 33311 / Có 131 và nhập lại kho đúng đơn giá vốn của dòng hoá đơn gốc (533.333 = 5 × 1.600.000 / 15), giảm giá Nợ 5213, công nợ 131 theo đối tượng = sổ cái, thu tiền về 0, bảng kê đầu ra = 33311, phân tích bán hàng (doanh thu thuần, giá vốn) = sổ cái, tồn = 1561, cân đối cân.
+
+| Mã | Mức | Phát hiện | Tình huống | Kết quả |
+|---|---|---|---|---|
+| B1 | P1 | Đơn bán đã giao đủ, lập đủ hoá đơn (và đã thu đủ) vẫn ở "Đang thực hiện" | t361 bước 3–6: giao 50/50 (HB), 15/15 (HF), hoá đơn đủ → `orders.status = open` | chờ người dùng chọn quy tắc (đi cùng M1) |
+
+## Sản xuất
+
+Bài thử `tests/live/t362.py` (đơn vị T362, tháng 11/2026): định mức (thép 2 kg hao hụt 5%, bu lông 4), trung tâm + quy trình 2 công đoạn, giá thành định mức 100.000, bật nhập kho ngay khi báo hoàn thành → đơn bán 100 kệ giao 25/11 → MRP (lệnh dự kiến 100 kệ lùi theo quy trình, đề nghị mua 60 kg thép, bu lông đủ) → chuyển lệnh sản xuất / đơn mua → nhận thép theo đơn mua → xuất NVL theo lệnh (như nút Xuất NVL) → báo cáo công đoạn (cắt 100; lắp 60, rồi 38 đạt + 2 hỏng → công đoạn cuối lập 2 lần hoàn thành, mỗi lần một phiếu nhập giá tạm tính) → bán 98 kệ theo đơn → nhập lại 4 bu lông thừa → lương 622, chi phí chung 6277 → tính giá thành như màn hình (gợi ý cách tính → lấy SL từ lệnh → xem trước → tính).
+
+Đạt: định mức lệnh 210 / 400, xuất NVL Nợ 621 / Có 152 đúng giá bình quân sau khi mua thêm, nhập lại NVL thừa Có 621 và lệnh trừ số đã xuất, phiếu nhập tạm tính Nợ 155 / Có 154, hoá đơn bán thành phẩm 5112 + giá vốn tạm tính, gợi ý "giản đơn", kết chuyển Nợ 154 / Có 621, 622, 6277 = 10.422.000, phiếu nhập lấy đơn giá thực tế 106.346,94, giá vốn đã bán tính lại = giá thành thực tế (632 = 10.422.000), 621 / 622 / 627 / 154 / 155 về 0, thẻ giá thành, tồn = 152 + 155, cân đối cân.
+
+| Mã | Mức | Phát hiện | Tình huống | Kết quả |
+|---|---|---|---|---|
+| S1 | P2 | Lệnh sản xuất xong mọi công đoạn (98 đạt + 2 hỏng / 100) vẫn "Đang thực hiện" đến khi kết thúc tay — giống cách kết thúc kỹ thuật làm tay của các ERP lớn; ghi để quyết định chung với M1 | t362 bước 7 | chờ người dùng chọn (đi cùng M1) |
+
+## Cuối kỳ
+
+Bài thử `tests/live/t363.py` (đơn vị T363, tháng 11/2026): góp vốn, mua máy 120tr (thuế 1332, ghi giá chưa thuế), CCDC 6tr (242, 6 tháng), mua 100 / bán 80 hàng, lương văn phòng → xem trước / chạy khấu hao, phân bổ CCDC, khấu trừ thuế GTGT, kết chuyển lãi lỗ → khoá sổ → B01 / B02 / B03 → tờ khai 01/GTGT → mở khoá, thêm chứng từ, kết chuyển lại.
+
+Đạt: khấu hao 2tr (Nợ 6424 / Có 2141), phân bổ 1tr (Nợ 6423 / Có 242), khấu trừ 33311 2tr với 1331 trước rồi 1332, còn khấu trừ 11tr, kết chuyển 511 / 632 / 642 / 911 về 0, lãi 6tr vào 4212; khoá sổ chặn ghi chứng từ thường, chứng từ mua bán và chạy lại cuối kỳ; B01 cân (652tr), tổng tài sản = số dư TK loại 1 + 2, B02 doanh thu 20tr / giá vốn 8tr / QLDN 6tr / lãi 6tr, B03 tiền cuối kỳ = 111 + 112; 01/GTGT [23] 130tr, [25] 13tr, [28] 2tr, [43] 11tr = số dư 133; mở khoá thêm chi phí, kết chuyển lại ra lãi 5,5tr. Khi dòng thuế đầu vào ghi tay thiếu giá chưa thuế, tờ khai cảnh báo chỉ tiêu [23] thiếu (đúng).
+
+Không có phát hiện.
+
+## Kết luận đợt chạy 18/12/2026
+
+Bốn quy trình chính chạy thông, số liệu khớp giữa chứng từ – sổ cái – kho – công nợ – báo cáo – tờ khai. Còn một nhóm cần người dùng chọn quy tắc: trạng thái đơn mua (M1, M2), đơn bán (B1), lệnh sản xuất (S1) có tự chuyển "Hoàn thành" khi đã nhận / giao / lập hoá đơn đủ hay không.

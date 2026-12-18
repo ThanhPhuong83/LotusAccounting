@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông quy trình chính (không đổi mã nguồn)
+- Người dùng: "mình muốn cái quy trình cần thiết trước" → chọn chạy thông từng quy trình đầu – cuối trên đơn vị thử, ghi chỗ đứt / số sai rồi sửa. Theo dõi: docs/CHAY_THONG_QUY_TRINH_20261218.md.
+- t360 mua hàng (đơn mua → nhập 2 đợt theo dòng đơn → trả lại → giảm giá được hưởng → trả tiền từ hoá đơn), t361 bán hàng (báo giá → đơn bán → phiếu giao 157 → hoá đơn → hoá đơn điện tử thử → trả lại / giảm giá → thu tiền),
+  t362 sản xuất (MRP → lệnh / đơn mua → xuất NVL → báo cáo công đoạn, nhập kho tạm tính → bán → nhập lại NVL thừa → tính giá thành, giá vốn tính lại), t363 cuối kỳ (khấu hao, phân bổ CCDC, khấu trừ thuế, kết chuyển, khoá sổ, B01 / B02 / B03, 01/GTGT, mở khoá kết chuyển lại).
+- Kết quả: số liệu khớp giữa chứng từ – sổ cái – kho – công nợ – báo cáo – tờ khai ở cả bốn quy trình. Phát hiện chờ người dùng chọn: đơn mua / đơn bán / lệnh sản xuất không tự "Hoàn thành" khi đã nhận / giao / lập hoá đơn đủ (M1, B1, S1); trả lại hàng mua không mở lại SL còn phải nhận của đơn (M2).
+- Sai ở kỳ vọng bài thử (không phải lỗi phần mềm), đã sửa: tổng đơn mua, thuế đầu vào gộp một dòng, xuất NVL gộp một dòng, bán thành phẩm ghi 5112, khoá chỉ tiêu tờ khai không có tiền tố.
+- Kiểm thử: t360, t361 còn 1 phép kiểm không đạt mỗi bài (trạng thái đơn — chờ quyết định); t362, t363 0 không đạt. Đã dọn T360–T363.
+
 ## 18/12/2026 — Lịch ngày, tải năng lực dùng giờ chuẩn bị theo ma trận
 - Người dùng chọn lấy giờ chuẩn bị theo bảng giờ, ca lần xếp gần nhất (lịch ngày chỉ chia theo ngày, không biết việc liền trước trên máy). Cách quen của phần lập lịch chi tiết: giờ chuẩn bị phụ thuộc thứ tự xác định khi xếp trên nguồn lực, tải nguồn lực theo giờ đã xếp. Không đổi CSDL (migration kế tiếp vẫn 303).
 - Giờ còn lại của công đoạn có nhóm chuẩn bị dùng `shift_setup_hours` (chưa có thì giờ quy trình): `ScheduleEndpoints.OpRow.SetupUsed` → bảng lịch, xem trước / lưu lịch (FiniteSchedule), dời công đoạn, xếp giờ, ca; `RoutingStore.LoadAsync` → tải năng lực, chi tiết ô; giờ còn lại ở công đoạn lệnh. MRP dự kiến vẫn theo quy trình.

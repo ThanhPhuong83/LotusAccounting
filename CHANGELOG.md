@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 18/12/2026 — Chạy thông quy trình chính
+- Đã chạy thử trọn quy trình mua hàng, bán hàng, sản xuất (MRP → lệnh → công đoạn → giá thành) và cuối kỳ (khấu hao → kết chuyển → khoá sổ → báo cáo tài chính, tờ khai GTGT) trên đơn vị thử: số liệu khớp giữa chứng từ, sổ cái, kho, công nợ, báo cáo và tờ khai. Kết quả từng bước ở docs/CHAY_THONG_QUY_TRINH_20261218.md.
+
 ## 18/12/2026 — Lịch ngày, tải năng lực theo giờ chuẩn bị của ma trận
 - Bảng lịch, Xếp lịch, Tải năng lực và giờ còn lại của công đoạn lệnh dùng giờ chuẩn bị mà bảng giờ, ca đã tính theo ma trận chuẩn bị (cùng màu chạy liền 0 giờ, đổi màu theo ma trận) thay cho giờ của quy trình — tải trung tâm sát thực tế hơn khi gom lệnh cùng nhóm.
 - Chú thích ở bảng lịch, cột Chuẩn bị ở chi tiết tải, dấu * ở Giờ còn lại cho biết giờ nào theo bảng giờ, ca. Công đoạn chưa xếp giờ, ca hoặc vừa đổi trung tâm, nhóm vẫn theo quy trình.
