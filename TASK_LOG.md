@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 18/12/2026 — Đề xuất DMS (chờ duyệt)
+- Người dùng: "chuyển qua DMS, viết đề xuất trước". Rà phần bán hàng đang có (khách hàng, bảng giá, khuyến mại 091/094, chiết khấu theo doanh số, hạn mức nợ, đơn bán, CRM, chỉ tiêu, hoa hồng, mã thống kê kênh / khu vực, phạm vi dữ liệu, phiếu xuất kho kiêm vận chuyển nội bộ 176, WMS) và tra quy định: NĐ 81/2018 sửa bởi NĐ 128/2024, NĐ 239/2026 (bỏ hạn mức 50%); NĐ 123/2020 + 70/2025, NĐ 181/2025 (giá tính thuế hàng khuyến mại = 0); Luật BVDLCN 91/2025 Điều 25, 31 + NĐ 356/2025 (vị trí nhân viên).
+- Viết docs/DE_XUAT_DMS.md: hai cách phân phối (bán thẳng, qua nhà phân phối), ba đợt (điểm bán / tuyến / ghé thăm / đặt hàng / thu tiền trên điện thoại `/#/ban`; giám sát, chỉ số, trưng bày, khảo sát, khuyến mại theo kênh; nhà phân phối, bán trên xe), mục Cần quyết (trả thưởng trưng bày, quyết toán với nhà phân phối cần kế toán xác nhận).
+- Chưa đổi mã nguồn.
+
 ## 18/12/2026 — Kho theo việc (WMS) đợt 3: bổ sung ô soạn, đếm trên máy, năng suất (309)
 - Người dùng: "làm tiếp đợt 3 WMS". Pallet chưa làm (đề xuất: chỉ khi đơn vị cần).
 - CSDL 309: `wms_replenishments`, `wms_count_scans`, `wms_count_bins`.

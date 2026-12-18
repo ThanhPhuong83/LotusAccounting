@@ -1,0 +1,104 @@
+# Đề xuất: Quản lý bán hàng hiện trường và phân phối (DMS)
+
+Ngày 18/12/2026. **Chờ duyệt** — xem mục Cần quyết.
+
+**DMS là gì ở đây:** nhân viên bán hàng đi tuyến tới điểm bán (cửa hàng tạp hoá, đại lý, siêu thị nhỏ), ghé thăm theo lịch, chụp ảnh, kiểm hàng trên kệ, đặt hàng và thu tiền ngay trên điện thoại; giám sát theo dõi tuyến, viếng thăm, chỉ tiêu; đơn vị theo dõi bán qua nhà phân phối (tồn và bán ra của nhà phân phối), trưng bày, khuyến mại tại điểm bán.
+
+**Hướng làm:** như Điều hành xưởng và Quản lý kho theo việc — chung hệ thống với ERP (một máy chủ, một cơ sở dữ liệu), thêm giao diện điện thoại cho nhân viên bán hàng tại địa chỉ `/#/ban`. Không dựng hệ thống DMS thứ hai: khách hàng, bảng giá, khuyến mại, hạn mức nợ, đơn bán, tồn kho, hoá đơn điện tử, công nợ, hoa hồng, chỉ tiêu đã nằm trong ERP; tách ra phải đồng bộ hai chiều và dễ lệch số.
+
+**Bán hàng hiện trường** là một phân hệ bật ở Phân hệ sử dụng, mặc định tắt. Đơn vị không bật chạy như hiện nay (đơn bán lập ở văn phòng).
+
+## Đang có và còn thiếu
+
+| Việc | Hiện nay | Còn thiếu |
+|---|---|---|
+| Điểm bán | Danh mục khách hàng, nhóm khách, người liên hệ, hồ sơ khách hàng 360°, phân hạng (CRM 224–231) | Loại điểm bán, kênh, khu vực, toạ độ, ảnh mặt tiền, giờ mở cửa; nhân viên đề xuất điểm bán mới, giám sát duyệt |
+| Nhân viên bán hàng | Nhân viên là đối tượng (`is_employee`), nhân viên bán hàng trên đơn / hoá đơn (027), nhóm bán hàng CRM, chỉ tiêu doanh số (230), hoa hồng (145) | Vùng, khu vực, giám sát; tuyến của từng nhân viên |
+| Tuyến, viếng thăm | Lịch chăm sóc, quy tắc chăm sóc tự động (CRM) | Tuyến và lịch ghé theo thứ trong tuần, tần suất; ghé thăm có vào / ra điểm (vị trí, giờ), ảnh, lý do không đặt hàng |
+| Giá, khuyến mại | Bảng giá theo khách hoặc mọi khách (009), tính giá bán; khuyến mại theo nhóm khách, mặt hàng, nhóm hàng: chiết khấu %, giảm tiền, tặng hàng (091, 094); chiết khấu thương mại theo doanh số | Áp theo kênh, khu vực, loại điểm bán; ngân sách chương trình; số thông báo khuyến mại; mặt hàng không được khuyến mại |
+| Đặt hàng | Báo giá, đơn đặt hàng, quy trình duyệt, khả năng đáp ứng, tự chia kho (258), hạn mức nợ (024, 038) | Đặt hàng trên điện thoại tại điểm bán, mất mạng vẫn đặt được |
+| Giao hàng | Phiếu giao hàng (157), soạn và giao theo ngày giao (WMS 308), phiếu xuất kho kiêm vận chuyển nội bộ điện tử (176) | Bán ngay trên xe và quyết toán xe cuối ngày; xác nhận giao tại điểm bán |
+| Thu tiền | Thu nợ khách hàng, tuổi nợ, đề nghị thu | Nhân viên thu tại điểm bán, nộp tiền cho thủ quỹ |
+| Trưng bày, khảo sát | Không có | Chương trình trưng bày (đăng ký điểm bán, ảnh định kỳ, chấm đạt, thưởng); phiếu khảo sát; hàng đối thủ |
+| Nhà phân phối | Nhà phân phối là khách hàng (bán sơ cấp có hoá đơn) | Đơn của điểm bán giao cho nhà phân phối; tồn và bán ra của nhà phân phối; gợi ý đơn nhập; quyết toán hỗ trợ khuyến mại |
+| Báo cáo | Doanh số phân tích, chỉ tiêu và dự báo, hiệu quả bán hàng, lãi lỗ theo kênh / khu vực (mã thống kê 102) | Số điểm ghé / đơn thành công, độ phủ (điểm có mua / tổng điểm), mặt hàng mỗi đơn, đúng tuyến, thời gian tại điểm; bản đồ |
+| Phạm vi dữ liệu | Theo kho, mã thống kê, vụ việc (164); CRM theo người phụ trách | Theo khu vực, tuyến, nhà phân phối |
+
+## Hai cách phân phối
+
+- **A. Bán thẳng tới điểm bán:** nhân viên của đơn vị đặt hàng, đơn vị giao từ kho của mình (hoặc chi nhánh), lập hoá đơn cho điểm bán. Mọi thứ đi vào sổ sách của đơn vị như đơn bán hiện nay.
+- **B. Qua nhà phân phối độc lập:** đơn vị bán cho nhà phân phối (bán sơ cấp, hoá đơn của đơn vị). Nhân viên bán hàng (của đơn vị hoặc của nhà phân phối) đặt hàng tại điểm bán; nhà phân phối giao và lập hoá đơn của chính nhà phân phối (bán thứ cấp). Tồn và bán ra của nhà phân phối không thuộc sổ sách của đơn vị — phần mềm chỉ theo dõi số lượng để điều hành, không hạch toán.
+
+Đợt 1–2 dùng chung cho cả hai cách; phần riêng của nhà phân phối ở đợt 3.
+
+## Cách làm chung
+
+1. **Chứng từ vẫn là chứng từ hiện có.** Đơn đặt trên điện thoại là đơn đặt hàng bán hiện có (quy trình duyệt, khả năng đáp ứng, chia kho, soạn hàng, hoá đơn điện tử như hiện nay). Tiền thu tại điểm bán là phiếu thu nháp chờ thủ quỹ xác nhận khi nhân viên nộp tiền. Mọi kiểm tra chạy ở máy chủ: kỳ khoá sổ, hạn mức nợ, giá, khuyến mại, tồn khả dụng.
+2. **Nhân viên không sửa giá.** Giá theo bảng giá, khuyến mại tự áp theo chương trình; muốn giá khác thì đề nghị, văn phòng duyệt (như quy trình duyệt hiện có).
+3. **Điện thoại của nhân viên, tài khoản của nhân viên.** Mỗi nhân viên một tài khoản người dùng ERP vai trò Nhân viên bán hàng, chỉ thấy điểm bán, đơn, công nợ trong tuyến của mình.
+4. **Vị trí chỉ lấy lúc thao tác.** Lấy toạ độ khi vào điểm, ra điểm, đặt hàng, thu tiền, chụp ảnh — không theo dõi liên tục, không lấy ngoài giờ làm (xem mục Quy định).
+5. **Mất mạng vẫn làm được.** Điện thoại giữ danh sách điểm bán, giá, khuyến mại, công nợ của tuyến hôm nay; thao tác lưu tạm, có mạng thì gửi; mỗi thao tác có mã riêng nên máy chủ không ghi trùng (như trạm xưởng, máy cầm tay kho). Đơn đặt lúc mất mạng được kiểm lại hạn mức nợ, tồn khi gửi lên; không đạt thì về chờ duyệt kèm lý do.
+6. **Ảnh** nén trên điện thoại, lưu như tệp đính kèm hiện có, có thời hạn lưu do đơn vị đặt.
+
+## Đợt 1. Điểm bán, tuyến, ghé thăm, đặt hàng, thu tiền trên điện thoại
+
+1. **Khu vực bán hàng** dạng cây (miền → vùng → khu vực), mỗi cấp có người phụ trách (giám sát). Gắn với mã thống kê kênh / khu vực đang có để báo cáo lãi lỗ theo khu vực dùng tiếp.
+2. **Điểm bán** = khách hàng có thêm: loại điểm bán (đơn vị tự khai: tạp hoá, đại lý cấp 2, siêu thị mini, quán ăn…), kênh, khu vực, toạ độ, ảnh mặt tiền, giờ mở cửa, nhà phân phối phụ trách (đợt 3), trạng thái. Nhân viên tạo điểm bán mới trên điện thoại (tên, chủ, điện thoại, địa chỉ, toạ độ, ảnh) → giám sát duyệt mới thành khách hàng; trùng số điện thoại / mã số thuế / toạ độ gần thì báo.
+3. **Tuyến:** mỗi tuyến một nhân viên, danh sách điểm bán, thứ trong tuần, tần suất (mỗi tuần, tuần lẻ / tuần chẵn, mỗi tháng tuần thứ mấy), thứ tự ghé. Đổi nhân viên của tuyến giữ lịch sử.
+4. **Điện thoại — Hôm nay:** danh sách điểm phải ghé theo thứ tự, điểm đã ghé / chưa ghé, doanh số hôm nay; ghé ngoài tuyến được, có đánh dấu. Nút Chỉ đường mở ứng dụng bản đồ trên điện thoại.
+5. **Vào điểm:** lấy vị trí, so với toạ độ điểm bán; xa hơn khoảng cách cho phép thì cảnh báo và ghi lại (hoặc chặn — tuỳ chọn). Điểm chưa có toạ độ: lần vào đầu tiên ghi toạ độ; đổi toạ độ sau đó cần giám sát duyệt.
+6. **Trong điểm:** xem công nợ, đơn gần đây, hàng hay mua; chụp ảnh; kiểm hàng trên kệ (số còn của từng mặt hàng — dùng gợi ý số đặt); đặt hàng (giá, khuyến mại tự áp, hàng tặng, tổng tiền, ngày giao); thu tiền nợ; không đặt hàng thì chọn lý do (danh mục do đơn vị khai); ghi chú.
+7. **Ra điểm:** lấy vị trí, giờ; thời gian ở điểm tính từ vào đến ra.
+8. **Văn phòng:** màn Thiết lập bán hàng hiện trường (khu vực, loại điểm bán, tuyến, lý do không đặt hàng, tuỳ chọn khoảng cách / ảnh bắt buộc / giờ làm); màn Điểm bán (danh sách, duyệt điểm mới, đổi toạ độ); màn Ghé thăm và đơn hiện trường (theo ngày, nhân viên, tuyến: ghé, ảnh, đơn, tiền thu chờ nộp).
+
+## Đợt 2. Giám sát, chỉ số, trưng bày, khảo sát, khuyến mại theo kênh
+
+1. **Giám sát:** bản đồ các lần ghé trong ngày của từng nhân viên (điểm đã ghé, chưa ghé, ngoài tuyến, ngoài vị trí); đi kèm tuyến (giám sát ghé cùng, chấm điểm).
+2. **Chỉ số theo nhân viên / tuyến / khu vực / ngày:** điểm phải ghé, đã ghé, đúng tuyến, đơn thành công, doanh số, mặt hàng mỗi đơn, độ phủ (điểm có mua trong kỳ / tổng điểm), điểm mua mới, giờ vào điểm đầu / ra điểm cuối, thời gian tại điểm. So với chỉ tiêu doanh số đang có (thêm chỉ tiêu số điểm có mua, độ phủ mặt hàng trọng điểm).
+3. **Chương trình trưng bày:** mức trưng bày (số mặt kệ, vị trí, hàng bắt buộc), đăng ký điểm bán tham gia, ảnh định kỳ khi ghé, giám sát chấm đạt / không đạt, tính thưởng theo kỳ. Cách trả thưởng và chứng từ: xem mục Cần quyết.
+4. **Khảo sát:** mẫu câu hỏi (chọn, số, chữ, ảnh) gán cho loại điểm bán / khu vực; giá và khuyến mại của hàng đối thủ.
+5. **Khuyến mại, bảng giá theo kênh, khu vực, loại điểm bán;** ngân sách chương trình (số tiền / số hàng tặng còn lại — hết thì dừng áp); số và ngày thông báo khuyến mại; mặt hàng không được khuyến mại (chặn khi khai chương trình).
+6. **Hàng trả lại tại điểm bán:** nhân viên ghi đề nghị trả (mặt hàng, số lượng, lô, lý do, ảnh) → văn phòng lập phiếu hàng bán bị trả lại như hiện nay.
+
+## Đợt 3. Nhà phân phối, bán trên xe
+
+1. **Nhà phân phối:** khách hàng đánh dấu nhà phân phối, khu vực phụ trách; người của nhà phân phối đăng nhập ERP với vai trò Nhà phân phối, chỉ thấy dữ liệu của nhà phân phối mình.
+2. **Đơn của điểm bán thuộc nhà phân phối** chuyển cho nhà phân phối xác nhận, giao, ghi đã giao (số thực giao); hoá đơn do nhà phân phối lập bằng phần mềm của họ — phần mềm chỉ ghi số hoá đơn nếu nhà phân phối nhập.
+3. **Tồn nhà phân phối** (theo dõi số lượng, không hạch toán) = nhận hàng (từ hoá đơn bán của đơn vị cho nhà phân phối, nhà phân phối xác nhận đã nhận) − bán ra cho điểm bán ± kiểm kê của nhà phân phối. Gợi ý đơn đặt hàng của nhà phân phối theo số bán bình quân ngày và số ngày tồn an toàn.
+4. **Quyết toán hỗ trợ với nhà phân phối:** khuyến mại, trưng bày nhà phân phối đã trả cho điểm bán theo chương trình của đơn vị → bảng đối chiếu theo kỳ → đơn vị trả lại cho nhà phân phối. Chứng từ, thuế: xem mục Cần quyết.
+5. **Bán trên xe:** xuất kho lên xe bằng phiếu xuất kho kiêm vận chuyển nội bộ (đã có, 176); xe là một kho; nhân viên bán ngay tại điểm bán từ hàng trên xe, lập hoá đơn bán (hoá đơn điện tử có mã / từ máy tính tiền như đơn vị đang dùng), thu tiền; cuối ngày quyết toán xe: hàng còn trên xe, hàng trả, tiền thu, chênh lệch → nhập lại kho.
+
+## Quy định liên quan
+
+- **Khuyến mại:** Luật Thương mại 2005; Nghị định 81/2018/NĐ-CP, sửa đổi bởi Nghị định 128/2024/NĐ-CP và Nghị định 239/2026/NĐ-CP (ngày 26/6/2026). Theo các bản tóm tắt đã đọc, Nghị định 239/2026 bỏ hạn mức giá trị dùng để khuyến mại và mức giảm giá tối đa 50%, bỏ giới hạn thời gian khuyến mại giảm giá, sửa danh mục hàng không được khuyến mại / dùng để khuyến mại (rượu, thuốc lá, sữa thay thế sữa mẹ, thuốc kê đơn…) và thủ tục thông báo. Phần mềm hiện không chặn theo hạn mức nên không phải sửa; thông báo với Sở Công Thương làm ngoài phần mềm, phần mềm chỉ ghi số và ngày thông báo. **Khi làm đợt 2 sẽ đối chiếu toàn văn Nghị định 239/2026** (danh mục hàng không được khuyến mại, Điều 17 thông báo).
+- **Hoá đơn hàng khuyến mại:** Nghị định 123/2020/NĐ-CP sửa đổi bởi Nghị định 70/2025/NĐ-CP; giá tính thuế GTGT của hàng khuyến mại theo pháp luật thương mại bằng 0 (Nghị định 181/2025/NĐ-CP hướng dẫn Luật Thuế GTGT 2024). Phần mềm đang ghi hàng tặng là dòng giá 0 trên đơn / hoá đơn; khuyến mại không kèm điều kiện mua lập phiếu xuất Nợ 641 — dùng tiếp.
+- **Bán lưu động:** hàng chở đi bán dùng phiếu xuất kho kiêm vận chuyển nội bộ điện tử (đã có, 176); hoá đơn lập tại thời điểm giao hàng cho người mua.
+- **Dữ liệu cá nhân:** Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 (hiệu lực 01/01/2026) — Điều 25 dữ liệu người lao động, Điều 31 dữ liệu vị trí; Nghị định 356/2025/NĐ-CP. Vì vậy: chỉ lấy vị trí khi nhân viên thao tác trong giờ làm, ghi rõ mục đích trong nội quy / hợp đồng lao động (việc của đơn vị), thời hạn lưu vị trí và ảnh do đơn vị đặt; tên, số điện thoại chủ điểm bán là dữ liệu cá nhân — chỉ người trong tuyến / khu vực được xem. **Khi làm đợt 1 sẽ đối chiếu toàn văn Điều 25, 31 và Nghị định 356/2025** để chốt nội dung thông báo trên điện thoại.
+
+Cách chia tuyến, lịch ghé theo tần suất, đặt hàng trước – giao sau, bán trên xe và quyết toán xe, khuyến mại thương mại và quyết toán với nhà phân phối là cách làm phổ biến của các ERP lớn và phần mềm phân phối trong nước; chi tiết ở đây chọn theo cái đã có trong phần mềm.
+
+## Cần quyết
+
+| Câu hỏi | Đề nghị |
+|---|---|
+| Cách phân phối | Làm cả hai; đợt 1–2 dùng chung (bán thẳng chạy được ngay), nhà phân phối ở đợt 3 |
+| Nhân viên đăng nhập thế nào | Tài khoản người dùng ERP riêng (điện thoại cá nhân, mang ra ngoài), vai trò Nhân viên bán hàng; không dùng mã + PIN như máy dùng chung ở kho |
+| Lấy vị trí | Chỉ lúc thao tác (vào / ra điểm, đặt hàng, thu tiền, ảnh), trong giờ làm; không theo dõi liên tục |
+| Ghé xa điểm bán | Khoảng cách cho phép mặc định 200 m, đơn vị đổi được; quá thì cảnh báo và ghi lại, đơn vị chọn chặn nếu muốn |
+| Đơn từ điện thoại | Theo quy trình duyệt đơn bán hiện có: đạt hạn mức nợ, đúng giá thì thành đơn đã duyệt; không đạt thì chờ duyệt kèm lý do |
+| Sửa giá, bỏ khuyến mại trên điện thoại | Không cho; đề nghị giá khác thì văn phòng duyệt |
+| Tiền thu tại điểm bán | Phiếu thu nháp theo nhân viên; thủ quỹ xác nhận khi nộp tiền mới ghi sổ; báo tiền nhân viên đang giữ |
+| Điểm bán mới | Nhân viên đề xuất, giám sát duyệt mới thành khách hàng |
+| Trả thưởng trưng bày cho điểm bán | Mặc định trừ vào hoá đơn bán kế tiếp (chiết khấu thương mại / giảm giá trên hoá đơn) hoặc tặng hàng — có hoá đơn của đơn vị, không cần chứng từ của điểm bán. Trả tiền mặt cho điểm bán (cần chứng từ của hộ kinh doanh, có thể phải khấu trừ thuế) **cần kế toán của đơn vị xác nhận** trước khi làm |
+| Quyết toán hỗ trợ với nhà phân phối | Mặc định giảm trừ trên hoá đơn bán sơ cấp kế tiếp; cách khác (nhà phân phối lập hoá đơn dịch vụ, trả tiền) **cần kế toán xác nhận** ở đợt 3 |
+| Tồn nhà phân phối | Theo dõi số lượng ngoài sổ sách, nhà phân phối tự nhập / xác nhận; không đồng bộ phần mềm kế toán của nhà phân phối ở đợt này |
+| Bản đồ | Đợt 1: nút Chỉ đường mở ứng dụng bản đồ của điện thoại (không cần khoá). Đợt 2: bản đồ giám sát dùng nền bản đồ mở, địa chỉ máy chủ bản đồ đặt trong cấu hình |
+| Làm thử | Một khu vực, 3–5 nhân viên, chạy song song cách cũ hai tuần |
+| Thứ tự | 1, 2, 3 |
+
+## Chưa làm trong đề xuất này
+
+- Tự xếp tuyến tối ưu theo khoảng cách; nhận diện ảnh kệ hàng tự động.
+- Ứng dụng cho điểm bán tự đặt hàng; tích điểm người tiêu dùng.
+- Đồng bộ với phần mềm kế toán của nhà phân phối.
+- Chấm công: giờ vào điểm đầu / ra điểm cuối chỉ để điều hành, không thay chấm công ở phần mềm nhân sự.
