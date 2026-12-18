@@ -220,6 +220,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'costing/cost-card': (s) => <ClipboardList size={s} />,
   'costing/cost-ledger': (s) => <BookOpen size={s} />,
   'costing/customs-norms': (s) => <Globe size={s} />,
+  'costing/customs-settlement': (s) => <Globe size={s} />,
   'costing/boms': (s) => <ListTree size={s} />,
   'costing/run': (s) => <Calculator size={s} />,
   'costing/issues': (s) => <PackageMinus size={s} />,

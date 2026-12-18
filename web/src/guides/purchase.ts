@@ -233,6 +233,7 @@ Lập hoá đơn mua hàng hoá, vật tư, dịch vụ: nhập kho theo giá mu
 
 # Các tình huống đặc biệt
 - Hàng nhập khẩu (tờ khai hải quan): tick ô này, ghi Số tờ khai, Ngày tờ khai, Tỷ giá tính thuế (trống = tỷ giá chứng từ); bảng thuế khâu nhập khẩu tự tính, ghi tay khi tờ khai khác. Hoá đơn người bán không có thuế GTGT.
+- Mã loại hình (khi bật phân hệ Hàng xuất khẩu, hải quan): mã trên tờ khai, ví dụ E31 nhập nguyên liệu sản xuất xuất khẩu, A12 nhập kinh doanh sản xuất. Nguyên liệu nhập theo E31 vào báo cáo quyết toán ở [[costing/customs-settlement]].
 - Hàng về chưa có hoá đơn: tick để ghi kho, công nợ tiền hàng, chưa thuế; khi hoá đơn về ghi số hoá đơn và thuế ở [[purchase/invoice-receipts]]. Chỉ lập bằng VND.
 - + TTĐB nguyên liệu (được khấu trừ): chỉ ghi khi mua của cơ sở sản xuất hàng chịu TTĐB — không hạch toán, dùng khấu trừ trên tờ khai TTĐB.
 
@@ -356,6 +357,7 @@ Ghi nhận hàng mua trả lại nhà cung cấp: xuất kho trả hàng, giảm
 - Khoá sổ, số lượng, đơn giá, chiết khấu như [[purchase/invoices]].
 
 # Lưu ý
+- Trả lại nguyên liệu nhập khẩu cho người bán nước ngoài (khi bật phân hệ Hàng xuất khẩu, hải quan): ghi Mã loại hình B13, Số tờ khai tái xuất. Trả lại hàng của tờ khai E31 vào chỉ tiêu tái xuất của [[costing/customs-settlement]].
 ! Hoá đơn mua gốc có hàng trả lại thì không sửa, xoá, bỏ ghi sổ được nữa — xoá chứng từ trả lại trước.
 - Chỉ giảm giá, không trả hàng: lập ở [[purchase/allowances]].
 - Đơn vị dùng tỷ giá ghi sổ: phần giảm công nợ ngoại tệ quy đổi theo tỷ giá ghi sổ của nhà cung cấp, chênh lệch tự thêm dòng 515 / 635.

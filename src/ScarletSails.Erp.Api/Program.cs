@@ -251,6 +251,7 @@ OrderDocEndpoints.Map(api);
 ModuleEndpoints.Map(api);
 BomEndpoints.Map(api);
 CustomsNormEndpoints.Map(api);
+CustomsSettlementEndpoints.Map(api);
 QuoteRequestEndpoints.Map(api);
 AssistantEndpoints.Map(api);
 AssistantAgent.Map(api);

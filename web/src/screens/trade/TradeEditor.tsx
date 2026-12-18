@@ -77,6 +77,8 @@ type Head = {
   customs_no: string;
   customs_date: string | null;
   customs_rate: number | null;
+  /** Mã loại hình trên tờ khai hải quan (290), vd E31, E62. */
+  customs_type: string;
 };
 
 /** Dữ liệu điền sẵn khi lập từ đơn hàng. */
@@ -127,7 +129,7 @@ export function TradeEditor(props: {
     voucher_no: '', voucher_date: isoToday(), posting_date: isoToday(), partner_id: null, partner_name: '', partner_address: '',
     contact_person: '', description: '', header_account: def.headerDefault ?? null, invoice_series: '', invoice_no: '',
     invoice_date: def.hasVat ? isoToday() : null, due_date: null, order_id: null, order_no: null, salesperson_id: null, contract_id: null, production_order_id: null, price_only: false, attachments_count: 0,
-    currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, invoice_later: false, delivery: false, recovery: false, receipt_label: null, customs_no: '', customs_date: null, customs_rate: null,
+    currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, invoice_later: false, delivery: false, recovery: false, receipt_label: null, customs_no: '', customs_date: null, customs_rate: null, customs_type: '',
   });
   const [costs, setCosts] = useState<TradeCost[]>([]);
   const [picker, setPicker] = useState(false);
@@ -175,7 +177,7 @@ export function TradeEditor(props: {
         invoice_date: isCopy ? (def.hasVat ? isoToday() : null) : h.invoice_date, due_date: isCopy ? null : h.due_date,
         order_id: isCopy ? null : h.order_id, order_no: isCopy ? null : h.order_no ?? null, salesperson_id: h.salesperson_id ?? null, contract_id: h.contract_id ?? null, production_order_id: h.production_order_id ?? null, maintenance_order_id: isCopy ? null : h.maintenance_order_id ?? null, service_ticket_id: isCopy ? null : h.service_ticket_id ?? null, service_ticket_no: isCopy ? null : h.service_ticket_no ?? null, price_only: !!h.price_only, attachments_count: h.attachments_count,
         currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1, cost_method: h.cost_method === 'quantity' ? 'quantity' : 'value',
-        is_import: !!h.is_import, customs_no: isCopy ? '' : h.customs_no ?? '', customs_date: isCopy ? null : h.customs_date ?? null,
+        is_import: !!h.is_import, customs_no: isCopy ? '' : h.customs_no ?? '', customs_date: isCopy ? null : h.customs_date ?? null, customs_type: h.customs_type ?? '',
         invoice_later: !!h.invoice_later,
         delivery: !!h.is_delivery, recovery: !!h.recovery,
         receipt_label: !isCopy && h.invoice_receipt_id ? `${h.invoice_series ? h.invoice_series + '-' : ''}${h.invoice_no} ngày ${fmtDate(h.invoice_date)}` : null,
@@ -351,6 +353,9 @@ export function TradeEditor(props: {
   const hasCosts = def.code === 'MH' || isCostVoucher;
   // Hàng nhập khẩu: thuế GTGT nộp hải quan (bảng thuế khâu nhập khẩu), hoá đơn người bán không có thuế.
   const isImport = def.code === 'MH' && head.is_import;
+  // Tờ khai xuất khẩu / tái nhập / tái xuất trên hoá đơn bán, hàng bán bị trả lại, trả lại hàng mua, phiếu xuất (290 — báo cáo quyết toán hải quan).
+  const customsDoc = moduleOn('customs') && ['HD', 'TL', 'TM', 'XK'].includes(def.code) && !head.price_only;
+  const customsTypes = useCustomsTypes(isImport || customsDoc ? def.code : null);
   const priceOnly = def.code === 'TL' && head.price_only;
   /** Dòng ghi được vị trí trong kho (148): hàng tồn kho có nhập / xuất / chuyển kho thật. */
   const binLine = (l: TradeLine) => hasBins && def.move !== 'none' && !isCostVoucher && !priceOnly && !l.delivery_line_id && !!l.item_id
@@ -641,8 +646,9 @@ export function TradeEditor(props: {
       exchange_rate: rate,
       cost_method: hasCosts ? head.cost_method : null,
       is_import: isImport,
-      customs_no: isImport ? head.customs_no.trim() || null : null,
-      customs_date: isImport ? head.customs_date : null,
+      customs_no: isImport || customsDoc ? head.customs_no.trim() || null : null,
+      customs_date: isImport || customsDoc ? head.customs_date : null,
+      customs_type: (isImport && moduleOn('customs')) || customsDoc ? head.customs_type.trim().toUpperCase() || null : null,
       customs_rate: isImport ? head.customs_rate : null,
       costs: hasCosts ? cleanCosts.map((c) => ({
         description: c.description || null, account: isCostVoucher ? null : c.account, partner_id: isCostVoucher ? null : c.partner_id,
@@ -783,6 +789,26 @@ export function TradeEditor(props: {
               <label className="fld">
                 <span>Ngày hoá đơn</span>
                 <DateInput value={head.invoice_date} onChange={(v) => setHead({ ...head, invoice_date: v })} />
+              </label>
+            </>
+          )}
+          {((isImport && moduleOn('customs')) || customsDoc) && (
+            <label className="fld" title="Mã loại hình trên tờ khai hải quan: dùng lập báo cáo quyết toán nhập - xuất - tồn (Giá thành › Quyết toán hải quan)">
+              <span>Mã loại hình</span>
+              <input className="inp" list="customs-types" value={head.customs_type} maxLength={3} placeholder={customsTypes[0]?.code ?? 'E31'} data-testid="te-customs-type"
+                onChange={(e) => setHead({ ...head, customs_type: e.target.value.toUpperCase() })} />
+              <datalist id="customs-types">{customsTypes.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</datalist>
+            </label>
+          )}
+          {customsDoc && (
+            <>
+              <label className="fld">
+                <span>Số tờ khai</span>
+                <input className="inp" value={head.customs_no} maxLength={50} onChange={(e) => setHead({ ...head, customs_no: e.target.value })} data-testid="te-customs-no" />
+              </label>
+              <label className="fld">
+                <span>Ngày tờ khai</span>
+                <DateInput value={head.customs_date} onChange={(v) => setHead({ ...head, customs_date: v })} />
               </label>
             </>
           )}
@@ -1416,4 +1442,17 @@ export function TradeEditor(props: {
       )}
     </Dialog>
   );
+}
+
+type CustomsType = { code: string; name: string };
+let customsTypeCache: Promise<Record<string, CustomsType[]>> | null = null;
+/** Gợi ý mã loại hình theo loại chứng từ (ô vẫn cho nhập mã khác). */
+function useCustomsTypes(code: string | null): CustomsType[] {
+  const [all, setAll] = useState<Record<string, CustomsType[]>>({});
+  useEffect(() => {
+    if (!code) return;
+    customsTypeCache ??= get<Record<string, CustomsType[]>>('/customs-settlements/types').catch(() => { customsTypeCache = null; return {}; });
+    void customsTypeCache.then(setAll);
+  }, [code]);
+  return code ? all[code] ?? [] : [];
 }

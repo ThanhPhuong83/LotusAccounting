@@ -529,6 +529,18 @@ public static class TodoEndpoints
             }
         });
 
+        // Báo cáo quyết toán nhập - xuất - tồn còn nháp gần hết hạn nộp (290).
+        await Try("customs-settlements", async () =>
+        {
+            foreach (var (kind, from, to) in await conn.QueryAsync<(string, DateTime, DateTime)>(
+                "select kind, from_date::timestamp, to_date::timestamp from customs_settlements where company_id = @companyId and status = 'draft' and to_date + 60 <= @today::date order by to_date, kind", new { companyId, today }))
+            {
+                var due = CustomsSettlement.Deadline(to);
+                items.Add(new("customs-settlement-due", due < today ? "high" : "warn", $"Quyết toán hải quan ({CustomsSettlement.KindName(kind).ToLowerInvariant()}) kỳ {Day(from)} – {Day(to)} chưa chốt",
+                    $"Hạn nộp báo cáo quyết toán cho hải quan: {Day(due)}.", 1, null, "costing/customs-settlement"));
+            }
+        });
+
         // Định mức chờ duyệt, bị trả lại (263).
         await Try("bom-approval", async () =>
         {

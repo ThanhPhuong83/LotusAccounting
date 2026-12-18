@@ -230,6 +230,7 @@ Lập hoá đơn bán hàng hoá, thành phẩm, dịch vụ: ghi doanh thu, thu
 - Có quy trình phê duyệt: chứng từ chờ duyệt trước khi ghi sổ — [[overview/approvals]].
 
 # Lưu ý
+- Hàng xuất khẩu (khi bật phân hệ Hàng xuất khẩu, hải quan): ghi Mã loại hình, Số tờ khai, Ngày tờ khai, ví dụ E62 xuất sản phẩm sản xuất xuất khẩu, B11 xuất kinh doanh. Sản phẩm xuất theo E62 vào báo cáo quyết toán ở [[costing/customs-settlement]].
 ! Lưu nháp chưa vào sổ và kho: thẻ Bút toán chỉ là bút toán dự kiến; giá vốn chính thức tính khi ghi sổ.
 ! Sai số liệu sau khi phát hành hoá đơn điện tử: lập hoá đơn thay thế / điều chỉnh ở [[sales/einvoices]], không sửa thẳng chứng từ.
 - Thu tiền: nút Thu tiền (phiếu thu tiền mặt) hoặc chuột phải → Lập giấy báo có, điền sẵn số còn phải thu của hoá đơn (đã trừ các lần thu, đối trừ trước) — sửa nếu thu một phần. Hoá đơn ngoại tệ dùng TK 1112; đã thu một phần thì tự ghi số tiền. Hoá đơn đã thu đủ thì phần mềm báo, không mở phiếu. Thu trừ đích danh theo hoá đơn: [[sales/collect]].
@@ -269,6 +270,7 @@ Ghi nhận hàng khách trả lại: nhập lại kho, giảm doanh thu (TK 5212
 - Có chứng từ khác đang dùng dòng của chứng từ này thì không sửa / xoá / bỏ ghi sổ được.
 
 # Lưu ý
+- Hàng đã xuất khẩu bị trả lại (khi bật phân hệ Hàng xuất khẩu, hải quan): ghi Mã loại hình A31, Số tờ khai tái nhập. Số này vào chỉ tiêu tái nhập của báo cáo quyết toán ở [[costing/customs-settlement]].
 ! Hoá đơn gốc có hàng trả lại thì không sửa, xoá, bỏ ghi sổ được nữa — xoá chứng từ trả lại trước.
 - Hoá đơn điện tử điều chỉnh giảm cho hàng trả lại lập ở [[sales/einvoices]].
 - Đơn vị dùng tỷ giá ghi sổ: phần giảm công nợ ngoại tệ quy đổi theo tỷ giá ghi sổ của khách, chênh lệch tự thêm dòng 515 / 635.

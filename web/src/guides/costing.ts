@@ -376,6 +376,7 @@ Ví dụ: nhận 1.050 m vải, làm 500 áo, định mức 2 m, hao hụt 3%. �
 - Thẻ Hàng của khách đang giữ: số lượng theo khách, đơn, lô, quy cách tại một ngày. Dùng đối chiếu với khách và thuyết minh báo cáo tài chính.
 - Đã quyết toán mà cần sửa: bấm Mở lại. Phiếu bồi thường bị xoá theo.
 - Bảng định mức nộp hải quan ở [[costing/customs-norms]] không tính các lệnh của đơn nhận gia công ở màn này.
+- Hợp đồng gia công với thương nhân nước ngoài: chọn Mã loại hình E21 (hoặc E23) trên đơn. Sổ vật tư, thành phẩm của khách thuộc các đơn này là số liệu báo cáo quyết toán loại hình gia công ở [[costing/customs-settlement]]. Ô chỉ hiện khi bật phân hệ Hàng xuất khẩu, hải quan.
 
 # Liên quan
 - [[costing/production-orders]], [[costing/operations]], [[costing/run]], [[inventory/subcontract]].
@@ -1115,12 +1116,53 @@ Tính định mức thực tế của sản phẩm xuất khẩu và lập bản
 
 # Lưu ý
 ! Chốt rồi thì số liệu được giữ nguyên làm hồ sơ, chứng từ sửa về sau không làm đổi bảng. Mở lại thì phần mềm tính lại theo sổ hiện tại.
-! Phần mềm chưa lập hai báo cáo nhập, xuất, tồn vật tư và sản phẩm (mẫu 25, 26), chưa gửi thẳng lên hệ thống hải quan. Dùng tệp Excel để nhập vào phần mềm khai hải quan.
+! Hai báo cáo nhập, xuất, tồn vật tư và sản phẩm (mẫu 25, 26) lập ở [[costing/customs-settlement]]. Phần mềm chưa gửi thẳng lên hệ thống hải quan: dùng tệp Excel để nhập vào phần mềm khai hải quan.
 - Sản phẩm tái nhập để sửa chữa, tái chế (ghi chú TH, SPTN) chưa tính tự động: thêm tay vào tệp Excel.
 - Lắp ráp ở [[inventory/assembly]] không tính vào bảng này.
 
 # Liên quan
 - [[costing/production-orders]], [[costing/boms]], [[costing/material-usage]].
+`;
+
+g['costing/customs-settlement'] = `
+# Màn này dùng để làm gì
+Lập báo cáo quyết toán nhập - xuất - tồn nộp hải quan theo năm tài chính: mẫu số 25 cho nguyên liệu, vật tư nhập khẩu và mẫu số 26 cho sản phẩm xuất khẩu, Phụ lục II Thông tư 38/2015/TT-BTC sửa bởi Thông tư 121/2025/TT-BTC. Mỗi loại hình (gia công, sản xuất xuất khẩu) một báo cáo. Nộp cùng bảng định mức thực tế ở [[costing/customs-norms]].
+
+# Trước khi bắt đầu
+- Bật phân hệ Hàng xuất khẩu, hải quan ở [[sys/modules]].
+- Sản xuất xuất khẩu: ghi Mã loại hình trên chứng từ khi lập. Hoá đơn mua nhập khẩu nguyên liệu ghi E31 ([[purchase/invoices]]); hoá đơn bán xuất khẩu sản phẩm ghi E62 kèm số tờ khai ([[sales/invoices]]); hàng xuất khẩu bị trả lại ghi A31 ([[sales/returns]]); trả lại nguyên liệu cho người bán nước ngoài ghi B13 ([[purchase/returns]]).
+- Gia công: chọn Mã loại hình E21 trên đơn ở [[costing/toll-orders]]. Báo cáo lấy sổ vật tư, thành phẩm của khách của các đơn này.
+- Mã, tên, đơn vị tính khai hải quan khác danh mục thì khai ở thẻ Mã khai hải quan của [[costing/customs-norms]]. Vật tư vừa nhập khẩu vừa mua trong nước: chọn nguồn Cả hai và phần nhập khẩu ở thẻ đó.
+- Quyền: xem chứng từ để xem; lập / sửa chứng từ để lập; ghi sổ chứng từ để chốt.
+
+# Các bước thực hiện
+1. Bấm Lập báo cáo, chọn Loại hình, nhập kỳ là năm tài chính, Mã hải quan nơi nộp (chi cục nơi đã thông báo cơ sở sản xuất).
+2. Xem thẻ Mẫu 25 và Mẫu 26. Bấm đúp một dòng để xem các chứng từ tạo nên số.
+3. Lần đầu báo cáo: mở thẻ Theo mặt hàng, tồn đầu kỳ, nhập tồn đầu kỳ đã chốt với hải quan, bấm Lưu tồn đầu kỳ.
+4. Bấm Xuất Excel mẫu 25, 26 để nhập vào phần mềm khai hải quan. Số đúng thì bấm Chốt.
+
+# Cách xếp số vào chỉ tiêu
+- Sản xuất xuất khẩu, vật tư: 25.10 nhập theo tờ khai E31 và nhập lại vật tư thừa từ xưởng; 25.11.1 tái xuất (trả lại hàng mua của tờ khai E31, xuất theo B13 hoặc E54); 25.11.2 bán vật tư trong nước; 25.11.3 xuất cho lệnh sản xuất, gia công ngoài; 25.11.4 xuất khác.
+- Sản xuất xuất khẩu, sản phẩm: 26.10 nhập kho từ sản xuất; 26.10a hàng xuất khẩu bị trả lại; 26.11.1 bán trong nước không mã loại hình; 26.11.2 xuất khẩu theo E62; 26.11.3 xuất khác.
+- Gia công: khách giao, nhận từ đơn khác, nhập lại từ xưởng vào 25.10; trả khách, chuyển sang đơn khác vào 25.11.1; phần được giữ vào 25.11.2; đưa vào sản xuất, hỏng mất vào 25.11.3. Báo hoàn thành vào 26.10, giao thành phẩm vào 26.11.2.
+- Mua trong nước, nhập theo loại hình khác (A11, A12…) không vào mẫu 25. Vật tư cả hai nguồn: số xuất nhân phần nhập khẩu.
+- Số trên mẫu quy ra mã, đơn vị tính khai hải quan; nhiều mã nội bộ cùng một mã hải quan thì cộng chung một dòng.
+
+# Phần mềm tự kiểm tra
+- Tồn đầu kỳ lấy tồn cuối kỳ của báo cáo đã chốt liền trước cùng loại hình. Chưa có thì lấy số nhập tay, không có nữa thì cộng theo sổ.
+- Không chốt được khi tồn cuối kỳ âm, không có số liệu, hoặc báo cáo kỳ trước cùng loại hình còn nháp. Không mở lại được khi báo cáo kỳ sau đã chốt.
+- Không lập hai báo cáo cùng loại hình trùng kỳ.
+- Nhắc: chứng từ nháp có mã loại hình, tồn cuối kỳ khác tồn theo sổ, vật tư cả hai nguồn, nhập sản phẩm không từ sản xuất.
+- Nhắc ở [[overview/todo]] trước hạn nộp 30 ngày. Hạn nộp là ngày thứ 90 kể từ ngày kết thúc năm tài chính.
+
+# Lưu ý
+! Chốt rồi thì số liệu được giữ nguyên làm hồ sơ. Mở lại thì phần mềm tính lại theo sổ hiện tại.
+! Trong 60 ngày từ khi nộp, trước khi hải quan quyết định kiểm tra, được sửa và nộp lại báo cáo. Mở lại, sửa rồi chốt và xuất lại tệp.
+- Hàng đã làm thủ tục nhưng chưa nhập kho cuối kỳ, hàng đã xuất khẩu chưa có tờ khai: phần mềm chưa tách riêng, ghi thêm vào tệp Excel nếu có.
+- Phần mềm chưa gửi thẳng lên hệ thống hải quan, chưa cung cấp số liệu theo từng nghiệp vụ (mẫu số 30).
+
+# Liên quan
+- [[costing/customs-norms]], [[costing/toll-orders]], [[purchase/invoices]], [[sales/invoices]].
 `;
 
 g['costing/boms'] = `

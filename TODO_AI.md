@@ -12,7 +12,8 @@
 - [x] Nhân công, chi phí sản xuất chung vượt mức bình thường (273).
 - [x] Hoạch định vật tư tính phụ phẩm thu hồi là nguồn, lấy ngày theo lịch đã xếp (17/12).
 - [x] Định mức thực tế nộp hải quan: tuỳ chọn bật theo đơn vị (264).
-- [ ] Nếu đơn vị cần trọn bộ quyết toán hải quan: mẫu 25 (nhập, xuất, tồn vật tư nhập khẩu theo loại hình), mẫu 26 (sản phẩm). Cần thêm loại hình nhập khẩu trên chứng từ kho.
+- [x] Quyết toán hải quan mẫu 25, 26 (nhập - xuất - tồn vật tư nhập khẩu, sản phẩm) theo loại hình sản xuất xuất khẩu / gia công; mã loại hình trên chứng từ (290).
+- [ ] Quyết toán hải quan còn: doanh nghiệp chế xuất (báo cáo cả hàng mua trong nước, kho bảo thuế); gửi dữ liệu theo mẫu 30 thay báo cáo năm; tách hàng đi đường và hàng đã xuất chưa có tờ khai trong chỉ tiêu; số tờ khai trên chứng từ sổ hàng của khách (gia công); tỷ lệ phần nhập khẩu theo sản phẩm đã xuất khẩu.
 - [x] Kế hoạch sản xuất tổng thể theo tuần, tháng: [đề xuất](docs/DE_XUAT_KE_HOACH_SAN_XUAT.md) đợt 1 (267).
 - [x] Đợt 2: giữ ổn định kế hoạch, nhắc điều chỉnh đơn mua, lệnh, truy nhu cầu (268).
 - [x] Đợt 3: xếp lịch theo giờ máy còn trống, bảng lịch kéo thả (269).

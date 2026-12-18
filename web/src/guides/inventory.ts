@@ -157,6 +157,7 @@ Lập, sửa, ghi sổ và in phiếu xuất kho (XK): xuất nguyên vật li�
 - Kỳ chưa khoá sổ; TK đối ứng là tài khoản chi tiết đang dùng.
 
 # Lưu ý
+- Xuất tái xuất nguyên liệu nhập khẩu (khi bật phân hệ Hàng xuất khẩu, hải quan): ghi Mã loại hình B13 hoặc E54 và số tờ khai để báo cáo quyết toán ở [[costing/customs-settlement]] xếp vào chỉ tiêu tái xuất.
 ! Phần mềm kiểm tra tồn theo từng ngày, không chỉ số tồn hiện tại: hàng nhập ngày 10 thì không xuất được ngày 8.
 ! Phiếu xuất do lắp ráp, gia công ngoài, kiểm kê lập cũng nằm trong danh sách này. Các phiếu đó chỉ bỏ được ở màn của lệnh, biên bản đã lập ra chúng.
 - Giá vốn trên phiếu in trước khi tính giá cuối tháng có thể thay đổi.

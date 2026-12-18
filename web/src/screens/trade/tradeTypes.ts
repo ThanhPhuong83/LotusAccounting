@@ -200,6 +200,7 @@ export type TradeHeader = {
   invoice_receipt_id?: number | null;
   customs_no?: string | null;
   customs_date?: string | null;
+  customs_type?: string | null;
   customs_rate?: number | null;
   status: 'draft' | 'posted';
   created_by_name?: string | null;

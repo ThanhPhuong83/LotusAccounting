@@ -13,7 +13,7 @@ public sealed record TollLineInput(int ItemId, decimal Quantity, decimal Price, 
 /// <param name="MaterialDate">Ngày khách hẹn giao đủ vật tư.</param>
 /// <param name="WarehouseId">Nơi để vật tư của khách, cũng là kho xuất vật tư phụ của lệnh sản xuất.</param>
 public sealed record TollOrderInput(string? OrderNo, DateTime OrderDate, DateTime? DueDate, DateTime? MaterialDate, int PartnerId, string? ContractNo, string? Currency, int? WarehouseId, int FeeItemId, string? ScrapRule,
-    string? Description, List<TollLineInput>? Lines);
+    string? Description, List<TollLineInput>? Lines, string? CustomsType = null);
 public sealed record TollDocLineInput(int ItemId, decimal Quantity, string? LotNo = null, string? Spec = null, decimal? UnitValue = null);
 public sealed record TollDocInput(string? Kind, DateTime Date, List<TollDocLineInput>? Lines, int? ProductionOrderId = null, int? OtherOrderId = null, string? PartnerDoc = null, string? Person = null,
     string? Reason = null, string? Note = null, int? WarehouseId = null, string? Account = null);
@@ -37,7 +37,7 @@ public static class TollEndpoints
     };
 
     private sealed record Head(int Id, string No, DateTime OrderDate, DateTime? DueDate, DateTime? MaterialDate, int PartnerId, string PartnerCode, string PartnerName, string? ContractNo, string Currency, int? WarehouseId,
-        int FeeItemId, int JobId, string ScrapRule, string? Description, string Status);
+        int FeeItemId, int JobId, string ScrapRule, string? Description, string Status, string? CustomsType);
 
     private static string? Clean(string? s, int max, string label)
     {
@@ -49,7 +49,7 @@ public static class TollEndpoints
         => await conn.QuerySingleOrDefaultAsync<Head>($"""
             select t.id as "Id", t.order_no as "No", t.order_date::timestamp as "OrderDate", t.due_date::timestamp as "DueDate", t.material_date::timestamp as "MaterialDate", t.partner_id as "PartnerId", p.code as "PartnerCode",
                    p.name as "PartnerName", t.contract_no as "ContractNo", trim(t.currency) as "Currency", t.warehouse_id as "WarehouseId", t.fee_item_id as "FeeItemId", t.job_id as "JobId", t.scrap_rule as "ScrapRule",
-                   t.description as "Description", t.status as "Status"
+                   t.description as "Description", t.status as "Status", t.customs_type as "CustomsType"
             from toll_orders t join partners p on p.id = t.partner_id where t.id = @id and t.company_id = @companyId{(lockRow ? " for update of t" : "")}
             """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy đơn nhận gia công.", 404);
 
@@ -454,7 +454,11 @@ public static class TollEndpoints
         }
 
         int oid;
-        var row = new { id, companyId, od = i.OrderDate.Date, dd = i.DueDate?.Date, md = i.MaterialDate?.Date, i.PartnerId, contract = Clean(i.ContractNo, 60, "Số hợp đồng"), currency, i.WarehouseId, i.FeeItemId, scrap, desc = Clean(i.Description, 500, "Diễn giải"), userId };
+        // Mã loại hình của hợp đồng gia công với thương nhân nước ngoài (E21, 290): sổ hàng của đơn vào báo cáo quyết toán hải quan loại hình gia công.
+        var customsType = Clean(i.CustomsType, 3, "Mã loại hình")?.ToUpperInvariant();
+        if (customsType is not null && !CustomsSettlement.ImportCodes[CustomsSettlement.Gc].Contains(customsType))
+            throw new ErpException($"Đơn nhận gia công ghi mã loại hình nhập nguyên liệu gia công: {string.Join(", ", CustomsSettlement.ImportCodes[CustomsSettlement.Gc])}.");
+        var row = new { id, companyId, od = i.OrderDate.Date, dd = i.DueDate?.Date, md = i.MaterialDate?.Date, i.PartnerId, contract = Clean(i.ContractNo, 60, "Số hợp đồng"), currency, i.WarehouseId, i.FeeItemId, scrap, desc = Clean(i.Description, 500, "Diễn giải"), userId, customsType };
         if (old is null)
         {
             var no = Clean(i.OrderNo, 30, "Số đơn") ?? await NextNoAsync(conn, tx, "toll_orders", "order_no", $"NGC{i.OrderDate:yyMM}-", companyId);
@@ -463,16 +467,16 @@ public static class TollEndpoints
             for (var n = 2; await conn.ExecuteScalarAsync<bool>("select exists(select 1 from jobs where company_id = @companyId and code = @code)", new { companyId, code }, tx); n++) code = $"{no}-{n}";
             var job = await conn.ExecuteScalarAsync<int>("insert into jobs(company_id, code, name) values (@companyId, @code, left(@name, 250)) returning id", new { companyId, code, name = $"Gia công cho {partner.Name}, đơn {no}" }, tx);
             oid = await conn.ExecuteScalarAsync<int>("""
-                insert into toll_orders(company_id, order_no, order_date, due_date, material_date, partner_id, contract_no, currency, warehouse_id, fee_item_id, job_id, scrap_rule, description, created_by)
-                values (@companyId, @no, @od::date, @dd::date, @md::date, @PartnerId, @contract, @currency, @WarehouseId, @FeeItemId, @job, @scrap, @desc, @userId) returning id
-                """, new { row.companyId, no, row.od, row.dd, row.md, row.PartnerId, row.contract, row.currency, row.WarehouseId, row.FeeItemId, job, row.scrap, row.desc, row.userId }, tx);
+                insert into toll_orders(company_id, order_no, order_date, due_date, material_date, partner_id, contract_no, currency, warehouse_id, fee_item_id, job_id, scrap_rule, description, customs_type, created_by)
+                values (@companyId, @no, @od::date, @dd::date, @md::date, @PartnerId, @contract, @currency, @WarehouseId, @FeeItemId, @job, @scrap, @desc, @customsType, @userId) returning id
+                """, new { row.companyId, no, row.od, row.dd, row.md, row.PartnerId, row.contract, row.currency, row.WarehouseId, row.FeeItemId, job, row.scrap, row.desc, row.customsType, row.userId }, tx);
         }
         else
         {
             oid = old.Id;
             await conn.ExecuteAsync("""
                 update toll_orders set order_date = @od::date, due_date = @dd::date, material_date = @md::date, partner_id = @PartnerId, contract_no = @contract, currency = @currency, warehouse_id = @WarehouseId, fee_item_id = @FeeItemId,
-                    scrap_rule = @scrap, description = @desc, updated_by = @userId, updated_at = now() where id = @id
+                    scrap_rule = @scrap, description = @desc, customs_type = @customsType, updated_by = @userId, updated_at = now() where id = @id
                 """, row, tx);
         }
         // Giữ dòng cũ theo sản phẩm: lệnh sản xuất, hoá đơn đang gắn vào đó.
@@ -635,7 +639,7 @@ public static class TollEndpoints
         return new
         {
             id = h.Id, order_no = h.No, order_date = h.OrderDate, due_date = h.DueDate, material_date = h.MaterialDate, partner_id = h.PartnerId, partner_code = h.PartnerCode, partner_name = h.PartnerName, contract_no = h.ContractNo,
-            currency = h.Currency, warehouse_id = h.WarehouseId, fee_item_id = h.FeeItemId, job_id = h.JobId, scrap_rule = h.ScrapRule, description = h.Description, status = h.Status,
+            currency = h.Currency, warehouse_id = h.WarehouseId, fee_item_id = h.FeeItemId, job_id = h.JobId, scrap_rule = h.ScrapRule, description = h.Description, status = h.Status, customs_type = h.CustomsType,
             job_code = await conn.ExecuteScalarAsync<string>("select code from jobs where id = @j", new { j = h.JobId }),
             lines = lines.Select(l => new
             {

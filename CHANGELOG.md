@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 18/12/2026 — Quyết toán hải quan nhập - xuất - tồn (mẫu 25, 26)
+- Màn mới **Quyết toán hải quan nhập - xuất - tồn** (Giá thành › Báo cáo): lập báo cáo năm cho loại hình **sản xuất xuất khẩu** hoặc **gia công**, ra mẫu 25 (nguyên liệu, vật tư nhập khẩu) và mẫu 26 (sản phẩm) theo chỉ tiêu của Thông tư 121/2025, theo mã và đơn vị tính khai hải quan; xuất Excel; chốt và mở chốt; nhắc hạn nộp (ngày thứ 90 sau năm tài chính).
+- Bấm đúp một dòng để xem chứng từ tạo nên số liệu. Lần đầu báo cáo thì nhập tồn đầu kỳ đã chốt với hải quan; các năm sau tự lấy tồn cuối của báo cáo đã chốt.
+- Hoá đơn mua hàng nhập khẩu, hoá đơn bán, trả lại hàng bán / hàng mua, phiếu xuất kho có ô **Mã loại hình** (E31, E62, A31, B13…); đơn nhận gia công có E21 / E23.
+
 ## 17/12/2026 — Xếp lịch theo giờ, ca
 - Lịch sản xuất theo ngày được chia tiếp thành **giờ trong ca** của từng trung tâm (giờ nghỉ cụ thể, ca đêm): lệnh ưu tiên lấy máy trước, trung tâm nhiều máy chạy song song, công đoạn sau chờ công đoạn trước xong.
 - Bảng lịch có chế độ **Theo giờ, ca**: khung ca, giờ nghỉ, từng đoạn công việc, vạch giờ hiện tại, cảnh báo công đoạn không vừa ca; tự xếp lại khi lưu lịch, dời công đoạn.

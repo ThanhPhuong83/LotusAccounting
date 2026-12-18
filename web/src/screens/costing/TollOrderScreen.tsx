@@ -7,7 +7,7 @@ import { del, errorText, get, openPdf, post, put, upload } from '../../lib/api';
 import { invalidate, useCatalog } from '../../lib/catalog';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
-import { can } from '../../lib/session';
+import { can, moduleOn } from '../../lib/session';
 import { openVoucher } from '../cash/CashScreens';
 import '../../styles/plan.css';
 
@@ -26,7 +26,7 @@ type Doc = { id: number; doc_no: string; kind: Kind; doc_date: string; productio
   reason: string | null; note: string | null; created_by_name: string | null; items: string };
 type Settled = { item_id: number; code: string; unit: string; over: number; amount: number; reason: string | null };
 type Detail = { id: number; order_no: string; order_date: string; due_date: string | null; material_date: string | null; partner_id: number; partner_code: string; partner_name: string; contract_no: string | null; currency: string;
-  warehouse_id: number | null; fee_item_id: number; job_code: string; scrap_rule: 'return' | 'keep'; description: string | null; status: Status; lines: Line[]; materials: Material[];
+  warehouse_id: number | null; fee_item_id: number; job_code: string; scrap_rule: 'return' | 'keep'; description: string | null; status: Status; customs_type: string | null; lines: Line[]; materials: Material[];
   stock: { item_id: number; lot_no: string; quantity: number; spec: string | null }[]; docs: Doc[];
   production_orders: { id: number; code: string; order_date: string; due_date: string | null; status: Status; products: string; completed: number | null }[];
   to_use: { production_order_id: number; item_id: number; need: number; used: number }[];
@@ -236,7 +236,7 @@ function EditDialog({ row, onClose, onDone }: { row: Detail | null; onClose: () 
   const warehouses = useCatalog('warehouses');
   const currencies = useCatalog('currencies');
   const [f, setF] = useState({ order_no: row?.order_no ?? '', order_date: (day(row?.order_date) ?? isoToday()) as string | null, due_date: day(row?.due_date), material_date: day(row?.material_date), partner_id: row?.partner_id ?? null,
-    contract_no: row?.contract_no ?? '', currency: row?.currency ?? 'VND', warehouse_id: row?.warehouse_id ?? null, fee_item_id: row?.fee_item_id ?? null, scrap_rule: row?.scrap_rule ?? 'return', description: row?.description ?? '' });
+    contract_no: row?.contract_no ?? '', currency: row?.currency ?? 'VND', warehouse_id: row?.warehouse_id ?? null, fee_item_id: row?.fee_item_id ?? null, scrap_rule: row?.scrap_rule ?? 'return', description: row?.description ?? '', customs_type: row?.customs_type ?? '' });
   const [lines, setLines] = useState<EditLine[]>(row?.lines.map((l) => ({ item_id: l.item_id, quantity: Number(l.quantity), price: Number(l.price), vat_rate: l.vat_rate == null ? '' : String(Number(l.vat_rate)), note: l.note ?? '',
     materials: l.materials.map((m) => ({ item_id: m.item_id, per_unit: Number(m.per_unit), loss_rate: Number(m.loss_rate), supplied: m.supplied })) })) ?? [blank()]);
   const [busy, setBusy] = useState(false);
@@ -267,7 +267,7 @@ function EditDialog({ row, onClose, onDone }: { row: Detail | null; onClose: () 
     if (!f.fee_item_id) return setErr('Chọn mặt hàng dịch vụ ghi trên hoá đơn tiền công.');
     if (ok.length === 0 || ok.some((l) => !l.item_id || !l.quantity)) return setErr('Nhập sản phẩm và số lượng.');
     if (ok.some((l) => l.materials.some((m) => (m.item_id && !m.per_unit) || (!m.item_id && m.per_unit)))) return setErr('Nhập đủ vật tư và định mức cho một sản phẩm.');
-    const body = { ...f, order_no: f.order_no || null, contract_no: f.contract_no || null, description: f.description || null,
+    const body = { ...f, order_no: f.order_no || null, contract_no: f.contract_no || null, description: f.description || null, customs_type: f.customs_type || null,
       lines: ok.map((l) => ({ item_id: l.item_id, quantity: l.quantity, price: l.price ?? 0, vat_rate: l.vat_rate === '' ? null : Number(l.vat_rate), note: l.note || null,
         materials: l.materials.filter((m) => m.item_id).map((m) => ({ item_id: m.item_id, per_unit: m.per_unit, loss_rate: m.loss_rate ?? 0, supplied: m.supplied })) })) };
     setBusy(true); setErr('');
@@ -287,6 +287,9 @@ function EditDialog({ row, onClose, onDone }: { row: Detail | null; onClose: () 
         <label className="fld"><span>Nơi để hàng của khách</span><Combo value={f.warehouse_id ? String(f.warehouse_id) : null} options={whOpts} dropdownWidth={320} allowClear onChange={(v) => setF({ ...f, warehouse_id: v ? Number(v) : null })} /></label>
         <label className="fld"><span>Loại tiền</span><select className="inp" value={f.currency} disabled={!!row?.invoices.length} onChange={(e) => setF({ ...f, currency: e.target.value })}>{['VND', ...currencies.filter((c) => c.kind === 'currency' && c.code.trim() !== 'VND').map((c) => c.code.trim())].map((c) => <option key={c}>{c}</option>)}</select></label>
         <label className="fld span2"><span>Dịch vụ ghi trên hoá đơn<i className="req">*</i></span><Combo value={f.fee_item_id ? String(f.fee_item_id) : null} options={feeOpts} dropdownWidth={380} placeholder="Mặt hàng loại Dịch vụ" onChange={(v) => setF({ ...f, fee_item_id: v ? Number(v) : null })} /></label>
+        {(moduleOn('customs') || !!f.customs_type) && <label className="fld" title="Hợp đồng gia công với thương nhân nước ngoài: sổ hàng của đơn vào báo cáo quyết toán hải quan loại hình gia công">
+          <span>Mã loại hình</span><select className="inp" value={f.customs_type} onChange={(e) => setF({ ...f, customs_type: e.target.value })} data-testid="tl-customs">
+            <option value="">Không quyết toán hải quan</option><option value="E21">E21 — gia công cho thương nhân nước ngoài</option><option value="E23">E23 — nhận nguyên liệu từ hợp đồng khác</option></select></label>}
         <label className="fld"><span>Phế liệu</span><select className="inp" value={f.scrap_rule} onChange={(e) => setF({ ...f, scrap_rule: e.target.value as 'return' | 'keep' })}><option value="return">Trả lại khách</option><option value="keep">Đơn vị được giữ</option></select></label>
         <label className="fld span2"><span>Diễn giải</span><input className="inp" value={f.description} maxLength={500} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
       </div>

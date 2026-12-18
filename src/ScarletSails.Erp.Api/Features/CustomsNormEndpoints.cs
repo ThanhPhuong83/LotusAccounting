@@ -29,14 +29,14 @@ public static class CustomsNormEndpoints
 
     private sealed record ReportRow(int Id, DateTime FromDate, DateTime ToDate, string? CustomsOffice, string? Note, string? Products, string Wip, string Status, string? Snapshot, string? CreatedByName,
         string? FinalizedByName, DateTime? FinalizedAt);
-    private sealed record ItemRow(int Id, string Code, string Name, string Unit, string? CustomsCode, string? CustomsName, string? CustomsUnit, decimal Factor, string? Source, decimal? ImportPercent, bool NoNorm)
+    internal sealed record ItemRow(int Id, string Code, string Name, string Unit, string? CustomsCode, string? CustomsName, string? CustomsUnit, decimal Factor, string? Source, decimal? ImportPercent, bool NoNorm)
     {
         public string FormCode => CustomsCode ?? Code;
         public string FormName => CustomsName ?? Name;
         public string FormUnit => CustomsUnit ?? Unit;
     }
 
-    private static string? Clean(string? s, int max, string label)
+    internal static string? Clean(string? s, int max, string label)
     {
         s = string.IsNullOrWhiteSpace(s) ? null : s.Trim();
         return s?.Length > max ? throw new ErpException($"{label} tối đa {max} ký tự.") : s;
@@ -93,14 +93,14 @@ public static class CustomsNormEndpoints
     }
 
     /// <summary>Số lượng mua nhập khẩu, mua trong nước của từng vật tư tới ngày cuối kỳ — để tự nhận nguồn.</summary>
-    private static async Task<Dictionary<int, (decimal Import, decimal Domestic)>> PurchasesAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, DateTime to)
+    internal static async Task<Dictionary<int, (decimal Import, decimal Domestic)>> PurchasesAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, DateTime to)
         => (await conn.QueryAsync<(int ItemId, decimal Import, decimal Domestic)>("""
             select t.item_id, coalesce(sum(t.quantity) filter (where v.is_import), 0), coalesce(sum(t.quantity) filter (where not v.is_import), 0)
             from vouchers v join trade_lines t on t.voucher_id = v.id
             where v.company_id = @companyId and v.voucher_type = 'MH' and v.status = 'posted' and v.posting_date <= @to::date and t.quantity > 0 group by 1
             """, new { companyId, to }, tx)).ToDictionary(x => x.ItemId, x => (x.Import, x.Domestic));
 
-    private static (string Source, decimal Percent) SourceOf(ItemRow it, Dictionary<int, (decimal Import, decimal Domestic)> bought)
+    internal static (string Source, decimal Percent) SourceOf(ItemRow it, Dictionary<int, (decimal Import, decimal Domestic)> bought)
     {
         var (import, domestic) = bought.GetValueOrDefault(it.Id);
         var percent = import > 0 && domestic > 0 ? Math.Clamp(decimal.Round(import * 100 / (import + domestic), 2), 0.01m, 99.99m) : 50;
@@ -108,7 +108,7 @@ public static class CustomsNormEndpoints
         return (source, it.ImportPercent ?? percent);
     }
 
-    private static async Task<Dictionary<int, ItemRow>> ItemsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, int[]? ids)
+    internal static async Task<Dictionary<int, ItemRow>> ItemsAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, int[]? ids)
         => (await conn.QueryAsync<ItemRow>("""
             select i.id as "Id", i.code as "Code", i.name as "Name", i.unit as "Unit", c.customs_code as "CustomsCode", c.customs_name as "CustomsName", c.customs_unit as "CustomsUnit",
                    coalesce(c.unit_factor, 1) as "Factor", c.source as "Source", c.import_percent as "ImportPercent", coalesce(c.no_norm, false) as "NoNorm"
