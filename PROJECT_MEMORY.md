@@ -14,6 +14,7 @@ Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công n�
 
 ## Trạng thái đơn mua / đơn bán tự hoàn thành (18/12/2026, 303)
 - Đơn PO / SO Đang thực hiện mà mọi dòng đã nhận / giao đủ và lập hoá đơn đủ (chứng từ đã ghi sổ, cùng cách tính danh sách đơn) → `done`, `auto_done = true`; thiếu lại thì đơn `auto_done` mở lại. Đổi tay (PUT status, đổi trạng thái khi sửa đơn) → `auto_done = false`, không tự đổi nữa.
+- Cộng số lượng / giá trị chứng từ theo dòng đơn (`trade_lines.order_line_id`) luôn qua hàm SQL `trade_order_qty(v.voucher_type, t.quantity)` (304): phiếu trả lại hàng mua giao bù (TM, `vouchers.redeliver`) gắn dòng đơn và tính âm. Trả lại không giao bù không gắn đơn.
 - Mã mới thêm / sửa / xoá / đổi ghi sổ chứng từ hàng hoá có `order_line_id` phải đi qua `TradeService` (đã gọi `OrderStatusSync`) hoặc tự gọi `OrderStatusSync.SyncAsync` với các đơn bị ảnh hưởng.
 
 ## Agent tự động (16/12/2026, 252)

@@ -69,7 +69,7 @@ public static class BudgetControlService
                        (select coalesce(sum(x.quantity), 0) from order_lines x join orders xo on xo.id = x.order_id
                         where x.request_line_id = l.id and xo.kind = 'PO' and xo.status in ('open', 'done') and xo.id <> @excludeOrder)
                    else
-                       (select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
+                       (select coalesce(sum(trade_order_qty(v.voucher_type, t.quantity)), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
                         where t.order_line_id = l.id and v.status = 'posted' and not v.is_delivery)
                    end as "Done"
             from orders o join order_lines l on l.order_id = o.id join items i on i.id = l.item_id

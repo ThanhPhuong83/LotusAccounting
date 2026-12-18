@@ -177,6 +177,8 @@ export type TradeHeader = {
   is_delivery?: boolean;
   /** Phiếu nhập kho thu hồi phụ phẩm, phế liệu (266): Có 154, trừ vào chi phí NVL khi tính giá thành. */
   recovery?: boolean;
+  /** Trả lại hàng mua, nhà cung cấp giao bù (304). */
+  redeliver?: boolean;
   service_ticket_id?: number | null; service_ticket_no?: string | null;
   description: string | null;
   header_account: string | null;

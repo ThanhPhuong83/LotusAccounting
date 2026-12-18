@@ -343,7 +343,8 @@ Ghi nhận hàng mua trả lại nhà cung cấp: xuất kho trả hàng, giảm
 3. Sửa Số lượng thực trả; kiểm tra Kho xuất (ô dưới hiện Tồn, chữ đỏ nếu thiếu).
 4. TK Nợ (phải trả / tiền): mặc định 331; chọn 111x / 112x nếu nhận lại tiền ngay. Ghi Ký hiệu, Số, Ngày hoá đơn của chứng từ trả hàng.
 5. Hàng theo dõi serial: bấm Serial để ghi serial trả lại. Kho có vị trí: chọn vị trí lấy hàng.
-6. Bấm Lưu nháp, Lưu và ghi sổ (Ctrl+S) hoặc Ghi sổ và in.
+6. Nhà cung cấp sẽ giao hàng thay thế: tích Nhà cung cấp giao bù — số trả lại trừ vào Đã nhận / Đã lập HĐ của đơn mua, đơn mở lại phần còn phải nhận (đơn đã Hoàn thành, kể cả đóng tay, chuyển lại Đang thực hiện) để lập hoá đơn mua cho hàng giao bù từ [[purchase/orders]]. Không tích: đơn mua giữ nguyên.
+7. Bấm Lưu nháp, Lưu và ghi sổ (Ctrl+S) hoặc Ghi sổ và in.
 
 # Hạch toán phần mềm tự sinh
 - Nợ TK đầu chứng từ / Có TK kho: tiền hàng sau chiết khấu.
@@ -353,6 +354,7 @@ Ghi nhận hàng mua trả lại nhà cung cấp: xuất kho trả hàng, giảm
 # Phần mềm tự kiểm tra
 - Dòng gốc phải là dòng hoá đơn mua đã ghi sổ, cùng nhà cung cấp, cùng mặt hàng; dịch vụ không trả lại được.
 - Tổng trả lại theo một dòng hoá đơn không vượt số lượng trên hoá đơn ("vượt số lượng còn lại của …").
+- Nhà cung cấp giao bù: các dòng phải lấy từ hoá đơn mua lập theo đơn mua chưa huỷ; dòng của hoá đơn không theo đơn vẫn trả được nhưng không mở lại đơn nào.
 - Hàng nhập trước xuất trước trả theo dòng gốc: lô gốc phải còn đủ chưa xuất; tính giá theo từng kho thì phải xuất từ kho đã nhập.
 - Kho không đủ hàng thì chặn ("Kho … không đủ hàng …"); hàng đích danh / theo dõi lô phải chỉ ra lô; hàng serial phải đủ serial khi ghi sổ.
 - Khoá sổ, số lượng, đơn giá, chiết khấu như [[purchase/invoices]].

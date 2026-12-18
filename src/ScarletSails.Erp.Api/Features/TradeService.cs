@@ -44,7 +44,8 @@ public sealed record TradeInput(
     int? ServiceTicketId = null,
     int? MaintenanceOrderId = null,
     bool Recovery = false,
-    string? CustomsType = null)
+    string? CustomsType = null,
+    bool Redeliver = false)
 {
     /// <summary>Phiếu của lệnh điều chuyển giữa nhà máy (270), chỉ mã nguồn đặt: được dùng kho hàng đi đường.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -455,6 +456,8 @@ public sealed class TradeService(Db db)
             throw new ErpException("Thu hồi phụ phẩm, phế liệu ghi bằng phiếu nhập kho có TK Có 154.");
         if (input.Recovery && (input.Lines ?? []).Any(l => l.CompletionId is not null))
             throw new ErpException("Phiếu nhập thành phẩm hoàn thành không đánh dấu thu hồi phụ phẩm.");
+        if (input.Redeliver && (def.Code != "TM" || input.PriceOnly))
+            throw new ErpException("Chỉ phiếu trả lại hàng mua (không phải giảm giá) đánh dấu nhà cung cấp giao bù.");
         if ((input.Lines ?? []).Any(l => l.DeliveryLineId is not null) && def.Code != "HD")
             throw new ErpException("Chỉ hoá đơn bán hàng lập từ phiếu giao hàng.");
         var voucherDate = input.VoucherDate.Date;
@@ -584,6 +587,19 @@ public sealed class TradeService(Db db)
         }
         if (lines.Any(l => l.DeliveryLineId is not null))
             lines = await DeliveryLinesAsync(conn, tx, companyId, id, input.PartnerId, lines);
+        // Trả lại hàng mua, nhà cung cấp giao bù (304): dòng trả lại gắn dòng đơn mua của dòng hoá đơn gốc → trừ vào đã nhận / đã lập hoá đơn của đơn
+        // (trade_order_qty), đơn mở lại phần còn phải nhận. Không giao bù: dòng trả lại không gắn đơn.
+        if (def.Code == "TM")
+        {
+            var srcIds = input.Redeliver ? lines.Select(l => l.SourceLineId).OfType<long>().Distinct().ToArray() : [];
+            var srcOrder = srcIds.Length == 0 ? [] : (await conn.QueryAsync<(long Id, long OrderLineId)>("""
+                select t.id, t.order_line_id from trade_lines t join order_lines ol on ol.id = t.order_line_id join orders o on o.id = ol.order_id
+                where t.id = any(@srcIds) and o.kind = 'PO' and o.company_id = @companyId and o.status <> 'cancelled'
+                """, new { srcIds, companyId }, tx)).ToDictionary(x => x.Id, x => x.OrderLineId);
+            if (input.Redeliver && srcOrder.Count == 0)
+                throw new ErpException("Nhà cung cấp giao bù: các dòng trả lại phải chọn từ hoá đơn mua lập theo đơn mua (đơn chưa huỷ).");
+            lines = lines.Select(l => l with { OrderLineId = l.SourceLineId is long s && srcOrder.TryGetValue(s, out var ol) ? ol : null }).ToList();
+        }
         var jobIds = lines.Select(l => l.JobId).OfType<int>().Distinct().ToArray();
         if (jobIds.Length > 0 && await conn.ExecuteScalarAsync<int>(
                 "select count(*) from jobs where company_id = @companyId and id = any(@jobIds)", new { companyId, jobIds }, tx) != jobIds.Length)
@@ -669,7 +685,7 @@ public sealed class TradeService(Db db)
             invoiceDate = def.HasVat ? input.InvoiceDate?.Date : null,
             dueDate = input.DueDate?.Date,
             orderId = input.OrderId,
-            delivery = input.Delivery, recovery = input.Recovery,
+            delivery = input.Delivery, recovery = input.Recovery, redeliver = def.Code == "TM" && input.Redeliver,
             salespersonId = def.Kind is TradeKind.Sale or TradeKind.SaleReturn or TradeKind.SaleAllowance ? input.SalespersonId : null,
             priceOnly = def.Kind == TradeKind.SaleAllowance || (def.Kind == TradeKind.PurchaseCost && input.PriceOnly),
             contractId,
@@ -692,12 +708,12 @@ public sealed class TradeService(Db db)
                     invoice_date = @invoiceDate::date, due_date = @dueDate::date, order_id = @orderId, salesperson_id = @salespersonId, contract_id = @contractId, production_order_id = @productionOrderId, price_only = @priceOnly,
                     attachments_count = @attachmentsCount, currency = @currency, exchange_rate = @rate, cost_method = @costMethod,
                     is_import = @isImport, customs_no = @customsNo, customs_date = @customsDate::date, customs_rate = @customsRate, customs_type = @customsType, invoice_later = @invoiceLater,
-                    is_delivery = @delivery, recovery = @recovery, updated_by = @userId, updated_at = now()
+                    is_delivery = @delivery, recovery = @recovery, redeliver = @redeliver, updated_by = @userId, updated_at = now()
                 where id = @id
                 """, new { header.voucherNo, header.voucherDate, header.postingDate, header.partnerId, header.partnerName,
                     header.partnerAddress, header.contactPerson, header.description, header.headerAccount, header.invoiceSeries,
                     header.invoiceNo, header.invoiceDate, header.dueDate, header.orderId, header.salespersonId, header.contractId, header.productionOrderId, header.priceOnly, header.attachmentsCount,
-                    currency, rate, costMethod, header.isImport, header.customsNo, header.customsDate, header.customsRate, header.customsType, invoiceLater, delivery = input.Delivery, recovery = input.Recovery, userId, id = updateId }, tx);
+                    currency, rate, costMethod, header.isImport, header.customsNo, header.customsDate, header.customsRate, header.customsType, invoiceLater, delivery = input.Delivery, recovery = input.Recovery, header.redeliver, userId, id = updateId }, tx);
             // Kho thay đổi (bớt dòng, đổi kho) phải kiểm lại cả cặp hàng–kho cũ.
             var oldPairs = await StockPairs(conn, tx, updateId);
             await conn.ExecuteAsync("delete from stock_entries where voucher_id = @id", new { id = updateId }, tx);
@@ -713,11 +729,11 @@ public sealed class TradeService(Db db)
                 insert into vouchers(company_id, voucher_type, voucher_no, voucher_date, posting_date, partner_id, partner_name,
                     partner_address, contact_person, description, currency, exchange_rate, header_account, contra_account,
                     invoice_series, invoice_no, invoice_date, due_date, order_id, salesperson_id, contract_id, production_order_id, price_only, attachments_count, cost_method,
-                    is_import, customs_no, customs_date, customs_rate, customs_type, invoice_later, is_delivery, recovery, status, created_by)
+                    is_import, customs_no, customs_date, customs_rate, customs_type, invoice_later, is_delivery, recovery, redeliver, status, created_by)
                 values (@companyId, @voucherType, @voucherNo, @voucherDate::date, @postingDate::date, @partnerId, @partnerName,
                     @partnerAddress, @contactPerson, @description, @currency, @rate, @headerAccount, @headerAccount,
                     @invoiceSeries, @invoiceNo, @invoiceDate::date, @dueDate::date, @orderId, @salespersonId, @contractId, @productionOrderId, @priceOnly, @attachmentsCount, @costMethod,
-                    @isImport, @customsNo, @customsDate::date, @customsRate, @customsType, @invoiceLater, @delivery, @recovery, 'draft', @userId)
+                    @isImport, @customsNo, @customsDate::date, @customsRate, @customsType, @invoiceLater, @delivery, @recovery, @redeliver, 'draft', @userId)
                 returning id
                 """, header, tx);
         }

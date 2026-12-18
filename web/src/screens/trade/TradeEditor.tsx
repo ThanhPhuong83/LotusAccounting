@@ -72,6 +72,8 @@ type Head = {
   delivery: boolean;
   /** Phiếu nhập kho thu hồi phụ phẩm, phế liệu (266). */
   recovery: boolean;
+  /** Trả lại hàng mua, nhà cung cấp giao bù (304): số trả lại trừ vào đã nhận của đơn mua, đơn mở lại phần còn phải nhận. */
+  redeliver: boolean;
   /** Đã nhận hoá đơn: "ký hiệu-số ngày …" (chỉ đọc). */
   receipt_label: string | null;
   customs_no: string;
@@ -129,7 +131,7 @@ export function TradeEditor(props: {
     voucher_no: '', voucher_date: isoToday(), posting_date: isoToday(), partner_id: null, partner_name: '', partner_address: '',
     contact_person: '', description: '', header_account: def.headerDefault ?? null, invoice_series: '', invoice_no: '',
     invoice_date: def.hasVat ? isoToday() : null, due_date: null, order_id: null, order_no: null, salesperson_id: null, contract_id: null, production_order_id: null, price_only: false, attachments_count: 0,
-    currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, invoice_later: false, delivery: false, recovery: false, receipt_label: null, customs_no: '', customs_date: null, customs_rate: null, customs_type: '',
+    currency: 'VND', exchange_rate: 1, cost_method: 'value', is_import: false, invoice_later: false, delivery: false, recovery: false, redeliver: false, receipt_label: null, customs_no: '', customs_date: null, customs_rate: null, customs_type: '',
   });
   const [costs, setCosts] = useState<TradeCost[]>([]);
   const [picker, setPicker] = useState(false);
@@ -179,7 +181,7 @@ export function TradeEditor(props: {
         currency: h.currency ?? 'VND', exchange_rate: Number(h.exchange_rate) || 1, cost_method: h.cost_method === 'quantity' ? 'quantity' : 'value',
         is_import: !!h.is_import, customs_no: isCopy ? '' : h.customs_no ?? '', customs_date: isCopy ? null : h.customs_date ?? null, customs_type: h.customs_type ?? '',
         invoice_later: !!h.invoice_later,
-        delivery: !!h.is_delivery, recovery: !!h.recovery,
+        delivery: !!h.is_delivery, recovery: !!h.recovery, redeliver: !!h.redeliver,
         receipt_label: !isCopy && h.invoice_receipt_id ? `${h.invoice_series ? h.invoice_series + '-' : ''}${h.invoice_no} ngày ${fmtDate(h.invoice_date)}` : null,
         // Tỷ giá tính thuế bằng tỷ giá chứng từ → để trống (đi theo tỷ giá chứng từ khi sửa).
         customs_rate: h.customs_rate === null || h.customs_rate === undefined || Number(h.customs_rate) === Number(h.exchange_rate) ? null : Number(h.customs_rate),
@@ -632,7 +634,7 @@ export function TradeEditor(props: {
       invoice_no: invoiceLater ? null : head.invoice_no || null,
       invoice_date: invoiceLater ? null : head.invoice_date,
       invoice_later: invoiceLater,
-      delivery: isDelivery, recovery: canRecover && head.recovery,
+      delivery: isDelivery, recovery: canRecover && head.recovery, redeliver: def.code === 'TM' && head.redeliver,
       due_date: head.due_date,
       order_id: head.order_id,
       salesperson_id: def.side === 'sale' ? head.salesperson_id : null,
@@ -904,6 +906,11 @@ export function TradeEditor(props: {
           {def.code === 'MH' && (
             <label className="fld fld-check" title="Hàng nhập khẩu theo tờ khai hải quan: thuế nhập khẩu, TTĐB, bảo vệ môi trường vào giá kho; thuế GTGT hàng nhập khẩu Nợ 1331 / Có 33312">
               <input type="checkbox" checked={head.is_import} onChange={(e) => setHead({ ...head, is_import: e.target.checked })} /> Hàng nhập khẩu (tờ khai hải quan)
+            </label>
+          )}
+          {def.code === 'TM' && (
+            <label className="fld fld-check" title="Nhà cung cấp sẽ giao hàng thay thế: số trả lại trừ vào Đã nhận / Đã lập HĐ của đơn mua (dòng chọn từ hoá đơn mua lập theo đơn), đơn mở lại phần còn phải nhận để lập hoá đơn mua cho hàng giao bù. Không tích: đơn mua giữ nguyên.">
+              <input type="checkbox" data-testid="trade-redeliver" checked={head.redeliver} onChange={(e) => setHead((h) => ({ ...h, redeliver: e.target.checked }))} /> Nhà cung cấp giao bù
             </label>
           )}
           {def.code === 'MH' && !head.is_import && (

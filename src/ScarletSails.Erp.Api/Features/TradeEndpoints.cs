@@ -733,13 +733,13 @@ public static class TradeEndpoints
                     -- Đã lập hoá đơn: dòng của chứng từ đã ghi sổ không phải phiếu giao (hoá đơn nháp không tính — riêng draft_invoiced);
                     -- đã giao: dòng chứng từ đã ghi sổ trừ dòng hoá đơn lập từ phiếu giao (141); chứng từ nháp không tính — riêng draft_delivered.
                     select sum(ol.quantity) as ordered,
-                           sum((select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
+                           sum((select coalesce(sum(trade_order_qty(v.voucher_type, t.quantity)), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
                                 where t.order_line_id = ol.id and not v.is_delivery and v.status = 'posted')) as invoiced,
-                           sum((select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
+                           sum((select coalesce(sum(trade_order_qty(v.voucher_type, t.quantity)), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
                                 where t.order_line_id = ol.id and not v.is_delivery and v.status <> 'posted')) as draft_invoiced,
-                           sum((select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
+                           sum((select coalesce(sum(trade_order_qty(v.voucher_type, t.quantity)), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
                                 where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted')) as delivered,
-                           sum((select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
+                           sum((select coalesce(sum(trade_order_qty(v.voucher_type, t.quantity)), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
                                 where t.order_line_id = ol.id and t.delivery_line_id is null and v.status <> 'posted')) as draft_delivered,
                            -- Đề nghị mua (142): đã đặt mua = dòng đơn mua (chưa huỷ) theo dòng đề nghị.
                            sum((select coalesce(sum(x.quantity), 0) from order_lines x join orders xo on xo.id = x.order_id
@@ -771,13 +771,13 @@ public static class TradeEndpoints
                        (select sc.code from stat_codes sc where sc.id = ol.stat_code_id) as stat_code_code,
                        (select j.code from jobs j where j.id = ol.job_id) as job_code,
                        (select ei.code from expense_items ei where ei.id = ol.expense_item_id) as expense_item_code,
-                       (select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
+                       (select coalesce(sum(trade_order_qty(v.voucher_type, t.quantity)), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
                         where t.order_line_id = ol.id and not v.is_delivery and v.status = 'posted') as invoiced_qty,
-                       (select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
+                       (select coalesce(sum(trade_order_qty(v.voucher_type, t.quantity)), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
                         where t.order_line_id = ol.id and not v.is_delivery and v.status <> 'posted') as draft_invoiced_qty,
-                       (select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
+                       (select coalesce(sum(trade_order_qty(v.voucher_type, t.quantity)), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
                         where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted') as delivered_qty,
-                       (select coalesce(sum(t.quantity), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
+                       (select coalesce(sum(trade_order_qty(v.voucher_type, t.quantity)), 0) from trade_lines t join vouchers v on v.id = t.voucher_id
                         where t.order_line_id = ol.id and t.delivery_line_id is null and v.status <> 'posted') as draft_delivered_qty,
                        (select coalesce(sum(x.quantity), 0) from order_lines x join orders xo on xo.id = x.order_id
                         where x.request_line_id = ol.id and xo.kind = 'PO' and xo.status <> 'cancelled') as purchased_qty,

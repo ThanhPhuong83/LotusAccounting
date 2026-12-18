@@ -37,14 +37,14 @@ public static class SalesEndpoints
                 join order_lines ol on ol.order_id = o.id
                 join items i on i.id = ol.item_id
                 left join lateral (
-                    select sum(t.quantity) as q, sum(t.net_vnd) as net,
+                    select sum(trade_order_qty(v.voucher_type, t.quantity)) as q, sum(trade_order_qty(v.voucher_type, t.net_vnd)) as net,
                            string_agg(distinct v.voucher_no, ', ') as vouchers
                     -- Không tính phiếu giao hàng: hoá đơn lập từ phiếu giao cũng mang dòng đơn — tính cả hai là trùng (như TradeEndpoints "invoiced").
                     -- Chỉ hoá đơn đã ghi sổ; hoá đơn nháp chưa tính là đã lập (hiện riêng ở dr).
                     from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and not v.is_delivery and v.status = 'posted'
                 ) inv on true
                 left join lateral (
-                    select sum(t.quantity) as q, string_agg(distinct v.voucher_no, ', ') as vouchers
+                    select sum(trade_order_qty(v.voucher_type, t.quantity)) as q, string_agg(distinct v.voucher_no, ', ') as vouchers
                     from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and not v.is_delivery and v.status <> 'posted'
                 ) dr on true
                 where o.company_id = @companyId and o.kind = @k and o.order_date between @fromDate::date and @toDate::date

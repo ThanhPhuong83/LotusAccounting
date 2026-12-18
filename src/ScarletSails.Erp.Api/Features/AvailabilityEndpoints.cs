@@ -62,7 +62,7 @@ public static class AvailabilityEndpoints
                        coalesce(o.delivery_date, o.order_date)::timestamp as "DueDate", p.id as "PartnerId", p.code as "PartnerCode", p.name as "PartnerName",
                        ol.item_id as "ItemId", i.code as "ItemCode", i.name as "ItemName", i.unit as "Unit", ol.quantity as "Quantity",
                        ol.warehouse_id as "WarehouseId", (select w.code from warehouses w where w.id = ol.warehouse_id) as "WarehouseCode",
-                       ol.quantity - coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
+                       ol.quantity - coalesce((select sum(trade_order_qty(v.voucher_type, t.quantity)) from trade_lines t join vouchers v on v.id = t.voucher_id
                                                where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0) as "Remaining"
                 from orders o join order_lines ol on ol.order_id = o.id join items i on i.id = ol.item_id join partners p on p.id = o.partner_id
                 where o.company_id = @companyId and o.kind = 'SO' and o.status = 'open' and i.item_type <> 'service'
@@ -76,7 +76,7 @@ public static class AvailabilityEndpoints
         flows.AddRange((await conn.QueryAsync<(int ItemId, DateTime Date, decimal Qty, string Source, int? Wh)>("""
             select x.item_id, x.d, x.q, x.src, x.warehouse_id from (
                 select ol.item_id, ol.warehouse_id, coalesce(o.delivery_date, o.order_date)::timestamp as d, 'Đơn mua ' || o.order_no || ' · ' || p.code as src,
-                       ol.quantity - coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
+                       ol.quantity - coalesce((select sum(trade_order_qty(v.voucher_type, t.quantity)) from trade_lines t join vouchers v on v.id = t.voucher_id
                                                where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0) as q
                 from orders o join order_lines ol on ol.order_id = o.id join items i on i.id = ol.item_id join partners p on p.id = o.partner_id
                 where o.company_id = @companyId and o.kind = 'PO' and o.status = 'open' and i.item_type <> 'service'
@@ -310,7 +310,7 @@ public static class AvailabilityEndpoints
             var need = lines.Where(l => items.ContainsKey(l.ItemId)).GroupBy(l => l.ItemId).ToDictionary(gr => gr.Key, gr => gr.Sum(Base));
             // Riêng kho xuất ghi trên dòng (trong phạm vi dữ liệu của người xem): trừ phần dòng đó đã giao.
             var sent = i.OrderId is int oid0 ? (await conn.QueryAsync<(long Line, decimal Done)>("""
-                select ol.id, sum(t.quantity) from orders o join order_lines ol on ol.order_id = o.id join trade_lines t on t.order_line_id = ol.id join vouchers v on v.id = t.voucher_id
+                select ol.id, sum(trade_order_qty(v.voucher_type, t.quantity)) from orders o join order_lines ol on ol.order_id = o.id join trade_lines t on t.order_line_id = ol.id join vouchers v on v.id = t.voucher_id
                 where o.id = @oid0 and o.company_id = @companyId and t.delivery_line_id is null and v.status = 'posted' group by ol.id
                 """, new { oid0, companyId })).ToDictionary(x => x.Line, x => x.Done) : [];
             var needAt = lines.Where(l => items.ContainsKey(l.ItemId) && l.WarehouseId is not null && ctx.DataScope().WarehouseOk(l.WarehouseId)).GroupBy(l => (l.ItemId, Wh: l.WarehouseId!.Value))
@@ -319,7 +319,7 @@ public static class AvailabilityEndpoints
             // Đơn đang sửa đã giao một phần: chỉ kiểm phần còn phải giao.
             if (i.OrderId is int oid)
                 foreach (var (itemId, done) in await conn.QueryAsync<(int, decimal)>("""
-                        select ol.item_id, sum(t.quantity) from orders o join order_lines ol on ol.order_id = o.id
+                        select ol.item_id, sum(trade_order_qty(v.voucher_type, t.quantity)) from orders o join order_lines ol on ol.order_id = o.id
                         join trade_lines t on t.order_line_id = ol.id join vouchers v on v.id = t.voucher_id
                         where o.id = @oid and o.company_id = @companyId and t.delivery_line_id is null and v.status = 'posted'
                         group by ol.item_id

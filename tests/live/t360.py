@@ -168,9 +168,37 @@ if step == "run":
     tb = call("GET", f"/reports/trial-balance?from={F}&to={T}&level=99")
     tot = tb["total"]
     check(round(float(tot["closing_debit"])) == round(float(tot["closing_credit"])), f"bảng cân đối tài khoản cân ({tot['closing_debit']} / {tot['closing_credit']})")
+    # ---- 9. Trả lại có nhà cung cấp giao bù (304): 5 kg VT của đợt 1 → đơn mở lại còn 5 → nhận hàng giao bù → đơn tự hoàn thành
+    sto = lambda: sql(f"select status || '/' || auto_done from orders where id = {po}")
+    vline = lambda: [l for l in call("GET", f"/orders/{po}")["lines"] if l["item_id"] == vt][0]
+    check(sql(f"select bool_or(order_line_id is not null)::text from trade_lines where voucher_id = {tm}") == "false", "trả lại không giao bù: không gắn đơn mua")
+    src = [x for x in call("GET", f"/trade-vouchers/source-lines?type=TM&partnerId={ncc}&date=2026-12-14") if x["item_id"] == vt and x.get("voucher_id") == m1]
+    tm2 = tv("TM", "2026-12-14", [{"item_id": vt, "quantity": 5, "unit_price": 50000, "vat_rate": 10, "source_line_id": src[0]["source_line_id"]}], header="331",
+             extra={"invoice_no": "0000202", "redeliver": True})
+    l = vline()
+    check(sto() == "open/false" and float(l["delivered_qty"]) == 95 and float(l["invoiced_qty"]) == 95,
+          f"giao bù: đơn mở lại Đang thực hiện, VT đã nhận / đã lập HĐ 95 / 100 ({sto()}, {l['delivered_qty']}, {l['invoiced_qty']})")
     prog = call("GET", f"/reports/order-progress?kind=PO&from={F}&to={T}")
     pr = [r for r in (prog["rows"] if isinstance(prog, dict) else prog) if r.get("order_id") == po]
-    check(pr and round(float(pr[0]["remaining_qty"])) in (0, 10), f"tiến độ đơn mua: còn lại {pr[0]['remaining_qty'] if pr else '?'} (trả lại 10 có tính là còn phải nhận?)")
+    check(pr and round(float(pr[0]["remaining_qty"])) == 5, f"tiến độ đơn mua: còn phải nhận 5 ({pr[0]['remaining_qty'] if pr else '?'})")
+    m3 = tv("MH", "2026-12-15", [{"item_id": vt, "quantity": 5, "unit_price": 50000, "vat_rate": 10, "order_line_id": pol[vt]}], extra={"invoice_no": "0000103", "order_id": po})
+    check(sto() == "done/true", f"nhận hàng giao bù 5: đơn tự hoàn thành lại ({sto()})")
+    call("POST", f"/trade-vouchers/{tm2}/unpost")
+    check(sto() == "done/true" and float(vline()["delivered_qty"]) == 105, f"bỏ ghi phiếu giao bù: đã nhận 105 > 100, đơn vẫn hoàn thành ({sto()}, {vline()['delivered_qty']})")
+    call("POST", f"/trade-vouchers/{tm2}/post")
+    call("PUT", f"/orders/{po}/status", {"status": "done"})
+    tm3 = tv("TM", "2026-12-16", [{"item_id": vt, "quantity": 2, "unit_price": 50000, "vat_rate": 10, "source_line_id": src[0]["source_line_id"]}], header="331",
+             extra={"invoice_no": "0000203", "redeliver": True})
+    check(sto() == "open/false", f"đơn đóng tay, trả lại giao bù 2: đơn mở lại để nhận phần giao bù ({sto()})")
+    call("DELETE", f"/trade-vouchers/{tm3}")
+    check(sto() == "done/true", f"xoá phiếu giao bù: đơn đủ lại, tự hoàn thành ({sto()})")
+    call("POST", "/trade-vouchers", {"voucher_type": "CP", "voucher_no": None, "voucher_date": "2026-12-16", "posting_date": "2026-12-16", "partner_id": ncc, "partner_name": None,
+                                    "partner_address": None, "contact_person": None, "description": None, "header_account": "331", "invoice_series": None, "invoice_no": "X",
+                                    "invoice_date": "2026-12-16", "due_date": None, "order_id": None, "attachments_count": 0, "post": True, "currency": "VND", "exchange_rate": 1,
+                                    "cost_method": "value", "costs": None, "price_only": True, "redeliver": True, "lines": []}, expect=400)
+    prog = call("GET", f"/reports/order-progress?kind=PO&from={F}&to={T}")
+    pr = [r for r in (prog["rows"] if isinstance(prog, dict) else prog) if r.get("order_id") == po]
+    check(pr and round(float(pr[0]["remaining_qty"])) == 0, f"tiến độ đơn mua: còn lại 0 sau khi nhận hàng giao bù ({pr[0]['remaining_qty'] if pr else '?'})")
     save()
     print(f"\nTỔNG KẾT: {len(bad)} phép kiểm không đạt")
     for b in bad: print("  - " + b)

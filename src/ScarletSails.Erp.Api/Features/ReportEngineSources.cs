@@ -354,9 +354,9 @@ public static class ReportEngineSources
         left join jobs j on j.id = o.job_id
         cross join lateral (
             -- Đã xuất / nhận hoá đơn, đã giao: chỉ chứng từ đã ghi sổ (chứng từ nháp chưa tính).
-            select coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and not v.is_delivery and v.status = 'posted'), 0) as invoiced,
-                   coalesce((select sum(t.net_vnd) from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and not v.is_delivery and v.status = 'posted'), 0) as invoiced_value,
-                   coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0) as delivered
+            select coalesce((select sum(trade_order_qty(v.voucher_type, t.quantity)) from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and not v.is_delivery and v.status = 'posted'), 0) as invoiced,
+                   coalesce((select sum(trade_order_qty(v.voucher_type, t.net_vnd)) from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and not v.is_delivery and v.status = 'posted'), 0) as invoiced_value,
+                   coalesce((select sum(trade_order_qty(v.voucher_type, t.quantity)) from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0) as delivered
         ) d
         where o.company_id = @companyId and o.kind = @f_kind and o.order_date between @from and @to
         """,

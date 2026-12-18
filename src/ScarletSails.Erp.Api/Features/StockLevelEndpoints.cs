@@ -30,7 +30,7 @@ public static class StockLevelEndpoints
     /// <summary>Tồn từng kho của các mặt hàng có khai mức theo kho hoặc có đơn bán ghi kho xuất (cả kho không khai, để biết kho nào còn thừa).</summary>
     internal static async Task<List<Row>> LoadAsync(IDbConnection conn, int companyId, DateTime date) => (await conn.QueryAsync<Row>("""
         with so as (
-            select * from (select ol.item_id, ol.warehouse_id, sum(greatest(ol.quantity - coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
+            select * from (select ol.item_id, ol.warehouse_id, sum(greatest(ol.quantity - coalesce((select sum(trade_order_qty(v.voucher_type, t.quantity)) from trade_lines t join vouchers v on v.id = t.voucher_id
                                                                                      where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0), 0)) as q
             from order_lines ol join orders o on o.id = ol.order_id where o.company_id = @companyId and o.kind = 'SO' and o.status = 'open' and ol.warehouse_id is not null group by 1, 2) x where q > 0
         ), it as (select item_id from item_warehouse_levels where company_id = @companyId union select item_id from so),
@@ -45,7 +45,7 @@ public static class StockLevelEndpoints
                 union all select t.item_id, t.warehouse_id, -t.quantity from trade_lines t join it using (item_id) join vouchers v on v.id = t.voucher_id where v.company_id = @companyId and v.voucher_type = 'CK' and v.status = 'draft'
             ) x group by 1, 2
         ), po as (
-            select ol.item_id, ol.warehouse_id, sum(greatest(ol.quantity - coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
+            select ol.item_id, ol.warehouse_id, sum(greatest(ol.quantity - coalesce((select sum(trade_order_qty(v.voucher_type, t.quantity)) from trade_lines t join vouchers v on v.id = t.voucher_id
                                                                                      where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0), 0)) as q
             from order_lines ol join orders o on o.id = ol.order_id where o.company_id = @companyId and o.kind = 'PO' and o.status in ('draft', 'open') and ol.warehouse_id is not null group by 1, 2
         ), held as (

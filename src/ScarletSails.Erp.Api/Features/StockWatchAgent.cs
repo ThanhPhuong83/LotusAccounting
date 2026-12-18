@@ -75,7 +75,7 @@ public sealed class StockWatchAgent(Db db, TradeService trade) : IAgent
             )
             select i.code, i.name, i.unit,
                    s.q + coalesce((select sum(o.quantity) from item_openings o where o.item_id = i.id), 0)
-                     + coalesce((select sum((case when o.kind = 'SO' then -1 else 1 end) * greatest(ol.quantity - coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
+                     + coalesce((select sum((case when o.kind = 'SO' then -1 else 1 end) * greatest(ol.quantity - coalesce((select sum(trade_order_qty(v.voucher_type, t.quantity)) from trade_lines t join vouchers v on v.id = t.voucher_id
                                    where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0), 0))
                                  from order_lines ol join orders o on o.id = ol.order_id where ol.item_id = i.id and ((o.kind in ('SO', 'PO') and o.status = 'open') or (o.kind = 'PO' and o.status = 'draft'))), 0),
                    s.out, @today::date - least(s.first, case when exists(select 1 from item_openings o where o.item_id = i.id) then c.start_date else s.first end), i.lead_time_days
@@ -91,7 +91,7 @@ public sealed class StockWatchAgent(Db db, TradeService trade) : IAgent
         var orders = (await conn.QueryAsync<(string No, string Partner, string Status, DateTime? Due, DateTime Ordered, int Lines, decimal Value)>("""
             select x.order_no, x.partner, x.status, x.delivery_date::timestamp, x.order_date::timestamp, count(*)::int, round(sum(x.rest * x.price * x.rate), 0) from (
                 select o.order_no, p.name as partner, o.status, o.delivery_date, o.order_date, o.exchange_rate as rate, ol.amount / nullif(ol.quantity, 0) as price,
-                       ol.quantity - coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0) as rest
+                       ol.quantity - coalesce((select sum(trade_order_qty(v.voucher_type, t.quantity)) from trade_lines t join vouchers v on v.id = t.voucher_id where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0) as rest
                 from orders o join order_lines ol on ol.order_id = o.id join partners p on p.id = o.partner_id
                 where o.company_id = @CompanyId and o.kind = 'PO' and (o.status = 'draft' or (o.status = 'open' and o.delivery_date < @today::date))
             ) x where x.rest > 0 group by 1, 2, 3, 4, 5 order by 4, 5, 1

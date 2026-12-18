@@ -446,7 +446,7 @@ public static class MrpEndpoints
         var orderFlows = (await conn.QueryAsync<(int ItemId, DateTime Date, decimal Quantity, string Kind, string Source, int? Wh, int Doc, int Line, decimal Total)>("""
             select x."ItemId", x."Date", x."Quantity", x."Kind", x."Source", x.warehouse_id, x.order_id, x.line_id, x.total from (
                 select ol.item_id as "ItemId", ol.warehouse_id, ol.order_id, ol.id as line_id, ol.quantity as total, coalesce(o.delivery_date, o.order_date)::timestamp as "Date",
-                       ol.quantity - coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
+                       ol.quantity - coalesce((select sum(trade_order_qty(v.voucher_type, t.quantity)) from trade_lines t join vouchers v on v.id = t.voucher_id
                                                where t.order_line_id = ol.id and t.delivery_line_id is null and v.status = 'posted'), 0) as "Quantity",
                        o.kind::text as "Kind", (case o.kind when 'SO' then 'Đơn bán ' else 'Đơn mua ' end) || o.order_no || ' · ' || p.code as "Source"
                 from orders o join order_lines ol on ol.order_id = o.id join items i on i.id = ol.item_id join partners p on p.id = o.partner_id

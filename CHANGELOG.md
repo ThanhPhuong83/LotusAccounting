@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 18/12/2026 — Trả lại hàng mua có nhà cung cấp giao bù
+- Chứng từ trả lại hàng mua có ô **Nhà cung cấp giao bù**: tích thì số trả lại được trừ khỏi số đã nhận của đơn mua, đơn mở lại phần còn phải nhận để lập hoá đơn cho hàng giao bù (đơn đã hoàn thành, kể cả đóng tay, chuyển lại Đang thực hiện). Không tích: đơn mua giữ nguyên như trước.
+
 ## 18/12/2026 — Đơn mua, đơn bán tự hoàn thành
 - Đơn mua đã nhận đủ và lập hoá đơn đủ, đơn đặt hàng bán đã giao đủ và lập hoá đơn đủ tự chuyển **Hoàn thành** (ghi "Hoàn thành (tự)"); bỏ ghi sổ, xoá hoặc sửa chứng từ làm thiếu thì đơn tự mở lại. Đơn đổi trạng thái tay giữ nguyên.
 - Các đơn đang mở mà đã đủ từ trước được chuyển Hoàn thành khi cập nhật.

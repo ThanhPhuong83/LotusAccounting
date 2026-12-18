@@ -30,7 +30,7 @@ Bài thử `tests/live/t360.py` (đơn vị T360): đơn mua 2 mặt hàng (vậ
 | Mã | Mức | Phát hiện | Tình huống | Kết quả |
 |---|---|---|---|---|
 | M1 | P1 | Đơn mua đã nhận đủ và lập đủ hoá đơn vẫn ở "Đang thực hiện" — chỉ đổi tay mới thành "Hoàn thành" | t360 bước 2: nhận 120/120, hoá đơn 120/120 → `orders.status = open` | Người dùng chọn tự hoàn thành khi đủ, thiếu thì mở lại, đổi tay giữ nguyên → sửa (303), t360 đạt |
-| M2 | P2 | Trả lại hàng mua theo dòng hoá đơn không mở lại số còn phải nhận của đơn mua (tiến độ đơn vẫn còn 0) | t360 bước 4: trả 10 VT → còn phải nhận 0 | chờ người dùng chọn (đi cùng M1) |
+| M2 | P2 | Trả lại hàng mua theo dòng hoá đơn không mở lại số còn phải nhận của đơn mua (tiến độ đơn vẫn còn 0) | t360 bước 4: trả 10 VT → còn phải nhận 0 | Người dùng chọn hỏi khi lập phiếu → ô Nhà cung cấp giao bù (304); t360 bước 9: giao bù 5 → đơn mở lại còn 5 → nhận giao bù → tự hoàn thành; đơn đóng tay cũng mở lại |
 
 ## Bán hàng
 

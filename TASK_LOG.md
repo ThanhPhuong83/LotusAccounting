@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 18/12/2026 — Trả lại hàng mua, nhà cung cấp giao bù (304)
+- Từ chạy thông (M2): người dùng chọn hỏi khi lập phiếu. Phiếu trả lại hàng mua có ô **Nhà cung cấp giao bù**: tích thì số trả lại trừ vào Đã nhận / Đã lập HĐ của đơn mua, đơn mở lại phần còn phải nhận; không tích thì đơn giữ nguyên. Cách quen của các ERP lớn: trả lại theo đơn giảm số đã nhận để nhận hàng thay thế.
+- CSDL 304: `vouchers.redeliver`; hàm `trade_order_qty(loại chứng từ, số lượng)` (TM âm). `TradeService`: TM giao bù gắn dòng trả lại vào dòng đơn mua của dòng hoá đơn gốc (đơn PO chưa huỷ, không có dòng nào thì báo lỗi); TM không giao bù xoá `order_line_id`; chỉ TM (không phải giảm giá) được đánh dấu. `OrderStatusSync`: tính âm; phiếu giao bù đã ghi sổ mở lại cả đơn đóng tay.
+- Mọi chỗ cộng số lượng theo dòng đơn dùng `trade_order_qty`: danh sách / chi tiết đơn, tiến độ đơn (báo cáo + nguồn báo cáo tự tạo), khả năng đáp ứng, mức tồn, agent tồn kho, dự báo dòng tiền, đề nghị mua bổ sung, MRP, kiểm soát ngân sách. Đối chiếu hoá đơn với đơn mua và agent hoá đơn vẫn trừ `returned_qty` như cũ.
+- Web: ô Nhà cung cấp giao bù ở chứng từ trả lại hàng mua; hướng dẫn `purchase/returns` (bước 6, kiểm tra).
+- Kiểm thử: .NET 2.001; `tsc -b`, guides-check 380/380; t360 thêm bước 9 (trả lại không giao bù không gắn đơn, giao bù 5 → đơn mở lại 95 / 100, tiến độ còn 5, nhận giao bù → tự hoàn thành, bỏ ghi phiếu giao bù vẫn hoàn thành, đơn đóng tay mở lại, xoá phiếu → tự hoàn thành, giảm giá không đánh dấu được) — 0 không đạt; t361, t362 0 không đạt.
+
 ## 18/12/2026 — Đơn mua / đơn bán tự hoàn thành (303)
 - Từ chạy thông (M1, B1): người dùng chọn tự "Hoàn thành" khi đủ — đơn mua: nhận đủ + hoá đơn đủ; đơn bán: giao đủ + hoá đơn đủ; chứng từ làm thiếu thì tự mở lại; vẫn đóng tay được. Cách quen của các ERP lớn (đánh dấu giao xong khi nhận / giao đủ).
 - CSDL 303: `orders.auto_done`; đơn đang mở mà đã đủ được chuyển luôn (đánh dấu tự).
