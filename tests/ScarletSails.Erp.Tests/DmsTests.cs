@@ -89,4 +89,77 @@ public class DmsTests
         Assert.Null(DmsRules.Coord(null, -90, 90, "Vĩ độ"));
         Assert.Throws<ErpException>(() => DmsRules.Coord(91m, -90, 90, "Vĩ độ"));
     }
+
+    // ------------------------------------------------------------ đợt 2 (311)
+
+    [Fact]
+    public void Route_user_on_a_day_follows_assignment_history()
+    {
+        var h = new List<(DateTime, int?)> { (new DateTime(2026, 12, 1), 10), (new DateTime(2026, 12, 10), 20), (new DateTime(2026, 12, 15), null) };
+        Assert.Null(DmsRules.RouteUserOn(h, 99, new DateTime(2026, 11, 30)));   // tuyến chưa lập
+        Assert.Equal(10, DmsRules.RouteUserOn(h, 99, new DateTime(2026, 12, 1)));
+        Assert.Equal(10, DmsRules.RouteUserOn(h, 99, new DateTime(2026, 12, 9)));
+        Assert.Equal(20, DmsRules.RouteUserOn(h, 99, new DateTime(2026, 12, 10)));
+        Assert.Null(DmsRules.RouteUserOn(h, 99, new DateTime(2026, 12, 20)));   // bỏ giao người
+        Assert.Equal(99, DmsRules.RouteUserOn([], 99, new DateTime(2026, 12, 20)));
+    }
+
+    [Fact]
+    public void Planned_days_list_every_scheduled_day_in_range()
+    {
+        // Thứ Sáu tháng 12/2026: 4, 11, 18, 25; tuần 2 của tháng = 11/12.
+        Assert.Equal([new DateTime(2026, 12, 4), new DateTime(2026, 12, 11), new DateTime(2026, 12, 18), new DateTime(2026, 12, 25)],
+            DmsRules.PlannedDays(new DateTime(2026, 12, 1), new DateTime(2026, 12, 31), 5, "w").ToList());
+        Assert.Equal([new DateTime(2026, 12, 11)], DmsRules.PlannedDays(new DateTime(2026, 12, 1), new DateTime(2026, 12, 31), 5, "m2").ToList());
+        Assert.Empty(DmsRules.PlannedDays(new DateTime(2026, 12, 19), new DateTime(2026, 12, 24), 5, "w"));
+    }
+
+    [Fact]
+    public void Survey_options_are_trimmed_deduplicated_and_bounded()
+    {
+        Assert.Equal(["Có", "Không"], DmsRules.SurveyOptions(" Có \n\nKhông\ncó\n", "Câu 1"));
+        Assert.Throws<ErpException>(() => DmsRules.SurveyOptions("Một", "Câu 1"));
+        Assert.Throws<ErpException>(() => DmsRules.SurveyOptions(string.Join("\n", Enumerable.Range(1, 31)), "Câu 1"));
+        Assert.Throws<ErpException>(() => DmsRules.SurveyOptions("A\n" + new string('x', 101), "Câu 1"));
+    }
+
+    [Fact]
+    public void Survey_answers_are_checked_by_question_kind()
+    {
+        const string opts = "Có\nKhông\nKhông rõ";
+        Assert.Equal("Không", DmsRules.CheckAnswer("choice", opts, true, "C1", null, null, ["không"])!.Text);
+        Assert.Throws<ErpException>(() => DmsRules.CheckAnswer("choice", opts, true, "C1", null, null, ["Có", "Không"]));
+        Assert.Throws<ErpException>(() => DmsRules.CheckAnswer("choice", opts, true, "C1", null, null, ["Khác"]));
+        Assert.Throws<ErpException>(() => DmsRules.CheckAnswer("choice", opts, true, "C1", null, null, []));
+        Assert.Null(DmsRules.CheckAnswer("choice", opts, false, "C1", null, null, null));
+        // Chọn nhiều ghi theo thứ tự khai báo.
+        Assert.Equal("Có; Không rõ", DmsRules.CheckAnswer("multi", opts, false, "C2", null, null, ["Không rõ", "Có"])!.Text);
+        Assert.Equal(12000m, DmsRules.CheckAnswer("price", null, true, "C3", null, 12000m, null)!.Number);
+        Assert.Throws<ErpException>(() => DmsRules.CheckAnswer("price", null, true, "C3", null, 12000.5m, null));
+        Assert.Throws<ErpException>(() => DmsRules.CheckAnswer("number", null, true, "C4", null, -1m, null));
+        Assert.Throws<ErpException>(() => DmsRules.CheckAnswer("number", null, true, "C4", null, null, null));
+        Assert.Equal(1.5m, DmsRules.CheckAnswer("number", null, false, "C4", null, 1.5m, null)!.Number);
+        Assert.Equal("Đối thủ giảm 10%", DmsRules.CheckAnswer("text", null, true, "C5", "  Đối thủ giảm 10% ", null, null)!.Text);
+        Assert.Throws<ErpException>(() => DmsRules.CheckAnswer("text", null, true, "C5", "  ", null, null));
+        Assert.Throws<ErpException>(() => DmsRules.CheckAnswer("text", null, false, "C5", new string('x', 1001), null, null));
+    }
+
+    [Fact]
+    public void Survey_applies_by_outlet_type_and_area_subtree()
+    {
+        int[] north = [1, 2, 3];
+        Assert.True(DmsRules.SurveyApplies(null, null, 5, 9));
+        Assert.True(DmsRules.SurveyApplies(5, north, 5, 2));
+        Assert.False(DmsRules.SurveyApplies(5, north, 6, 2));
+        Assert.False(DmsRules.SurveyApplies(null, north, 5, 9));
+        Assert.False(DmsRules.SurveyApplies(null, north, 5, null));
+    }
+
+    [Fact]
+    public void Average_time_of_day_is_rounded_to_minutes()
+    {
+        Assert.Equal("07:45", DmsRules.AvgTime([new TimeSpan(7, 30, 0), new TimeSpan(8, 0, 0)]));
+        Assert.Equal("17:05", DmsRules.AvgTime([new TimeSpan(17, 5, 20)]));
+        Assert.Null(DmsRules.AvgTime([]));
+    }
 }

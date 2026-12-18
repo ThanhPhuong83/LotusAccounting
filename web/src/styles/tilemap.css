@@ -1,0 +1,15 @@
+/* Bản đồ ô ảnh (311) */
+.tm { position: relative; overflow: hidden; border: 1px solid var(--border, #d0d7de); border-radius: 6px; background: #eef1f4; cursor: grab; user-select: none; touch-action: none; }
+.tm:active { cursor: grabbing; }
+.tm-grid { background-color: #f4f6f8; background-image: linear-gradient(#e2e6ea 1px, transparent 1px), linear-gradient(90deg, #e2e6ea 1px, transparent 1px); background-size: 40px 40px; }
+.tm-tile { position: absolute; width: 256px; height: 256px; pointer-events: none; }
+.tm-svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+.tm-pin { position: absolute; transform: translate(-50%, -50%); min-width: 22px; height: 22px; padding: 0 4px; border-radius: 11px; border: 2px solid #fff;
+  color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); cursor: pointer; }
+.tm-pin.tm-small { min-width: 10px; width: 10px; height: 10px; padding: 0; border-width: 1px; }
+.tm-pin.tm-sel { outline: 3px solid #1f6feb; z-index: 2; }
+.tm-ctl { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.tm-ctl button { width: 28px; height: 28px; border: 1px solid #c9d1d9; border-radius: 4px; background: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.tm-attr { position: absolute; right: 0; bottom: 0; padding: 1px 6px; font-size: 10px; background: rgba(255, 255, 255, .8); color: #444; }
+.tm-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; align-items: center; }
+.tm-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 4px; vertical-align: middle; }

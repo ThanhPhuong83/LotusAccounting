@@ -28,7 +28,10 @@ type Line = { item_id: number; quantity: number; uom: string | null };
 type QLine = { item_id: number; code: string; name: string; unit: string; quantity: number; unit_price: number; amount: number; discount: number; vat: number; gift: boolean; price_list: string | null };
 type Quote = { lines: QLine[]; applied: { code: string; name: string }[]; goods: number; discount: number; vat: number; total: number };
 type Visit = { cid: string; partner_id: number; name: string; at: string; order: { cid: string; no?: string | null; total?: number; hold?: string | null; queued?: boolean } | null;
-  photos: number; stock: number; collected: number; coords?: boolean };
+  photos: number; stock: number; collected: number; coords?: boolean; surveys?: number[]; returns?: number };
+type SQuestion = { id: number; text: string; kind: 'choice' | 'multi' | 'number' | 'price' | 'text' | 'photo'; options: string[]; required: boolean };
+type Survey = { id: number; code: string; name: string; once: boolean; note: string | null; outlets: number[]; questions: SQuestion[] };
+type RLine = { item_id: number; quantity: number; lot_no: string; reason: string };
 type View = { kind: 'today' } | { kind: 'outlets' } | { kind: 'outlet'; o: Outlet } | { kind: 'visit' } | { kind: 'new' } | { kind: 'history' };
 type Say = (t: string, bad?: boolean) => void;
 
@@ -64,6 +67,8 @@ function Phone() {
   const [tick, setTick] = useState(0);
   const [visit, setVisitState] = useState<Visit | null>(() => loadCache<Visit>('visit'));
   const [catalog, setCatalog] = useState<CatItem[]>(() => normCatalog(loadCache<CatItem[]>('catalog')));
+  const [surveys, setSurveysState] = useState<Survey[]>(() => loadCache<Survey[]>('surveys') ?? []);
+  const setSurveys = useCallback((v: Survey[]) => { setSurveysState(v); saveCache('surveys', v); }, []);
   const busy = useRef(false);
   const timer = useRef<number>(0);
   const setVisit = useCallback((v: Visit | null) => { setVisitState(v); saveCache('visit', v); }, []);
@@ -97,6 +102,8 @@ function Phone() {
   }, [say]);
   useEffect(() => { void refresh(); const a = window.setInterval(() => void refresh(), 30000); return () => clearInterval(a); }, [refresh]);
   useEffect(() => { call<CatItem[]>('/catalog').then((c) => { setCatalog(normCatalog(c)); saveCache('catalog', c); }, () => undefined); }, []);
+  // Khảo sát đang chạy: tải lại khi có mạng (mỗi lần làm mới), giữ bản lưu khi mất mạng.
+  useEffect(() => { if (online) call<Survey[]>('/surveys', undefined, true).then(setSurveys, () => undefined); }, [tick, online, setSurveys]);
   const afterSend = useCallback(() => { setPending(queueSize()); void refresh(); }, [refresh]);
 
   async function checkin(o: Outlet) {
@@ -120,7 +127,7 @@ function Phone() {
   }
 
   if (!me) return <div className="xg bn xg-setup"><h1>Đang kết nối…</h1>{!online && <p>Chưa kết nối được máy chủ. Kiểm tra mạng.</p>}</div>;
-  const ctx = { me, say, catalog, visit, setVisit, afterSend, tick, online };
+  const ctx = { me, say, catalog, visit, setVisit, afterSend, tick, online, surveys, setSurveys };
   return (
     <div className="xg kh bn">
       <header className="xg-head kh-head">
@@ -145,7 +152,8 @@ function Phone() {
   );
 }
 
-type Ctx = { me: Me; say: Say; catalog: CatItem[]; visit: Visit | null; setVisit: (v: Visit | null) => void; afterSend: () => void; tick: number; online: boolean };
+type Ctx = { me: Me; say: Say; catalog: CatItem[]; visit: Visit | null; setVisit: (v: Visit | null) => void; afterSend: () => void; tick: number; online: boolean;
+  surveys: Survey[]; setSurveys: (v: Survey[]) => void };
 
 function useData<T>(path: string, cacheKey: string, tick: number) {
   const [data, setData] = useState<T | null>(() => loadCache<T>(cacheKey));
@@ -271,8 +279,9 @@ function LinesEditor({ catalog, lines, setLines, units, testid }: { catalog: Cat
   );
 }
 
-function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, onDone }: Ctx & { visit: Visit; onDone: () => void }) {
-  const [panel, setPanel] = useState<'order' | 'stock' | 'collect' | null>('order');
+function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surveys, setSurveys, onDone }: Ctx & { visit: Visit; onDone: () => void }) {
+  const [panel, setPanel] = useState<'order' | 'stock' | 'collect' | 'survey' | 'return' | null>('order');
+  const mySurveys = surveys.filter((x) => x.outlets.includes(visit.partner_id) && !(visit.surveys ?? []).includes(x.id));
   const [lines, setLines] = useState<Line[]>(() => loadCache<Line[]>(`draft.${visit.cid}`) ?? []);
   const [stock, setStock] = useState<Line[]>([]);
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -341,6 +350,8 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, onDon
         <button className={`xg-btn ${panel === 'order' ? 'xg-primary' : ''}`} onClick={() => setPanel('order')} data-testid="bn-p-order">{visit.order ? 'Đơn đã đặt' : 'Đặt hàng'}</button>
         <button className={`xg-btn ${panel === 'stock' ? 'xg-primary' : ''}`} onClick={() => setPanel('stock')} data-testid="bn-p-stock">Hàng trên kệ{visit.stock ? ` (${visit.stock})` : ''}</button>
         <button className={`xg-btn ${panel === 'collect' ? 'xg-primary' : ''}`} onClick={() => setPanel('collect')} data-testid="bn-p-collect">Thu tiền</button>
+        <button className={`xg-btn ${panel === 'survey' ? 'xg-primary' : ''}`} onClick={() => setPanel('survey')} data-testid="bn-p-survey">Khảo sát{mySurveys.length ? ` (${mySurveys.length})` : ''}</button>
+        <button className={`xg-btn ${panel === 'return' ? 'xg-primary' : ''}`} onClick={() => setPanel('return')} data-testid="bn-p-return">Trả hàng{visit.returns ? ` (${visit.returns})` : ''}</button>
       </div>
 
       {panel === 'order' && (visit.order ? (
@@ -385,6 +396,15 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, onDon
         </div>
       )}
 
+      {panel === 'survey' && (mySurveys.length === 0
+        ? <div className="xg-muted bn-small" data-testid="bn-survey-none">{(visit.surveys ?? []).length ? 'Đã trả lời các khảo sát của điểm này.' : 'Không có khảo sát nào cho điểm bán này.'}</div>
+        : <SurveyPanel key={mySurveys[0].id} list={mySurveys} visit={visit} say={say} afterSend={afterSend} working={working}
+            onPhoto={(n) => setVisit({ ...visit, photos: visit.photos + n })}
+            onDone={(x) => { setVisit({ ...visit, surveys: [...(visit.surveys ?? []), x.id] }); if (x.once) setSurveys(surveys.map((y) => (y.id === x.id ? { ...y, outlets: y.outlets.filter((p) => p !== visit.partner_id) } : y))); }} />)}
+
+      {panel === 'return' && <ReturnPanel catalog={catalog} visit={visit} say={say} afterSend={afterSend} onPhoto={() => file.current?.click()}
+        onDone={() => { setVisit({ ...visit, returns: (visit.returns ?? 0) + 1 }); setPanel(null); }} />}
+
       <div className="kh-item" data-testid="bn-out">
         <b>Ra điểm</b>
         {!visit.order && <select className="xg-input" value={reason ?? ''} onChange={(e) => setReason(e.target.value ? Number(e.target.value) : null)} data-testid="bn-reason">
@@ -393,6 +413,102 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, onDon
         <button className="xg-btn xg-go xg-big" disabled={working} onClick={() => void doOut()} data-testid="bn-checkout">Ra điểm</button>
         {work && !visit.coords && <button className="xg-btn xg-sm" disabled={working || !online} onClick={() => void doCoords()} data-testid="bn-coords">Vị trí điểm bán sai? Đề nghị cập nhật theo vị trí hiện tại</button>}
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Khảo sát, trả hàng tại điểm bán (311)
+
+type Ans = { text?: string; number?: string; choices?: string[]; photo?: string };
+
+function SurveyPanel({ list, visit, say, afterSend, working, onPhoto, onDone }: { list: Survey[]; visit: Visit; say: Say; afterSend: () => void; working: boolean;
+  onPhoto: (n: number) => void; onDone: (s: Survey) => void }) {
+  const [sid, setSid] = useState(list[0].id);
+  const sv = list.find((x) => x.id === sid) ?? list[0];
+  const [ans, setAns] = useState<Record<number, Ans>>({});
+  const [busy, setBusy] = useState(false);
+  const cam = useRef<HTMLInputElement>(null);
+  const [shotFor, setShotFor] = useState<number | null>(null);
+  const set = (q: number, p: Ans) => setAns({ ...ans, [q]: { ...ans[q], ...p } });
+  async function shot(f: File | undefined) {
+    if (!f || shotFor == null) return;
+    try {
+      const data = await compress(f);
+      const pc = uuid();
+      const r = await send(`/visits/${visit.cid}/photos`, { client_id: pc, file_name: `khao-sat-${Date.now()}.jpg`, data }, `Ảnh khảo sát ${visit.name}`);
+      set(shotFor, { photo: pc }); onPhoto(1); afterSend();
+      say(r.queued ? 'Đã lưu ảnh, sẽ gửi khi có mạng.' : 'Đã gửi ảnh.');
+    } catch (e) { say((e as Error).message, true); }
+  }
+  async function submit() {
+    if (busy || working) return;
+    setBusy(true);
+    try {
+      for (const q of sv.questions) {
+        const a = ans[q.id] ?? {};
+        const empty = q.kind === 'photo' ? !a.photo : q.kind === 'choice' || q.kind === 'multi' ? !(a.choices ?? []).length : q.kind === 'text' ? !(a.text ?? '').trim() : !(a.number ?? '').trim();
+        if (q.required && empty) throw new Error(`Chưa trả lời: ${q.text}`);
+      }
+      const answers = sv.questions.map((q) => { const a = ans[q.id] ?? {}; return { question_id: q.id, text: q.kind === 'text' ? (a.text ?? '').trim() || null : null,
+        number: q.kind === 'number' || q.kind === 'price' ? (a.number ? Number(a.number.replace(',', '.')) : null) : null, choices: a.choices ?? null, photo_client_id: a.photo ?? null }; });
+      const r = await send(`/visits/${visit.cid}/survey`, { client_id: uuid(), survey_id: sv.id, answers }, `Khảo sát ${sv.code} ${visit.name}`);
+      afterSend(); say(r.queued ? 'Đã ghi khảo sát, sẽ gửi khi có mạng.' : 'Đã gửi khảo sát.'); onDone(sv); setAns({});
+    } catch (e) { say((e as Error).message, true); } finally { setBusy(false); }
+  }
+  return (
+    <div className="kh-col" data-testid="bn-survey">
+      {list.length > 1 && <select className="xg-input" value={sv.id} onChange={(e) => { setSid(Number(e.target.value)); setAns({}); }} data-testid="bn-survey-pick">
+        {list.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</select>}
+      <b>{sv.name}</b>{sv.note && <div className="xg-muted bn-small">{sv.note}</div>}
+      <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void shot(e.target.files?.[0]); e.target.value = ''; }} />
+      {sv.questions.map((q, i) => { const a = ans[q.id] ?? {}; return (
+        <div key={q.id} className="kh-item" data-testid={`bn-q-${i}`}>
+          <div className="bn-small"><b>{i + 1}. {q.text}</b>{q.required ? ' *' : ''}</div>
+          {q.kind === 'choice' && q.options.map((o) => <label key={o} className="bn-opt"><input type="radio" name={`q${q.id}`} checked={(a.choices ?? [])[0] === o} onChange={() => set(q.id, { choices: [o] })} /> {o}</label>)}
+          {q.kind === 'multi' && q.options.map((o) => <label key={o} className="bn-opt"><input type="checkbox" checked={(a.choices ?? []).includes(o)}
+            onChange={(e) => set(q.id, { choices: e.target.checked ? [...(a.choices ?? []), o] : (a.choices ?? []).filter((x) => x !== o) })} /> {o}</label>)}
+          {(q.kind === 'number' || q.kind === 'price') && <input className="xg-input" inputMode="decimal" value={a.number ?? ''} placeholder={q.kind === 'price' ? 'Giá (đồng)' : 'Số'}
+            onChange={(e) => set(q.id, { number: q.kind === 'price' ? e.target.value.replace(/\D/g, '') : e.target.value })} data-testid={`bn-q-num-${i}`} />}
+          {q.kind === 'text' && <input className="xg-input" maxLength={1000} value={a.text ?? ''} onChange={(e) => set(q.id, { text: e.target.value })} data-testid={`bn-q-text-${i}`} />}
+          {q.kind === 'photo' && <button className="xg-btn xg-sm" onClick={() => { setShotFor(q.id); cam.current?.click(); }}>{a.photo ? 'Đã chụp ✓ (chụp lại)' : 'Chụp ảnh'}</button>}
+        </div>); })}
+      <button className="xg-btn xg-primary" disabled={busy || working} onClick={() => void submit()} data-testid="bn-survey-send">Gửi khảo sát</button>
+    </div>
+  );
+}
+
+function ReturnPanel({ catalog, visit, say, afterSend, onPhoto, onDone }: { catalog: CatItem[]; visit: Visit; say: Say; afterSend: () => void; onPhoto: () => void; onDone: () => void }) {
+  const [lines, setLines] = useState<RLine[]>([]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const byId = useMemo(() => new Map(catalog.map((i) => [i.id, i])), [catalog]);
+  const set = (k: number, p: Partial<RLine>) => setLines(lines.map((l, i) => (i === k ? { ...l, ...p } : l)));
+  async function submit() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const valid = lines.filter((l) => l.quantity > 0);
+      if (valid.length === 0) throw new Error('Chưa có mặt hàng trả.');
+      const r = await send(`/visits/${visit.cid}/return`, { client_id: uuid(), note: note.trim() || null,
+        lines: valid.map((l) => ({ item_id: l.item_id, quantity: l.quantity, lot_no: l.lot_no.trim() || null, reason: l.reason.trim() || null })) }, `Trả hàng ${visit.name}`);
+      afterSend(); say(r.queued ? 'Đã ghi đề nghị trả hàng, sẽ gửi khi có mạng.' : 'Đã gửi đề nghị trả hàng — văn phòng lập phiếu trả lại.'); setLines([]); setNote(''); onDone();
+    } catch (e) { say((e as Error).message, true); } finally { setBusy(false); }
+  }
+  return (
+    <div className="kh-col" data-testid="bn-return">
+      <div className="xg-muted bn-small">Hàng khách trả (hỏng, hết hạn, sai hàng…). Văn phòng kiểm tra rồi lập phiếu hàng bán bị trả lại. Chụp ảnh hàng trả bằng nút Chụp ảnh.</div>
+      {lines.map((l, k) => { const it = byId.get(l.item_id); return (
+        <div key={l.item_id} className="kh-item" data-testid={`bn-ret-line-${it?.code}`}>
+          <div className="xg-row"><span className="grow bn-small">{it ? `${it.code} · ${it.name}` : l.item_id}</span>
+            <input className="xg-input bn-qty" inputMode="decimal" value={l.quantity || ''} onChange={(e) => set(k, { quantity: Number(e.target.value.replace(',', '.')) || 0 })} data-testid={`bn-ret-qty-${it?.code}`} />
+            <span className="bn-small">{it?.unit}</span><button className="xg-btn xg-sm" onClick={() => setLines(lines.filter((_, i) => i !== k))} aria-label="Bỏ dòng">✕</button></div>
+          <div className="xg-row"><input className="xg-input" maxLength={50} value={l.lot_no} placeholder="Lô (nếu có)" onChange={(e) => set(k, { lot_no: e.target.value })} data-testid={`bn-ret-lot-${it?.code}`} />
+            <input className="xg-input" maxLength={200} value={l.reason} placeholder="Lý do" onChange={(e) => set(k, { reason: e.target.value })} data-testid={`bn-ret-reason-${it?.code}`} /></div>
+        </div>); })}
+      <ItemPicker catalog={catalog} testid="bn-ret-pick" onPick={(i) => !lines.some((l) => l.item_id === i.id) && setLines([...lines, { item_id: i.id, quantity: 1, lot_no: '', reason: '' }])} />
+      <input className="xg-input" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Ghi chú (không bắt buộc)" />
+      <div className="xg-row"><button className="xg-btn grow" onClick={onPhoto}>Chụp ảnh hàng trả{visit.photos ? ` (${visit.photos} ảnh)` : ''}</button>
+        <button className="xg-btn xg-primary grow" disabled={busy || lines.length === 0} onClick={() => void submit()} data-testid="bn-ret-send">Gửi đề nghị trả</button></div>
     </div>
   );
 }
@@ -448,8 +564,10 @@ function NewOutletView({ me, say, afterSend, onDone }: Ctx & { onDone: () => voi
 
 // ---------------------------------------------------------------- Lịch sử trong ngày, tiền đang giữ, đề xuất
 
-type History = { visits: (VisitRow & { code: string; name: string; reason: string | null; distance_m: number | null; photos: number; collected: number })[];
-  holding: { id: number; name: string; amount: number; voucher_no: string; voucher_date: string }[]; requests: { id: number; kind: string; name: string; status: string; decision_note: string | null }[] };
+type History = { visits: (VisitRow & { code: string; name: string; reason: string | null; distance_m: number | null; photos: number; collected: number; surveys: number })[];
+  holding: { id: number; name: string; amount: number; voucher_no: string; voucher_date: string }[]; requests: { id: number; kind: string; name: string; status: string; decision_note: string | null }[];
+  returns?: { id: number; name: string; status: string; decision_note: string | null; voucher_no: string | null; lines: string | null }[] };
+const RET: Record<string, string> = { pending: 'Chờ xử lý', done: 'Đã lập phiếu', rejected: 'Từ chối' };
 const REQ: Record<string, string> = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
 
 function HistoryView({ tick, me }: Ctx) {
@@ -467,9 +585,11 @@ function HistoryView({ tick, me }: Ctx) {
         <div key={v.client_id} className="kh-item">
           <b>{v.name}</b> <span className="bn-small">{hm(v.checkin_at)}–{hm(v.checkout_at)}{v.in_route ? '' : ' · ngoài lịch'}{v.off_site ? ` · cách ${money(v.distance_m)} m` : ''}</span>
           <div className="bn-small">{v.order_no ? `Đơn ${v.order_no} · ${money(v.total_amount)} · ${ORDER_STATUS[v.order_status ?? ''] ?? ''}` : v.reason ?? (v.checkout_at ? '' : 'Đang ở điểm')}
-            {Number(v.collected) > 0 ? ` · thu ${money(v.collected)}` : ''}{v.photos ? ` · ${v.photos} ảnh` : ''}</div>
+            {Number(v.collected) > 0 ? ` · thu ${money(v.collected)}` : ''}{v.photos ? ` · ${v.photos} ảnh` : ''}{v.surveys ? ` · ${v.surveys} khảo sát` : ''}</div>
           {v.order_hold && <div className="bn-bad bn-small">{v.order_hold}</div>}
         </div>))}
+      {(h.returns ?? []).length > 0 && <h3>Đề nghị trả hàng</h3>}
+      {(h.returns ?? []).map((r) => <div key={r.id} className="kh-line bn-small" data-testid={`bn-ret-${r.id}`}><span className="grow">{r.name}: {r.lines}</span><b>{RET[r.status] ?? r.status}</b>{r.voucher_no ? ` ${r.voucher_no}` : ''}{r.decision_note ? ` — ${r.decision_note}` : ''}</div>)}
       {h.requests.length > 0 && <h3>Đề xuất của bạn</h3>}
       {h.requests.map((r) => <div key={r.id} className="kh-line bn-small"><span className="grow">{r.kind === 'coords' ? 'Vị trí: ' : 'Điểm mới: '}{r.name}</span><b>{REQ[r.status] ?? r.status}</b>{r.decision_note ? ` — ${r.decision_note}` : ''}</div>)}
     </div>

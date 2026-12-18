@@ -80,4 +80,101 @@ public static class DmsRules
         if (x < min || x > max) throw new ErpException($"{label} không hợp lệ.");
         return decimal.Round(x, 6);
     }
+
+    // ------------------------------------------------------------ đợt 2 (311): chỉ số, khảo sát
+
+    /// <summary>
+    /// Nhân viên phụ trách tuyến vào ngày <paramref name="day"/> theo lịch sử giao tuyến (lần đổi gần nhất không sau ngày đó).
+    /// Tuyến lập sau ngày đó (mọi lần giao đều sau) thì chưa có lịch ghé — trả null. Không có lịch sử thì lấy người đang giữ tuyến.
+    /// </summary>
+    public static int? RouteUserOn(IReadOnlyList<(DateTime Day, int? UserId)> history, int? current, DateTime day)
+    {
+        if (history.Count == 0) return current;
+        int? user = null;
+        var found = false;
+        foreach (var h in history.OrderBy(x => x.Day))
+        {
+            if (h.Day.Date > day.Date) break;
+            user = h.UserId;
+            found = true;
+        }
+        return found ? user : null;
+    }
+
+    /// <summary>Các ngày trong [from, to] phải ghé theo lịch (thứ, tần suất).</summary>
+    public static IEnumerable<DateTime> PlannedDays(DateTime from, DateTime to, int weekday, string freq)
+    {
+        for (var d = from.Date; d <= to.Date; d = d.AddDays(1))
+            if (PlannedOn(d, weekday, freq)) yield return d;
+    }
+
+    public static readonly string[] QuestionKinds = ["choice", "multi", "number", "price", "text", "photo"];
+
+    public static string QuestionKindName(string k) => k switch
+    {
+        "choice" => "Chọn một", "multi" => "Chọn nhiều", "number" => "Số", "price" => "Giá (đồng)", "text" => "Chữ", "photo" => "Ảnh", _ => k,
+    };
+
+    /// <summary>Các lựa chọn của câu hỏi chọn: mỗi dòng một lựa chọn (bỏ dòng trống, trùng); 2–30 lựa chọn, mỗi lựa chọn tối đa 100 ký tự.</summary>
+    public static List<string> SurveyOptions(string? options, string label)
+    {
+        var list = (options ?? "").Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (list.Count < 2) throw new ErpException($"{label}: câu hỏi chọn cần ít nhất 2 lựa chọn (mỗi dòng một lựa chọn).");
+        if (list.Count > 30) throw new ErpException($"{label}: tối đa 30 lựa chọn.");
+        if (list.Any(x => x.Length > 100)) throw new ErpException($"{label}: mỗi lựa chọn tối đa 100 ký tự.");
+        return list;
+    }
+
+    public sealed record Answer(string? Text, decimal? Number);
+
+    /// <summary>
+    /// Kiểm một câu trả lời: chọn một / nhiều phải nằm trong các lựa chọn (nhiều lựa chọn ghi cách nhau "; "), số / giá không âm (giá không lẻ đồng),
+    /// chữ tối đa 1.000 ký tự; ảnh kiểm ở nơi gọi (cần ảnh của lần ghé). Câu bắt buộc phải có trả lời. Trả null khi không trả lời.
+    /// </summary>
+    public static Answer? CheckAnswer(string kind, string? options, bool required, string label, string? text, decimal? number, IReadOnlyList<string>? choices)
+    {
+        text = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        switch (kind)
+        {
+            case "choice":
+            case "multi":
+            {
+                var opts = SurveyOptions(options, label);
+                var picked = (choices ?? (text is null ? [] : [text])).Select(x => x.Trim()).Where(x => x.Length > 0).Distinct().ToList();
+                if (picked.Count == 0) return required ? throw new ErpException($"{label}: chưa chọn.") : null;
+                if (kind == "choice" && picked.Count > 1) throw new ErpException($"{label}: chỉ chọn một.");
+                var bad = picked.FirstOrDefault(p => !opts.Contains(p, StringComparer.OrdinalIgnoreCase));
+                if (bad is not null) throw new ErpException($"{label}: \"{bad}\" không có trong các lựa chọn.");
+                // Ghi đúng chữ của lựa chọn, theo thứ tự khai báo.
+                return new(string.Join("; ", opts.Where(o => picked.Contains(o, StringComparer.OrdinalIgnoreCase))), null);
+            }
+            case "number":
+            case "price":
+                if (number is not decimal n) return required ? throw new ErpException($"{label}: chưa nhập số.") : null;
+                if (n < 0 || n > 1_000_000_000_000m) throw new ErpException($"{label}: số không hợp lệ.");
+                if (kind == "price" && decimal.Round(n, 0) != n) throw new ErpException($"{label}: giá nhập theo đồng, không có số lẻ.");
+                if (decimal.Round(n, 3) != n) throw new ErpException($"{label}: tối đa 3 số lẻ.");
+                return new(null, n);
+            case "text":
+                if (text is null) return required ? throw new ErpException($"{label}: chưa trả lời.") : null;
+                if (text.Length > 1000) throw new ErpException($"{label}: tối đa 1.000 ký tự.");
+                return new(text, null);
+            default:
+                throw new ErpException($"{label}: loại câu hỏi không hợp lệ.");
+        }
+    }
+
+    /// <summary>Khảo sát có áp cho điểm bán không: loại điểm bán (nếu khai) trùng; khu vực (nếu khai) là khu vực của điểm hoặc khu vực cha của nó.</summary>
+    public static bool SurveyApplies(int? surveyTypeId, IReadOnlyCollection<int>? surveyAreas, int? outletTypeId, int? outletAreaId)
+        => (surveyTypeId is null || surveyTypeId == outletTypeId)
+           && (surveyAreas is null || outletAreaId is int a && surveyAreas.Contains(a));
+
+    /// <summary>Trung bình các giờ trong ngày (giờ vào điểm đầu / ra điểm cuối) dạng hh:mm; không có thì null.</summary>
+    public static string? AvgTime(IEnumerable<TimeSpan> times)
+    {
+        var list = times.ToList();
+        if (list.Count == 0) return null;
+        var t = TimeSpan.FromMinutes(Math.Round(list.Average(x => x.TotalMinutes)));
+        return $"{(int)t.TotalHours:00}:{t.Minutes:00}";
+    }
 }

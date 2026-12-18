@@ -14,6 +14,10 @@ public sealed record DmsQuoteInput(int PartnerId, List<DmsLineInput>? Lines);
 public sealed record DmsOrderInput(Guid ClientId, List<DmsLineInput>? Lines, DateTime? DeliveryDate, string? Note);
 public sealed record DmsCollectInput(Guid ClientId, decimal Amount, string? Note);
 public sealed record DmsCoordsInput(Guid ClientId, decimal Lat, decimal Lng, string? Note);
+public sealed record DmsAnswerInput(int QuestionId, string? Text, decimal? Number, List<string>? Choices, Guid? PhotoClientId);
+public sealed record DmsSurveyAnswerInput(Guid ClientId, int SurveyId, List<DmsAnswerInput>? Answers);
+public sealed record DmsReturnLineInput(int ItemId, decimal Quantity, string? LotNo, string? Reason);
+public sealed record DmsReturnInput(Guid ClientId, string? Note, List<DmsReturnLineInput>? Lines);
 public sealed record DmsNewOutletInput(Guid ClientId, string? Name, string? OwnerName, string? Phone, string? Address, string? TaxCode, int? OutletTypeId,
     int RouteId, int? Weekday, decimal? Lat, decimal? Lng, string? Note);
 
@@ -407,6 +411,132 @@ public static class DmsFieldEndpoints
             return Results.Ok(new { id });
         }).RequirePerm(Perm.DmsField);
 
+        // Khảo sát đang chạy hôm nay áp cho các điểm bán của mình (loại điểm bán, khu vực và khu vực con); khảo sát một lần: bỏ điểm đã trả lời.
+        g.MapGet("/surveys", async (HttpContext ctx, Db db) =>
+        {
+            var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
+            var today = WmsStore.Today();
+            await using var conn = await db.OpenAsync();
+            var surveys = (await conn.QueryAsync<(int Id, string Code, string Name, bool Once, int? OutletTypeId, int? AreaId, string? Note)>("""
+                select id, code, name, once, outlet_type_id, area_id, note from dms_surveys
+                where company_id = @companyId and is_active and @today::date between valid_from and valid_to order by code
+                """, new { companyId, today })).ToList();
+            if (surveys.Count == 0) return Results.Ok(Array.Empty<object>());
+            var outlets = (await conn.QueryAsync<(int PartnerId, int? OutletTypeId, int? AreaId)>("""
+                select distinct o.partner_id, o.outlet_type_id, o.area_id from dms_routes r join dms_route_outlets ro on ro.route_id = r.id join dms_outlets o on o.partner_id = ro.partner_id
+                where r.company_id = @companyId and r.user_id = @userId and r.is_active and o.status = 'active'
+                """, new { companyId, userId })).ToList();
+            var ids = surveys.Select(x => x.Id).ToArray();
+            var pids = outlets.Select(o => o.PartnerId).ToArray();
+            var done = (await conn.QueryAsync<(int SurveyId, int PartnerId)>(
+                "select distinct survey_id, partner_id from dms_survey_responses where survey_id = any(@ids) and partner_id = any(@pids)", new { ids, pids })).ToHashSet();
+            var questions = (await DmsSurveyEndpoints.QuestionsAsync(conn, null, ids)).ToList();
+            var result = new List<object>();
+            foreach (var x in surveys)
+            {
+                var areas = x.AreaId is int a ? await SubAreasAsync(conn, a) : null;
+                var hit = outlets.Where(o => DmsRules.SurveyApplies(x.OutletTypeId, areas, o.OutletTypeId, o.AreaId)).Select(o => o.PartnerId).ToList();
+                if (hit.Count == 0) continue;
+                result.Add(new
+                {
+                    id = x.Id, code = x.Code, name = x.Name, once = x.Once, note = x.Note,
+                    outlets = x.Once ? hit.Where(pid => !done.Contains((x.Id, pid))).ToList() : hit,
+                    questions = questions.Where(q => (int)q.survey_id == x.Id).Select(q => new { id = (int)q.id, text = (string)q.text, kind = (string)q.kind,
+                        options = q.options is string o ? o.Split('\n') : Array.Empty<string>(), required = (bool)q.required }),
+                });
+            }
+            return Results.Ok(result);
+        }).RequirePerm(Perm.DmsField);
+
+        // Trả lời khảo sát trong lần ghé; câu ảnh = ảnh đã gửi của lần ghé (theo mã thao tác của ảnh).
+        g.MapPost("/visits/{cid:guid}/survey", async (HttpContext ctx, Db db, Guid cid, DmsSurveyAnswerInput i) =>
+        {
+            var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            if (await conn.ExecuteScalarAsync<int?>("select id from dms_survey_responses where client_id = @c and company_id = @companyId", new { c = i.ClientId, companyId }, tx) is int done)
+                return Results.Ok(new { id = done });
+            var v = await DmsStore.MyVisitAsync(conn, tx, companyId, userId, cid);
+            if (v.CheckoutAt is not null) throw new ErpException("Lần ghé đã kết thúc — vào điểm lại để trả lời khảo sát.", 409);
+            var sv = await conn.QuerySingleOrDefaultAsync<(int Id, string Code, bool Once, int? OutletTypeId, int? AreaId)>("""
+                select id, code, once, outlet_type_id, area_id from dms_surveys
+                where id = @SurveyId and company_id = @companyId and is_active and @d::date between valid_from and valid_to
+                """, new { i.SurveyId, companyId, d = v.VisitDate }, tx);
+            if (sv.Id == 0) throw new ErpException("Khảo sát không còn chạy.", 409);
+            var outlet = await conn.QuerySingleAsync<(int? OutletTypeId, int? AreaId)>("select outlet_type_id, area_id from dms_outlets where partner_id = @PartnerId", new { v.PartnerId }, tx);
+            if (!DmsRules.SurveyApplies(sv.OutletTypeId, sv.AreaId is int a ? await SubAreasAsync(conn, a, tx) : null, outlet.OutletTypeId, outlet.AreaId))
+                throw new ErpException("Khảo sát không áp cho điểm bán này.", 409);
+            if (await conn.ExecuteScalarAsync<bool>(sv.Once
+                    ? "select exists(select 1 from dms_survey_responses where survey_id = @sid and partner_id = @PartnerId)"
+                    : "select exists(select 1 from dms_survey_responses where survey_id = @sid and visit_id = @Id)", new { sid = sv.Id, v.PartnerId, v.Id }, tx))
+                throw new ErpException(sv.Once ? "Điểm bán đã trả lời khảo sát này." : "Lần ghé này đã trả lời khảo sát này.", 409);
+            var qs = (await conn.QueryAsync<(int Id, int Seq, string Text, string Kind, string? Options, bool Required)>(
+                "select id, seq, text, kind, options, required from dms_survey_questions where survey_id = @sid order by seq", new { sid = sv.Id }, tx)).ToList();
+            var given = i.Answers ?? [];
+            if (given.Any(a => qs.All(q => q.Id != a.QuestionId))) throw new ErpException("Câu trả lời không thuộc khảo sát.");
+            if (given.GroupBy(a => a.QuestionId).Any(x => x.Count() > 1)) throw new ErpException("Câu hỏi trả lời hai lần.");
+            var rows = new List<(int QuestionId, string? Text, decimal? Num, long? AttachmentId)>();
+            foreach (var q in qs)
+            {
+                var ga = given.FirstOrDefault(x => x.QuestionId == q.Id);
+                var label = $"Câu {q.Seq} ({q.Text})";
+                if (q.Kind == "photo")
+                {
+                    if (ga?.PhotoClientId is not Guid pc) { if (q.Required) throw new ErpException($"{label}: chưa chụp ảnh."); continue; }
+                    var att = await conn.ExecuteScalarAsync<long?>("""
+                        select p.attachment_id from dms_photos p join attachments t on t.id = p.attachment_id where p.client_id = @pc and p.company_id = @companyId and t.dms_visit_id = @Id
+                        """, new { pc, companyId, v.Id }, tx) ?? throw new ErpException($"{label}: không tìm thấy ảnh của lần ghé (ảnh chưa gửi được) — gửi lại các thao tác chờ.", 409);
+                    rows.Add((q.Id, null, null, att));
+                    continue;
+                }
+                var ans = DmsRules.CheckAnswer(q.Kind, q.Options, q.Required, label, ga?.Text, ga?.Number, ga?.Choices);
+                if (ans is not null) rows.Add((q.Id, ans.Text, ans.Number, null));
+            }
+            if (rows.Count == 0) throw new ErpException("Chưa trả lời câu nào.");
+            var rid = await conn.ExecuteScalarAsync<int>("""
+                insert into dms_survey_responses(company_id, client_id, survey_id, visit_id, user_id, partner_id) values (@companyId, @c, @sid, @Id, @userId, @PartnerId) returning id
+                """, new { companyId, c = i.ClientId, sid = sv.Id, v.Id, userId, v.PartnerId }, tx);
+            foreach (var r in rows)
+                await conn.ExecuteAsync("insert into dms_survey_answers(response_id, question_id, value_text, value_num, attachment_id) values (@rid, @QuestionId, @Text, @Num, @AttachmentId)",
+                    new { rid, r.QuestionId, r.Text, r.Num, r.AttachmentId }, tx);
+            await tx.CommitAsync();
+            return Results.Ok(new { id = rid });
+        }).RequirePerm(Perm.DmsField);
+
+        // Đề nghị trả hàng tại điểm bán (văn phòng lập phiếu hàng bán bị trả lại); ảnh hàng trả = ảnh của lần ghé.
+        g.MapPost("/visits/{cid:guid}/return", async (HttpContext ctx, Db db, Guid cid, DmsReturnInput i) =>
+        {
+            var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
+            var lines = i.Lines ?? [];
+            if (lines.Count == 0) throw new ErpException("Chưa có mặt hàng trả.");
+            if (lines.Count > 50) throw new ErpException("Tối đa 50 dòng.");
+            for (var k = 0; k < lines.Count; k++)
+            {
+                var l = lines[k];
+                if (l.Quantity <= 0 || decimal.Round(l.Quantity, 3) != l.Quantity) throw new ErpException($"Dòng {k + 1}: số lượng phải lớn hơn 0, tối đa 3 số lẻ.");
+                DmsStore.Clean(l.LotNo, 50, $"Dòng {k + 1}: lô");
+                DmsStore.Clean(l.Reason, 200, $"Dòng {k + 1}: lý do");
+            }
+            var note = DmsStore.Clean(i.Note, 500, "Ghi chú");
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            if (await conn.ExecuteScalarAsync<int?>("select id from dms_returns where client_id = @c and company_id = @companyId", new { c = i.ClientId, companyId }, tx) is int done)
+                return Results.Ok(new { id = done });
+            var v = await DmsStore.MyVisitAsync(conn, tx, companyId, userId, cid);
+            if (v.CheckoutAt is not null) throw new ErpException("Lần ghé đã kết thúc — vào điểm lại để ghi đề nghị trả hàng.", 409);
+            var ids = lines.Select(l => l.ItemId).Distinct().ToArray();
+            if (await conn.ExecuteScalarAsync<int>("select count(*)::int from items where company_id = @companyId and id = any(@ids) and item_type in ('goods', 'finished')", new { companyId, ids }, tx) != ids.Length)
+                throw new ErpException("Mặt hàng không thuộc đơn vị (chỉ hàng hoá, thành phẩm).");
+            var id = await conn.ExecuteScalarAsync<int>("""
+                insert into dms_returns(company_id, client_id, visit_id, user_id, partner_id, note) values (@companyId, @c, @Id, @userId, @PartnerId, @note) returning id
+                """, new { companyId, c = i.ClientId, v.Id, userId, v.PartnerId, note }, tx);
+            for (var k = 0; k < lines.Count; k++)
+                await conn.ExecuteAsync("insert into dms_return_lines(return_id, line_no, item_id, quantity, lot_no, reason) values (@id, @n, @ItemId, @Quantity, @lot, @reason)",
+                    new { id, n = k + 1, lines[k].ItemId, lines[k].Quantity, lot = DmsStore.Clean(lines[k].LotNo, 50, "Lô"), reason = DmsStore.Clean(lines[k].Reason, 200, "Lý do") }, tx);
+            await tx.CommitAsync();
+            return Results.Ok(new { id });
+        }).RequirePerm(Perm.DmsField);
+
         // Lịch sử trong ngày của mình: lần ghé, đơn (trạng thái, lý do chờ), tiền thu; đề xuất của mình; tiền đang giữ.
         g.MapGet("/history", async (HttpContext ctx, Db db, DateTime? date) =>
         {
@@ -420,10 +550,17 @@ public static class DmsFieldEndpoints
                     select v.client_id, p.code, p.name, v.checkin_at, v.checkout_at, v.result, r.name as reason, v.in_route, v.off_site, v.distance_m,
                            o.order_no, o.total_amount, o.status as order_status, v.order_hold,
                            (select count(*) from attachments a where a.dms_visit_id = v.id)::int as photos,
-                           (select coalesce(sum(c.amount), 0) from dms_collections c where c.visit_id = v.id) as collected
+                           (select coalesce(sum(c.amount), 0) from dms_collections c where c.visit_id = v.id) as collected,
+                           (select count(*) from dms_survey_responses x where x.visit_id = v.id)::int as surveys
                     from dms_visits v join partners p on p.id = v.partner_id left join dms_reasons r on r.id = v.reason_id left join orders o on o.id = v.order_id
                     where v.company_id = @companyId and v.user_id = @userId and v.visit_date = @day::date order by v.checkin_at
                     """, new { companyId, userId, day }),
+                returns = await conn.QueryAsync("""
+                    select q.id, p.name, q.status, q.decision_note, x.voucher_no, q.created_at,
+                           (select string_agg(i.name || ' × ' || trim_scale(l.quantity)::text, '; ' order by l.line_no) from dms_return_lines l join items i on i.id = l.item_id where l.return_id = q.id) as lines
+                    from dms_returns q join partners p on p.id = q.partner_id left join vouchers x on x.id = q.voucher_id
+                    where q.company_id = @companyId and q.user_id = @userId and (q.status = 'pending' or q.decided_at >= now() - interval '7 days') order by q.created_at desc limit 50
+                    """, new { companyId, userId }),
                 holding = await conn.QueryAsync("""
                     select c.id, p.name, c.amount, x.voucher_no, x.voucher_date, c.created_at from dms_collections c join vouchers x on x.id = c.voucher_id join partners p on p.id = c.partner_id
                     where c.company_id = @companyId and c.user_id = @userId and x.status = 'draft' order by c.created_at
@@ -435,6 +572,12 @@ public static class DmsFieldEndpoints
             });
         }).RequirePerm(Perm.DmsField);
     }
+
+    /// <summary>Khu vực và các khu vực con.</summary>
+    internal static async Task<HashSet<int>> SubAreasAsync(System.Data.IDbConnection conn, int areaId, System.Data.IDbTransaction? tx = null)
+        => (await conn.QueryAsync<int>("""
+               with recursive a as (select id from dms_areas where id = @areaId union select d.id from dms_areas d join a on d.parent_id = a.id) select id from a
+               """, new { areaId }, tx)).ToHashSet();
 
     public static object Shape(DmsPricing p) => new
     {

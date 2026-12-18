@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 18/12/2026 — Giám sát bán hàng hiện trường, chỉ số, khảo sát, hàng trả lại (DMS đợt 2)
+- Màn mới "Giám sát bán hàng hiện trường": bản đồ trong ngày của từng nhân viên (điểm đã ghé, chưa ghé, ngoài tuyến, vào điểm khi đang xa điểm bán, đường đi theo giờ), bảng số liệu từng nhân viên; phiếu ghé cùng nhân viên, chấm điểm theo tiêu chí khai ở Thiết lập. Nền bản đồ lấy từ máy chủ bản đồ khai ở cấu hình; chưa khai thì hiện nền ô lưới.
+- Màn mới "Chỉ số bán hàng hiện trường" (Báo cáo): theo nhân viên, tuyến, khu vực, ngày — tỷ lệ ghé đúng lịch, đơn thành công, doanh số, mặt hàng mỗi đơn, độ phủ, điểm mua mới, giờ vào / ra, thời gian tại điểm; chỉ tiêu tháng số điểm có mua và số điểm mua hàng trọng điểm, so cùng chỉ tiêu doanh số đang có; độ phủ từng mặt hàng trọng điểm.
+- Màn mới "Khảo sát điểm bán": soạn mẫu khảo sát (chọn một, chọn nhiều, số, giá, chữ, ảnh) áp cho loại điểm bán, khu vực; xem kết quả từng lần trả lời và tổng hợp, xuất Excel. Nhân viên trả lời trên điện thoại khi đang ở điểm bán.
+- Đề nghị trả hàng tại điểm bán: nhân viên ghi mặt hàng, số lượng, lô, lý do, ảnh trên điện thoại; văn phòng xem ở màn Ghé thăm, đơn hiện trường, lập phiếu hàng bán bị trả lại (điền sẵn) và gắn vào đề nghị, hoặc từ chối kèm lý do.
+- Người phụ trách khu vực chỉ thấy bản đồ, chỉ số, khảo sát, đề nghị trả hàng của khu vực mình.
+
 ## 18/12/2026 — Bán hàng hiện trường trên điện thoại (DMS đợt 1)
 - Phân hệ mới "Bán hàng hiện trường (DMS)". Màn "Thiết lập bán hàng hiện trường": khoảng cách cho phép khi vào điểm (cảnh báo hoặc chặn), giờ làm, bắt buộc ảnh, thời hạn giữ vị trí / ảnh, kho và ngày giao mặc định, TK tiền mặt; khu vực theo cây có người phụ trách; tuyến giao cho nhân viên với lịch ghé theo thứ, tần suất (hằng tuần, tuần lẻ / chẵn, tuần 1–4 của tháng), thứ tự đi; loại điểm bán; lý do không đặt hàng.
 - Ứng dụng điện thoại cho nhân viên bán hàng (mở /#/ban, đăng nhập bằng tài khoản riêng): danh sách điểm phải ghé hôm nay, chỉ đường, vào điểm theo vị trí, xem công nợ / đơn gần đây / hàng hay mua, chụp ảnh, ghi hàng trên kệ, đặt hàng theo bảng giá và khuyến mại (không sửa giá), thu tiền, ra điểm với lý do khi không đặt, đề xuất điểm bán mới hoặc đổi vị trí; mất mạng vẫn ghi được, có mạng tự gửi.

@@ -33,7 +33,7 @@ type Req = { id: number; kind: 'new' | 'coords'; status: string; created_at: str
 type Visit = { id: number; visit_date: string; user_id: number; user_name: string; route_code: string | null; partner_id: number; partner_code: string; partner_name: string; area_name: string | null;
   checkin_at: string; checkout_at: string | null; minutes: number | null; in_route: boolean; off_hours: boolean; off_site: boolean; distance_m: number | null; first_location: boolean;
   checkin_lat: number | null; checkin_lng: number | null; result: string | null; reason: string | null; note: string | null; order_id: number | null; order_no: string | null;
-  total_amount: number | null; order_status: string | null; order_hold: string | null; photos: number; stock_lines: number; collected: number };
+  total_amount: number | null; order_status: string | null; order_hold: string | null; photos: number; stock_lines: number; collected: number; surveys: number; returns: number };
 type Collection = { id: number; created_at: string; visit_date: string; user_id: number; user_name: string; partner_code: string; partner_name: string; amount: number; note: string | null;
   voucher_id: number | null; voucher_no: string | null; voucher_status: string | null; posting_date: string | null };
 type StatCode = { id: number; code: string; name: string; is_active: boolean };
@@ -43,6 +43,7 @@ export const WEEKDAYS = ['', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 
 export const FREQS: [string, string][] = [['w', 'Hằng tuần'], ['odd', 'Tuần lẻ'], ['even', 'Tuần chẵn'], ['m1', 'Tuần 1 của tháng'], ['m2', 'Tuần 2 của tháng'], ['m3', 'Tuần 3 của tháng'], ['m4', 'Tuần 4 của tháng']];
 const REQ_STATUS: Record<string, string> = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
 const ORDER_STATUS: Record<string, string> = { draft: 'Nháp', open: 'Đang mở', done: 'Hoàn thành', cancelled: 'Đã huỷ' };
+const RET_STATUS: Record<string, string> = { pending: 'Chờ xử lý', done: 'Đã lập phiếu', rejected: 'Từ chối' };
 const mapUrl = (lat: number | null, lng: number | null) => (lat != null && lng != null ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}` : null);
 const off = () => <Empty text="Đơn vị chưa bật Bán hàng hiện trường. Quản trị bật ở Hệ thống › Phân hệ sử dụng." />;
 const opt = (rows: Opt[] | null | undefined) => (rows ?? []).filter((r) => r.is_active !== false).map((r) => ({ value: String(r.id), code: r.code, label: r.name }));
@@ -62,7 +63,14 @@ const reasonCatalog: CatalogSpec = {
   fields: [{ key: 'code', label: 'Mã', required: true }, { key: 'name', label: 'Lý do', required: true, span: 2 }, { key: 'is_active', label: 'Đang dùng', type: 'bool' }],
 };
 
-const SETUP_TABS = [['opts', 'Tuỳ chọn'], ['areas', 'Khu vực'], ['routes', 'Tuyến, lịch ghé'], ['types', 'Loại điểm bán'], ['reasons', 'Lý do không đặt hàng']] as const;
+const criteriaCatalog: CatalogSpec = {
+  key: 'dms-coach-criteria', title: 'Tiêu chí ghé cùng', endpoint: '/dms/coach-criteria', editPerm: 'dms.manage', defaults: { is_active: true, max_score: 10 },
+  columns: [{ key: 'code', title: 'Mã', width: 100 }, { key: 'name', title: 'Tiêu chí', width: 320 }, { key: 'max_score', title: 'Điểm tối đa', type: 'number', width: 90 }, { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 }],
+  fields: [{ key: 'code', label: 'Mã', required: true }, { key: 'name', label: 'Tiêu chí', required: true, span: 2 }, { key: 'max_score', label: 'Điểm tối đa (1–100)', type: 'int', required: true }, { key: 'is_active', label: 'Đang dùng', type: 'bool' }],
+};
+
+const SETUP_TABS = [['opts', 'Tuỳ chọn'], ['areas', 'Khu vực'], ['routes', 'Tuyến, lịch ghé'], ['types', 'Loại điểm bán'], ['reasons', 'Lý do không đặt hàng'],
+  ['coach', 'Tiêu chí ghé cùng'], ['focus', 'Hàng trọng điểm']] as const;
 
 export function DmsSetupScreen() {
   const [tab, setTab] = useState<(typeof SETUP_TABS)[number][0]>('opts');
@@ -79,6 +87,8 @@ export function DmsSetupScreen() {
       {tab === 'routes' && <RoutesTab />}
       {tab === 'types' && <CatalogScreen spec={outletTypeCatalog} />}
       {tab === 'reasons' && <CatalogScreen spec={reasonCatalog} />}
+      {tab === 'coach' && <CatalogScreen spec={criteriaCatalog} />}
+      {tab === 'focus' && <FocusItemsTab />}
     </div>
   );
 }
@@ -117,6 +127,36 @@ function OptionsTab() {
       </div>
       <p className="muted small">Đơn đặt tại điểm bán: giá theo bảng giá của khách (không có thì giá chung, giá bán của mặt hàng), khuyến mại đang chạy tự áp — nhân viên không sửa giá, không bỏ khuyến mại. Đơn qua kiểm tra hạn mức nợ và quy trình duyệt như đơn lập ở văn phòng: bị chặn thì lưu nháp kèm lý do. Kho của tuyến thay kho mặc định. Tiền thu lập phiếu thu nháp (Nợ TK tiền mặt / Có 131), thủ quỹ ghi sổ khi nhận tiền ở màn Ghé thăm, đơn hiện trường.</p>
       {!ro && <button className="btn btn-primary" onClick={() => void save()} data-testid="dms-opts-save"><Save size={14} /> Lưu tuỳ chọn</button>}
+    </div>
+  );
+}
+
+function FocusItemsTab() {
+  const [rows, load] = useLoad<{ id: number; code: string; name: string; unit: string }[]>('/dms/focus-items');
+  const items = useCatalog('items');
+  const [ids, setIds] = useState<number[]>([]);
+  const [pick, setPick] = useState<string | null>(null);
+  useEffect(() => { if (rows) setIds(rows.map((r) => r.id)); }, [rows]);
+  const canEdit = can('dms.manage');
+  const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  async function save() {
+    try { await put('/dms/focus-items', { item_ids: ids }); toast('Đã lưu hàng trọng điểm.'); void load(); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  return (
+    <div className="pad" style={{ maxWidth: 760 }}>
+      <p className="muted small">Mặt hàng trọng điểm (hàng mới, hàng chiến lược) dùng cho chỉ tiêu "điểm mua hàng trọng điểm" và báo cáo độ phủ từng mặt hàng ở màn Chỉ số bán hàng hiện trường.</p>
+      {canEdit && <div className="toolbar">
+        <div style={{ width: 360 }}><Combo value={pick} id="dms-focus-pick" options={items.filter((i) => i.is_active && !ids.includes(i.id)).map((i) => ({ value: String(i.id), code: i.code, label: i.name }))}
+          onChange={(v) => { if (v) setIds([...ids, Number(v)]); setPick(null); }} /></div>
+        <button className="btn btn-primary" onClick={() => void save()} data-testid="dms-focus-save"><Save size={14} /> Lưu</button>
+      </div>}
+      <table className="tbl" data-testid="dms-focus-list">
+        <thead><tr><th>Mã hàng</th><th>Mặt hàng</th><th>ĐVT</th><th /></tr></thead>
+        <tbody>{ids.map((id) => { const it = byId.get(id) ?? rows?.find((r) => r.id === id); return (
+          <tr key={id}><td>{it?.code}</td><td>{it?.name}</td><td>{it?.unit}</td>
+            <td>{canEdit && <button className="btn btn-sm" onClick={() => setIds(ids.filter((x) => x !== id))}><X size={12} /></button>}</td></tr>); })}</tbody>
+      </table>
+      {ids.length === 0 && <div className="muted small pad">Chưa có mặt hàng trọng điểm.</div>}
     </div>
   );
 }
@@ -431,15 +471,16 @@ function RequestDialog({ row, onClose, onDone }: { row: Req; onClose: () => void
 // ---------------------------------------------------------------- Ghé thăm, đơn hiện trường, tiền thu chờ nộp
 
 export function DmsVisitsScreen() {
-  const [tab, setTab] = useState<'visits' | 'cash'>('visits');
+  const [tab, setTab] = useState<'visits' | 'cash' | 'returns'>('visits');
   if (!moduleOn('dms')) return off();
   return (
     <div className="split">
       <div className="toolbar"><div className="seg">
         <button className={tab === 'visits' ? 'on' : ''} onClick={() => setTab('visits')} data-testid="dms-tab-visits">Lần ghé</button>
         <button className={tab === 'cash' ? 'on' : ''} onClick={() => setTab('cash')} data-testid="dms-tab-cash">Tiền thu chờ nộp</button>
+        <button className={tab === 'returns' ? 'on' : ''} onClick={() => setTab('returns')} data-testid="dms-tab-returns">Đề nghị trả hàng</button>
       </div></div>
-      {tab === 'visits' ? <VisitsTab /> : <CashTab />}
+      {tab === 'visits' ? <VisitsTab /> : tab === 'cash' ? <CashTab /> : <ReturnsTab />}
     </div>
   );
 }
@@ -466,6 +507,7 @@ function VisitsTab() {
     { key: 'total_amount', title: 'Giá trị đơn', type: 'money', width: 110, total: true }, { key: 'order_status', title: 'Đơn', width: 80, value: (r) => (r.order_status ? ORDER_STATUS[r.order_status] ?? r.order_status : '') },
     { key: 'order_hold', title: 'Đơn chờ xử lý', width: 200 }, { key: 'collected', title: 'Thu tiền', type: 'money', width: 100, total: true },
     { key: 'photos', title: 'Ảnh', type: 'number', width: 50 }, { key: 'stock_lines', title: 'Hàng trên kệ', type: 'number', width: 80 },
+    { key: 'surveys', title: 'Khảo sát', type: 'number', width: 64 }, { key: 'returns', title: 'Đề nghị trả', type: 'number', width: 76 },
   ], []);
   const sum = rows ? { visits: rows.length, orders: rows.filter((r) => r.order_id).length, amount: rows.reduce((s, r) => s + Number(r.total_amount ?? 0), 0), people: new Set(rows.map((r) => r.user_id)).size } : null;
   return (
@@ -489,7 +531,9 @@ function VisitsTab() {
 function VisitDialog({ row, onClose }: { row: Visit; onClose: () => void }) {
   const [d] = useLoad<{ stock: { code: string; name: string; unit: string; quantity: number }[];
     order_lines: { code: string; name: string; unit: string; quantity: number; unit_price: number; amount: number; discount_amount: number; vat_amount: number; promotion: string | null }[];
-    collections: { id: number; amount: number; note: string | null; voucher_id: number | null; voucher_no: string | null; status: string | null }[] }>(`/dms/visits/${row.id}`);
+    collections: { id: number; amount: number; note: string | null; voucher_id: number | null; voucher_no: string | null; status: string | null }[];
+    surveys: { code: string; name: string; seq: number; text: string; kind: string; value_text: string | null; value_num: number | null; attachment_id: number | null }[];
+    returns: { id: number; status: string; note: string | null; voucher_no: string | null; code: string; name: string; unit: string; quantity: number; lot_no: string | null; reason: string | null }[] }>(`/dms/visits/${row.id}`);
   const u = mapUrl(row.checkin_lat, row.checkin_lng);
   return (
     <Dialog title={`${row.partner_name} — ${fmtDate(row.visit_date)} · ${row.user_name}`} onClose={onClose} width={860} footer={<><span className="grow" /><button className="btn" onClick={onClose}>Đóng</button></>}>
@@ -503,6 +547,11 @@ function VisitDialog({ row, onClose }: { row: Visit; onClose: () => void }) {
       {d && d.order_lines.length > 0 && <table className="tbl small"><thead><tr><th>Mặt hàng</th><th>ĐVT</th><th className="num">SL</th><th className="num">Đơn giá</th><th className="num">Thành tiền</th><th className="num">Giảm</th><th>Khuyến mại</th></tr></thead>
         <tbody>{d.order_lines.map((l, i) => <tr key={i}><td>{l.code} · {l.name}</td><td>{l.unit}</td><td className="num">{fmtMoney(l.quantity, 3)}</td><td className="num">{fmtMoney(l.unit_price)}</td><td className="num">{fmtMoney(l.amount)}</td><td className="num">{fmtMoney(l.discount_amount)}</td><td>{l.promotion}</td></tr>)}</tbody></table>}
       {d && d.stock.length > 0 && <><h4>Hàng trên kệ</h4><table className="tbl small"><tbody>{d.stock.map((s, i) => <tr key={i}><td>{s.code} · {s.name}</td><td className="num">{fmtMoney(s.quantity, 3)} {s.unit}</td></tr>)}</tbody></table></>}
+      {d && d.surveys.length > 0 && <><h4>Khảo sát</h4><table className="tbl small" data-testid="dms-visit-surveys"><tbody>{d.surveys.map((a, i) => (
+        <tr key={i}><td>{a.code}</td><td>{a.seq}. {a.text}</td><td>{a.value_num != null ? fmtMoney(a.value_num, 3) : a.attachment_id ? 'ảnh (xem ảnh lần ghé bên dưới)' : a.value_text}</td></tr>))}</tbody></table></>}
+      {d && d.returns.length > 0 && <><h4>Đề nghị trả hàng</h4><table className="tbl small" data-testid="dms-visit-returns"><tbody>{d.returns.map((r, i) => (
+        <tr key={i}><td>{r.code} · {r.name}</td><td className="num">{fmtMoney(r.quantity, 3)} {r.unit}</td><td>{r.lot_no ? `lô ${r.lot_no}` : ''}</td><td>{r.reason}</td>
+          <td>{RET_STATUS[r.status] ?? r.status}{r.voucher_no ? ` · ${r.voucher_no}` : ''}</td></tr>))}</tbody></table></>}
       {d && d.collections.length > 0 && <><h4>Tiền thu</h4>{d.collections.map((c) => <div key={c.id} className="small">{fmtMoney(c.amount)} — phiếu thu <a href="#" onClick={(e) => { e.preventDefault(); openVoucher('PT', c.voucher_id); }}>{c.voucher_no}</a> ({c.status === 'posted' ? 'đã ghi sổ' : 'chờ nộp'})</div>)}</>}
       <AttachmentPanel voucherId={row.id} owner="dms_visit" />
     </Dialog>
@@ -536,5 +585,87 @@ function CashTab() {
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)}
         storageKey="sales/dms-visits/cash" exportName="Tien thu tai diem ban" emptyText="Không có khoản thu" />
     </>
+  );
+}
+
+// ---------------------------------------------------------------- Đề nghị trả hàng tại điểm bán (311)
+
+type Ret = { id: number; created_at: string; visit_date: string; visit_id: number; user_name: string; partner_id: number; partner_code: string; partner_name: string; area_name: string | null;
+  note: string | null; status: string; voucher_id: number | null; voucher_no: string | null; voucher_status: string | null; decision_note: string | null; decided_at: string | null;
+  decided_by_name: string | null; lines: string | null; photos: number };
+
+function ReturnsTab() {
+  const [status, setStatus] = useState('pending');
+  const [rows, load] = useLoad<Ret[]>('/dms/returns', status ? { status } : undefined);
+  const [sel, setSel] = useState<Ret | null>(null);
+  const [open, setOpen] = useState<Ret | null>(null);
+  const cols = useMemo<Column<Ret>[]>(() => [
+    { key: 'created_at', title: 'Ghi lúc', width: 130, value: (r) => fmtDateTime(r.created_at) }, { key: 'user_name', title: 'Nhân viên', width: 140 },
+    { key: 'partner_name', title: 'Điểm bán', width: 200 }, { key: 'area_name', title: 'Khu vực', width: 110 }, { key: 'lines', title: 'Hàng trả', width: 300 },
+    { key: 'note', title: 'Ghi chú', width: 160 }, { key: 'photos', title: 'Ảnh lần ghé', type: 'number', width: 76 },
+    { key: 'status', title: 'Tình trạng', width: 110, value: (r) => (r.status === 'done' && !r.voucher_id ? 'Phiếu đã bị xoá' : RET_STATUS[r.status] ?? r.status), cellClass: (r) => (r.status === 'done' && !r.voucher_id ? 'text-warn' : undefined) },
+    { key: 'voucher_no', title: 'Phiếu trả lại', width: 100 }, { key: 'decision_note', title: 'Ghi chú xử lý', width: 160 },
+  ], []);
+  return (
+    <>
+      <div className="toolbar">
+        <select className="inp" value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 140 }} data-testid="dms-ret-status"><option value="pending">Chờ xử lý</option><option value="done">Đã lập phiếu</option><option value="rejected">Từ chối</option><option value="">Tất cả</option></select>
+        <button className="btn btn-primary" disabled={!sel} onClick={() => sel && setOpen(sel)} data-testid="dms-ret-open">Xem, xử lý</button>
+        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+      </div>
+      <div className="muted small pad">Nhân viên ghi đề nghị trả hàng tại điểm bán (mặt hàng, số lượng, lô, lý do, ảnh). Văn phòng kiểm tra rồi lập phiếu hàng bán bị trả lại ở màn hiện có (chọn hoá đơn gốc, kho nhập) và gắn phiếu vào đề nghị; không nhận thì từ chối kèm lý do — nhân viên thấy kết quả trên điện thoại.</div>
+      <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={setOpen}
+        storageKey="sales/dms-visits/returns" exportName="De nghi tra hang" emptyText="Không có đề nghị trả hàng" />
+      {open && <ReturnDialog row={open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); setSel(null); void load(); }} />}
+    </>
+  );
+}
+
+function ReturnDialog({ row, onClose, onDone }: { row: Ret; onClose: () => void; onDone: () => void }) {
+  const [d] = useLoad<{ lines: { line_no: number; item_id: number; code: string; name: string; unit: string; quantity: number; lot_no: string | null; reason: string | null; last_price: number | null }[];
+    vouchers: { id: number; voucher_no: string; voucher_date: string; status: string; description: string | null }[] }>(`/dms/returns/${row.id}`);
+  const open = row.status === 'pending' || (row.status === 'done' && !row.voucher_id);
+  const [vid, setVid] = useState<number | null>(null);
+  const [note, setNote] = useState('');
+  const [err, setErr] = useState('');
+  function makeVoucher() {
+    if (!d) return;
+    const desc = `Hàng trả lại tại điểm bán — đề nghị #${row.id} của ${row.user_name} ngày ${fmtDate(row.visit_date)}`;
+    drillTo('sales/returns', { prefill: { head: { partner_id: row.partner_id, partner_name: row.partner_name, description: desc },
+      lines: d.lines.map((l) => ({ item_id: l.item_id, quantity: Number(l.quantity), unit_price: l.last_price == null ? null : Number(l.last_price),
+        description: [l.lot_no ? `lô ${l.lot_no}` : '', l.reason ?? ''].filter(Boolean).join(' — ') || null })) } });
+  }
+  async function link() {
+    if (!vid) { setErr('Chọn phiếu hàng bán bị trả lại đã lập.'); return; }
+    try { await post(`/dms/returns/${row.id}/link`, { voucher_id: vid, note: note.trim() || null }); toast('Đã gắn phiếu trả lại.'); onDone(); } catch (e) { setErr(errorText(e)); }
+  }
+  async function reject() {
+    try { await post(`/dms/returns/${row.id}/reject`, { note }); toast('Đã từ chối.'); onDone(); } catch (e) { setErr(errorText(e)); }
+  }
+  return (
+    <Dialog title={`Đề nghị trả hàng — ${row.partner_name}`} onClose={onClose} width={900}
+      footer={<>{err ? <div className="form-error grow" data-testid="dms-ret-err">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Đóng</button>
+        {row.status === 'pending' && <button className="btn btn-danger" onClick={() => void reject()} data-testid="dms-ret-reject">Từ chối</button>}
+        {open && <button className="btn btn-primary" onClick={() => void link()} data-testid="dms-ret-link">Gắn phiếu đã lập</button>}</>}>
+      <div className="small">Ghi bởi <b>{row.user_name}</b> lúc {fmtDateTime(row.created_at)}{row.note ? ` — ${row.note}` : ''}
+        {row.status !== 'pending' && ` · ${RET_STATUS[row.status]}${row.decided_by_name ? ` bởi ${row.decided_by_name}` : ''}${row.voucher_no ? ` · phiếu ${row.voucher_no}` : ''}${row.decision_note ? `: ${row.decision_note}` : ''}`}</div>
+      <table className="tbl small" data-testid="dms-ret-lines">
+        <thead><tr><th>Mặt hàng</th><th className="num">Số lượng</th><th>ĐVT</th><th>Lô</th><th>Lý do</th><th className="num">Giá bán gần nhất</th></tr></thead>
+        <tbody>{(d?.lines ?? []).map((l) => <tr key={l.line_no}><td>{l.code} · {l.name}</td><td className="num">{fmtMoney(l.quantity, 3)}</td><td>{l.unit}</td><td>{l.lot_no}</td><td>{l.reason}</td>
+          <td className="num">{l.last_price == null ? '' : fmtMoney(l.last_price)}</td></tr>)}</tbody>
+      </table>
+      {open && <>
+        <div className="toolbar" style={{ marginTop: 8 }}>
+          <button className="btn" disabled={!can('voucher.edit') || !d} onClick={makeVoucher} data-testid="dms-ret-make">Lập phiếu hàng bán bị trả lại…</button>
+          <span className="muted small">Mở màn Hàng bán bị trả lại với khách hàng và dòng hàng điền sẵn — chọn hoá đơn gốc, kho nhập, kiểm giá rồi lưu; sau đó quay lại gắn phiếu.</span>
+        </div>
+        <div className="form-grid">
+          <label className="fld span2"><span>Phiếu trả lại đã lập</span><Combo value={vid ? String(vid) : null} id="dms-ret-voucher"
+            options={(d?.vouchers ?? []).map((v) => ({ value: String(v.id), code: v.voucher_no, label: `${fmtDate(v.voucher_date)} ${v.status === 'posted' ? '' : '(nháp) '}${v.description ?? ''}` }))} onChange={(v) => setVid(v ? Number(v) : null)} /></label>
+          <label className="fld"><span>Ghi chú / lý do từ chối</span><input className="inp" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} data-testid="dms-ret-note" /></label>
+        </div>
+      </>}
+      <AttachmentPanel voucherId={row.visit_id} owner="dms_visit" />
+    </Dialog>
   );
 }

@@ -562,6 +562,12 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .plain-table tr.b td, .plain-table td.b, .fs-table tr.b td { font-weight: 600; }
 .plain-table tr.total-row td { border-top: 2px solid var(--border-strong); font-size: 14px; }
 .plain-table .inp { height: 28px; }
+.tbl { width: 100%; border-collapse: collapse; margin: 6px 0 10px; }
+.tbl th, .tbl td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.tbl th { font-weight: 600; color: var(--muted-strong); background: var(--panel-soft); font-size: 12px; }
+.tbl .num { text-align: right; white-space: nowrap; }
+.tbl .inp { height: 28px; }
+.tbl.small th, .tbl.small td { padding: 3px 6px; font-size: 12px; }
 
 .pe-steps { display: flex; flex-direction: column; gap: 8px; max-width: 1080px; }
 .pe-step { display: grid; grid-template-columns: 36px minmax(0, 1fr) 330px 300px; gap: 12px; align-items: center;

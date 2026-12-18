@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 18/12/2026 — Bán hàng hiện trường (DMS) đợt 2 phần giám sát (311)
+- Người dùng: "làm tiếp đợt 2 DMS". Chia hai phần: giám sát / chỉ số / khảo sát / hàng trả lại (311, phần này); trưng bày và khuyến mại theo kênh (312, làm tiếp).
+- CSDL 311: `dms_coach_criteria`, `dms_coachings`, `dms_coaching_scores`, `dms_focus_items`, `dms_targets`, `dms_surveys`, `dms_survey_questions`, `dms_survey_responses`, `dms_survey_answers`, `dms_returns`, `dms_return_lines`.
+- Máy chủ: Domain/Dms.cs (`RouteUserOn`, `PlannedDays`, loại câu hỏi, `SurveyOptions`, `CheckAnswer`, `SurveyApplies`, `AvgTime`), Features/DmsMonitorEndpoints.cs (bản đồ trong ngày, ghé cùng, chỉ số, hàng trọng điểm, chỉ tiêu tháng), DmsSurveyEndpoints.cs (mẫu khảo sát, kết quả, đề nghị trả hàng: gắn phiếu TL / từ chối), DmsFieldEndpoints.cs (khảo sát và trả hàng trên điện thoại, lịch sử), DmsEndpoints.cs (lần ghé có khảo sát / trả hàng), AppModules, Program.
+- Web: components/TileMap.tsx + styles/tilemap.css (bản đồ ô ảnh tự vẽ), screens/trade/DmsMonitorScreens.tsx (sales/dms-monitor, sales/dms-kpi, sales/dms-surveys), DmsScreens.tsx (Thiết lập: tiêu chí ghé cùng, hàng trọng điểm; Ghé thăm: tab Đề nghị trả hàng, chi tiết lần ghé có khảo sát / trả hàng), ban/BanApp.tsx (Khảo sát, Trả hàng, lịch sử), ban.css, registry, screenIcons, ProcessFlow; hướng dẫn ba màn mới + cập nhật dms-setup, dms-visits. app.css thêm kiểu cho lớp bảng `tbl` (trước đó chưa có kiểu, bảng dính cột ở DMS, WMS, xoá nợ).
+- Sửa trong lúc làm: trùng tên biến lambda (CS0136); sắp xếp dòng chỉ số theo khoá trước khi dựng đối tượng ẩn danh.
+- Kiểm thử: dotnet test 2038 đạt (DmsTests thêm 6); tsc; guides-check 392/392; t382 0 không đạt; ảnh ui/erp-382 0 không đạt, không lỗi trang; hồi quy t381 0 không đạt. Đã dọn T381, T382.
+
 ## 18/12/2026 — Bán hàng hiện trường (DMS) đợt 1 (310)
 - Người dùng: "duyệt theo đề nghị, làm đợt 1 DMS" (duyệt mọi đề nghị ở mục Cần quyết của docs/DE_XUAT_DMS.md).
 - CSDL 310: `dms_settings`, `dms_areas`, `dms_outlet_types`, `dms_reasons`, `dms_outlets`, `dms_routes`, `dms_route_history`, `dms_route_outlets`, `dms_visits`, `dms_visit_stock`, `dms_collections`, `dms_outlet_requests`, `dms_photos`; `attachments.dms_visit_id / dms_request_id`.

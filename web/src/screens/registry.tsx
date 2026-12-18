@@ -101,6 +101,7 @@ import { CycleCountScreen } from './inventory/CycleCountScreen';
 import { BinMoveScreen, BinStockScreen } from './inventory/BinScreens';
 import { WmsSetupScreen, WmsWorkScreen } from './inventory/WmsScreens';
 import { DmsOutletsScreen, DmsSetupScreen, DmsVisitsScreen } from './trade/DmsScreens';
+import { DmsKpiScreen, DmsMonitorScreen, DmsSurveysScreen } from './trade/DmsMonitorScreens';
 import { WmsPickScreen } from './inventory/WmsPickScreen';
 import { WmsBoardScreen } from './inventory/WmsBoardScreen';
 import { BomScreen } from './costing/BomScreen';
@@ -354,6 +355,9 @@ export const SCREENS: ScreenDef[] = [
 
   // ---- Bán hàng
   { key: 'sales/dms-visits', title: 'Ghé thăm, đơn hiện trường', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms ban hang hien truong nhan vien thi truong ghe tham diem ban check in vao diem ra diem anh chup don dat tai diem ban thu tien tai diem ban tien thu cho nop thu quy ghi so phieu thu giam sat tuyen', render: () => <DmsVisitsScreen /> },
+  { key: 'sales/dms-monitor', title: 'Giám sát bán hàng hiện trường', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms giam sat ban do vi tri nhan vien trong ngay da ghe chua ghe ngoai tuyen xa diem ban di cung tuyen ghe cung cham diem tieu chi huan luyen coaching', render: () => <DmsMonitorScreen /> },
+  { key: 'sales/dms-kpi', title: 'Chỉ số bán hàng hiện trường', module: 'sales', group: 'Báo cáo', perm: 'dms.view', keywords: 'dms chi so kpi nhan vien tuyen khu vuc diem phai ghe da ghe dung tuyen don thanh cong doanh so mat hang moi don do phu diem mua moi gio vao diem dau ra diem cuoi chi tieu diem co mua hang trong diem', render: () => <DmsKpiScreen /> },
+  { key: 'sales/dms-surveys', title: 'Khảo sát điểm bán', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms khao sat diem ban cau hoi mau khao sat gia doi thu khuyen mai doi thu trung bay anh ket qua khao sat', render: () => <DmsSurveysScreen /> },
   { key: 'sales/dms-outlets', title: 'Điểm bán', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms diem ban cua hang tap hoa outlet toa do vi tri ban do kenh khu vuc duyet diem ban moi de xuat doi vi tri trung', render: () => <DmsOutletsScreen /> },
   { key: 'sales/dms-setup', title: 'Thiết lập bán hàng hiện trường', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms thiet lap ban hang hien truong khu vuc nguoi phu trach giam sat tuyen lich ghe tan suat tuan le chan loai diem ban ly do khong dat hang ban kinh vao diem gio lam ung dung dien thoai /ban', render: () => <DmsSetupScreen /> },
   { key: 'sales/contracts', title: 'Hợp đồng bán', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'hop dong ban khach hang gia tri thuc hien thanh ly het han da thu con lai', render: () => <ContractScreen kind="sale" /> },

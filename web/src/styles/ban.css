@@ -22,3 +22,5 @@
 .bn-total { font-size: 22px; display: block; text-align: right; }
 .bn .xg-input { min-height: 48px; font-size: 18px; }
 .bn .xg-btn.xg-sm { min-height: 40px; font-size: 15px; padding: 6px 10px; }
+.bn-opt { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 16px; }
+.bn-opt input { width: 22px; height: 22px; }

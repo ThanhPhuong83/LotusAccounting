@@ -1568,7 +1568,7 @@ Cấu hình hoá đơn điện tử của đơn vị: kết nối mặc định 
 - [[sales/einvoices]], [[sales/einvoice-registration]].`;
 
 g['sales/dms-setup'] = `# Màn này dùng để làm gì
-Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuyến, ghé điểm bán (cửa hàng, tạp hoá) theo lịch, đặt hàng và thu tiền trên điện thoại. Màn này khai tuỳ chọn chung, khu vực và người phụ trách, tuyến và lịch ghé, loại điểm bán, lý do không đặt hàng. Nhân viên dùng ứng dụng điện thoại ở địa chỉ /#/ban (nút Mở ứng dụng điện thoại).
+Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuyến, ghé điểm bán (cửa hàng, tạp hoá) theo lịch, đặt hàng và thu tiền trên điện thoại. Màn này khai tuỳ chọn chung, khu vực và người phụ trách, tuyến và lịch ghé, loại điểm bán, lý do không đặt hàng, tiêu chí ghé cùng, hàng trọng điểm. Nhân viên dùng ứng dụng điện thoại ở địa chỉ /#/ban (nút Mở ứng dụng điện thoại).
 
 # Trước khi bắt đầu
 - Quản trị bật phân hệ Bán hàng hiện trường ở [[sys/modules]] (cần phân hệ Đơn hàng).
@@ -1581,6 +1581,8 @@ Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuy�
 2. Thẻ Khu vực: thêm khu vực theo cây (Thuộc khu vực), chọn Người phụ trách và Mã thống kê (ghi lên dòng đơn khi điểm bán không gắn kênh).
 3. Thẻ Loại điểm bán, Lý do không đặt hàng: khai danh mục cho nhân viên chọn trên điện thoại.
 4. Thẻ Tuyến, lịch ghé: Thêm tuyến, chọn Khu vực, Nhân viên (tài khoản đăng nhập điện thoại), NV bán hàng ghi trên đơn, Kho xuất. Phần Lịch ghé: Thêm điểm, chọn điểm bán, thứ, tần suất (hằng tuần, tuần lẻ / chẵn, tuần 1–4 của tháng) và thứ tự đi. Bấm Lưu.
+5. Thẻ Tiêu chí ghé cùng: các tiêu chí giám sát chấm khi đi cùng tuyến (vd chào hỏi, kiểm kệ, giới thiệu hàng mới), mỗi tiêu chí có điểm tối đa 1–100. Dùng ở [[sales/dms-monitor]].
+6. Thẻ Hàng trọng điểm: chọn mặt hàng ở ô tìm, bấm Lưu. Dùng cho chỉ tiêu "điểm mua hàng trọng điểm" và độ phủ từng mặt hàng ở [[sales/dms-kpi]].
 
 # Phần mềm tự kiểm tra
 - Khoảng cách cho phép 10–5.000 m; giờ làm đến phải sau giờ làm từ; TK tiền mặt phải là tài khoản 111x đang dùng.
@@ -1596,7 +1598,8 @@ Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuy�
 
 # Liên quan
 - [[sales/dms-outlets]] — điểm bán, duyệt đề xuất của nhân viên.
-- [[sales/dms-visits]] — lần ghé, đơn hiện trường, tiền thu chờ nộp.
+- [[sales/dms-visits]] — lần ghé, đơn hiện trường, tiền thu chờ nộp, đề nghị trả hàng.
+- [[sales/dms-monitor]], [[sales/dms-kpi]], [[sales/dms-surveys]] — giám sát, chỉ số, khảo sát.
 - [[sales/price-lists]], [[sales/promotions]] — giá và khuyến mại áp cho đơn đặt tại điểm bán.`;
 
 g['sales/dms-outlets'] = `# Màn này dùng để làm gì
@@ -1628,7 +1631,7 @@ Danh sách điểm bán (khách hàng có thêm loại, kênh, khu vực, toạ 
 - [[sales/dms-setup]], [[sales/dms-visits]], [[sales/customers]].`;
 
 g['sales/dms-visits'] = `# Màn này dùng để làm gì
-Giám sát bán hàng hiện trường: các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ảnh, hàng trên kệ, đơn đặt, tiền thu, lý do không đặt) và tiền nhân viên đã thu tại điểm bán chờ nộp thủ quỹ.
+Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ảnh, hàng trên kệ, đơn đặt, tiền thu, khảo sát, lý do không đặt), tiền nhân viên đã thu tại điểm bán chờ nộp thủ quỹ, và đề nghị trả hàng nhân viên ghi tại điểm bán.
 
 # Trước khi bắt đầu
 - Tuyến, lịch ghé đã khai ở [[sales/dms-setup]]; nhân viên dùng ứng dụng điện thoại /#/ban.
@@ -1637,23 +1640,140 @@ Giám sát bán hàng hiện trường: các lần ghé điểm bán của nhân
 # Xem lần ghé
 1. Thẻ Lần ghé: chọn khoảng ngày (tối đa 3 tháng), lọc nhân viên, tuyến. Dòng tóm tắt cho số lần ghé, số đơn, doanh số.
 2. Cột Ghi chú vị trí: ngoài lịch (ghé điểm không có trong lịch hôm đó), xa … m (vào điểm ngoài khoảng cách cho phép), ghi vị trí lần đầu, ngoài giờ làm, không có vị trí (điện thoại từ chối).
-3. Chọn dòng, bấm Chi tiết: dòng đơn (giá, khuyến mại, hàng tặng), hàng trên kệ, tiền thu, ảnh chụp tại điểm; bấm số đơn để mở [[sales/orders]].
+3. Chọn dòng, bấm Chi tiết: dòng đơn (giá, khuyến mại, hàng tặng), hàng trên kệ, câu trả lời khảo sát, đề nghị trả hàng, tiền thu, ảnh chụp tại điểm; bấm số đơn để mở [[sales/orders]].
 
 # Tiền thu chờ nộp
 1. Thẻ Tiền thu chờ nộp: các khoản nhân viên thu, mỗi khoản một phiếu thu nháp (Nợ TK tiền mặt / Có 131 khách hàng). Dòng trên cùng cho số đang giữ của từng nhân viên.
 2. Khi nhận tiền: chọn dòng, bấm Đã nhận tiền — ghi sổ phiếu thu. Muốn sửa phiếu (ngày, diễn giải) bấm Mở phiếu thu.
 3. Đánh dấu Cả khoản đã ghi sổ để xem lại 30 ngày.
 
+# Đề nghị trả hàng
+1. Thẻ Đề nghị trả hàng: lọc Chờ xử lý / Đã lập phiếu / Từ chối. Cột Hàng trả ghi mặt hàng, số lượng, lô; ảnh hàng trả là ảnh của lần ghé.
+2. Chọn dòng, bấm Xem, xử lý: xem dòng hàng (lý do, giá bán gần nhất cho khách) và ảnh.
+3. Nhận hàng trả: bấm Lập phiếu hàng bán bị trả lại… — màn [[sales/returns]] mở với khách hàng và dòng hàng điền sẵn; chọn hoá đơn gốc, kho nhập, kiểm giá rồi lưu. Quay lại hộp đề nghị, chọn phiếu ở ô Phiếu trả lại đã lập, bấm Gắn phiếu đã lập.
+4. Không nhận: nhập lý do, bấm Từ chối. Nhân viên thấy kết quả ở mục Lịch sử trên điện thoại.
+
 # Phần mềm tự kiểm tra
 - Người phụ trách khu vực chỉ thấy lần ghé, tiền thu, ảnh của điểm bán / tuyến thuộc khu vực mình.
 - Đơn đặt tại điểm bán đi qua kiểm tra hạn mức nợ và quy trình duyệt như đơn lập ở văn phòng: bị chặn thì đơn lưu nháp, cột Đơn chờ xử lý ghi lý do; thuộc quy trình duyệt thì tự gửi duyệt.
 - Ghi sổ phiếu thu theo kỳ khoá sổ và quy trình duyệt phiếu thu như ở màn chứng từ.
+- Gắn phiếu: phải là phiếu hàng bán bị trả lại của chính điểm bán, chưa gắn đề nghị khác. Phiếu đã gắn bị xoá thì đề nghị hiện "Phiếu đã bị xoá" và gắn lại được.
 
 # Lưu ý
 - Giá trên đơn do máy chủ tính theo bảng giá của khách và khuyến mại đang chạy; nhân viên không sửa giá, không bỏ khuyến mại trên điện thoại. Muốn sửa đơn thì sửa ở [[sales/orders]].
 - Ảnh và toạ độ lần ghé quá số ngày giữ (Thiết lập › Tuỳ chọn) được tác vụ nền xoá.
 
 # Liên quan
-- [[sales/dms-setup]], [[sales/dms-outlets]], [[sales/orders]], [[cash/receipts]].`;
+- [[sales/dms-setup]], [[sales/dms-outlets]], [[sales/dms-monitor]], [[sales/orders]], [[sales/returns]], [[cash/receipts]].`;
+
+g['sales/dms-monitor'] = `# Màn này dùng để làm gì
+Giám sát bán hàng hiện trường trong ngày: bản đồ các điểm phải ghé của từng nhân viên (đã ghé, chưa ghé, ngoài tuyến, vào điểm xa điểm bán) và phiếu ghé cùng — giám sát đi cùng tuyến, chấm điểm nhân viên theo tiêu chí.
+
+# Trước khi bắt đầu
+- Tuyến, lịch ghé, tiêu chí ghé cùng đã khai ở [[sales/dms-setup]]; điểm bán có toạ độ ở [[sales/dms-outlets]] (điểm chưa có toạ độ không hiện trên bản đồ, được liệt kê riêng).
+- Nền bản đồ: quản trị đặt địa chỉ máy chủ bản đồ (mẫu https://…/{z}/{x}/{y}.png) ở cấu hình máy chủ, khoá Dms:MapTiles, và dòng ghi nguồn bản đồ ở Dms:MapAttribution. Chưa đặt thì bản đồ có nền ô lưới, các điểm vẫn đúng vị trí tương đối.
+- Cần quyền xem bán hàng hiện trường; người phụ trách khu vực chỉ thấy tuyến, nhân viên thuộc khu vực mình.
+
+# Bản đồ trong ngày
+1. Chọn Ngày (mặc định hôm nay), bấm Cập nhật để lấy số mới.
+2. Bảng nhân viên: số điểm phải ghé, đã ghé, ngoài tuyến, vào điểm xa, số đơn, doanh số, giờ vào điểm đầu / ra điểm cuối, điểm đang ở.
+3. Chọn một nhân viên (dòng hoặc ô Nhân viên) để chỉ xem điểm của người đó và đường đi theo giờ vào điểm.
+4. Bấm vào điểm trên bản đồ để xem chi tiết lần ghé. Kéo để di chuyển, nút +/− để phóng to / thu nhỏ, nút vuông để vừa các điểm.
+
+# Các ô / cột chính
+- Màu điểm: xanh lá đã ghé, xám chưa ghé, xanh dương ngoài tuyến (ghé điểm không có trong lịch hôm đó), đỏ vào điểm xa hơn khoảng cách cho phép; chấm tím nhỏ là vị trí lúc vào điểm khi xa, nối với điểm bán bằng nét đứt.
+- Số trên điểm là thứ tự đi theo lịch; dấu + là điểm ngoài tuyến.
+
+# Ghé cùng, chấm điểm
+1. Thẻ Ghé cùng, chấm điểm: chọn khoảng ngày.
+2. Bấm Phiếu ghé cùng: chọn Nhân viên, Tuyến, Số điểm ghé cùng; nhập điểm từng tiêu chí (bỏ trống = không chấm tiêu chí đó) và Nhận xét, việc cần cải thiện. Bấm Lưu.
+3. Chọn phiếu, bấm Sửa / Xoá (chỉ người chấm hoặc người thiết lập).
+
+# Phần mềm tự kiểm tra
+- Người phụ trách khu vực chỉ chấm nhân viên có tuyến thuộc khu vực mình; không tự chấm cho chính mình; ngày ghé cùng không sau hôm nay.
+- Điểm từng tiêu chí từ 0 đến điểm tối đa của tiêu chí; phải chấm ít nhất một tiêu chí.
+
+# Lưu ý
+! Vị trí vào điểm chỉ lấy khi nhân viên bấm vào điểm trong giờ làm — bản đồ không theo dõi liên tục, không thay chấm công.
+- Điểm phải ghé lấy theo lịch hiện tại của tuyến; tuyến đổi nhân viên thì theo lịch sử giao tuyến.
+- Máy chủ bản đồ công cộng thường giới hạn số lượt dùng — đơn vị nên dùng máy chủ bản đồ riêng hoặc dịch vụ có hợp đồng, và ghi nguồn bản đồ đúng điều kiện của dịch vụ.
+
+# Liên quan
+- [[sales/dms-visits]] — chi tiết từng lần ghé, ảnh.
+- [[sales/dms-kpi]] — chỉ số theo nhân viên / tuyến / khu vực / ngày.
+- [[sales/dms-setup]] — tuyến, tiêu chí ghé cùng.`;
+
+g['sales/dms-kpi'] = `# Màn này dùng để làm gì
+Chỉ số bán hàng hiện trường theo nhân viên, tuyến, khu vực hoặc ngày; chỉ tiêu tháng của nhân viên (số điểm có mua, số điểm mua hàng trọng điểm, doanh số theo chỉ tiêu đang có); độ phủ từng mặt hàng trọng điểm.
+
+# Trước khi bắt đầu
+- Tuyến, lịch ghé đã khai ở [[sales/dms-setup]]; mặt hàng trọng điểm ở thẻ Hàng trọng điểm của màn đó.
+- Chỉ tiêu doanh số giao ở [[crm/targets]] cho nhân viên bán hàng (kỳ tháng) — chính là NV bán hàng ghi trên tuyến.
+- Giao chỉ tiêu số điểm cần quyền thiết lập bán hàng hiện trường.
+
+# Chỉ số
+1. Chọn Từ, Đến (tối đa 3 tháng) và cách xem: Theo nhân viên / tuyến / khu vực / ngày.
+2. Dòng Cả kỳ tóm tắt toàn phạm vi; bảng cho từng nhóm. Xuất Excel bằng nút của bảng.
+
+# Các ô / cột chính
+- Phải ghé: số lượt điểm theo lịch (thứ, tần suất) trong kỳ; Đã ghé đúng lịch: chính nhân viên giữ tuyến hôm đó ghé điểm đó trong ngày.
+- Lần ghé, Ngoài tuyến: mọi lần vào điểm, trong đó ghé điểm không có trong lịch hôm đó.
+- Đơn thành công: lần ghé có đơn chưa huỷ; % có đơn = đơn thành công / lần ghé; Doanh số đơn: giá trị đơn quy đồng; Mặt hàng / đơn: số mặt hàng có giá trên đơn.
+- Điểm bán, Điểm có mua, Độ phủ: điểm đang bán của nhóm (nhân viên: điểm các tuyến đang giữ; tuyến: điểm của tuyến; khu vực: điểm của khu vực; ngày: mọi điểm trong phạm vi), điểm có đơn bán (kể cả đơn lập ở văn phòng) trong kỳ, tỷ lệ.
+- Điểm mua mới: điểm có đơn bán đầu tiên nằm trong kỳ.
+- Vào điểm đầu / Ra điểm cuối (TB): trung bình theo ngày làm; Phút / điểm: thời gian trung bình tại điểm của lần ghé đã ra điểm.
+
+# Chỉ tiêu tháng
+1. Chọn Tháng, Năm. Mỗi dòng một nhân viên đang giữ tuyến.
+2. Nhập CT điểm có mua, CT điểm mua hàng trọng điểm (để trống = không giao), bấm Lưu chỉ tiêu.
+3. Cột CT doanh số, Doanh thu lấy từ chỉ tiêu tháng của NV bán hàng ghi trên tuyến ở [[crm/targets]] (doanh thu thuần hoá đơn đã ghi sổ). Bấm Chỉ tiêu doanh số… để mở màn đó.
+
+# Độ phủ hàng trọng điểm
+1. Chọn khoảng ngày, khu vực (tuỳ chọn).
+2. Mỗi mặt hàng trọng điểm: số điểm có đơn mua mặt hàng, độ phủ trên tổng điểm đang bán, số lượng.
+
+# Phần mềm tự kiểm tra
+- Khoảng xem chỉ số tối đa 3 tháng, độ phủ tối đa một năm.
+- Chỉ tiêu số điểm phải lớn hơn 0; người phụ trách khu vực chỉ thấy nhân viên, tuyến, điểm bán thuộc khu vực mình.
+
+# Lưu ý
+- Điểm phải ghé trong quá khứ tính theo lịch ghé hiện tại của tuyến (đổi lịch thì số cũ thay theo); người giữ tuyến từng ngày theo lịch sử giao tuyến.
+- Giờ vào điểm đầu / ra điểm cuối chỉ để điều hành, không thay chấm công ở phần mềm nhân sự.
+
+# Liên quan
+- [[sales/dms-monitor]] — bản đồ trong ngày, ghé cùng.
+- [[sales/dms-visits]] — chi tiết lần ghé.
+- [[crm/targets]] — chỉ tiêu doanh số.`;
+
+g['sales/dms-surveys'] = `# Màn này dùng để làm gì
+Khảo sát tại điểm bán: khai mẫu câu hỏi (chọn một, chọn nhiều, số, giá, chữ, ảnh) gán cho loại điểm bán / khu vực; nhân viên trả lời trên điện thoại khi ghé điểm; xem kết quả và tổng hợp. Dùng để hỏi về điểm bán, trưng bày, giá và khuyến mại của hàng đối thủ.
+
+# Trước khi bắt đầu
+- Loại điểm bán, khu vực đã khai ở [[sales/dms-setup]].
+- Thêm / sửa mẫu khảo sát cần quyền thiết lập bán hàng hiện trường; xem kết quả cần quyền xem.
+
+# Thêm mẫu khảo sát
+1. Thẻ Mẫu khảo sát, bấm Thêm khảo sát: nhập Mã, Tên, Từ ngày, Đến ngày.
+2. Chọn Loại điểm bán và / hoặc Khu vực (khu vực con cũng áp) — để trống là mọi điểm bán.
+3. Mỗi điểm bán trả lời một lần: bỏ chọn nếu muốn hỏi ở mọi lần ghé (vd theo dõi giá đối thủ hằng tuần).
+4. Bấm Thêm câu hỏi: nhập câu hỏi, chọn Loại; câu Chọn một / Chọn nhiều nhập các lựa chọn, mỗi dòng một lựa chọn; đánh dấu Bắt buộc nếu cần. Dùng mũi tên để đổi thứ tự. Bấm Lưu.
+
+# Kết quả
+1. Thẻ Kết quả: chọn Khảo sát, khoảng ngày.
+2. Phần trên tổng hợp từng câu: số lần chọn mỗi lựa chọn; trung bình / thấp / cao của câu số, giá.
+3. Bảng dưới: mỗi lần trả lời một dòng, mỗi câu một cột; xuất Excel bằng nút của bảng. Ảnh xem ở chi tiết lần ghé ([[sales/dms-visits]]).
+
+# Phần mềm tự kiểm tra
+- Mã khảo sát không trùng; đến ngày không trước từ ngày, tối đa 2 năm; 1–50 câu hỏi; câu chọn cần 2–30 lựa chọn.
+- Câu đã có trả lời không xoá, không đổi loại được; khảo sát đã có trả lời không xoá được — bỏ chọn Đang dùng.
+- Trên điện thoại: câu bắt buộc phải trả lời; lựa chọn phải nằm trong danh sách; giá nhập theo đồng không lẻ; khảo sát một lần thì điểm đã trả lời không hiện lại.
+
+# Lưu ý
+- Câu loại Ảnh dùng ảnh nhân viên chụp ngay khi trả lời, lưu cùng ảnh lần ghé (theo số ngày giữ ảnh ở Thiết lập › Tuỳ chọn).
+- Người phụ trách khu vực chỉ thấy kết quả của điểm bán thuộc khu vực mình.
+
+# Liên quan
+- [[sales/dms-visits]] — câu trả lời trong chi tiết lần ghé.
+- [[sales/dms-setup]] — loại điểm bán, khu vực.`;
 
 export default g;

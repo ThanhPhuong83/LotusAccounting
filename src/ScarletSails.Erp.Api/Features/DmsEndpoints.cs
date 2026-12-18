@@ -493,7 +493,9 @@ public static class DmsEndpoints
                        v.order_id, o.order_no, o.total_amount, o.status as order_status, v.order_hold,
                        (select count(*) from attachments x where x.dms_visit_id = v.id)::int as photos,
                        (select count(*) from dms_visit_stock s where s.visit_id = v.id)::int as stock_lines,
-                       (select coalesce(sum(c.amount), 0) from dms_collections c where c.visit_id = v.id) as collected
+                       (select coalesce(sum(c.amount), 0) from dms_collections c where c.visit_id = v.id) as collected,
+                       (select count(*) from dms_survey_responses x where x.visit_id = v.id)::int as surveys,
+                       (select count(*) from dms_returns x where x.visit_id = v.id)::int as returns
                 from dms_visits v join users u on u.id = v.user_id join partners p on p.id = v.partner_id left join dms_outlets ot on ot.partner_id = v.partner_id
                 left join dms_areas a on a.id = ot.area_id left join dms_routes r on r.id = v.route_id left join dms_reasons rs on rs.id = v.reason_id left join orders o on o.id = v.order_id
                 where v.company_id = @c and v.visit_date between @fromDate::date and @toDate::date and {AreaFilter("ot", "r")}
@@ -527,6 +529,17 @@ public static class DmsEndpoints
                     """, new { id }),
                 collections = await conn.QueryAsync("""
                     select c.id, c.amount, c.note, x.id as voucher_id, x.voucher_no, x.status from dms_collections c left join vouchers x on x.id = c.voucher_id where c.visit_id = @id
+                    """, new { id }),
+                surveys = await conn.QueryAsync("""
+                    select s.code, s.name, q.seq, q.text, q.kind, a.value_text, a.value_num, a.attachment_id
+                    from dms_survey_responses x join dms_surveys s on s.id = x.survey_id join dms_survey_answers a on a.response_id = x.id
+                    join dms_survey_questions q on q.id = a.question_id
+                    where x.visit_id = @id order by s.code, q.seq
+                    """, new { id }),
+                returns = await conn.QueryAsync("""
+                    select q.id, q.status, q.note, x.voucher_no, i.code, i.name, i.unit, l.quantity, l.lot_no, l.reason
+                    from dms_returns q join dms_return_lines l on l.return_id = q.id join items i on i.id = l.item_id left join vouchers x on x.id = q.voucher_id
+                    where q.visit_id = @id order by q.id, l.line_no
                     """, new { id }),
             });
         }).RequirePerm(Perm.DmsView);
