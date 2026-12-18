@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông vòng đời tài sản (không đổi mã nguồn)
+- t367: ghi tăng TSCĐ mua chịu có thuế → khấu hao, phân bổ → điều chuyển bộ phận, tách CCDC theo số lượng → thanh lý (811 / 711) → ghi giảm CCDC một phần → huỷ ghi giảm sau khi đã khấu hao (màn cuối kỳ báo cần chạy lại) → sổ TSCĐ, tăng giảm, khấu hao theo bộ phận. Số liệu khớp, không có phát hiện.
+- Kiểm thử: t367 0 không đạt. Đã dọn T367.
+
 ## 18/12/2026 — Chạy thông quy trình kho (không đổi mã nguồn)
 - t366: mua nhập (bình quân, nhập trước xuất trước hai lớp giá) → chuyển kho → xuất dùng → chặn xuất âm → mua thêm giá khác → kiểm kê thừa / thiếu, huỷ xử lý, xử lý lại (632 / 711) → tính giá xuất bình quân cả tháng → tồn theo kho, nhập xuất tồn = sổ cái. Số liệu khớp, không có phát hiện.
 - Kiểm thử: t366 0 không đạt. Đã dọn T366.

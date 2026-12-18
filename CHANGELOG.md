@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 18/12/2026 — Chạy thử vòng đời tài sản
+- Đã chạy thử trọn vòng đời tài sản cố định và công cụ dụng cụ: ghi tăng, khấu hao / phân bổ, điều chuyển bộ phận, tách công cụ, thanh lý, ghi giảm một phần — sổ tài sản, khấu hao theo bộ phận khớp sổ cái.
+
 ## 18/12/2026 — Chạy thử quy trình kho
 - Đã chạy thử trọn quy trình kho: mua nhập, chuyển kho, xuất dùng, kiểm kê thừa / thiếu (xử lý, huỷ, xử lý lại), tính giá xuất cuối tháng — tồn theo kho và nhập xuất tồn khớp sổ cái.
 

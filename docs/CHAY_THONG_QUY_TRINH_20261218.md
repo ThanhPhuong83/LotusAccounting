@@ -23,6 +23,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Tiền lương: bảng lương → hạch toán → trừ tạm ứng → trả lương, nộp bảo hiểm, thuế TNCN → tờ khai, chứng từ khấu trừ | t364 | đã chạy, sửa L1 |
 | Tiền: đề nghị chi → tạm ứng → thanh toán tạm ứng → ngân hàng, sao kê, đối chiếu → kiểm kê quỹ | t365 | đã chạy, không sai số liệu |
 | Kho: mua nhập → chuyển kho → xuất dùng → kiểm kê thừa / thiếu → tính giá xuất → nhập xuất tồn | t366 | đã chạy, không sai số liệu |
+| Tài sản: ghi tăng → khấu hao, phân bổ → điều chuyển, tách CCDC → thanh lý, ghi giảm một phần | t367 | đã chạy, không sai số liệu |
 
 ## Mua hàng
 
@@ -86,6 +87,14 @@ Không có phát hiện. Ô "Cần chi trước ngày" của đề nghị chi l�
 Bài thử `tests/live/t366.py` (đơn vị T366, tháng 11/2026): mua VT1 (bình quân) 100 × 10.000, HH1 (nhập trước xuất trước) 50 × 20.000 + 50 × 22.000 → chuyển kho chính → kho phân xưởng VT1 40, HH1 60 → xuất dùng VT1 30 (6272), xuất quá tồn → mua thêm VT1 50 × 13.000 → kiểm kê kho chính (VT1 thiếu 2, HH1 thừa 1) → xử lý, huỷ xử lý, xử lý lại với 632 / 711 → kiểm kê kho phân xưởng khớp → tính giá xuất tháng 11 → tồn theo kho, nhập xuất tồn theo kho, sổ cái.
 
 Đạt: chuyển kho cùng TK không hạch toán, nhập trước xuất trước chuyển đúng lớp giá (50 × 20k + 10 × 22k); kho nhận trùng kho xuất, xuất quá tồn bị chặn; biên bản lấy số sổ sách, chưa nhập số thực tế không xử lý được, thiếu Nợ 1381 / Có 152, thừa Nợ 1561 / Có 3381 theo giá tồn, không xử lý lần hai, huỷ xử lý xoá phiếu và trả lại tồn, xử lý lại theo TK chọn; kho khớp không lập phiếu; tính giá bình quân cả tháng 1.650.000 / 150 = 11.000 cập nhật phiếu xuất (330k), phiếu thiếu kiểm kê (22k), giá trị chuyển kho; tồn theo kho, nhập xuất tồn theo kho (nhập gồm hàng chuyển đến), tổng hợp = sổ cái 152 / 1561; bảng cân đối cân.
+
+Không có phát hiện.
+
+## Tài sản
+
+Bài thử `tests/live/t367.py` (đơn vị T367, tháng 9–11/2026): máy 120tr / 60 tháng mua chịu thuế 10% → ghi tăng → khấu hao tháng 9 (phân xưởng 6274) → điều chuyển sang văn phòng (6424) từ tháng 10; CCDC 10 bộ 6tr / 6 tháng → điều chuyển 4 bộ sang kho (tách) → thanh lý máy 15/11, bán 100tr + thuế → ghi giảm 2 bộ CCDC hỏng → khấu hao, phân bổ tháng 11 → huỷ ghi giảm, ghi giảm lại → khấu hao theo bộ phận, sổ TSCĐ, tăng giảm TSCĐ.
+
+Đạt: ghi tăng Nợ 2112 / 1332 Có 331 (có thuế mà thiếu thuế suất bị chặn, không ghi tăng lần hai); khấu hao, phân bổ theo bộ phận / TK chi phí của từng tháng sau điều chuyển; tách CCDC 6 bộ 3,6tr / 4 bộ 2,4tr, phân bổ 600k / 400k; thanh lý: hao mòn đến hết tháng trước 4tr, Nợ 2141 4tr, 811 116tr / Có 2112, không ghi giảm lần hai; CCDC 2 bộ còn 800k vào 6423; tháng 11 không khấu hao máy đã thanh lý; huỷ ghi giảm sau khi đã chạy khấu hao tháng 11 thì màn cuối kỳ báo khấu hao tháng 11 cần chạy lại (2tr), ghi giảm lại thì hết báo; 2112, 2141 về 0, 242 còn 2,4tr; sổ TSCĐ, tăng giảm TSCĐ, khấu hao theo bộ phận khớp; bảng cân đối cân.
 
 Không có phát hiện.
 
