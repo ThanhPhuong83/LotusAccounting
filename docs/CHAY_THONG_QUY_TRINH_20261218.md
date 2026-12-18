@@ -22,6 +22,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Cuối kỳ: khấu hao, phân bổ, kết chuyển, khoá sổ → báo cáo tài chính, thuế | t363 | đã chạy, không sai số liệu |
 | Tiền lương: bảng lương → hạch toán → trừ tạm ứng → trả lương, nộp bảo hiểm, thuế TNCN → tờ khai, chứng từ khấu trừ | t364 | đã chạy, sửa L1 |
 | Tiền: đề nghị chi → tạm ứng → thanh toán tạm ứng → ngân hàng, sao kê, đối chiếu → kiểm kê quỹ | t365 | đã chạy, không sai số liệu |
+| Kho: mua nhập → chuyển kho → xuất dùng → kiểm kê thừa / thiếu → tính giá xuất → nhập xuất tồn | t366 | đã chạy, không sai số liệu |
 
 ## Mua hàng
 
@@ -79,6 +80,14 @@ Bài thử `tests/live/t365.py` (đơn vị T365, tháng 11/2026): đề nghị 
 Đạt: phiếu chi từ đề nghị Nợ 141 / Có 1111, đề nghị chuyển đã lập phiếu, không lập lần hai, chưa duyệt không lập được; danh sách tạm ứng theo người, hạn hoàn ứng mặc định 30 ngày, đặt hạn → quá hạn đúng số ngày; thanh toán tạm ứng: Nợ 6427 / 1331 Có 141, thu hồi Nợ 1111 / Có 141, chi bù Nợ 141 / Có 1111, trừ lương Nợ 3341 / Có 141, 141 từng người về 0; dòng 1331 mang số hoá đơn, MST, giá chưa thuế → 01/GTGT [23] / [25] khớp; sao kê tự khớp 4 / 6 dòng, gợi ý 6427 cho phí, 515 cho lãi, lập chứng từ khớp luôn, đối chiếu sổ 458.039.000 + uỷ nhiệm chi chưa qua ngân hàng 3tr = sao kê 461.039.000, chênh 0; kiểm kê quỹ sổ 43,2tr / thực tế 43,1tr → Nợ 1381 / Có 1111 100.000, không lập lần hai; số dư tiền theo TK, nhật ký chi tiền = sổ cái; bảng cân đối cân.
 
 Không có phát hiện. Ô "Cần chi trước ngày" của đề nghị chi là hạn chi tiền, không phải hạn hoàn ứng (hạn hoàn ứng đặt / gia hạn ở Tạm ứng) — bài thử ban đầu hiểu nhầm, đã sửa kỳ vọng.
+
+## Kho
+
+Bài thử `tests/live/t366.py` (đơn vị T366, tháng 11/2026): mua VT1 (bình quân) 100 × 10.000, HH1 (nhập trước xuất trước) 50 × 20.000 + 50 × 22.000 → chuyển kho chính → kho phân xưởng VT1 40, HH1 60 → xuất dùng VT1 30 (6272), xuất quá tồn → mua thêm VT1 50 × 13.000 → kiểm kê kho chính (VT1 thiếu 2, HH1 thừa 1) → xử lý, huỷ xử lý, xử lý lại với 632 / 711 → kiểm kê kho phân xưởng khớp → tính giá xuất tháng 11 → tồn theo kho, nhập xuất tồn theo kho, sổ cái.
+
+Đạt: chuyển kho cùng TK không hạch toán, nhập trước xuất trước chuyển đúng lớp giá (50 × 20k + 10 × 22k); kho nhận trùng kho xuất, xuất quá tồn bị chặn; biên bản lấy số sổ sách, chưa nhập số thực tế không xử lý được, thiếu Nợ 1381 / Có 152, thừa Nợ 1561 / Có 3381 theo giá tồn, không xử lý lần hai, huỷ xử lý xoá phiếu và trả lại tồn, xử lý lại theo TK chọn; kho khớp không lập phiếu; tính giá bình quân cả tháng 1.650.000 / 150 = 11.000 cập nhật phiếu xuất (330k), phiếu thiếu kiểm kê (22k), giá trị chuyển kho; tồn theo kho, nhập xuất tồn theo kho (nhập gồm hàng chuyển đến), tổng hợp = sổ cái 152 / 1561; bảng cân đối cân.
+
+Không có phát hiện.
 
 ## Kết luận đợt chạy 18/12/2026
 

@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 18/12/2026 — Chạy thử quy trình kho
+- Đã chạy thử trọn quy trình kho: mua nhập, chuyển kho, xuất dùng, kiểm kê thừa / thiếu (xử lý, huỷ, xử lý lại), tính giá xuất cuối tháng — tồn theo kho và nhập xuất tồn khớp sổ cái.
+
 ## 18/12/2026 — Chạy thử quy trình tiền
 - Đã chạy thử trọn quy trình tiền: đề nghị chi tạm ứng, duyệt, chi; thanh toán tạm ứng (thu hồi, chi bù, trừ lương); thu chi ngân hàng, nhập sao kê, đối chiếu; kiểm kê quỹ — số liệu khớp sổ cái, sổ quỹ, tờ khai GTGT.
 

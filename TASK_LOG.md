@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông quy trình kho (không đổi mã nguồn)
+- t366: mua nhập (bình quân, nhập trước xuất trước hai lớp giá) → chuyển kho → xuất dùng → chặn xuất âm → mua thêm giá khác → kiểm kê thừa / thiếu, huỷ xử lý, xử lý lại (632 / 711) → tính giá xuất bình quân cả tháng → tồn theo kho, nhập xuất tồn = sổ cái. Số liệu khớp, không có phát hiện.
+- Kiểm thử: t366 0 không đạt. Đã dọn T366.
+
 ## 18/12/2026 — Chạy thông quy trình tiền (không đổi mã nguồn)
 - t365: đề nghị chi tạm ứng → duyệt → phiếu chi → giấy thanh toán tạm ứng (thu hồi / chi bù / trừ lương, có hoá đơn GTGT) → thu, chi ngân hàng → nhập sao kê, tự khớp, lập chứng từ phí / lãi, đối chiếu có uỷ nhiệm chi chưa qua ngân hàng → kiểm kê quỹ thiếu → số dư tiền, nhật ký chi tiền, 01/GTGT. Số liệu khớp, không có phát hiện.
 - Sai ở kỳ vọng bài thử, đã sửa: "Cần chi trước ngày" của đề nghị là hạn chi tiền (không phải hạn hoàn ứng); dòng thuế ghi tay cần thuế suất, giá chưa thuế.
