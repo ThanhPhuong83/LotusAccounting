@@ -47,7 +47,8 @@
 - [ ] Còn có thể: chia dòng theo ngày giao (lịch giao nhiều đợt); tự chia khi lưu đơn bán (hiện người dùng bấm).
 
 ### Theo ngành nghề — làm sau, khi có nhà máy cụ thể (người dùng 18/12: ưu tiên nghiệp vụ chung)
-- [ ] Thời gian chuẩn bị phụ thuộc thứ tự: ma trận đổi khuôn / đổi màu / đổi cỡ (nhựa, in, sơn, dệt nhuộm, thực phẩm).
+- [x] Thời gian chuẩn bị phụ thuộc thứ tự: nhóm chuẩn bị, ma trận đổi khuôn / màu / cỡ, bảng giờ, ca dùng theo việc chạy trước (301, 18/12).
+- [ ] Còn có thể: tự gom lệnh cùng nhóm chuẩn bị khi xếp giờ, ca (hiện người lập lịch kéo thả / đặt ưu tiên); lịch ngày, tải năng lực dùng ma trận; chi phí đổi chuẩn bị.
 - [x] Đo tại trạm theo số sản phẩm (mỗi N cái, theo bộ đếm máy) và sau thay dao ngoài khuôn (300, 18/12).
 - [x] Đọc thước đo điện tử ở trạm: kiểu bàn phím USB, cổng COM qua Web Serial (18/12, không đổi CSDL).
 - [ ] Còn có thể: thước điện tử ở màn kiểm tra chất lượng văn phòng (phiếu kiểm nhập hàng, kiểm công đoạn) — cùng `web/src/xuong/gauge.ts`; thước Bluetooth.

@@ -31,8 +31,10 @@ public sealed record ShiftWindow(string Code, Span Window, int BreakMinutes, IRe
 /// <param name="PinAt">Giờ bắt đầu người lập lịch đã ghim trên bảng giờ, ca (293); null = xếp tự động.</param>
 /// <param name="PinnedAt">Lúc ghim: ghim trước giữ chỗ, ghim sau trùng giờ thì lấy giờ trống kế tiếp.</param>
 /// <param name="PinOverlap">Ghim cho chồng (299): đặt đúng giờ ghim dù máy đã có việc, không giữ chỗ — việc khác không dời.</param>
+/// <param name="Group">Nhóm chuẩn bị (301: khuôn, màu, cỡ); null = không đổi giờ chuẩn bị theo thứ tự (không gắn nhóm, hoặc đã chuẩn bị xong — đã báo số / đang chạy).</param>
+/// <param name="Setup">Giờ chuẩn bị của quy trình đã tính trong <paramref name="Days"/> — thay bằng giờ của ma trận chuẩn bị theo việc chạy liền trước trên máy.</param>
 public sealed record ShiftOp(int Id, int Order, int Seq, int? Prev, int Center, int Lanes, IReadOnlyDictionary<DateTime, decimal> Days, DateTime? RunStart = null, double ElapsedMinutes = 0,
-    DateTime? PinAt = null, DateTime? PinnedAt = null, bool PinOverlap = false)
+    DateTime? PinAt = null, DateTime? PinnedAt = null, bool PinOverlap = false, int? Group = null, decimal Setup = 0)
 {
     public bool Running => RunStart is not null;
     /// <summary>Ghim còn hiệu lực: việc đã chạy ở trạm theo thực tế, bỏ qua ghim.</summary>
@@ -45,8 +47,10 @@ public sealed record ShiftSlot(int OpId, DateTime Start, DateTime End, string Sh
 /// <param name="Left">Giờ máy còn lại chưa xếp được trong khoảng xét.</param>
 /// <param name="Overrun">Đang chạy ở trạm và đã chạy hết số giờ còn lại dự kiến mà chưa báo xong.</param>
 /// <param name="PinDays">Công đoạn ghim: giờ máy từng ngày (ngày của ca) theo giờ đã xếp — để lịch ngày khớp bảng giờ, ca.</param>
+/// <param name="SetupHours">Giờ chuẩn bị đã dùng khi xếp (301) — theo ma trận chuẩn bị, hoặc giờ của quy trình khi không có dòng khớp; null = không tính theo thứ tự.</param>
+/// <param name="SetupFrom">Nhóm chuẩn bị của việc chạy liền trước trên máy; null = chưa biết.</param>
 public sealed record ShiftPlanned(int OpId, DateTime? Start, DateTime? End, List<ShiftSlot> Slots, bool Spill, decimal Left, bool Overrun = false,
-    IReadOnlyDictionary<DateTime, decimal>? PinDays = null);
+    IReadOnlyDictionary<DateTime, decimal>? PinDays = null, decimal? SetupHours = null, int? SetupFrom = null);
 
 /// <summary>
 /// Xếp giờ, ca (289): lấy giờ máy từng ngày của lịch ngày, đặt vào các ca của trung tâm theo thứ tự xếp lệnh; mỗi trung tâm có số làn bằng số máy, công đoạn dùng
@@ -57,6 +61,9 @@ public sealed record ShiftPlanned(int OpId, DateTime? Start, DateTime? End, List
 /// kế tiếp nếu giờ ghim đã có việc đang chạy / công đoạn ghim trước), không chờ công đoạn trước (người lập lịch quyết). Việc khác không chen giữa khung đã ghim: phần của ngày không vừa trước khung
 /// thì bắt đầu sau khung (chế độ chèn — việc sau dời ra sau). Ghim cho chồng (299) đặt đúng giờ ghim, không tránh việc khác và không giữ chỗ (việc khác không dời);
 /// chế độ chỉ giờ trống tìm giờ lúc thả (<see cref="FirstGap"/>) rồi ghim chèn vào đó.
+/// Thời gian chuẩn bị phụ thuộc thứ tự (301): công đoạn gắn nhóm chuẩn bị, lúc đặt lần đầu lấy nhóm của việc kết thúc gần nhất trước đó trên các máy được chọn,
+/// thay giờ chuẩn bị của quy trình bằng giờ của <see cref="SetupMatrix"/> (máy đổi lâu nhất khi dùng nhiều máy). Việc xếp theo thứ tự lệnh nên việc đặt sau
+/// mà chen vào trước trên cùng máy không làm tính lại việc đã đặt.
 /// </summary>
 public static class ShiftPlan
 {
@@ -65,18 +72,28 @@ public static class ShiftPlan
     /// <param name="windows">Ca của trung tâm trong ngày (rỗng = không làm).</param>
     /// <param name="units">Số máy (làn) của trung tâm; <paramref name="efficiency"/>: hiệu suất %.</param>
     /// <param name="now">Giờ hiện tại (giờ Việt Nam): không xếp trước lúc này.</param>
-    public static List<ShiftPlanned> Run(IReadOnlyList<ShiftOp> ops, Func<int, DateTime, IReadOnlyList<ShiftWindow>> windows, Func<int, int> units, Func<int, decimal> efficiency, DateTime now)
+    public static List<ShiftPlanned> Run(IReadOnlyList<ShiftOp> ops, Func<int, DateTime, IReadOnlyList<ShiftWindow>> windows, Func<int, int> units, Func<int, decimal> efficiency, DateTime now,
+        SetupMatrix? matrix = null)
     {
         // Việc đang chạy: trừ giờ máy đã chạy (phút máy × hiệu suất) vào các ngày sớm nhất của lịch ngày.
         ops = [.. ops.Select(o => o.Running && o.ElapsedMinutes > 0 ? o with { Days = Consume(o.Days, (decimal)(o.ElapsedMinutes / 60 * (double)efficiency(o.Center) / 100)) } : o)];
         // Lượt thử chỉ với việc đang chạy: biết máy nào bận lúc nào để đặt công đoạn ghim tránh ra.
-        var probe = new Planner(ops, windows, units, efficiency, now);
+        var p = Pass(ops, windows, units, efficiency, now, matrix, null);
+        // Công đoạn ghim đặt trước các việc tự động nên chưa biết việc nào chạy trước nó trên máy: xếp lần hai, lấy việc liền trước theo lần một.
+        if (matrix is not null && ops.Any(o => o.Pinned && o.Group is not null)) p = Pass(ops, windows, units, efficiency, now, matrix, p.Hist);
+        return [.. ops.Select(p.Result)];
+    }
+
+    private static Planner Pass(IReadOnlyList<ShiftOp> ops, Func<int, DateTime, IReadOnlyList<ShiftWindow>> windows, Func<int, int> units, Func<int, decimal> efficiency, DateTime now,
+        SetupMatrix? matrix, Dictionary<int, List<(int Lane, DateTime Start, DateTime End, int? Group, int Op)>>? hint)
+    {
+        var probe = new Planner(ops, windows, units, efficiency, now) { Matrix = matrix };
         probe.DayLoop([.. ops.Where(o => o.Running)], record: true);
-        var p = new Planner(ops, windows, units, efficiency, now) { Blocks = probe.Blocks };
+        var p = new Planner(ops, windows, units, efficiency, now) { Blocks = probe.Blocks, Matrix = matrix, Hist = probe.Hist.ToDictionary(x => x.Key, x => x.Value.ToList()), Hint = hint };
         foreach (var o in ops.Where(o => o.Pinned).OrderBy(o => o.PinOverlap).ThenBy(o => o.PinnedAt ?? DateTime.MinValue).ThenBy(o => o.PinAt).ThenBy(o => o.Order).ThenBy(o => o.Seq).ThenBy(o => o.Id))
             p.PlacePinned(o);
         p.DayLoop([.. ops.Where(o => !o.Pinned)], record: false);
-        return [.. ops.Select(p.Result)];
+        return p;
     }
 
     /// <summary>
@@ -121,6 +138,39 @@ public static class ShiftPlan
         private readonly Dictionary<int, Dictionary<DateTime, decimal>> pinDays = [];
         /// <summary>Khung máy đã bận (việc đang chạy, công đoạn ghim) theo trung tâm × làn — việc xếp tự động không chen vào.</summary>
         public Dictionary<int, List<Span>[]> Blocks { get; init; } = [];
+        public SetupMatrix? Matrix { get; init; }
+        /// <summary>Các đoạn đã đặt theo trung tâm (làn, giờ, nhóm chuẩn bị, công đoạn) — biết máy vừa chạy nhóm nào.</summary>
+        public Dictionary<int, List<(int Lane, DateTime Start, DateTime End, int? Group, int Op)>> Hist { get; init; } = [];
+        /// <summary>Các đoạn của lần xếp trước — công đoạn ghim tìm việc liền trước ở đây.</summary>
+        public Dictionary<int, List<(int Lane, DateTime Start, DateTime End, int? Group, int Op)>>? Hint { get; init; }
+        private readonly Dictionary<int, (decimal Hours, int? From)> setup = [];
+        private readonly Dictionary<int, double> credit = [];                         // phút làm bớt được nhờ chuẩn bị ngắn hơn quy trình, trừ dần vào các ngày sau
+
+        private void Record(ShiftOp o, int[] lanes, List<Seg> segs)
+        {
+            if (segs.Count == 0) return;
+            if (!Hist.TryGetValue(o.Center, out var h)) Hist[o.Center] = h = [];
+            foreach (var k in lanes) foreach (var s in segs) h.Add((k, s.Start, s.End, o.Group, o.Id));
+        }
+
+        /// <summary>Giờ chuẩn bị khi bắt đầu lúc <paramref name="start"/> trên các làn đã chọn (làn đổi lâu nhất), nhóm của việc liền trước; null = không tính theo thứ tự.</summary>
+        private (decimal Hours, int? From)? Changeover(ShiftOp o, int[] lanes, DateTime start)
+        {
+            if (Matrix is null || o.Group is not int g || o.Running) return null;
+            (decimal Hours, int? From)? best = null;
+            foreach (var k in lanes)
+            {
+                int? from = null;
+                if ((o.Pinned && Hint is not null ? Hint : Hist).TryGetValue(o.Center, out var h))
+                {
+                    var prev = h.Where(x => x.Lane == k && x.Op != o.Id && x.End <= start.AddSeconds(1)).OrderByDescending(x => x.End).Select(x => (int?)x.Op).FirstOrDefault();
+                    if (prev is int pid) from = h.First(x => x.Op == pid).Group;
+                }
+                var hours = Matrix.Hours(o.Center, from, g) ?? o.Setup;
+                if (best is null || hours > best.Value.Hours) best = (hours, from);
+            }
+            return best;
+        }
 
         private int Lanes(ShiftOp o) => Math.Max(1, Math.Min(o.Lanes, units(o.Center)));
         private double Eff(ShiftOp o) => Math.Max(0.01, (double)efficiency(o.Center) / 100);
@@ -211,7 +261,7 @@ public static class ShiftPlan
         {
             var total = o.Days.Where(d => d.Value > 0).Sum(d => d.Value);
             if (total <= 0) return;
-            var need = Need(o, total);
+            var need0 = Need(o, total);
             var lanes = Lanes(o);
             var fr = Enumerable.Repeat(DateTime.MinValue, Math.Max(1, units(o.Center))).ToArray();
             var t = o.PinAt!.Value > now ? o.PinAt.Value : now;
@@ -219,15 +269,20 @@ public static class ShiftPlan
             int[] order;
             List<Seg> segs;
             double left;
+            (decimal Hours, int? From)? co;
             for (var guard = 0; ; guard++)
             {
                 (order, var start) = Pick(o.Center, lanes, fr, t, honor);
                 var from = start;
+                co = Changeover(o, order, start);
+                var need = Math.Max(0, need0 + (co is { } c ? Need(o, c.Hours - o.Setup) : 0));
                 segs = Walk(Ahead(o.Center, from), from, need, order, out left);
                 if (!honor || Hit(o.Center, order, segs) is not Span b || guard > 500) break;
                 t = b.End;
             }
+            if (co is { } cs) setup[o.Id] = cs;
             slots[o.Id].AddRange(segs.Select(s => new ShiftSlot(o.Id, s.Start, s.End, s.Code, lanes)));
+            Record(o, order, segs);
             if (honor) Block(o.Center, order, segs);
             if (segs.Count > 0) end[o.Id] = segs[^1].End;
             if (left > 0.0001) carry[o.Id] = left;
@@ -252,6 +307,7 @@ public static class ShiftPlan
                 {
                     var h = o.Days.Where(d => d.Key.Date == day || (day == first && d.Key.Date < first)).Sum(d => d.Value);
                     var m = (h > 0 ? Need(o, h) : 0) + carry.GetValueOrDefault(o.Id);
+                    if (m > 0 && credit.TryGetValue(o.Id, out var cr) && cr > 0) { var tk = Math.Min(cr, m); m -= tk; credit[o.Id] = cr - tk; }
                     if (m > 0.0001) want[o.Id] = m;
                 }
                 foreach (var id in mine) carry.Remove(id);
@@ -273,17 +329,29 @@ public static class ShiftPlan
                     if (!o.Running && o.Prev is int p && end.TryGetValue(p, out var pe) && pe > t) t = pe;
                     // Việc xếp tự động không chen giữa khung bận (việc đang chạy, công đoạn ghim): phần của ngày không vừa trước khung thì bắt đầu sau khung.
                     var honor = !o.Running;
+                    // Chuẩn bị theo thứ tự (301): tính một lần, lúc công đoạn đặt được phần đầu tiên.
+                    var adjust = !setup.ContainsKey(id) && slots[id].Count == 0;
                     int[] order;
                     List<Seg> segs;
                     double left;
+                    (decimal Hours, int? From)? co = null;
+                    var need = want[id];
                     for (var guard = 0; ; guard++)
                     {
                         (order, var start) = Pick(o.Center, lanes, fr, t, honor);
-                        segs = Walk(ws.Select(w => (day, w)), start, want[id], order, out left);
+                        co = adjust ? Changeover(o, order, start) : null;
+                        need = want[id] + (co is { } c ? Need(o, c.Hours - o.Setup) : 0);
+                        segs = Walk(ws.Select(w => (day, w)), start, Math.Max(0, need), order, out left);
                         if (!honor || Hit(o.Center, order, segs) is not Span b || guard > 500) break;
                         t = b.End;
                     }
+                    if (co is { } cs)
+                    {
+                        if (segs.Count > 0 || need <= 0.0001) { setup[id] = cs; if (need < 0) { credit[id] = -need; left = 0; } }
+                        else left = want[id]; // hôm nay chưa đặt được: tính chuẩn bị lại khi đặt được
+                    }
                     slots[id].AddRange(segs.Select(s => new ShiftSlot(id, s.Start, s.End, s.Code, lanes)));
+                    Record(o, order, segs);
                     if (segs.Count > 0)
                     {
                         foreach (var k in order) fr[k] = segs[^1].End > fr[k] ? segs[^1].End : fr[k];
@@ -305,7 +373,8 @@ public static class ShiftPlan
             var overrun = o.Running && !o.Days.Any(d => d.Value > 0);
             var startAt = o.RunStart is DateTime rs && (s.Count == 0 || rs < s[0].Start) ? rs : s.FirstOrDefault()?.Start;
             var endAt = s.LastOrDefault()?.End ?? (overrun ? now : null);
-            return new ShiftPlanned(o.Id, startAt, endAt, s, spill.Contains(o.Id) || leftHours > 0, leftHours, overrun, pinDays.GetValueOrDefault(o.Id));
+            var su = setup.TryGetValue(o.Id, out var x) ? x : ((decimal Hours, int? From)?)null;
+            return new ShiftPlanned(o.Id, startAt, endAt, s, spill.Contains(o.Id) || leftHours > 0, leftHours, overrun, pinDays.GetValueOrDefault(o.Id), su?.Hours, su?.From);
         }
     }
 

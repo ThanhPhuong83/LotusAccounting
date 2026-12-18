@@ -13,10 +13,11 @@ public sealed record WorkCenterInput(string? Code, string? Name, int Units, deci
 public sealed record RoutingAltInput(int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew = 1, int Machines = 1);
 public sealed record RoutingOpInput(int Seq, string? Name, int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew, int Machines, int MoveDays,
     string? Note, List<RoutingAltInput>? Alternatives = null, bool QcRequired = false, int? QcPlanId = null, string? PayCode = null, List<int>? ToolIds = null, int? StopSeconds = null,
-    int? SamplePlanId = null, bool SampleFirst = false, int? SampleMinutes = null, bool SampleAtFinish = false, decimal? SampleEveryQty = null, bool SampleToolChange = false);
+    int? SamplePlanId = null, bool SampleFirst = false, int? SampleMinutes = null, bool SampleAtFinish = false, decimal? SampleEveryQty = null, bool SampleToolChange = false,
+    int? SetupGroupId = null);
 public sealed record RoutingInput(List<RoutingOpInput>? Operations);
 public sealed record OrderOpInput(int? Id, int LineId, int Seq, string? Name, int WorkCenterId, decimal SetupHours, decimal RunHours, decimal Crew, int Machines,
-    int MoveDays, string? Note, bool QcRequired = false, int? QcPlanId = null);
+    int MoveDays, string? Note, bool QcRequired = false, int? QcPlanId = null, int? SetupGroupId = null);
 public sealed record OrderOpsInput(List<OrderOpInput>? Operations);
 public sealed record OpDatesInput(DateTime? StartDate, DateTime? EndDate);
 public sealed record OpCloseInput(bool Closed);
@@ -255,7 +256,7 @@ public static class RoutingEndpoints
             await using var conn = await db.OpenAsync();
             var rows = (await conn.QueryAsync("""
                 select r.seq, r.name, r.work_center_id, w.code as work_center_code, w.name as work_center_name, r.setup_hours, r.run_hours, r.crew, r.machines,
-                       r.move_days, r.note, r.qc_required, r.qc_plan_id, r.pay_code, r.stop_seconds, r.sample_plan_id, r.sample_first, r.sample_minutes, r.sample_at_finish, r.sample_every_qty, r.sample_tool_change,
+                       r.move_days, r.note, r.qc_required, r.qc_plan_id, r.pay_code, r.stop_seconds, r.sample_plan_id, r.sample_first, r.sample_minutes, r.sample_at_finish, r.sample_every_qty, r.sample_tool_change, r.setup_group_id,
                        coalesce((select array_agg(t.asset_id order by t.asset_id) from routing_operation_tools t where t.routing_operation_id = r.id), '{}') as tool_ids,
                        (select coalesce(json_agg(json_build_object('work_center_id', a.work_center_id, 'setup_hours', a.setup_hours, 'run_hours', a.run_hours, 'crew', a.crew, 'machines', a.machines) order by aw.code), '[]'::json)::text
                         from routing_operation_alternatives a join work_centers aw on aw.id = a.work_center_id where a.routing_operation_id = r.id) as alternatives
@@ -283,6 +284,7 @@ public static class RoutingEndpoints
             var samplePlans = ops.Where(o => o.SamplePlanId is not null).Select(o => o.SamplePlanId!.Value).Distinct().ToArray();
             if (samplePlans.Length > await conn.ExecuteScalarAsync<int>("select count(*)::int from qc_plans where id = any(@samplePlans) and company_id = @companyId and usage = 'operation' and is_active", new { samplePlans, companyId }, tx))
                 throw new ErpException("Kế hoạch đo tại trạm phải là kế hoạch kiểm dùng tại công đoạn, đang dùng.");
+            await SetupMatrixStore.EnsureGroupsAsync(conn, tx, companyId, ops.Select(o => o.SetupGroupId));
             // Nhiều nhà máy (270): quy trình riêng chỉ dùng trung tâm của nhà máy đó.
             if (plantId is int plant)
             {
@@ -304,10 +306,10 @@ public static class RoutingEndpoints
                 await ValidateOpsAsync(conn, tx, companyId, alts.Select((a, n) => (n + 1, (string?)o.Name, a.WorkCenterId, a.SetupHours, a.RunHours, a.Crew, a.Machines, 0)).ToList(), true, $"Công đoạn {o.Seq}, làm thay, ");
                 var rid = await conn.ExecuteScalarAsync<int>("""
                     insert into routing_operations(company_id, item_id, plant_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id, pay_code, stop_seconds,
-                        sample_plan_id, sample_first, sample_minutes, sample_at_finish, sample_every_qty, sample_tool_change)
+                        sample_plan_id, sample_first, sample_minutes, sample_at_finish, sample_every_qty, sample_tool_change, setup_group_id)
                     values (@companyId, @itemId, @plantId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note, @QcRequired, @QcPlanId, @pay, @StopSeconds,
-                        @SamplePlanId, @SampleFirst, @SampleMinutes, @SampleAtFinish, @SampleEveryQty, @SampleToolChange) returning id
-                    """, new { companyId, itemId, plantId, o.Seq, o.SamplePlanId, o.SampleFirst, o.SampleMinutes, o.SampleAtFinish, o.SampleEveryQty, o.SampleToolChange, name = o.Name!.Trim(), o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays,
+                        @SamplePlanId, @SampleFirst, @SampleMinutes, @SampleAtFinish, @SampleEveryQty, @SampleToolChange, @SetupGroupId) returning id
+                    """, new { companyId, itemId, plantId, o.Seq, o.SetupGroupId, o.SamplePlanId, o.SampleFirst, o.SampleMinutes, o.SampleAtFinish, o.SampleEveryQty, o.SampleToolChange, name = o.Name!.Trim(), o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays,
                         note = Clean(o.Note, 500, "Ghi chú công đoạn"), o.QcRequired, QcPlanId = o.QcRequired ? o.QcPlanId : null, pay = Clean(o.PayCode, 50, "Mã công đoạn lương"), StopSeconds = o.StopSeconds is int ss ? (ss is >= 0 and <= 86400 ? ss : throw new ErpException($"Công đoạn {o.Seq}: ngưỡng dừng máy 0 đến 86.400 giây.")) : (int?)null }, tx);
                 await conn.ExecuteAsync("insert into routing_operation_tools(routing_operation_id, asset_id) values (@rid, @a)", (o.ToolIds ?? []).Distinct().Select(a => new { rid, a }).ToList(), tx);
                 await conn.ExecuteAsync("""
@@ -399,7 +401,8 @@ public static class RoutingEndpoints
     private sealed record OpView(int Id, int OrderId, int LineId, int Seq, string Name, int WorkCenterId, string WcCode, string WcName, decimal SetupHours,
         decimal RunHours, decimal Crew, int Machines, int MoveDays, DateTime? StartDate, DateTime? EndDate, bool ManualDates, bool Late, bool Closed, string? Note,
         string ItemCode, string ItemName, string Unit, decimal Planned, decimal Good, decimal Scrap, decimal MachineHours, decimal LaborHours, int Reports,
-        int FirstSeq, int LastSeq, decimal PrevGood, string OrderCode, string OrderStatus, decimal Pending, bool QcRequired, int? QcPlanId, decimal ToCheck, bool PrevQc, decimal PrevReleased);
+        int FirstSeq, int LastSeq, decimal PrevGood, string OrderCode, string OrderStatus, decimal Pending, bool QcRequired, int? QcPlanId, decimal ToCheck, bool PrevQc, decimal PrevReleased,
+        int? SetupGroupId = null);
 
     private const string OpViewSql = """
         select p.id as "Id", p.order_id as "OrderId", p.line_id as "LineId", p.seq as "Seq", p.name as "Name", p.work_center_id as "WorkCenterId",
@@ -414,7 +417,8 @@ public static class RoutingEndpoints
                    (select x.id from production_order_operations x where x.line_id = p.line_id and x.seq < p.seq order by x.seq desc limit 1)) as "PrevGood",
                o.code as "OrderCode", o.status as "OrderStatus", coalesce(r.pending, 0) as "Pending", p.qc_required as "QcRequired", p.qc_plan_id as "QcPlanId",
                coalesce((select sum(c.quantity) from qc_checks c where c.operation_id = p.id and c.status = 'pending'), 0) as "ToCheck", coalesce(pv.qc_required, false) as "PrevQc",
-               coalesce((select sum(c.accepted_qty) from qc_checks c where c.operation_id = pv.id and c.status = 'done'), 0) as "PrevReleased"
+               coalesce((select sum(c.accepted_qty) from qc_checks c where c.operation_id = pv.id and c.status = 'done'), 0) as "PrevReleased",
+               p.setup_group_id as "SetupGroupId"
         from production_order_operations p join production_orders o on o.id = p.order_id join production_order_lines l on l.id = p.line_id
         join items i on i.id = l.item_id join work_centers w on w.id = p.work_center_id
         left join lateral (select x.id, x.qc_required from production_order_operations x where x.line_id = p.line_id and x.seq < p.seq order by x.seq desc limit 1) pv on true
@@ -432,7 +436,7 @@ public static class RoutingEndpoints
     private static object Present(OpView p, DateTime today) => new
     {
         id = p.Id, order_id = p.OrderId, order_code = p.OrderCode, order_status = p.OrderStatus, line_id = p.LineId, seq = p.Seq, name = p.Name,
-        work_center_id = p.WorkCenterId, work_center_code = p.WcCode, work_center_name = p.WcName, setup_hours = p.SetupHours, run_hours = p.RunHours,
+        work_center_id = p.WorkCenterId, work_center_code = p.WcCode, work_center_name = p.WcName, setup_hours = p.SetupHours, run_hours = p.RunHours, setup_group_id = p.SetupGroupId,
         crew = p.Crew, machines = p.Machines, move_days = p.MoveDays, start_date = p.StartDate, end_date = p.EndDate, manual_dates = p.ManualDates,
         late = p.Late, closed = p.Closed, note = p.Note, item_code = p.ItemCode, item_name = p.ItemName, unit = p.Unit, planned = p.Planned,
         good = p.Good, scrap = p.Scrap, remaining = Math.Max(0, p.Planned - p.Good - p.Scrap - p.Pending),
@@ -533,6 +537,7 @@ public static class RoutingEndpoints
                 await ValidateOpsAsync(conn, tx, companyId, mine.Select(o => (o.Seq, o.Name, o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays)).ToList(),
                     false, $"{itemCode}: ");
                 await EnsureQcAsync(conn, tx, companyId, mine.Select(o => (o.Seq, o.QcRequired, o.QcPlanId)).ToList(), $"{itemCode}: ");
+                await SetupMatrixStore.EnsureGroupsAsync(conn, tx, companyId, mine.Select(o => o.SetupGroupId), activeOnly: false);
                 var old = existing.Where(e => e.LineId == lineId).ToList();
                 if (old.Any(e => e.Reported))
                 {
@@ -547,16 +552,16 @@ public static class RoutingEndpoints
             foreach (var o in ops)
             {
                 var p = new { id, o.LineId, o.Seq, name = o.Name!.Trim(), o.WorkCenterId, o.SetupHours, o.RunHours, o.Crew, o.Machines, o.MoveDays,
-                    note = Clean(o.Note, 500, "Ghi chú công đoạn"), o.QcRequired, QcPlanId = o.QcRequired ? o.QcPlanId : null, oid = o.Id };
+                    note = Clean(o.Note, 500, "Ghi chú công đoạn"), o.QcRequired, QcPlanId = o.QcRequired ? o.QcPlanId : null, oid = o.Id, o.SetupGroupId };
                 if (o.Id is null)
                     await conn.ExecuteAsync("""
-                        insert into production_order_operations(order_id, line_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id)
-                        values (@id, @LineId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note, @QcRequired, @QcPlanId)
+                        insert into production_order_operations(order_id, line_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id, setup_group_id)
+                        values (@id, @LineId, @Seq, @name, @WorkCenterId, @SetupHours, @RunHours, @Crew, @Machines, @MoveDays, @note, @QcRequired, @QcPlanId, @SetupGroupId)
                         """, p, tx);
                 else
                     await conn.ExecuteAsync("""
                         update production_order_operations set seq = @Seq, name = @name, work_center_id = @WorkCenterId, setup_hours = @SetupHours, run_hours = @RunHours,
-                            crew = @Crew, machines = @Machines, move_days = @MoveDays, note = @note, qc_required = @QcRequired, qc_plan_id = @QcPlanId
+                            crew = @Crew, machines = @Machines, move_days = @MoveDays, note = @note, qc_required = @QcRequired, qc_plan_id = @QcPlanId, setup_group_id = @SetupGroupId
                         where id = @oid
                         """, p, tx);
             }

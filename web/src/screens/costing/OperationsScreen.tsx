@@ -9,6 +9,7 @@ import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { BoardTab, SCHEDULE_ORDERS } from './ScheduleBoard';
 import { OvertimeTab } from './OvertimeTab';
+import { SetupMatrixTab, useSetupGroups } from './SetupMatrixTab';
 import { PlantFilter, usePlants } from '../../lib/plants';
 import { moduleOn } from '../../lib/session';
 import { DefectTable, ReworkReportDialog, defectBody, useDefectReasons, type DefectLine } from './QualityParts';
@@ -17,7 +18,7 @@ import { DefectTable, ReworkReportDialog, defectBody, useDefectReasons, type Def
 
 export type Op = {
   id: number; order_id: number; order_code: string; order_status: string; line_id: number; seq: number; name: string; work_center_id: number;
-  work_center_code: string; work_center_name: string; setup_hours: number; run_hours: number; crew: number; machines: number; move_days: number;
+  work_center_code: string; work_center_name: string; setup_hours: number; run_hours: number; setup_group_id?: number | null; crew: number; machines: number; move_days: number;
   start_date: string | null; end_date: string | null; manual_dates: boolean; late: boolean; closed: boolean; note: string | null; item_code: string;
   item_name: string; unit: string; planned: number; good: number; scrap: number; remaining: number; available: number | null; machine_hours: number;
   labor_hours: number; reports: number; is_first: boolean; is_last: boolean; planned_hours: number; remaining_hours: number;
@@ -50,13 +51,13 @@ function useCenters(reload = 0) {
 }
 
 export function OperationsScreen() {
-  const [tab, setTab] = useState<'jobs' | 'board' | 'capacity' | 'overtime' | 'centers' | 'routings'>('jobs');
+  const [tab, setTab] = useState<'jobs' | 'board' | 'capacity' | 'overtime' | 'centers' | 'routings' | 'setup'>('jobs');
   const [settings, setSettings] = useState(false);
   return (
     <div className="split">
       <div className="toolbar">
         <div className="seg" data-testid="op-tabs">
-          {([['jobs', 'Công việc theo trung tâm'], ['board', 'Bảng lịch'], ['capacity', 'Tải năng lực'], ['overtime', 'Làm thêm giờ'], ['centers', 'Trung tâm công việc'], ['routings', 'Quy trình công nghệ']] as const).map(([k, t]) => (
+          {([['jobs', 'Công việc theo trung tâm'], ['board', 'Bảng lịch'], ['capacity', 'Tải năng lực'], ['overtime', 'Làm thêm giờ'], ['centers', 'Trung tâm công việc'], ['routings', 'Quy trình công nghệ'], ['setup', 'Chuẩn bị theo thứ tự']] as const).map(([k, t]) => (
             <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`op-tab-${k}`}>{t}</button>
           ))}
         </div>
@@ -69,6 +70,7 @@ export function OperationsScreen() {
       {tab === 'overtime' && <OvertimeTab />}
       {tab === 'centers' && <CentersTab />}
       {tab === 'routings' && <RoutingsTab />}
+      {tab === 'setup' && <SetupMatrixTab />}
       {settings && <SettingsDialog onClose={() => setSettings(false)} />}
     </div>
   );
@@ -316,7 +318,7 @@ export function DatesDialog({ op, onClose, onDone }: { op: Op; onClose: () => vo
 }
 
 type OpEdit = { id: number | null; line_id: number; seq: number | null; name: string; work_center_id: number | null; setup_hours: number | null;
-  run_hours: number | null; crew: number | null; machines: number | null; move_days: number | null; note: string; qc_required: boolean; qc_plan_id: number | null };
+  run_hours: number | null; crew: number | null; machines: number | null; move_days: number | null; note: string; qc_required: boolean; qc_plan_id: number | null; setup_group_id: number | null };
 
 /** Công đoạn phải kiểm (272) và kế hoạch kiểm dùng tại công đoạn; không có ở công đoạn cuối. */
 function QcCell({ value, planId, last, plans, disabled, onChange }: { value: boolean; planId: number | null; last: boolean; plans: { id: number; code: string; name: string }[]; disabled: boolean; onChange: (p: { qc_required: boolean; qc_plan_id: number | null }) => void }) {
@@ -344,8 +346,9 @@ export function OrderOpsDialog({ orderId, code, lines, ops, onClose, onDone }: {
   const wcOpts = useMemo<ComboOption[]>(() => centers.filter((c) => c.is_active || ops.some((o) => o.work_center_id === c.id))
     .map((c) => ({ value: String(c.id), code: c.code, label: c.name })), [centers, ops]);
   const [rows, setRows] = useState<OpEdit[]>(() => ops.map((o) => ({ id: o.id, line_id: o.line_id, seq: o.seq, name: o.name, work_center_id: o.work_center_id,
-    setup_hours: o.setup_hours, run_hours: o.run_hours, crew: o.crew, machines: o.machines, move_days: o.move_days, note: o.note ?? '', qc_required: o.qc_required, qc_plan_id: o.qc_plan_id })));
+    setup_hours: o.setup_hours, run_hours: o.run_hours, crew: o.crew, machines: o.machines, move_days: o.move_days, note: o.note ?? '', qc_required: o.qc_required, qc_plan_id: o.qc_plan_id, setup_group_id: o.setup_group_id ?? null })));
   const plans = useOpPlans();
+  const setupGroups = useSetupGroups();
   const [err, setErr] = useState('');
   const reported = (lineId: number) => ops.some((o) => o.line_id === lineId && o.reports > 0);
   const set = (k: number, p: Partial<OpEdit>) => setRows((rs) => rs.map((r, i) => (i === k ? { ...r, ...p } : r)));
@@ -368,6 +371,7 @@ export function OrderOpsDialog({ orderId, code, lines, ops, onClose, onDone }: {
           <div className="muted small" style={{ margin: '4px 0' }}><b>{l.item_code} — {l.item_name}</b>{reported(l.id) ? ' · đã có báo cáo: chỉ sửa thông số' : ''}</div>
           <table className="lines-table">
             <thead><tr><th style={{ width: 60 }}>CĐ</th><th>Tên công đoạn</th><th style={{ width: 200 }}>Trung tâm</th><th style={{ width: 90 }}>Giờ chuẩn bị</th>
+              {setupGroups.length > 0 && <th style={{ width: 110 }}>Nhóm chuẩn bị</th>}
               <th style={{ width: 100 }}>Giờ máy / sp</th><th style={{ width: 70 }}>Số người</th><th style={{ width: 70 }}>Số máy</th><th style={{ width: 70 }}>Ngày chuyển</th>{moduleOn('quality') && <th style={{ width: 130 }}>Phải kiểm</th>}
               <th style={{ width: 130 }}>Ghi chú</th><th style={{ width: 36 }} /></tr></thead>
             <tbody>
@@ -377,6 +381,8 @@ export function OrderOpsDialog({ orderId, code, lines, ops, onClose, onDone }: {
                   <td><input className="inp" value={r.name} maxLength={200} onChange={(e) => set(k, { name: e.target.value })} /></td>
                   <td><Combo value={r.work_center_id ? String(r.work_center_id) : null} options={wcOpts} dropdownWidth={360} onChange={(v) => set(k, { work_center_id: v ? Number(v) : null })} /></td>
                   <td><MoneyInput value={r.setup_hours} decimals={3} onChange={(v) => set(k, { setup_hours: v })} /></td>
+                  {setupGroups.length > 0 && <td><select className="inp" value={r.setup_group_id ?? ''} onChange={(e) => set(k, { setup_group_id: e.target.value ? Number(e.target.value) : null })} data-testid={`op-ed-sg-${r.seq}`}>
+                    <option value="">—</option>{setupGroups.filter((g) => g.is_active || g.id === r.setup_group_id).map((g) => <option key={g.id} value={g.id}>{g.code}</option>)}</select></td>}
                   <td><MoneyInput value={r.run_hours} decimals={5} onChange={(v) => set(k, { run_hours: v })} /></td>
                   <td><MoneyInput value={r.crew} decimals={2} onChange={(v) => set(k, { crew: v })} /></td>
                   <td><MoneyInput value={r.machines} decimals={0} onChange={(v) => set(k, { machines: v })} /></td>
@@ -389,7 +395,7 @@ export function OrderOpsDialog({ orderId, code, lines, ops, onClose, onDone }: {
           </table>
           {!reported(l.id) && <button className="btn btn-sm" style={{ marginTop: 4 }} onClick={() => setRows((rs) => [...rs, { id: null, line_id: l.id,
             seq: Math.max(0, ...rs.filter((x) => x.line_id === l.id).map((x) => x.seq ?? 0)) + 10, name: '', work_center_id: null, setup_hours: 0, run_hours: 0, crew: 1,
-            machines: 1, move_days: 0, note: '', qc_required: false, qc_plan_id: null }])}><Plus size={13} /> Thêm công đoạn</button>}
+            machines: 1, move_days: 0, note: '', qc_required: false, qc_plan_id: null, setup_group_id: null }])}><Plus size={13} /> Thêm công đoạn</button>}
         </div>
       ))}
     </Dialog>
@@ -628,7 +634,7 @@ function CenterDialog({ row, onClose, onDone }: { row: WorkCenter | null; onClos
 type RoutingRow = { plant_id: number | null; plant_code: string | null; item_id: number; item_code: string; item_name: string; unit: string; operations: number; setup_hours: number; run_hours: number; centers: string };
 type RoutingOp = { seq: number | null; name: string; work_center_id: number | null; setup_hours: number | null; run_hours: number | null; crew: number | null;
   machines: number | null; move_days: number | null; note: string; alternatives: RoutingAlt[]; qc_required: boolean; qc_plan_id: number | null; pay_code: string | null; tool_ids: number[]; stop_seconds: number | null;
-  sample_plan_id: number | null; sample_first: boolean; sample_minutes: number | null; sample_at_finish: boolean; sample_every_qty?: number | null; sample_tool_change?: boolean };
+  sample_plan_id: number | null; sample_first: boolean; sample_minutes: number | null; sample_at_finish: boolean; sample_every_qty?: number | null; sample_tool_change?: boolean; setup_group_id?: number | null };
 type SampleCfg = Pick<RoutingOp, 'sample_plan_id' | 'sample_first' | 'sample_minutes' | 'sample_at_finish' | 'sample_every_qty' | 'sample_tool_change'>;
 const sampleText = (o: SampleCfg, plans: { id: number; code: string }[]) => o.sample_plan_id == null ? '—'
   : [plans.find((p) => p.id === o.sample_plan_id)?.code ?? '?', o.sample_first ? 'SP đầu' : null, o.sample_minutes ? `${o.sample_minutes}'` : null,
@@ -712,6 +718,7 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
   const wcOpts = useMemo<ComboOption[]>(() => centers.filter((c) => c.is_active && (!plantId || c.plant_id === plantId)).map((c) => ({ value: String(c.id), code: c.code, label: c.name })), [centers, plantId]);
   const [ops, setOps] = useState<RoutingOp[]>([]);
   const plans = useOpPlans();
+  const setupGroups = useSetupGroups();
   const floor = moduleOn('shopfloor');
   const [molds, setMolds] = useState<{ id: number; code: string; name: string }[]>([]);
   useEffect(() => { if (floor) get<{ id: number; code: string; name: string }[]>('/shopfloor/tools').then(setMolds, () => undefined); }, [floor]);
@@ -734,7 +741,7 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
       await put(`/routings/${itemId}${at}`, { operations: ops.map((o) => ({ seq: o.seq ?? 0, name: o.name, work_center_id: o.work_center_id ?? 0, setup_hours: o.setup_hours ?? 0,
         run_hours: o.run_hours ?? 0, crew: o.crew ?? 0, machines: o.machines ?? 1, move_days: o.move_days ?? 0, note: o.note || null, qc_required: o.qc_required, qc_plan_id: o.qc_plan_id, pay_code: o.pay_code || null, tool_ids: o.tool_ids, stop_seconds: o.stop_seconds,
         sample_plan_id: o.sample_plan_id, sample_first: o.sample_first, sample_minutes: o.sample_minutes, sample_at_finish: o.sample_at_finish,
-        sample_every_qty: o.sample_every_qty ?? null, sample_tool_change: o.sample_tool_change ?? false,
+        sample_every_qty: o.sample_every_qty ?? null, sample_tool_change: o.sample_tool_change ?? false, setup_group_id: o.setup_group_id ?? null,
         alternatives: o.alternatives.map((a) => ({ work_center_id: a.work_center_id ?? 0, setup_hours: a.setup_hours ?? 0, run_hours: a.run_hours ?? 0, crew: a.crew ?? 0, machines: a.machines ?? 1 })) })) });
       toast(ops.length ? 'Đã lưu quy trình công nghệ.' : 'Đã xoá quy trình công nghệ.');
       onDone();
@@ -765,6 +772,7 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
         <button className="btn" onClick={onClose}>{canEdit ? 'Huỷ' : 'Đóng'}</button>{canEdit && <button className="btn btn-primary" onClick={save} data-testid="rt-save">Lưu</button>}</>}>
       <table className="lines-table" data-testid="rt-ops">
         <thead><tr><th style={{ width: 60 }}>CĐ</th><th>Tên công đoạn</th><th style={{ width: 200 }}>Trung tâm</th><th style={{ width: 90 }}>Giờ chuẩn bị / lệnh</th>
+          {setupGroups.length > 0 && <th style={{ width: 90 }} title="Nhóm chuẩn bị (khuôn, màu, cỡ): bảng giờ, ca lấy giờ chuẩn bị theo ma trận khi đổi nhóm (thẻ Chuẩn bị theo thứ tự)">Nhóm chuẩn bị</th>}
           <th style={{ width: 100 }}>Giờ máy / sp</th><th style={{ width: 70 }}>Số người</th><th style={{ width: 70 }}>Số máy</th><th style={{ width: 70 }}>Ngày chuyển</th>{moduleOn('quality') && <th style={{ width: 130 }}>Phải kiểm</th>}
           {floor && moduleOn('quality') && <th style={{ width: 120 }} title="Kế hoạch đo và lúc đo tại trạm xưởng: sản phẩm đầu, định kỳ, khi kết thúc">Đo tại trạm</th>}
           {floor && <th style={{ width: 100 }} title="Mã công đoạn tính lương sản phẩm, trùng mã ở phần mềm nhân sự">Mã CĐ lương</th>}{floor && <th style={{ width: 150 }} title="Trạm phải lắp một trong các khuôn này mới bắt đầu được">Khuôn</th>}{floor && <th style={{ width: 80 }} title="Máy dừng quá bao nhiêu giây thì tự ghi dừng máy khi làm sản phẩm này; trống = ngưỡng của máy">Dừng quá (giây)</th>}
@@ -776,6 +784,8 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
               <td><input className="inp" value={o.name} maxLength={200} disabled={!canEdit} onChange={(e) => set(k, { name: e.target.value })} /></td>
               <td><Combo value={o.work_center_id ? String(o.work_center_id) : null} options={wcOpts} disabled={!canEdit} dropdownWidth={360} onChange={(v) => set(k, { work_center_id: v ? Number(v) : null })} /></td>
               <td><MoneyInput value={o.setup_hours} decimals={3} disabled={!canEdit} onChange={(v) => set(k, { setup_hours: v })} /></td>
+              {setupGroups.length > 0 && <td><select className="inp" value={o.setup_group_id ?? ''} disabled={!canEdit} onChange={(e) => set(k, { setup_group_id: e.target.value ? Number(e.target.value) : null })} data-testid={`rt-sg-${o.seq}`}>
+                <option value="">—</option>{setupGroups.filter((g) => g.is_active || g.id === o.setup_group_id).map((g) => <option key={g.id} value={g.id}>{g.code}</option>)}</select></td>}
               <td><MoneyInput value={o.run_hours} decimals={5} disabled={!canEdit} onChange={(v) => set(k, { run_hours: v })} /></td>
               <td><MoneyInput value={o.crew} decimals={2} disabled={!canEdit} onChange={(v) => set(k, { crew: v })} /></td>
               <td><MoneyInput value={o.machines} decimals={0} disabled={!canEdit} onChange={(v) => set(k, { machines: v })} /></td>
@@ -798,6 +808,7 @@ function RoutingDialog({ itemId, plantId, item, onClose, onDone }: { itemId: num
                 <td /><td className="muted small" style={{ textAlign: 'right' }}>Làm thay khi trung tâm chính hết giờ</td>
                 <td><Combo value={a.work_center_id ? String(a.work_center_id) : null} options={wcOpts.filter((w) => w.value !== String(o.work_center_id))} disabled={!canEdit} dropdownWidth={360} onChange={(v) => setAlt(k, n, { work_center_id: v ? Number(v) : null })} /></td>
                 <td><MoneyInput value={a.setup_hours} decimals={3} disabled={!canEdit} onChange={(v) => setAlt(k, n, { setup_hours: v })} /></td>
+                {setupGroups.length > 0 && <td />}
                 <td><MoneyInput value={a.run_hours} decimals={5} disabled={!canEdit} onChange={(v) => setAlt(k, n, { run_hours: v })} /></td>
                 <td><MoneyInput value={a.crew} decimals={2} disabled={!canEdit} onChange={(v) => setAlt(k, n, { crew: v })} /></td>
                 <td><MoneyInput value={a.machines} decimals={0} disabled={!canEdit} onChange={(v) => setAlt(k, n, { machines: v })} /></td>

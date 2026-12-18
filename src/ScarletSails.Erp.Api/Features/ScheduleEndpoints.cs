@@ -29,7 +29,8 @@ public sealed record OpPinInput(DateTime Start, int? WorkCenterId = null, string
 public static class ScheduleEndpoints
 {
     internal sealed record OpRow(int Id, int OrderId, int LineId, string Code, int Priority, DateTime OrderDate, DateTime? Due, int ItemId, string ItemCode, string ItemName, string Unit, decimal Quantity,
-        int Seq, string Name, int CenterId, decimal Setup, decimal Run, decimal Crew, int Machines, int Move, DateTime? Start, DateTime? End, bool Manual, bool Late, decimal Good, decimal Scrap, bool Reported)
+        int Seq, string Name, int CenterId, decimal Setup, decimal Run, decimal Crew, int Machines, int Move, DateTime? Start, DateTime? End, bool Manual, bool Late, decimal Good, decimal Scrap, bool Reported,
+        int? SetupGroup = null)
     {
         public decimal Hours => Routing.Remaining(Setup, Run, Quantity, Good, Scrap, Reported, false);
     }
@@ -388,7 +389,8 @@ public static class ScheduleEndpoints
             select p.id as "Id", p.order_id as "OrderId", p.line_id as "LineId", o.code as "Code", o.priority::int as "Priority", o.order_date::timestamp as "OrderDate", o.due_date::timestamp as "Due",
                    l.item_id as "ItemId", i.code as "ItemCode", i.name as "ItemName", i.unit as "Unit", l.quantity as "Quantity", p.seq as "Seq", p.name as "Name", p.work_center_id as "CenterId",
                    p.setup_hours as "Setup", p.run_hours as "Run", p.crew as "Crew", p.machines as "Machines", p.move_days as "Move", p.start_date::timestamp as "Start", p.end_date::timestamp as "End",
-                   p.manual_dates as "Manual", p.late as "Late", coalesce(r.good, 0) as "Good", coalesce(r.scrap, 0) as "Scrap", r.op is not null as "Reported"
+                   p.manual_dates as "Manual", p.late as "Late", coalesce(r.good, 0) as "Good", coalesce(r.scrap, 0) as "Scrap", r.op is not null as "Reported",
+                   p.setup_group_id as "SetupGroup"
             from production_order_operations p join production_orders o on o.id = p.order_id join production_order_lines l on l.id = p.line_id join items i on i.id = l.item_id
             left join (select operation_id as op, sum(good_qty) as good, sum(scrap_qty) as scrap from production_operation_reports group by operation_id) r on r.op = p.id
             where o.company_id = @companyId and o.status = 'open' and not p.closed and (@plantId::int is null or o.plant_id = @plantId) order by o.code, l.line_no, p.seq

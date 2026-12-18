@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 18/12/2026 — Thời gian chuẩn bị theo thứ tự (đổi khuôn, màu, cỡ)
+- Công đoạn & năng lực có thẻ mới **Chuẩn bị theo thứ tự**: khai nhóm chuẩn bị (một màu, một khuôn, một cỡ…) và ma trận giờ chuẩn bị khi máy đổi từ nhóm này sang nhóm khác — dạng bảng chéo (từ nhóm × sang nhóm) cho mọi trung tâm hoặc từng trung tâm, hàng **Bất kỳ** cho mọi lần đổi sang một nhóm.
+- Quy trình công nghệ và **Sửa công đoạn** của lệnh có cột **Nhóm chuẩn bị**.
+- Bảng giờ, ca lấy giờ chuẩn bị theo việc chạy liền trước trên máy: cùng nhóm chạy liền không mất giờ chuẩn bị, đổi nhóm theo ma trận, không có dòng thì theo quy trình. Thanh ghi mã nhóm; di chuột hoặc bấm vào thanh xem giờ chuẩn bị đã dùng.
+
 ## 18/12/2026 — Thước đo điện tử ở trạm
 - Hộp **Đo kiểm** ở màn hình tại trạm nhận số từ thước đo điện tử: thước kiểu bàn phím USB thì chọn ô rồi bấm nút gửi trên thước (Enter tự sang ô kế); thước nối cổng COM thì bấm **Cài cổng** (tốc độ, bit dữ liệu, chẵn lẻ, bit dừng), **Nối thước** — mỗi lần bấm nút trên thước, số vào ô trống kế tiếp. Lần sau trạm tự nối lại.
 - Nối cổng COM cần Chrome hoặc Edge trên máy tính, trang trạm mở qua https.

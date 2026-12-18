@@ -10,7 +10,13 @@ import { can } from '../../lib/session';
 
 type Window = { code: string; start: string; end: string; breaks: { start: string; end: string }[]; overtime?: boolean; lanes?: number | null };
 type Slot = { operation_id: number; start: string; end: string; shift_code: string; lanes: number; work_center_id: number; seq: number; operation_name: string; order_id: number; order_code: string;
-  priority: number; item_code: string; spill: boolean; running?: boolean; planned_start: string | null; planned_end: string | null; pin_at?: string | null; pin_overlap?: boolean };
+  priority: number; item_code: string; spill: boolean; running?: boolean; planned_start: string | null; planned_end: string | null; pin_at?: string | null; pin_overlap?: boolean;
+  /** Chuẩn bị theo thứ tự (301): nhóm của công đoạn, nhóm việc liền trước trên máy, giờ chuẩn bị đã dùng khi xếp / của quy trình. */
+  setup_group?: string | null; setup_from?: string | null; setup_hours?: number | null; routing_setup_hours?: number };
+const sh = (v: number) => Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+/** Dòng chuẩn bị của công đoạn có nhóm chuẩn bị. */
+const setupText = (s: Slot) => !s.setup_group ? '' : s.setup_hours == null ? `Nhóm chuẩn bị ${s.setup_group}`
+  : `Chuẩn bị ${sh(s.setup_hours)} giờ (${s.setup_from ? (s.setup_from === s.setup_group ? `cùng nhóm ${s.setup_group} với việc trước` : `đổi ${s.setup_from} → ${s.setup_group}`) : `nhóm ${s.setup_group}, chưa biết máy đang ở nhóm nào`}; quy trình ${sh(s.routing_setup_hours ?? 0)} giờ)`;
 type Center = { id: number; code: string; name: string; units: number; windows: Window[] };
 type PinResult = { start: string | null; end: string | null; notes: string[]; chain?: { operation_id: number; seq: number; name: string; start: string | null; end: string | null }[] };
 type Overrun = { order_code: string; seq: number; operation_name: string; center_code: string; started_at: string | null };
@@ -176,8 +182,8 @@ export function ShiftBoard({ plant }: { plant: number | null }) {
                       onPointerDown={(e) => onDown(e, s)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => setDrag(null)}
                       style={{ left: `${pct(t(s.start))}%`, width: `${Math.max(0.3, pct(t(s.end)) - pct(t(s.start)))}%`, top: lane * 30 + 3, height: span * 30 - 4,
                         transform: dragging && drag ? `translate(${drag.dx}px, ${drag.dy}px)` : undefined }}
-                      title={`${s.order_code} · ${s.item_code} · CĐ ${s.seq} ${s.operation_name}\n${s.shift_code === 'Làm thêm' ? 'Làm thêm giờ' : `Ca ${s.shift_code}`}: ${hm(s.start)}–${hm(s.end)}${s.lanes > 1 ? ` · ${s.lanes} máy` : ''}\nCả công đoạn: ${s.planned_start ? fmtDateTime(s.planned_start) : ''} – ${s.planned_end ? fmtDateTime(s.planned_end) : ''}${s.spill ? '\nKhông vừa ca của ngày đã định' : ''}${s.pin_at ? `\nĐã ghim giờ bắt đầu ${fmtDateTime(s.pin_at)}${s.pin_overlap ? ' (cho chồng)' : ''}` : ''}${s.running ? '\nĐang chạy ở trạm (không kéo được)' : canEdit ? '\nKéo để dời giờ / sang trung tâm làm thay, bấm để ghim giờ' : ''}`}>
-                      {s.running && <span className="shb-run-dot" aria-label="Đang chạy" />}{s.pin_at && <Pin size={10} className="shb-pin-ico" aria-label="Đã ghim" />}<b>{s.item_code}</b> {s.order_code} · {s.seq}
+                      title={`${s.order_code} · ${s.item_code} · CĐ ${s.seq} ${s.operation_name}\n${s.shift_code === 'Làm thêm' ? 'Làm thêm giờ' : `Ca ${s.shift_code}`}: ${hm(s.start)}–${hm(s.end)}${s.lanes > 1 ? ` · ${s.lanes} máy` : ''}\nCả công đoạn: ${s.planned_start ? fmtDateTime(s.planned_start) : ''} – ${s.planned_end ? fmtDateTime(s.planned_end) : ''}${setupText(s) ? `\n${setupText(s)}` : ''}${s.spill ? '\nKhông vừa ca của ngày đã định' : ''}${s.pin_at ? `\nĐã ghim giờ bắt đầu ${fmtDateTime(s.pin_at)}${s.pin_overlap ? ' (cho chồng)' : ''}` : ''}${s.running ? '\nĐang chạy ở trạm (không kéo được)' : canEdit ? '\nKéo để dời giờ / sang trung tâm làm thay, bấm để ghim giờ' : ''}`}>
+                      {s.running && <span className="shb-run-dot" aria-label="Đang chạy" />}{s.pin_at && <Pin size={10} className="shb-pin-ico" aria-label="Đã ghim" />}<b>{s.item_code}</b> {s.order_code} · {s.seq}{s.setup_group && <span className="shb-sg" data-testid={`shb-sg-${s.order_code}-${s.seq}`}> · {s.setup_group}</span>}
                     </div>); })}
                   {t(d.now) >= range.a && t(d.now) <= range.b && <div className="shb-now" style={{ left: `${pct(t(d.now))}%` }} />}
                 </div>
@@ -211,6 +217,7 @@ function PinDialog({ s, centers, canEdit, busy, mode, chain, onClose, onPin, onU
         {canEdit && !s.running && <button className="btn btn-primary" disabled={busy || Number.isNaN(at)} onClick={() => onPin(at, center, how, all)} data-testid="pin-save"><Pin size={14} /> Ghim giờ</button>}</>}>
       <p className="small" style={{ marginTop: 0 }}>Đang xếp: {s.planned_start ? fmtDateTime(s.planned_start) : '—'} – {s.planned_end ? fmtDateTime(s.planned_end) : '—'}
         {s.pin_at && <> · <b>đã ghim {fmtDateTime(s.pin_at)}{s.pin_overlap ? ' (cho chồng)' : ''}</b></>}{s.running && <> · <b>đang chạy ở trạm</b></>}</p>
+      {setupText(s) && <p className="small muted" style={{ marginTop: 0 }} data-testid="pin-setup">{setupText(s)}</p>}
       {canEdit && !s.running && <div className="form-grid">
         <label className="fld"><span>Ngày bắt đầu</span><DateInput value={day} onChange={setDay} /></label>
         <label className="fld"><span>Giờ bắt đầu</span><input className="inp" type="time" step={900} value={time} onChange={(e) => setTime(e.target.value)} data-testid="pin-time" /></label>

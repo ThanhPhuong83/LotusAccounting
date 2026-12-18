@@ -29,8 +29,9 @@ public static class ShiftPlanStore
         var ids = ops.Select(o => o.Id).ToArray();
         await conn.ExecuteAsync("""
             delete from production_operation_slots s using production_order_operations p join production_orders o on o.id = p.order_id where s.operation_id = p.id and o.company_id = @companyId;
-            update production_order_operations p set planned_start_at = null, planned_end_at = null, shift_spill = false, shift_overrun = false from production_orders o
-            where o.id = p.order_id and o.company_id = @companyId and (p.planned_start_at is not null or p.shift_spill or p.shift_overrun);
+            update production_order_operations p set planned_start_at = null, planned_end_at = null, shift_spill = false, shift_overrun = false, shift_setup_hours = null, shift_setup_from = null
+            from production_orders o
+            where o.id = p.order_id and o.company_id = @companyId and (p.planned_start_at is not null or p.shift_spill or p.shift_overrun or p.shift_setup_hours is not null);
             delete from shift_replan_events where id = any(@seen)
             """, new { companyId, seen }, tx);
         var withShift = ops.Where(o => sc.HasShifts(o.CenterId) && cals.ContainsKey(o.CenterId)).ToList();
@@ -45,14 +46,21 @@ public static class ShiftPlanStore
             // Ghim trên bảng giờ, ca (293).
             var pins = (await conn.QueryAsync<(int Id, DateTime At, DateTime? Set, bool Overlap)>("select id, shift_pin_at, shift_pin_set_at, shift_pin_overlap from production_order_operations where id = any(@ids) and shift_pin_at is not null",
                 new { ids }, tx)).ToDictionary(x => x.Id);
+            // Chuẩn bị theo thứ tự (301): nhóm của công đoạn chưa báo số; giờ chuẩn bị quy trình đã nằm trong giờ còn lại (Routing.Remaining).
+            var matrix = await SetupMatrixStore.LoadAsync(conn, tx, companyId);
             var input = withShift.Select(o => new ShiftOp(o.Id, chains[o.LineId], o.Seq, prev[o.Id], o.CenterId, Math.Max(1, o.Machines), cells.GetValueOrDefault(o.Id) ?? [],
                 running.TryGetValue(o.Id, out var run) ? run.Start : null, running.TryGetValue(o.Id, out var r2) ? r2.Minutes : 0,
-                pins.TryGetValue(o.Id, out var pin) ? ShopfloorStore.Vn(pin.At) : null, pin.Set, pin.Overlap)).ToList();
-            var result = ShiftPlan.Run(input, Windows(sc, cals), c => cals[c].Spec.Units, c => cals[c].Spec.Efficiency, nowVn);
+                pins.TryGetValue(o.Id, out var pin) ? ShopfloorStore.Vn(pin.At) : null, pin.Set, pin.Overlap,
+                o.Reported ? null : o.SetupGroup, o.Reported ? 0 : o.Setup)).ToList();
+            var result = ShiftPlan.Run(input, Windows(sc, cals), c => cals[c].Spec.Units, c => cals[c].Spec.Efficiency, nowVn, matrix);
             foreach (var r in result)
             {
-                await conn.ExecuteAsync("update production_order_operations set planned_start_at = @s, planned_end_at = @e, shift_spill = @Spill, shift_overrun = @Overrun where id = @OpId",
-                    new { s = r.Start is DateTime a ? ShopfloorStore.Utc(a) : (DateTime?)null, e = r.End is DateTime b ? ShopfloorStore.Utc(b) : (DateTime?)null, r.Spill, r.Overrun, r.OpId }, tx);
+                await conn.ExecuteAsync("""
+                    update production_order_operations set planned_start_at = @s, planned_end_at = @e, shift_spill = @Spill, shift_overrun = @Overrun,
+                        shift_setup_hours = @SetupHours, shift_setup_from = @SetupFrom where id = @OpId
+                    """,
+                    new { s = r.Start is DateTime a ? ShopfloorStore.Utc(a) : (DateTime?)null, e = r.End is DateTime b ? ShopfloorStore.Utc(b) : (DateTime?)null, r.Spill, r.Overrun, r.OpId,
+                        SetupHours = r.SetupHours is decimal sh ? decimal.Round(sh, 3) : (decimal?)null, r.SetupFrom }, tx);
                 if (r.Slots.Count > 0)
                     await conn.ExecuteAsync("insert into production_operation_slots(operation_id, start_at, end_at, shift_code, lanes) values (@OpId, @s, @e, @Shift, @Lanes)",
                         r.Slots.Select(x => new { x.OpId, s = ShopfloorStore.Utc(x.Start), e = ShopfloorStore.Utc(x.End), x.Shift, x.Lanes }).ToList(), tx);
@@ -151,9 +159,11 @@ public static class ShiftPlanStore
             var slots = await conn.QueryAsync("""
                 select s.operation_id, s.start_at, s.end_at, s.shift_code, s.lanes, p.work_center_id, p.seq, p.name as operation_name, o.id as order_id, o.code as order_code, o.priority,
                        i.code as item_code, p.shift_spill, p.shift_overrun, p.planned_start_at, p.planned_end_at, p.end_date,
-                       exists(select 1 from shopfloor_runs r where r.operation_id = p.id and r.status <> 'done') as running, p.shift_pin_at, p.shift_pin_overlap
+                       exists(select 1 from shopfloor_runs r where r.operation_id = p.id and r.status <> 'done') as running, p.shift_pin_at, p.shift_pin_overlap,
+                       p.setup_hours, p.shift_setup_hours, gt.code as setup_group, gf.code as setup_from
                 from production_operation_slots s join production_order_operations p on p.id = s.operation_id join production_orders o on o.id = p.order_id
                 join production_order_lines l on l.id = p.line_id join items i on i.id = l.item_id
+                left join setup_groups gt on gt.id = p.setup_group_id left join setup_groups gf on gf.id = p.shift_setup_from
                 where o.company_id = @companyId and s.end_at > @fu and s.start_at < @tu and (@plantId::int is null or o.plant_id = @plantId)
                 order by s.start_at
                 """, new { companyId, fu = ShopfloorStore.Utc(f), tu = ShopfloorStore.Utc(t), plantId });
@@ -184,6 +194,8 @@ public static class ShiftPlanStore
                     s.order_id, s.order_code, s.priority, s.item_code, spill = (bool)s.shift_spill, running = (bool)s.running,
                     planned_start = s.planned_start_at is DateTime ps ? ShopfloorStore.Vn(ps) : (DateTime?)null, planned_end = s.planned_end_at is DateTime pe ? ShopfloorStore.Vn(pe) : (DateTime?)null,
                     pin_at = s.shift_pin_at is DateTime pa ? ShopfloorStore.Vn(pa) : (DateTime?)null, pin_overlap = s.shift_pin_at is not null && (bool)s.shift_pin_overlap,
+                    // Chuẩn bị theo thứ tự (301): nhóm, nhóm của việc liền trước trên máy, giờ chuẩn bị đã dùng / của quy trình.
+                    s.setup_group, s.setup_from, setup_hours = (decimal?)s.shift_setup_hours, routing_setup_hours = (decimal)s.setup_hours,
                 }),
                 no_shift_centers = await conn.ExecuteScalarAsync<int>("""
                     select count(distinct p.work_center_id)::int from production_order_operations p join production_orders o on o.id = p.order_id

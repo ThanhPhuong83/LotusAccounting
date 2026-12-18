@@ -56,14 +56,14 @@ public static class ReworkStore
         var seqs = plan.Seqs.Distinct().ToArray();
         // Lệnh gốc có công đoạn thì lấy ở lệnh gốc (đúng cách đã làm), không thì quy trình hiện hành.
         var n = plan.OfOrderId is null ? 0 : await conn.ExecuteAsync("""
-            insert into production_order_operations(order_id, line_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id)
-            select @orderId, @lineId, p.seq, p.name, p.work_center_id, p.setup_hours, p.run_hours, p.crew, p.machines, p.move_days, p.note, p.qc_required and p.seq < @last, p.qc_plan_id
+            insert into production_order_operations(order_id, line_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id, setup_group_id)
+            select @orderId, @lineId, p.seq, p.name, p.work_center_id, p.setup_hours, p.run_hours, p.crew, p.machines, p.move_days, p.note, p.qc_required and p.seq < @last, p.qc_plan_id, p.setup_group_id
             from production_order_operations p where p.line_id = (select l.id from production_order_lines l where l.order_id = @OfOrderId and l.item_id = @itemId order by l.line_no limit 1) and p.seq = any(@seqs)
             """, new { orderId, lineId, plan.OfOrderId, itemId, seqs, last = seqs.Max() }, tx);
         if (n == 0)
             n = await conn.ExecuteAsync($"""
-                insert into production_order_operations(order_id, line_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id)
-                select @orderId, @lineId, r.seq, r.name, r.work_center_id, r.setup_hours, r.run_hours, r.crew, r.machines, r.move_days, r.note, r.qc_required and r.seq < @last, r.qc_plan_id
+                insert into production_order_operations(order_id, line_id, seq, name, work_center_id, setup_hours, run_hours, crew, machines, move_days, note, qc_required, qc_plan_id, setup_group_id)
+                select @orderId, @lineId, r.seq, r.name, r.work_center_id, r.setup_hours, r.run_hours, r.crew, r.machines, r.move_days, r.note, r.qc_required and r.seq < @last, r.qc_plan_id, r.setup_group_id
                 from routing_operations r where r.company_id = @companyId and r.item_id = @itemId and r.seq = any(@seqs) and {PlantStore.RoutingAt("r", "@plantId")}
                 """, new { orderId, lineId, companyId, itemId, plantId, seqs, last = seqs.Max() }, tx);
         if (n != seqs.Length) throw new ErpException("Có công đoạn không thuộc lệnh gốc hoặc quy trình của sản phẩm.");

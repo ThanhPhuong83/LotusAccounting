@@ -159,6 +159,7 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 - Nguyên vật liệu: Định mức theo kế hoạch, Đã xuất (chỉ phiếu đã ghi sổ, đã trừ nhập lại), Còn phải xuất; Chênh lệch màu đỏ là xuất vượt định mức của số đã hoàn thành. Đã thay (quy đổi) là phần vật tư này được vật tư khác thay, tính theo tỷ lệ đã khai. Định mức gồm cả hao cố định mỗi lệnh.
 - Phụ phẩm, phế liệu: Dự kiến cả lệnh, Dự kiến theo SL hoàn thành, Đã thu hồi (phiếu đã ghi sổ), Giá trị đã thu hồi. Chênh lệch màu đỏ là thu về ít hơn dự kiến.
 - Công đoạn, Báo cáo công đoạn: như ở [[costing/operations]], cho riêng lệnh này.
+- Nút Sửa công đoạn (thẻ Công đoạn): sửa trung tâm, giờ, số máy, phải kiểm của riêng lệnh này; đơn vị đã khai nhóm chuẩn bị thì có cột Nhóm chuẩn bị (khuôn, màu, cỡ) để bảng giờ, ca tính giờ chuẩn bị theo việc chạy trước ([[costing/operations]], thẻ Chuẩn bị theo thứ tự).
 - Phiếu kho: các phiếu xuất, nhập gắn lệnh; bấm đúp để mở.
 - Nút In phiếu công đoạn (khi bật [[costing/shopfloor|điều hành xưởng]]): in mỗi công đoạn một phiếu có mã QR để công nhân quét ở trạm, báo số ngay tại máy.
 - Nút Phục vụ ai trên thanh công cụ: lệnh này làm cho đơn bán nào, vật tư lấy từ tồn kho hay đơn mua nào, muộn mấy ngày. Cách gắn xem ở [[costing/mrp]].
@@ -284,6 +285,17 @@ Lên kế hoạch tăng ca cho trung tâm khi máy kín giờ: khung làm thêm 
 - Không cho trùng ca của trung tâm (ca của ngày làm việc, cả ca đêm hôm trước) hay lần làm thêm khác.
 - Cảnh báo theo luật lao động (Điều 107 Bộ luật Lao động 2019, Điều 60, 61 Nghị định 145/2020): ngày làm việc không quá 50% giờ làm việc bình thường (lấy ca dài nhất của trung tâm trừ nghỉ; chưa khai ca thì Giờ mỗi ca), ngày nghỉ không quá 12 giờ, tháng không quá 40 giờ, năm không quá 200 giờ (300 giờ nếu chọn ở Tuỳ chọn cho ngành, nghề được phép). Giới hạn tính theo người lao động; phần mềm cộng theo trung tâm (coi như cùng tổ làm) và chỉ cảnh báo, không chặn. Lần làm thêm từ hôm nay đến 31 ngày tới mà vượt giới hạn (cộng dồn cả phần đã làm từ đầu tháng, đầu năm) được nhắc ở Việc cần làm.
 - Đồng ý của người lao động, phân người làm thêm và tiền lương làm thêm (ít nhất 150% ngày thường, 200% ngày nghỉ hằng tuần, 300% ngày lễ, tết) theo dõi ở phần mềm nhân sự. Công suất bình thường để tính chi phí chung cố định trên mức bình thường ([[costing/run]]) không cộng giờ làm thêm.
+
+# Chuẩn bị theo thứ tự (đổi khuôn, màu, cỡ)
+Dùng khi giờ chuẩn bị máy tuỳ việc chạy trước: in, sơn, nhựa đổi màu từ đậm sang nhạt lâu hơn nhạt sang đậm; cùng khuôn chạy liền thì không phải lắp lại.
+1. Thẻ Chuẩn bị theo thứ tự, bấm Thêm nhóm: nhập Mã, Tên nhóm (một màu, một khuôn, một cỡ...).
+2. Thẻ Quy trình công nghệ, cột Nhóm chuẩn bị (hiện khi đã có nhóm): chọn nhóm cho công đoạn. Lệnh lập sau đó chụp nhóm theo; lệnh đã lập đổi nhóm ở [[costing/production-orders]], nút Sửa công đoạn.
+3. Ma trận giờ chuẩn bị, dạng Bảng chéo: chọn Trung tâm (hoặc Mọi trung tâm); hàng là nhóm máy vừa chạy (Từ), cột là nhóm sắp chạy (Sang), ô là giờ chuẩn bị. Hàng Bất kỳ dùng khi máy đang ở nhóm không có hàng riêng hoặc chưa biết. Dạng Danh sách nhập từng dòng (trung tâm, từ nhóm, sang nhóm, giờ, ghi chú). Bấm Lưu ma trận: giờ, ca xếp lại ngay.
+4. Bảng giờ, ca: công đoạn có nhóm lấy giờ chuẩn bị theo việc kết thúc gần nhất trước nó trên cùng máy, thay cho giờ chuẩn bị của quy trình; thanh ghi mã nhóm, di chuột (hoặc bấm vào thanh) xem "Chuẩn bị … giờ (đổi A → B; quy trình … giờ)". Dùng nhiều máy cùng lúc thì lấy máy đổi lâu nhất.
+- Thứ tự tìm dòng: trung tâm này, đúng cặp → trung tâm này, từ Bất kỳ → mọi trung tâm, đúng cặp → mọi trung tâm, từ Bất kỳ. Hàng Bất kỳ chỉ áp khi đổi sang nhóm khác hoặc chưa biết máy đang ở nhóm nào; cùng nhóm chạy liền là 0 giờ, trừ khi nhập ô cùng hàng cùng cột (vệ sinh nhẹ). Không có dòng nào: khác nhóm, hoặc chưa biết, dùng giờ chuẩn bị của quy trình.
+- Công đoạn đã báo số hoặc đang chạy ở trạm đã chuẩn bị xong, không tính lại; công đoạn không gắn nhóm giữ giờ của quy trình. Lịch theo ngày (Bảng lịch, Tải năng lực) vẫn tính giờ chuẩn bị của quy trình; công đoạn ghim thì lịch ngày theo giờ đã xếp.
+- Phần mềm không tự đổi thứ tự lệnh để gom nhóm: muốn chạy liền các lệnh cùng màu thì kéo thả trên bảng giờ, ca, hoặc đặt ưu tiên lệnh.
+- Nhóm đang dùng ở quy trình hay lệnh đang mở thì không xoá được: bỏ tích Đang dùng.
 
 # Tính thử trong quy trình
 - Thời gian sản xuất: nhập số lượng, ngày phải xong để biết phải bắt đầu ngày nào.
