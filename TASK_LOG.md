@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông quy trình tiền (không đổi mã nguồn)
+- t365: đề nghị chi tạm ứng → duyệt → phiếu chi → giấy thanh toán tạm ứng (thu hồi / chi bù / trừ lương, có hoá đơn GTGT) → thu, chi ngân hàng → nhập sao kê, tự khớp, lập chứng từ phí / lãi, đối chiếu có uỷ nhiệm chi chưa qua ngân hàng → kiểm kê quỹ thiếu → số dư tiền, nhật ký chi tiền, 01/GTGT. Số liệu khớp, không có phát hiện.
+- Sai ở kỳ vọng bài thử, đã sửa: "Cần chi trước ngày" của đề nghị là hạn chi tiền (không phải hạn hoàn ứng); dòng thuế ghi tay cần thuế suất, giá chưa thuế.
+- Kiểm thử: t365 0 không đạt. Đã dọn T365.
+
 ## 18/12/2026 — Chạy thông tiền lương, trừ tạm ứng theo từng nhân viên (không đổi CSDL)
 - Người dùng: "làm tiếp quy trình cần thiết khác" → chạy thông tiền lương (t364): tạm ứng → bảng lương chi tiết → hạch toán → trả lương, nộp BH, thuế TNCN → tờ khai TNCN, chứng từ khấu trừ, tổng hợp chi phí lương. Số liệu khớp; phát hiện L1.
 - L1: khấu trừ khác vào TK theo dõi đối tượng (141) chỉ cho một đối tượng mỗi bộ phận. Sửa: `Payroll.Build` nhận tách khấu trừ theo đối tượng; `PayrollEndpoints.DeductSplitsAsync` — bộ phận không chọn đối tượng chung thì lấy khấu trừ khác của từng nhân viên, đối tượng trùng mã nhân viên (thiếu → báo tên; bảng lương theo bộ phận → báo phải chọn đối tượng). Bộ phận ↔ TK chi phí không còn bắt chọn đối tượng cho TK khấu trừ theo dõi đối tượng. Hướng dẫn `payroll` (bước 4, kiểm tra).

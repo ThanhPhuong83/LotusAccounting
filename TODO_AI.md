@@ -4,7 +4,8 @@
 - [x] Xử lý [9 phát hiện về luồng dữ liệu LD01–LD09](docs/REVIEW_LUONG_DU_LIEU_20261216.md).
 - [x] Chạy thông quy trình chính (docs/CHAY_THONG_QUY_TRINH_20261218.md, t360–t363): số liệu khớp; đã sửa M1, B1 (303), M2 (304), S1 (nhắc ở Việc cần làm).
 - [x] Chạy thông tiền lương (t364): đã sửa L1 (trừ tạm ứng theo từng nhân viên).
-- [ ] Chạy thông tiếp: tiền (tạm ứng / hoàn ứng, đối chiếu ngân hàng), kho (chuyển kho, kiểm kê thừa / thiếu), vòng đời TSCĐ (tăng, điều chuyển, thanh lý), ngoại tệ (mua nhập khẩu USD, chênh lệch tỷ giá, đánh giá lại cuối kỳ), cuối năm (thuế TNDN tạm nộp, kết chuyển năm).
+- [x] Chạy thông tiền (t365): không có phát hiện.
+- [ ] Chạy thông tiếp: kho (chuyển kho, kiểm kê thừa / thiếu), vòng đời TSCĐ (tăng, điều chuyển, thanh lý), ngoại tệ (mua nhập khẩu USD, chênh lệch tỷ giá, đánh giá lại cuối kỳ), cuối năm (thuế TNDN tạm nộp, kết chuyển năm).
 - [ ] Soát hoá đơn đã nhập từ XML trước bản 256 có đơn vị tính khác đơn vị kho (số lượng nhập kho có thể sai) — kiểm 16/12: dữ liệu máy thử không có hoá đơn nào nhập từ XML; chỉ cần soát ở máy chủ đã dùng thật.
 
 ## Nhà máy lớn (người dùng 16/12: lõi ERP trước; MES, WMS, DMS để sau)

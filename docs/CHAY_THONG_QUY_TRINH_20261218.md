@@ -21,6 +21,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Kế hoạch → lệnh sản xuất → xuất vật tư → báo cáo công đoạn → nhập thành phẩm → giá thành | t362 | đã chạy, không sai số liệu; trạng thái lệnh đi cùng M1 (S1) |
 | Cuối kỳ: khấu hao, phân bổ, kết chuyển, khoá sổ → báo cáo tài chính, thuế | t363 | đã chạy, không sai số liệu |
 | Tiền lương: bảng lương → hạch toán → trừ tạm ứng → trả lương, nộp bảo hiểm, thuế TNCN → tờ khai, chứng từ khấu trừ | t364 | đã chạy, sửa L1 |
+| Tiền: đề nghị chi → tạm ứng → thanh toán tạm ứng → ngân hàng, sao kê, đối chiếu → kiểm kê quỹ | t365 | đã chạy, không sai số liệu |
 
 ## Mua hàng
 
@@ -70,6 +71,14 @@ Bài thử `tests/live/t364.py` (đơn vị T364, tháng 11/2026): tạm ứng N
 | Mã | Mức | Phát hiện | Tình huống | Kết quả |
 |---|---|---|---|---|
 | L1 | P1 | Khấu trừ khác (trừ tạm ứng) vào TK theo dõi đối tượng (141) bắt buộc chọn **một** đối tượng cho cả bộ phận — bộ phận có nhiều người tạm ứng không trừ đúng từng người được | t364: Quản lý → 141 không chọn đối tượng → 400 | Sửa (không đổi CSDL): bảng lương chi tiết theo nhân viên thì khấu trừ khác ghi Nợ 3341 / Có 141 theo từng người, đối tượng trùng mã nhân viên (cách quen: khấu trừ theo từng nhân viên); thiếu đối tượng cùng mã → báo tên nhân viên; bảng lương theo bộ phận vẫn phải chọn đối tượng chung. t364 0 không đạt |
+
+## Tiền
+
+Bài thử `tests/live/t365.py` (đơn vị T365, tháng 11/2026): đề nghị chi tạm ứng 5tr → gửi → duyệt → phiếu chi; tạm ứng thêm 2 người → giấy thanh toán tạm ứng ba cách xử lý chênh lệch (chi không hết thu hồi PT, chi quá chi bù PC, chi không hết trừ lương) có hoá đơn GTGT → thu khách, trả NCC qua ngân hàng, uỷ nhiệm chi cuối tháng chưa qua ngân hàng → nhập sao kê Excel, tự khớp, lập giấy báo nợ phí / báo có lãi từ sao kê, đối chiếu → kiểm kê quỹ thiếu 100.000 → số dư tiền, nhật ký chi tiền, tờ khai GTGT.
+
+Đạt: phiếu chi từ đề nghị Nợ 141 / Có 1111, đề nghị chuyển đã lập phiếu, không lập lần hai, chưa duyệt không lập được; danh sách tạm ứng theo người, hạn hoàn ứng mặc định 30 ngày, đặt hạn → quá hạn đúng số ngày; thanh toán tạm ứng: Nợ 6427 / 1331 Có 141, thu hồi Nợ 1111 / Có 141, chi bù Nợ 141 / Có 1111, trừ lương Nợ 3341 / Có 141, 141 từng người về 0; dòng 1331 mang số hoá đơn, MST, giá chưa thuế → 01/GTGT [23] / [25] khớp; sao kê tự khớp 4 / 6 dòng, gợi ý 6427 cho phí, 515 cho lãi, lập chứng từ khớp luôn, đối chiếu sổ 458.039.000 + uỷ nhiệm chi chưa qua ngân hàng 3tr = sao kê 461.039.000, chênh 0; kiểm kê quỹ sổ 43,2tr / thực tế 43,1tr → Nợ 1381 / Có 1111 100.000, không lập lần hai; số dư tiền theo TK, nhật ký chi tiền = sổ cái; bảng cân đối cân.
+
+Không có phát hiện. Ô "Cần chi trước ngày" của đề nghị chi là hạn chi tiền, không phải hạn hoàn ứng (hạn hoàn ứng đặt / gia hạn ở Tạm ứng) — bài thử ban đầu hiểu nhầm, đã sửa kỳ vọng.
 
 ## Kết luận đợt chạy 18/12/2026
 

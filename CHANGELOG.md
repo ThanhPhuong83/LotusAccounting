@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 18/12/2026 — Chạy thử quy trình tiền
+- Đã chạy thử trọn quy trình tiền: đề nghị chi tạm ứng, duyệt, chi; thanh toán tạm ứng (thu hồi, chi bù, trừ lương); thu chi ngân hàng, nhập sao kê, đối chiếu; kiểm kê quỹ — số liệu khớp sổ cái, sổ quỹ, tờ khai GTGT.
+
 ## 18/12/2026 — Trừ tạm ứng qua lương theo từng nhân viên
 - Bảng lương chi tiết theo nhân viên: khoản khấu trừ khác vào tài khoản theo dõi đối tượng (như 141 tạm ứng) được ghi theo từng nhân viên — đối tượng có mã trùng mã nhân viên — nên bộ phận có nhiều người tạm ứng được trừ đúng người. Không cần chọn một đối tượng chung cho bộ phận nữa (vẫn chọn được).
 - Đã chạy thử trọn quy trình tiền lương (bảng lương → hạch toán → trả lương, nộp bảo hiểm, thuế TNCN → tờ khai, chứng từ khấu trừ): số liệu khớp.
