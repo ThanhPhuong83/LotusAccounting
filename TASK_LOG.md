@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 18/12/2026 — Đọc thước đo điện tử ở trạm (không đổi CSDL)
+- MES còn lại, việc 4b (theo ngành nghề). Thước cặp, panme, đồng hồ so điện tử nối máy tính theo hai kiểu phổ biến: bộ chuyển kiểu bàn phím USB (gõ số + Enter vào ô đang chọn) và cổng nối tiếp RS-232 / cổng COM ảo qua USB (gửi một dòng mỗi lần bấm nút trên thước, đầu dòng có thể có mã kênh như `01A+00012.345`).
+- Thiết kế (chỉ web): `web/src/xuong/gauge.ts` — Web Serial (Chrome, Edge trên máy tính, trang https / localhost), một kết nối cho cả trạm, chống nối hai lần cùng lúc, nối lại cổng đã cho phép khi mở hộp đo, đọc theo dòng (CR / LF), lấy số cuối dòng (`parseReading`), lỗi khung / chẵn lẻ đọc tiếp, rút thước thì báo. Thông số cổng (tốc độ, bit dữ liệu, chẵn lẻ, bit dừng) nhớ trên máy (`xg.gauge`), không gửi về máy chủ.
+- Hộp đo ở trạm: dải thước (Nối thước / Ngắt thước / Cài cổng; không hỗ trợ Web Serial thì chỉ hướng dẫn thước kiểu bàn phím), số thước vào ô đang chọn nếu trống, không thì ô trống kế tiếp, rồi sang ô trống sau; đã đủ số hoặc dòng không có số thì báo, không ghi đè; Enter trong ô đo sang ô kế (thước kiểu bàn phím); máy không cảm ứng thì con trỏ đặt sẵn ô đo đầu. Hướng dẫn costing/shopfloor.
+- Kiểm thử: `tsc -b`, guides-check 380 / 380; UI erp-367 13/13 trên dữ liệu t338 (cổng nối tiếp giả lập: mở cổng 2400 7E1, "01A+00500.012" → 500,012, "+500.1 mm" → 500,1, không ghi đè, dòng lỗi, đủ số, đo lại ô đỏ, ngắt đóng cổng, Enter sang ô kế, tự nối lại, ghi phiếu đạt; ảnh đã xem); t338 OK.
+
 ## 18/12/2026 — Đo tại trạm theo số sản phẩm và sau thay dao (300)
 - MES còn lại, việc 4a (theo ngành nghề). Gia công cơ khí đo theo số chi tiết (mỗi N cái, tính từ bộ đếm máy) và đo lại sau khi thay dao — dao, mũi khoan, lưỡi cắt không quản lý như khuôn (285 chỉ bắt đo lại khi lắp khuôn).
 - CSDL 300: `routing_operations.sample_every_qty`, `sample_tool_change` (ràng buộc cấu hình đo dựng lại); bảng `shopfloor_tool_changes` (trạm, lượt, giờ, dao, lý do mòn / gãy, mẻ / định kỳ / khác, người thay, ghi chú; `client_id` duy nhất cho gửi bù); `qc_station_samples` thêm lúc đo `count`, `tool`, cột `counter_qty`, `tool_change_id`.

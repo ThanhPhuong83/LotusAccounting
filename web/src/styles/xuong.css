@@ -80,3 +80,7 @@
 .xg-line.xg-line-self { background: #f3f4f6; color: #6b7280; }
 .xg-line-head { font-size: 14px; color: #4b5563; padding: 0 12px; display: grid; grid-template-columns: 40px 70px 1.2fr 1.6fr 90px 70px 70px 1fr; gap: 8px; }
 .xg-ok { color: #15803d; font-weight: 700; }
+/* Thước điện tử trong hộp đo */
+.xg-gauge { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px; }
+.xg-gauge .xg-err { flex-basis: 100%; }
+.xg-sel { width: auto; min-height: 44px; font-size: 18px; padding: 4px 8px; }

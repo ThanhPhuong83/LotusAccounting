@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 18/12/2026 — Thước đo điện tử ở trạm
+- Hộp **Đo kiểm** ở màn hình tại trạm nhận số từ thước đo điện tử: thước kiểu bàn phím USB thì chọn ô rồi bấm nút gửi trên thước (Enter tự sang ô kế); thước nối cổng COM thì bấm **Cài cổng** (tốc độ, bit dữ liệu, chẵn lẻ, bit dừng), **Nối thước** — mỗi lần bấm nút trên thước, số vào ô trống kế tiếp. Lần sau trạm tự nối lại.
+- Nối cổng COM cần Chrome hoặc Edge trên máy tính, trang trạm mở qua https.
+
 ## 18/12/2026 — Đo tại trạm theo số sản phẩm, sau thay dao
 - Quy trình công nghệ, hộp **Đo tại trạm** có thêm **Đo mỗi … sản phẩm** (theo số máy đếm trong lượt — trạm phải gắn máy) và **Đo sau thay dao**.
 - Màn hình tại trạm có nút **Thay dao**: ghi dao đã thay, lý do (mòn, gãy / mẻ, định kỳ, khác), người thay. Công đoạn có đo sau thay dao thì trạm mở luôn hộp đo, và chưa đo đạt sau lần thay thì chưa kết thúc được. Dải đo kiểm báo đến hạn đo theo số đếm.

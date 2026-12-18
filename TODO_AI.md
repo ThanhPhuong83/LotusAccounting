@@ -49,7 +49,8 @@
 ### Theo ngành nghề — làm sau, khi có nhà máy cụ thể (người dùng 18/12: ưu tiên nghiệp vụ chung)
 - [ ] Thời gian chuẩn bị phụ thuộc thứ tự: ma trận đổi khuôn / đổi màu / đổi cỡ (nhựa, in, sơn, dệt nhuộm, thực phẩm).
 - [x] Đo tại trạm theo số sản phẩm (mỗi N cái, theo bộ đếm máy) và sau thay dao ngoài khuôn (300, 18/12).
-- [ ] Đọc thước đo điện tử qua cổng nối.
+- [x] Đọc thước đo điện tử ở trạm: kiểu bàn phím USB, cổng COM qua Web Serial (18/12, không đổi CSDL).
+- [ ] Còn có thể: thước điện tử ở màn kiểm tra chất lượng văn phòng (phiếu kiểm nhập hàng, kiểm công đoạn) — cùng `web/src/xuong/gauge.ts`; thước Bluetooth.
 - [x] MES đợt 1: màn hình tại trạm, dừng máy, andon, ca, OEE (274), theo [đề xuất](docs/DE_XUAT_MES.md) duyệt 17/12.
 - [x] MES đợt 1, việc còn lại: đã xong hoặc đã đối chiếu không làm (280) — sửa giờ: đúng cách các hệ thống làm; chia giờ đều: không hệ thống nào có; TV so ca: có chỉ tiêu ca; lệnh bảo trì từ lần dừng: người dùng bấm; quét thẻ bằng camera: có.
 - [x] MES đợt 2: sản lượng công nhân sang HRM, khuôn, chỉ số máy tự động, truy xuất tại máy (275, 276).

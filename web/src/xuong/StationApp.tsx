@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import '../styles/xuong.css';
+import { BAUDS, connectGauge, disconnectGauge, gaugeState, gaugeSupported, loadGaugeCfg, onGaugeState, onReading, saveGaugeCfg, type GaugeCfg } from './gauge';
 import { StationError, call, enqueue, flush, getToken, loadCache, queueSize, saveCache, setToken, uuid } from './stationApi';
 
 // ================================================================ Màn hình tại trạm ở xưởng (274): máy tính bảng cạnh máy, chữ to, nút to
@@ -266,6 +267,32 @@ function SampleDialog({ run, me, s, initial, now, onClose, onDone }: { run: Run;
   const [checks, setChecks] = useState<Record<number, boolean | null>>({});
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // Thước điện tử: các ô đo theo thứ tự; số thước gửi vào ô đang chọn (nếu trống) hoặc ô trống kế tiếp, rồi sang ô trống sau.
+  const cells = s.criteria.filter((c) => c.kind === 'measure').flatMap((c) => Array.from({ length: c.subgroup_size }, (_, k) => `${c.seq}-${k}`));
+  const refs = useRef<Record<string, HTMLInputElement | null>>({});
+  const valsRef = useRef(vals);
+  valsRef.current = vals;
+  const focused = useRef<string | null>(null);
+  const [gauge, setGauge] = useState(gaugeState());
+  const [gaugeMsg, setGaugeMsg] = useState('');
+  const [gaugeCfg, setGaugeCfg] = useState(false);
+  const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  useEffect(() => onGaugeState(() => setGauge(gaugeState())), []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (cells.length && gaugeSupported()) void connectGauge(false); }, []); // nối lại cổng đã cho phép trên máy này
+  useEffect(() => onReading((v, raw) => {
+    if (v == null) { setGaugeMsg(`Không đọc được số từ thước: "${raw.slice(0, 40)}"`); return; }
+    const cur = valsRef.current;
+    const f = focused.current; const fi = f ? cells.indexOf(f) : -1;
+    const target = f && fi >= 0 && cellText(cur, f).trim() === '' ? f : firstEmpty(cur, cells, fi + 1) ?? firstEmpty(cur, cells, 0);
+    if (!target) { setGaugeMsg(`Đã đủ số đo — số ${decText(v)} chưa ghi vào ô nào. Xoá ô cần đo lại rồi gửi lại.`); return; }
+    const [a, b] = target.split('-').map(Number);
+    const next = { ...cur, [a]: cur[a].map((y, j) => (j === b ? decText(v) : y)) };
+    valsRef.current = next; setVals(next); setGaugeMsg('');
+    const go = firstEmpty(next, cells, cells.indexOf(target) + 1) ?? firstEmpty(next, cells, 0);
+    if (go) refs.current[go]?.focus();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), []);
   const num = (t: string) => (t.trim() === '' ? null : Number(t.replace(',', '.')));
   const out = (c: Sampling['criteria'][number], v: number | null) => v != null && ((c.min_value != null && v < Number(c.min_value)) || (c.max_value != null && v > Number(c.max_value)));
   const ready = worker != null && s.criteria.every((c) => (c.kind === 'measure' ? (vals[c.seq] ?? []).every((t) => num(t) != null && !Number.isNaN(num(t))) : checks[c.seq] != null));
@@ -289,6 +316,19 @@ function SampleDialog({ run, me, s, initial, now, onClose, onDone }: { run: Run;
     <Modal title={`Đo kiểm · ${run.item_code} · CĐ ${run.seq}`} onClose={onClose}>
       <div className="xg-grid" data-testid="xg-sample-kind">{kinds.map((k) => <button key={k} className={'xg-btn' + (kind === k ? ' xg-primary' : '')} onClick={() => setKind(k)}>{SKIND[k]}</button>)}</div>
       {me.workers.length > 1 && <><div className="xg-muted">Người đo</div><div className="xg-grid">{me.workers.map((w) => <button key={w.id} className={'xg-btn' + (worker === w.id ? ' xg-primary' : '')} onClick={() => setWorker(w.id)}>{w.name}</button>)}</div></>}
+      {cells.length > 0 && <div className="xg-gauge" data-testid="xg-gauge">
+        {gaugeSupported() ? <>
+          <span className={gauge.state === 'on' ? 'xg-tag' : gauge.state === 'error' ? 'xg-tag xg-warn' : 'xg-muted'} data-testid="xg-gauge-state">{gauge.state === 'on'
+            ? 'Thước đã nối: bấm nút gửi trên thước — số vào ô đang chọn rồi sang ô kế.'
+            : gauge.state === 'error' ? gauge.error : 'Thước kiểu bàn phím: chọn ô, bấm nút gửi trên thước. Thước cổng COM: bấm Nối thước.'}</span>
+          {gauge.state === 'on'
+            ? <button className="xg-btn xg-sm" onClick={() => void disconnectGauge()} data-testid="xg-gauge-off">Ngắt thước</button>
+            : <button className="xg-btn xg-sm" onClick={() => void connectGauge(true)} data-testid="xg-gauge-on">Nối thước</button>}
+          <button className="xg-btn xg-sm" onClick={() => setGaugeCfg(!gaugeCfg)} data-testid="xg-gauge-cfg">Cài cổng</button>
+        </> : <span className="xg-muted">Thước kiểu bàn phím (USB): chọn ô rồi bấm nút gửi trên thước — số vào ô, tự sang ô kế.</span>}
+        {gaugeCfg && <GaugeSettings on={gauge.state === 'on'} />}
+        {gaugeMsg && <div className="xg-err" data-testid="xg-gauge-msg">{gaugeMsg}</div>}
+      </div>}
       {s.criteria.map((c) => (
         <div key={c.seq} className="xg-crit" data-testid={`xg-crit-${c.seq}`}>
           <div><b>{c.name}</b> <span className="xg-muted">{c.kind === 'measure'
@@ -296,6 +336,8 @@ function SampleDialog({ run, me, s, initial, now, onClose, onDone }: { run: Run;
             : 'đạt / không đạt'}{c.method ? ` · ${c.method}` : ''}</span></div>
           {c.kind === 'measure'
             ? <div className="xg-row xg-wrap">{vals[c.seq].map((t, k) => <input key={k} className={'xg-input xg-num' + (out(c, num(t)) ? ' xg-out' : '')} inputMode="decimal" value={t} placeholder={c.subgroup_size > 1 ? `SP ${k + 1}` : 'Giá trị đo'}
+                ref={(el) => { refs.current[`${c.seq}-${k}`] = el; }} autoFocus={!coarse && `${c.seq}-${k}` === cells[0]} onFocus={() => { focused.current = `${c.seq}-${k}`; }}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const nx = cells[cells.indexOf(`${c.seq}-${k}`) + 1]; if (nx) refs.current[nx]?.focus(); else e.currentTarget.blur(); } }}
                 onChange={(e) => setVals({ ...vals, [c.seq]: vals[c.seq].map((y, j) => (j === k ? e.target.value : y)) })} data-testid={`xg-val-${c.seq}-${k}`} />)}</div>
             : <div className="xg-row"><button className={'xg-btn xg-big' + (checks[c.seq] === true ? ' xg-go' : '')} onClick={() => setChecks({ ...checks, [c.seq]: true })} data-testid={`xg-ok-${c.seq}`}>Đạt</button>
                 <button className={'xg-btn xg-big' + (checks[c.seq] === false ? ' xg-stop' : '')} onClick={() => setChecks({ ...checks, [c.seq]: false })} data-testid={`xg-ng-${c.seq}`}>Không đạt</button></div>}
@@ -304,6 +346,27 @@ function SampleDialog({ run, me, s, initial, now, onClose, onDone }: { run: Run;
       {err && <div className="xg-err" data-testid="xg-sample-err">{err}</div>}
       <button className="xg-btn xg-primary xg-big" disabled={!ready || busy} onClick={() => void save()} data-testid="xg-sample-ok">Ghi phiếu đo</button>
     </Modal>
+  );
+}
+
+const cellText = (v: Record<number, string[]>, key: string) => { const [a, b] = key.split('-').map(Number); return v[a]?.[b] ?? ''; };
+const firstEmpty = (v: Record<number, string[]>, cells: string[], from: number) => cells.slice(Math.max(0, from)).find((k) => cellText(v, k).trim() === '') ?? null;
+const decText = (v: number) => String(v).replace('.', ',');
+
+/** Thông số cổng nối thước (theo tài liệu thước / bộ chuyển), nhớ trên máy; đang nối thì nối lại theo thông số mới. */
+function GaugeSettings({ on }: { on: boolean }) {
+  const [c, setC] = useState<GaugeCfg>(loadGaugeCfg());
+  const set = async (x: GaugeCfg) => { setC(x); saveGaugeCfg(x); if (on) { await disconnectGauge(); await connectGauge(false); } };
+  const sel = (label: string, value: string | number, opts: [string | number, string][], f: (v: string) => GaugeCfg, id: string) => (
+    <label className="xg-muted">{label} <select className="xg-input xg-sel" value={value} onChange={(e) => void set(f(e.target.value))} data-testid={id}>
+      {opts.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>);
+  return (
+    <div className="xg-row xg-wrap" data-testid="xg-gauge-settings">
+      {sel('Tốc độ', c.baud, BAUDS.map((b) => [b, String(b)]), (v) => ({ ...c, baud: Number(v) }), 'xg-gauge-baud')}
+      {sel('Bit dữ liệu', c.dataBits, [[8, '8'], [7, '7']], (v) => ({ ...c, dataBits: Number(v) as 7 | 8 }), 'xg-gauge-bits')}
+      {sel('Chẵn lẻ', c.parity, [['none', 'Không'], ['even', 'Chẵn'], ['odd', 'Lẻ']], (v) => ({ ...c, parity: v as GaugeCfg['parity'] }), 'xg-gauge-parity')}
+      {sel('Bit dừng', c.stopBits, [[1, '1'], [2, '2']], (v) => ({ ...c, stopBits: Number(v) as 1 | 2 }), 'xg-gauge-stop')}
+    </div>
   );
 }
 
