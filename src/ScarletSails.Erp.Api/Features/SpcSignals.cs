@@ -10,7 +10,7 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record SpcSignalInput(string? CauseGroup, string? Cause, string? Action, int? NcrId, bool Close);
 
 /// <summary>
-/// Điểm bất thường trên biểu đồ kiểm soát (284). Lúc ghi kết quả phiếu kiểm, mỗi chỉ tiêu định lượng (và tỷ lệ không phù hợp của lô kiểm theo AQL)
+/// Điểm bất thường trên biểu đồ kiểm soát (284). Lúc ghi kết quả phiếu kiểm, mỗi chỉ tiêu định lượng (và tỷ lệ không phù hợp của lô kiểm theo AQL, số khuyết tật c / u — 294)
 /// thuộc một bộ giới hạn đã chốt được xét theo phép kiểm của bộ đó; vi phạm thì lập / cập nhật điểm bất thường, hết vi phạm thì xoá.
 /// Chưa chốt giới hạn thì không xét (giới hạn thử còn đổi theo dữ liệu).
 /// </summary>
@@ -46,39 +46,43 @@ public static class SpcSignals
             await conn.ExecuteAsync($"delete from qc_spc_signals where {key} = @docId", new { docId }, tx);
             return found;
         }
-        var criteria = (await conn.QueryAsync<string>($"select name from {results} where {key} = @docId and kind = 'measure'", new { docId }, tx)).ToList();
-        if (doc != "sample") criteria.Add("");
+        // Chỉ tiêu định lượng của phiếu, và các biểu đồ thuộc tính của lô: p (đơn vị không phù hợp), c / u (số khuyết tật, 294).
+        var criteria = (await conn.QueryAsync<string>($"select name from {results} where {key} = @docId and kind = 'measure'", new { docId }, tx))
+            .Select(n => (Crit: n, Chart: (string?)null)).ToList();
+        if (doc != "sample") criteria.AddRange(new[] { "p", "c", "u" }.Select(x => (Crit: "", Chart: (string?)x)));
         var pointKey = doc switch { "inspection" => "I", "check" => "C", _ => "S" } + docId;
-        foreach (var crit in criteria)
+        foreach (var (crit, chart) in criteria)
         {
-            var scope = await SpcEndpoints.ScopeItemAsync(conn, tx, planId, crit, d.ItemId);
-            if (crit == "" && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from qc_spc_limits where plan_id = @planId and criterion = '')", new { planId }, tx))
+            var attr = chart ?? "";
+            if (chart is not null && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from qc_spc_limits where plan_id = @planId and criterion = '' and chart = @chart)", new { planId, chart }, tx))
             {
-                await conn.ExecuteAsync($"delete from qc_spc_signals where {key} = @docId and criterion = ''", new { docId }, tx);
+                await conn.ExecuteAsync($"delete from qc_spc_signals where {key} = @docId and criterion = '' and chart = @chart", new { docId, chart }, tx);
                 continue;
             }
-            var (points, _) = await SpcEndpoints.ChartAsync(conn, tx, companyId, planId, crit, scope, d.Date);
+            var scope = await SpcEndpoints.ScopeItemAsync(conn, tx, planId, crit, d.ItemId, chart);
+            var (points, _) = await SpcEndpoints.ChartAsync(conn, tx, companyId, planId, crit, scope, d.Date, chart);
             var pt = points.FirstOrDefault(x => (string)x["key"]! == pointKey);
             var tests = pt?["tests"] as List<int> ?? [];
             var dispOut = pt?["disp_out"] is true;
             if (pt is null || pt["limit_id"] is null || (tests.Count == 0 && !dispOut))
             {
-                await conn.ExecuteAsync($"delete from qc_spc_signals where {key} = @docId and criterion = @crit", new { docId, crit }, tx);
+                await conn.ExecuteAsync($"delete from qc_spc_signals where {key} = @docId and criterion = @crit and coalesce(chart, '') = @attr", new { docId, crit, attr }, tx);
                 continue;
             }
-            var args = new { companyId, planId, crit, itemId = d.ItemId, docId, date = d.Date, value = (double)pt["x"]!, tests = tests.Select(t => (short)t).ToArray(), dispOut, limitId = (int)pt["limit_id"]! };
+            var args = new { companyId, planId, crit, chart, attr, itemId = d.ItemId, docId, date = d.Date, value = (double)pt["x"]!, tests = tests.Select(t => (short)t).ToArray(), dispOut, limitId = (int)pt["limit_id"]! };
             var id = await conn.ExecuteScalarAsync<int?>($"""
                 update qc_spc_signals set subgroup_date = @date::date, value = @value, tests = @tests, disp_out = @dispOut, limit_id = @limitId, item_id = @itemId
-                where {key} = @docId and criterion = @crit returning id
+                where {key} = @docId and criterion = @crit and coalesce(chart, '') = @attr returning id
                 """, args, tx)
                 ?? await conn.ExecuteScalarAsync<int>($"""
-                insert into qc_spc_signals(company_id, plan_id, criterion, item_id, {key}, subgroup_date, value, tests, disp_out, limit_id)
-                values (@companyId, @planId, @crit, @itemId, @docId, @date::date, @value, @tests, @dispOut, @limitId) returning id
+                insert into qc_spc_signals(company_id, plan_id, criterion, chart, item_id, {key}, subgroup_date, value, tests, disp_out, limit_id)
+                values (@companyId, @planId, @crit, @chart, @itemId, @docId, @date::date, @value, @tests, @dispOut, @limitId) returning id
                 """, args, tx);
+            var what = chart switch { "p" => "Tỷ lệ không phù hợp của lô", "c" => "Số khuyết tật của lô", "u" => "Số khuyết tật trên một đơn vị", _ => crit };
             found.Add(new
             {
-                id, criterion = crit, tests, disp_out = dispOut,
-                message = $"{(crit == "" ? "Tỷ lệ không phù hợp của lô" : crit)}: " + string.Join("; ", tests.Select(Spc.TestName).Concat(dispOut ? ["độ phân tán ngoài giới hạn kiểm soát"] : [])),
+                id, criterion = crit, chart, tests, disp_out = dispOut,
+                message = $"{what}: " + string.Join("; ", tests.Select(Spc.TestName).Concat(dispOut ? ["độ phân tán ngoài giới hạn kiểm soát"] : [])),
             });
         }
         return found;
@@ -93,7 +97,7 @@ public static class SpcSignals
                 select s.id, s.plan_id, p.code as plan_code, p.name as plan_name, s.criterion, s.item_id, i.code as item_code, i.name as item_name,
                        case when s.inspection_id is not null then 'inspection' when s.check_id is not null then 'check' else 'sample' end as doc, coalesce(s.inspection_id, s.check_id, s.sample_id) as doc_id,
                        coalesce(q.insp_no, c.check_no, sm.sample_no) as doc_no, s.subgroup_date, s.value, s.tests, s.disp_out, s.status, s.cause_group, s.cause, s.action,
-                       s.ncr_id, n.ncr_no, s.detected_at, s.closed_at, cu.full_name as closed_by_name, l.chart
+                       s.ncr_id, n.ncr_no, s.detected_at, s.closed_at, cu.full_name as closed_by_name, coalesce(s.chart, l.chart) as chart
                 from qc_spc_signals s join qc_plans p on p.id = s.plan_id join items i on i.id = s.item_id
                      left join qc_inspections q on q.id = s.inspection_id left join qc_checks c on c.id = s.check_id left join qc_station_samples sm on sm.id = s.sample_id left join ncrs n on n.id = s.ncr_id
                      left join users cu on cu.id = s.closed_by left join qc_spc_limits l on l.id = s.limit_id

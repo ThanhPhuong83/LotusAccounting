@@ -9,6 +9,7 @@ public sealed record SpcCapability(double Mean, double SigmaWithin, double Sigma
 /// <summary>
 /// Biểu đồ kiểm soát Shewhart, trường hợp không có giá trị chuẩn cho trước: giới hạn tính từ dữ liệu, ±3σ (TCVN 9945-2:2013 / ISO 7870-2).
 /// Cỡ nhóm con n = 1: giá trị đơn lẻ – độ rộng di động (I-MR); 2–10: X̄-R; 11–25: X̄-s. Tỷ lệ đơn vị không phù hợp: biểu đồ p, giới hạn theo cỡ mẫu từng lô.
+/// Số khuyết tật (294): biểu đồ c (số khuyết tật của mẫu, cỡ mẫu không đổi), u (số khuyết tật trên một đơn vị kiểm, giới hạn theo số đơn vị kiểm từng lô).
 /// </summary>
 public static class Spc
 {
@@ -44,8 +45,13 @@ public static class Spc
         "xbar_r" => "Trung bình – độ rộng (X̄-R)",
         "xbar_s" => "Trung bình – độ lệch chuẩn (X̄-s)",
         "p" => "Tỷ lệ đơn vị không phù hợp (p)",
+        "c" => "Số khuyết tật (c)",
+        "u" => "Số khuyết tật trên một đơn vị (u)",
         _ => chart,
     };
+
+    /// <summary>Biểu đồ thuộc tính: p, c, u — chỉ lưu đường tâm, giới hạn tính theo cỡ mẫu của từng lô.</summary>
+    public static bool IsAttribute(string chart) => chart is "p" or "c" or "u";
 
     public static double D2Of(int n) => n is >= 2 and <= 10 ? D2[n] : throw new ArgumentOutOfRangeException(nameof(n));
 
@@ -115,6 +121,28 @@ public static class Spc
     {
         var sigma = Math.Sqrt(pbar * (1 - pbar) / n);
         return (Math.Min(1, pbar + 3 * sigma), Math.Max(0, pbar - 3 * sigma), sigma);
+    }
+
+    /// <summary>c̄ = tổng số khuyết tật / số nhóm con; ū = tổng số khuyết tật / tổng số đơn vị kiểm.</summary>
+    public static double? CBar(IReadOnlyList<(int Count, double Units)> lots) => lots.Count > 0 ? lots.Average(l => (double)l.Count) : null;
+    public static double? UBar(IReadOnlyList<(int Count, double Units)> lots)
+    {
+        var n = lots.Sum(l => l.Units);
+        return n > 0 ? lots.Sum(l => l.Count) / n : null;
+    }
+
+    /// <summary>Biểu đồ c: c̄ ± 3√c̄, LCL âm thì lấy 0 (không có giới hạn dưới); σ = √c̄.</summary>
+    public static (double Ucl, double Lcl, double Sigma) CLimits(double cbar)
+    {
+        var sigma = Math.Sqrt(cbar);
+        return (cbar + 3 * sigma, Math.Max(0, cbar - 3 * sigma), sigma);
+    }
+
+    /// <summary>Biểu đồ u cho lô có n đơn vị kiểm: ū ± 3√(ū/n), LCL âm thì lấy 0; σ = √(ū/n).</summary>
+    public static (double Ucl, double Lcl, double Sigma) ULimits(double ubar, double n)
+    {
+        var sigma = Math.Sqrt(ubar / n);
+        return (ubar + 3 * sigma, Math.Max(0, ubar - 3 * sigma), sigma);
     }
 
     /// <summary>

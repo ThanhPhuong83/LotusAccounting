@@ -33,7 +33,7 @@ public static class QcCheckEndpoints
     private const string ListSql = """
         select c.id, c.check_no, c.kind, c.check_date, c.item_id, i.code as item_code, i.name as item_name, i.unit, c.quantity, c.status, c.order_id, o.code as order_code, p.seq, p.name as operation_name, w.code as work_center_code,
                r.worker, c.voucher_id, v.voucher_type, v.voucher_no, v.status as voucher_status, c.toll_order_id, t.order_no as toll_order_no, coalesce(pv.code, pt.code) as partner_code, coalesce(pv.name, pt.name) as partner_name,
-               c.recheck_of_id, rc.check_no as recheck_of_no, pl.code as plan_code, c.sample_qty, c.aql, c.sample_letter, c.severity, c.ac, c.re, c.full_inspection, c.defectives, c.inspector, c.inspected_date, c.result_note, c.accepted_qty, c.scrap_qty, c.rework_qty, c.rejected_qty, c.reject_reason, c.decided_date,
+               c.recheck_of_id, rc.check_no as recheck_of_no, pl.code as plan_code, c.sample_qty, c.aql, c.sample_letter, c.severity, c.ac, c.re, c.full_inspection, c.defectives, c.nonconformities, c.inspected_units, coalesce(pl.count_defects, false) as count_defects, pl.defect_unit, c.inspector, c.inspected_date, c.result_note, c.accepted_qty, c.scrap_qty, c.rework_qty, c.rejected_qty, c.reject_reason, c.decided_date,
                du.full_name as decided_by_name, (current_date - c.check_date) as age_days,
                (select count(*) from qc_check_results x where x.check_id = c.id)::int as criteria_count, (select count(*) from qc_check_results x where x.check_id = c.id and x.passed is not null)::int as recorded_count,
                (select count(*) from qc_check_results x where x.check_id = c.id and not x.passed)::int as failed_count, (select string_agg(n.ncr_no, ', ') from ncrs n where n.qc_check_id = c.id) as ncr_no,
@@ -64,7 +64,7 @@ public static class QcCheckEndpoints
             var defects = await conn.QueryAsync("""
                 select d.kind, d.reason_id, r.code, r.name, d.quantity from production_report_defects d join production_operation_reports x on x.id = d.report_id join defect_reasons r on r.id = d.reason_id where x.qc_check_id = @id order by d.kind, r.code
                 """, new { id });
-            return Results.Ok(new { check = head, results, defects });
+            return Results.Ok(new { check = head, results, defects, defect_counts = await QcEndpoints.DefectCountsAsync(conn, "check_id", id) });
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPut("/{id:int}/results", async (HttpContext ctx, Db db, int id, QcResultsInput i) =>
@@ -87,6 +87,7 @@ public static class QcCheckEndpoints
             await conn.ExecuteAsync("update qc_checks set sample_qty = @SampleQty, inspector = @who, inspected_date = @InspectedDate::date, result_note = @note, defectives = @Defectives, updated_by = @u, updated_at = now() where id = @id",
                 new { id, i.SampleQty, who = Clean(i.Inspector), i.InspectedDate, note = Clean(i.ResultNote), i.Defectives, u = ctx.UserId() }, tx);
             await QcEndpoints.CheckDefectivesAsync(conn, tx, "qc_checks", id);
+            await QcEndpoints.SaveDefectCountsAsync(conn, tx, companyId, "qc_checks", id, i);
             var signals = await SpcSignals.EvaluateAsync(conn, tx, companyId, "check", id);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "qc_checks", id, $"{c.No}: ghi kết quả kiểm");
             await tx.CommitAsync();

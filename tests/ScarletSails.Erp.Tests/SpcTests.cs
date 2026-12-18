@@ -174,4 +174,32 @@ public class SpcTests
         Assert.Equal((null, null), (QcRules.Measure("Độ dày", 3, 1.0m, 2.0m, null, null) is var e ? (e.Measured, e.Passed) : default));
         Assert.Equal(1.5m, QcRules.Measure("Độ dày", 1, 1.0m, 2.0m, 1.5m, null).Measured);
     }
+
+    // ---------------------------------------------------------------- số khuyết tật c / u (294)
+
+    [Fact]
+    public void C_chart_limits_from_average_count()
+    {
+        // 5 lô: 3, 5, 4, 6, 2 khuyết tật → c̄ = 4, UCL = 4 + 3·2 = 10, LCL = 4 − 6 < 0 → 0.
+        var cbar = Spc.CBar([(3, 10), (5, 10), (4, 10), (6, 10), (2, 10)])!.Value;
+        Assert.Equal(4, cbar, 9);
+        Assert.Equal((10, 0, 2), Spc.CLimits(cbar));
+        // c̄ = 16: 16 ± 12 → 28 / 4.
+        Assert.Equal((28, 4, 4), Spc.CLimits(16));
+        Assert.Null(Spc.CBar([]));
+    }
+
+    [Fact]
+    public void U_chart_limits_depend_on_each_lot_size()
+    {
+        // ū = tổng khuyết tật / tổng đơn vị kiểm = (4 + 6 + 2) / (8 + 12 + 4) = 0,5.
+        var ubar = Spc.UBar([(4, 8), (6, 12), (2, 4)])!.Value;
+        Assert.Equal(0.5, ubar, 9);
+        var (ucl8, lcl8, s8) = Spc.ULimits(ubar, 8);                            // σ = √(0,5/8) = 0,25
+        Assert.Equal((1.25, 0, 0.25), (Math.Round(ucl8, 9), lcl8, Math.Round(s8, 9)));
+        var (ucl50, lcl50, _) = Spc.ULimits(ubar, 50);                          // σ = 0,1 → 0,8 / 0,2
+        Assert.Equal((0.8, 0.2), (Math.Round(ucl50, 9), Math.Round(lcl50, 9)));
+        Assert.Null(Spc.UBar([(3, 0)]));
+        Assert.True(Spc.IsAttribute("c") && Spc.IsAttribute("u") && Spc.IsAttribute("p") && !Spc.IsAttribute("i_mr"));
+    }
 }

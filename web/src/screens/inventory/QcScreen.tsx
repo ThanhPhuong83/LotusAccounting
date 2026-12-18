@@ -11,7 +11,7 @@ import { can } from '../../lib/session';
 import { drillTo, takeDrill } from '../../lib/drill';
 import { openVoucher } from '../cash/CashScreens';
 import { ReworkSetupFields, reworkBody, type ReworkSetup } from '../costing/QualityParts';
-import { AQLS, AqlBlock, LEVELS, QcLevels, type AqlFields } from './QcAql';
+import { AQLS, AqlBlock, DefectCountBlock, defectCountsBody, defectCountsOf, LEVELS, QcLevels, type AqlFields, type DefectCounts } from './QcAql';
 import { CompensationLines, compBody, type CompLine } from './QcCompensation';
 import '../../styles/plan.css';
 
@@ -125,11 +125,13 @@ type Detail = {
     partner_code: string | null; partner_name: string | null; plan_code: string | null; plan_name: string | null; sampling: string | null;
     sample_qty: number | null; inspector: string | null; inspected_date: string | null; result_note: string | null; accepted_qty: number | null;
     aql: number | null; sample_letter: string | null; severity: string | null; ac: number | null; re: number | null; full_inspection: boolean; defectives: number | null;
+    nonconformities: number | null; inspected_units: number | null; count_defects: boolean; defect_unit: string | null;
     rejected_qty: number | null; reject_reason: string | null; decided_date: string | null; decided_by: string | null; decided_at: string | null;
     updated_by: string | null; updated_at: string | null; unit_cost: number | null;
   };
   results: { seq: number; name: string; kind: 'check' | 'measure'; unit: string | null; min_value: number | null; max_value: number | null; method: string | null;
     measured: number | null; passed: boolean | null; note: string | null; subgroup_size: number; values: number[] | null }[];
+  defect_counts: { reason_id: number; code: string; name: string; count: number }[];
   line_serials: { id: number; serial_no: string; rejected: boolean }[];
   dispositions: { id: number; kind: string; disp_date: string; quantity: number; from_warehouse_code: string; from_bin_code: string | null; to_warehouse_code: string | null;
     to_bin_code: string | null; account: string | null; amount: number; vat_rate: number | null; voucher_id: number | null; voucher_type: string | null;
@@ -245,6 +247,7 @@ function InspectionDialog({ id, onClose, onChanged }: { id: number; onClose: () 
   const [edits, setEdits] = useState<Record<number, ResultEdit>>({});
   const [head, setHead] = useState({ sample_qty: null as number | null, inspector: '', inspected_date: null as string | null, result_note: '' });
   const [defectives, setDefectives] = useState<number | null>(null);
+  const [nc, setNc] = useState<DefectCounts>({ total: null, units: null, rows: [] });
   const [dec, setDec] = useState({ accepted: null as number | null, rejected: null as number | null, date: isoToday() as string | null, reason: '', serials: [] as number[] });
   const [disp, setDisp] = useState(false);
   const [files, setFiles] = useState(false);
@@ -260,6 +263,7 @@ function InspectionDialog({ id, onClose, onChanged }: { id: number; onClose: () 
       const i = r.inspection;
       setHead({ sample_qty: i.sample_qty == null ? null : Number(i.sample_qty), inspector: i.inspector ?? '', inspected_date: i.inspected_date?.slice(0, 10) ?? null, result_note: i.result_note ?? '' });
       setDefectives(i.defectives);
+      setNc(defectCountsOf({ ...i, defect_counts: r.defect_counts }));
       setDec({ accepted: Number(i.quantity), rejected: 0, date: isoToday(), reason: '', serials: [] });
     } catch (e) { toast(errorText(e), 'error'); }
   }
@@ -274,7 +278,7 @@ function InspectionDialog({ id, onClose, onChanged }: { id: number; onClose: () 
     setBusy(true); setErr('');
     try {
       const res = await put(`/qc/inspections/${id}/results`, {
-        sample_qty: head.sample_qty, inspector: head.inspector || null, inspected_date: head.inspected_date, result_note: head.result_note || null, defectives,
+        sample_qty: head.sample_qty, inspector: head.inspector || null, inspected_date: head.inspected_date, result_note: head.result_note || null, defectives, ...defectCountsBody(nc),
         results: d.results.map((r) => resultBody(r, edits[r.seq])),
       });
       warnSpc(res);
@@ -336,6 +340,7 @@ function InspectionDialog({ id, onClose, onChanged }: { id: number; onClose: () 
 
           <div className="panel-title">Kết quả kiểm</div>
           <AqlBlock d={{ ...(i as unknown as AqlFields), sample_qty: head.sample_qty }} defectives={defectives} onDefectives={setDefectives} disabled={!pending || !canEdit} />
+          <DefectCountBlock d={{ ...i, sample_qty: head.sample_qty }} value={nc} onChange={setNc} disabled={!pending || !canEdit} />
           <div className="form-grid" style={{ marginBottom: 8 }}>
             <label className="fld"><span>Cỡ mẫu</span><MoneyInput value={head.sample_qty} decimals={3} disabled={!pending || !canEdit} onChange={(v) => setHead({ ...head, sample_qty: v })} /></label>
             <label className="fld"><span>Người kiểm</span><input className="inp" value={head.inspector} maxLength={150} disabled={!pending || !canEdit} onChange={(e) => setHead({ ...head, inspector: e.target.value })} /></label>
@@ -583,19 +588,20 @@ function PlanEditor({ id, onClose, onSaved }: { id: number | null; onClose: () =
   const items = useCatalog('items');
   const groups = useCatalog('item-groups');
   const [f, setF] = useState({ code: '', name: '', scope: 'item' as 'item' | 'group' | 'any', item_id: null as number | null, group_id: null as number | null,
-    sampling: '', note: '', is_active: true, usage: 'receipt', aql: '', inspection_level: 'II', switching: true });
+    sampling: '', note: '', is_active: true, usage: 'receipt', aql: '', inspection_level: 'II', switching: true, count_defects: false, defect_unit: '' });
   const [crit, setCrit] = useState<CritForm[]>([emptyCrit()]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const canEdit = can('qc.edit');
   useEffect(() => {
     if (id == null) return;
-    get<{ plan: { code: string; name: string; item_id: number | null; group_id: number | null; sampling: string | null; note: string | null; is_active: boolean; usage: string; aql: number | null; inspection_level: string | null; switching: boolean };
+    get<{ plan: { code: string; name: string; item_id: number | null; group_id: number | null; sampling: string | null; note: string | null; is_active: boolean; usage: string; aql: number | null; inspection_level: string | null; switching: boolean; count_defects: boolean; defect_unit: string | null };
       criteria: { name: string; kind: 'check' | 'measure'; unit: string | null; min_value: number | null; max_value: number | null; method: string | null; subgroup_size: number }[] }>(`/qc/plans/${id}`)
       .then((r) => {
         setF({ code: r.plan.code, name: r.plan.name, scope: r.plan.item_id ? 'item' : r.plan.group_id ? 'group' : 'any', usage: r.plan.usage, item_id: r.plan.item_id, group_id: r.plan.group_id,
           sampling: r.plan.sampling ?? '', note: r.plan.note ?? '', is_active: r.plan.is_active,
-          aql: r.plan.aql == null ? '' : AQLS.find((a) => Number(a) === Number(r.plan.aql)) ?? '', inspection_level: r.plan.inspection_level ?? 'II', switching: r.plan.switching });
+          aql: r.plan.aql == null ? '' : AQLS.find((a) => Number(a) === Number(r.plan.aql)) ?? '', inspection_level: r.plan.inspection_level ?? 'II', switching: r.plan.switching,
+          count_defects: r.plan.count_defects, defect_unit: r.plan.defect_unit ?? '' });
         setCrit(r.criteria.map((c) => ({ name: c.name, kind: c.kind, unit: c.unit ?? '', min_value: c.min_value == null ? null : Number(c.min_value),
           max_value: c.max_value == null ? null : Number(c.max_value), method: c.method ?? '', subgroup_size: Number(c.subgroup_size ?? 1) })));
       }, (e) => toast(errorText(e), 'error'));
@@ -609,6 +615,7 @@ function PlanEditor({ id, onClose, onSaved }: { id: number | null; onClose: () =
     try {
       const body = { code: f.code, name: f.name, item_id: f.scope === 'item' ? f.item_id : null, group_id: f.scope === 'group' ? f.group_id : null,
         sampling: f.sampling || null, note: f.note || null, is_active: f.is_active, usage: f.usage, aql: f.aql ? Number(f.aql) : null, inspection_level: f.aql ? f.inspection_level : null, switching: f.switching,
+        count_defects: f.count_defects, defect_unit: f.count_defects ? f.defect_unit.trim() || null : null,
         criteria: crit.map((c) => ({ name: c.name, kind: c.kind, unit: c.kind === 'measure' ? c.unit || null : null,
           min_value: c.kind === 'measure' ? c.min_value : null, max_value: c.kind === 'measure' ? c.max_value : null, method: c.method || null,
           subgroup_size: c.kind === 'measure' ? c.subgroup_size : 1 })) };
@@ -649,6 +656,8 @@ function PlanEditor({ id, onClose, onSaved }: { id: number | null; onClose: () =
         {f.aql && <label className="fld"><span>Mức kiểm</span><select className="inp" value={f.inspection_level} onChange={(e) => set({ inspection_level: e.target.value })} data-testid="qc-plan-level">
           {LEVELS.map((l) => <option key={l} value={l}>{l}{l === 'II' ? ' (thường dùng)' : ''}</option>)}</select></label>}
         {f.aql && <label className="fld fld-check"><input type="checkbox" checked={f.switching} onChange={(e) => set({ switching: e.target.checked })} /> Chuyển đổi thường, ngặt, giảm theo kết quả các lô</label>}
+        <label className="fld fld-check" title="Đếm mọi khuyết tật tìm thấy trong mẫu (một đơn vị có thể có nhiều), theo loại — để vẽ biểu đồ kiểm soát c / u"><input type="checkbox" checked={f.count_defects} onChange={(e) => set({ count_defects: e.target.checked })} data-testid="qc-plan-count" /> Ghi số khuyết tật (biểu đồ c / u)</label>
+        {f.count_defects && <label className="fld"><span>Đơn vị kiểm</span><input className="inp" value={f.defect_unit} maxLength={30} placeholder="VD: tấm, m², cuộn — trống: đơn vị" onChange={(e) => set({ defect_unit: e.target.value })} data-testid="qc-plan-unit" /></label>}
         <label className="fld span2"><span>Cách lấy mẫu</span><input className="inp" value={f.sampling} maxLength={500} placeholder="VD: 5 mẫu / lô, TCVN…" onChange={(e) => set({ sampling: e.target.value })} /></label>
         <label className="fld fld-check"><input type="checkbox" checked={f.is_active} onChange={(e) => set({ is_active: e.target.checked })} /> Đang dùng</label>
         <label className="fld span3"><span>Ghi chú</span><input className="inp" value={f.note} maxLength={1000} onChange={(e) => set({ note: e.target.value })} /></label>

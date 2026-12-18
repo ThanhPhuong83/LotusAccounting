@@ -8,11 +8,15 @@ namespace ScarletSails.Erp.Api.Features;
 
 public sealed record QcCriterionInput(string? Name, string? Kind, string? Unit, decimal? MinValue, decimal? MaxValue, string? Method, int? SubgroupSize = null);
 public sealed record QcPlanInput(string? Code, string? Name, int? ItemId, int? GroupId, string? Sampling, string? Note, bool IsActive,
-    List<QcCriterionInput>? Criteria, string? Usage = null, decimal? Aql = null, string? InspectionLevel = null, bool Switching = true);
+    List<QcCriterionInput>? Criteria, string? Usage = null, decimal? Aql = null, string? InspectionLevel = null, bool Switching = true, bool CountDefects = false, string? DefectUnit = null);
 /// <param name="Values">Chỉ tiêu có cỡ nhóm con n &gt; 1: đủ n giá trị đo (hoặc để trống cả nhóm).</param>
 public sealed record QcResultInput(int Seq, decimal? Measured, bool? Passed, string? Note, List<decimal>? Values = null);
 /// <param name="Defectives">Kiểm theo lô lấy mẫu: số đơn vị không phù hợp tìm thấy trong mẫu.</param>
-public sealed record QcResultsInput(decimal? SampleQty, string? Inspector, DateTime? InspectedDate, string? ResultNote, List<QcResultInput>? Results, int? Defectives = null);
+/// <param name="Nonconformities">Tổng số khuyết tật trong mẫu (294); có <paramref name="DefectCounts"/> thì tổng = cộng các dòng.</param>
+/// <param name="InspectedUnits">Số đơn vị kiểm cho biểu đồ u; trống = cỡ mẫu.</param>
+public sealed record QcResultsInput(decimal? SampleQty, string? Inspector, DateTime? InspectedDate, string? ResultNote, List<QcResultInput>? Results, int? Defectives = null,
+    int? Nonconformities = null, decimal? InspectedUnits = null, List<QcDefectCountInput>? DefectCounts = null);
+public sealed record QcDefectCountInput(int ReasonId, int Count);
 public sealed record QcDecisionInput(decimal AcceptedQty, decimal RejectedQty, DateTime DecidedDate, string? RejectReason, List<long>? RejectedSerials);
 /// <param name="Amount">Nhận có điều kiện: số tiền giảm giá hàng mua (trước thuế, VND) — 0 = không giảm giá.</param>
 /// <param name="InvoiceSeries">Trả lại / giảm giá: ký hiệu / số / ngày hoá đơn (điều chỉnh) của nhà cung cấp nếu đã có.</param>
@@ -126,7 +130,7 @@ public static class QcEndpoints
         {
             await using var conn = await db.OpenAsync();
             var head = await conn.QuerySingleOrDefaultAsync("""
-                select id, code, name, item_id, group_id, sampling, note, is_active, usage, aql, inspection_level, switching from qc_plans where id = @id and company_id = @companyId
+                select id, code, name, item_id, group_id, sampling, note, is_active, usage, aql, inspection_level, switching, count_defects, defect_unit from qc_plans where id = @id and company_id = @companyId
                 """, new { id, companyId = ctx.CompanyId() }) ?? throw new ErpException("Không tìm thấy kế hoạch kiểm.", 404);
             var criteria = await conn.QueryAsync("""
                 select seq, name, kind, unit, min_value, max_value, method, subgroup_size from qc_plan_criteria where plan_id = @id order by seq
@@ -197,7 +201,7 @@ public static class QcEndpoints
                        q.item_id, i.code as item_code, i.name as item_name, i.unit, i.track_serial, i.cost_method, q.warehouse_id, w.code as warehouse_code,
                        w.name as warehouse_name, q.bin_id, b.code as bin_code, q.quantity, t.lot_no, t.expiry_date::timestamp as expiry_date,
                        q.partner_id, p.code as partner_code, p.name as partner_name, q.plan_id, pl.code as plan_code, pl.name as plan_name, pl.sampling,
-                       q.sample_qty, q.aql, q.sample_letter, q.severity, q.ac, q.re, q.full_inspection, q.defectives, q.inspector, q.inspected_date::timestamp as inspected_date, q.result_note, q.accepted_qty, q.rejected_qty, q.reject_reason,
+                       q.sample_qty, q.aql, q.sample_letter, q.severity, q.ac, q.re, q.full_inspection, q.defectives, q.nonconformities, q.inspected_units, coalesce(pl.count_defects, false) as count_defects, pl.defect_unit, q.inspector, q.inspected_date::timestamp as inspected_date, q.result_note, q.accepted_qty, q.rejected_qty, q.reject_reason,
                        q.decided_date::timestamp as decided_date, du.full_name as decided_by, q.decided_at, uu.full_name as updated_by, q.updated_at,
                        case when t.quantity > 0 then round(coalesce((select sum(e.value_in) from stock_entries e where e.trade_line_id = t.id), 0) / t.quantity, 2) end as unit_cost
                 from qc_inspections q join items i on i.id = q.item_id join warehouses w on w.id = q.warehouse_id join vouchers v on v.id = q.voucher_id
@@ -211,6 +215,7 @@ public static class QcEndpoints
                        (select array_agg(v.value order by v.idx) from qc_inspection_values v where v.inspection_id = r.inspection_id and v.seq = r.seq) as "values"
                 from qc_inspection_results r where r.inspection_id = @id order by r.seq
                 """, new { id });
+            var defectCounts = await DefectCountsAsync(conn, "inspection_id", id);
             var lineSerials = await conn.QueryAsync("""
                 select s.id, s.serial_no, exists(select 1 from qc_rejected_serials r where r.inspection_id = @id and r.serial_id = s.id) as rejected
                 from qc_inspections q join trade_lines t on t.voucher_id = q.voucher_id and t.line_no = q.line_no
@@ -244,7 +249,7 @@ public static class QcEndpoints
             var attachments = await conn.ExecuteScalarAsync<int>("select count(*)::int from attachments where qc_inspection_id = @id", new { id });
             return Results.Ok(new
             {
-                inspection = head, results, line_serials = lineSerials, dispositions, attachments,
+                inspection = head, results, defect_counts = defectCounts, line_serials = lineSerials, dispositions, attachments,
                 locations = locations.Select(l => new
                 {
                     warehouse_id = l.WarehouseId, warehouse_code = whCodes.GetValueOrDefault(l.WarehouseId), bin_id = l.BinId,
@@ -283,6 +288,7 @@ public static class QcEndpoints
                     updated_by = @u, updated_at = now() where id = @id
                 """, new { i.SampleQty, inspector = Clean(i.Inspector), i.InspectedDate, note = Clean(i.ResultNote), i.Defectives, u = ctx.UserId(), id }, tx);
             await CheckDefectivesAsync(conn, tx, "qc_inspections", id);
+            await SaveDefectCountsAsync(conn, tx, companyId, "qc_inspections", id, i);
             var signals = await SpcSignals.EvaluateAsync(conn, tx, companyId, "inspection", id);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "qc_inspection", id, $"{q.InspNo}: ghi kết quả kiểm");
             await tx.CommitAsync();
@@ -469,13 +475,15 @@ public static class QcEndpoints
         if (i.Aql is decimal aq && !Aql.Aqls.Contains(aq)) throw new ErpException("AQL chọn trong dãy 0,010; 0,015; 0,025; 0,040; 0,065; 0,10; 0,15; 0,25; 0,40; 0,65; 1,0; 1,5; 2,5; 4,0; 6,5; 10.");
         var level = i.Aql is null ? null : i.InspectionLevel ?? "II";
         if (level is not null && !Aql.Levels.Contains(level)) throw new ErpException("Mức kiểm: S-1, S-2, S-3, S-4, I, II hoặc III.");
-        var args = new { companyId, code, name = i.Name!.Trim(), i.ItemId, i.GroupId, sampling = Clean(i.Sampling), note = Clean(i.Note), i.IsActive, userId, id, usage, i.Aql, level, i.Switching };
+        if (Clean(i.DefectUnit) is { Length: > 30 }) throw new ErpException("Đơn vị kiểm tối đa 30 ký tự.");
+        var args = new { companyId, code, name = i.Name!.Trim(), i.ItemId, i.GroupId, sampling = Clean(i.Sampling), note = Clean(i.Note), i.IsActive, userId, id, usage, i.Aql, level, i.Switching,
+            i.CountDefects, defectUnit = i.CountDefects ? Clean(i.DefectUnit) : null };
         if (id is not null && usage != "operation" && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from routing_operations where qc_plan_id = @id)", new { id }, tx)) throw new ErpException("Kế hoạch này đang gắn vào quy trình công nghệ nên phải là loại dùng tại công đoạn.");
         if (id is int pid)
         {
             if (await conn.ExecuteAsync("""
                     update qc_plans set code = @code, name = @name, item_id = @ItemId, group_id = @GroupId, sampling = @sampling, note = @note, is_active = @IsActive, usage = @usage,
-                        aql = @Aql, inspection_level = @level, switching = @Switching,
+                        aql = @Aql, inspection_level = @level, switching = @Switching, count_defects = @CountDefects, defect_unit = @defectUnit,
                         updated_by = @userId, updated_at = now() where id = @id and company_id = @companyId
                     """, args, tx) == 0)
                 throw new ErpException("Không tìm thấy kế hoạch kiểm.", 404);
@@ -483,8 +491,8 @@ public static class QcEndpoints
         }
         else
             id = await conn.ExecuteScalarAsync<int>("""
-                insert into qc_plans(company_id, code, name, item_id, group_id, sampling, note, is_active, usage, aql, inspection_level, switching, created_by)
-                values (@companyId, @code, @name, @ItemId, @GroupId, @sampling, @note, @IsActive, @usage, @Aql, @level, @Switching, @userId) returning id
+                insert into qc_plans(company_id, code, name, item_id, group_id, sampling, note, is_active, usage, aql, inspection_level, switching, count_defects, defect_unit, created_by)
+                values (@companyId, @code, @name, @ItemId, @GroupId, @sampling, @note, @IsActive, @usage, @Aql, @level, @Switching, @CountDefects, @defectUnit, @userId) returning id
                 """, args, tx);
         for (var k = 0; k < criteria.Count; k++)
         {
@@ -718,6 +726,37 @@ public static class QcEndpoints
         await RecheckAsync(conn, tx, companyId, q, whs);
         await Audit.WriteAsync(conn, tx, companyId, userId, "undispose", "qc_inspection", q.Id,
             $"{q.InspNo}: huỷ {QcRules.KindName(d.Kind).ToLowerInvariant()} {FinancialReports.Fmt(d.Quantity)}" + (no is null ? "" : $" ({no})"));
+    }
+
+    /// <summary>Số khuyết tật theo loại của phiếu kiểm (294).</summary>
+    internal static Task<IEnumerable<dynamic>> DefectCountsAsync(System.Data.IDbConnection conn, string col, int id)
+        => conn.QueryAsync($"""
+            select d.reason_id, r.code, r.name, d.count from qc_defect_counts d join defect_reasons r on r.id = d.reason_id where d.{col} = @id order by r.code
+            """, new { id });
+
+    /// <summary>
+    /// Ghi số khuyết tật (sự không phù hợp) tìm thấy trong mẫu (294): theo loại (danh mục lý do hỏng) thì tổng = cộng các dòng, không thì tổng nhập tay;
+    /// số đơn vị kiểm trống = cỡ mẫu. Một đơn vị có thể có nhiều khuyết tật nên tổng không bị giới hạn bởi cỡ mẫu.
+    /// </summary>
+    internal static async Task SaveDefectCountsAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction tx, int companyId, string table, int id, QcResultsInput i)
+    {
+        var col = table == "qc_inspections" ? "inspection_id" : "check_id";
+        var rows = i.DefectCounts ?? [];
+        if (rows.Any(r => r.Count <= 0)) throw new ErpException("Số khuyết tật mỗi loại phải lớn hơn 0.");
+        if (rows.GroupBy(r => r.ReasonId).Any(g => g.Count() > 1)) throw new ErpException("Mỗi loại khuyết tật ghi một dòng.");
+        var ids = rows.Select(r => r.ReasonId).ToArray();
+        if (ids.Length > 0 && await conn.ExecuteScalarAsync<int>("select count(*)::int from defect_reasons where id = any(@ids) and company_id = @companyId", new { ids, companyId }, tx) != ids.Length)
+            throw new ErpException("Loại khuyết tật không thuộc danh mục lý do hỏng của đơn vị.");
+        if (i.Nonconformities < 0) throw new ErpException("Số khuyết tật không âm.");
+        var total = rows.Count > 0 ? rows.Sum(r => r.Count) : i.Nonconformities;
+        if (i.InspectedUnits is decimal iu && (iu <= 0 || decimal.Round(iu, 3) != iu)) throw new ErpException("Số đơn vị kiểm lớn hơn 0, tối đa 3 số lẻ.");
+        var sample = await conn.ExecuteScalarAsync<decimal?>($"select sample_qty from {table} where id = @id", new { id }, tx);
+        var units = total is null ? null : i.InspectedUnits ?? (sample > 0 ? sample : null);
+        if (total is not null && units is null) throw new ErpException("Ghi cỡ mẫu hoặc số đơn vị kiểm để tính số khuyết tật trên một đơn vị.");
+        await conn.ExecuteAsync($"delete from qc_defect_counts where {col} = @id", new { id }, tx);
+        if (rows.Count > 0)
+            await conn.ExecuteAsync($"insert into qc_defect_counts({col}, reason_id, count) values (@id, @ReasonId, @Count)", rows.Select(r => new { id, r.ReasonId, r.Count }).ToList(), tx);
+        await conn.ExecuteAsync($"update {table} set nonconformities = @total, inspected_units = @units where id = @id", new { id, total, units }, tx);
     }
 
     /// <summary>Số không phù hợp không vượt cỡ mẫu (phương án lấy mẫu).</summary>

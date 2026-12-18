@@ -10,7 +10,7 @@ import { can, moduleOn } from '../../lib/session';
 import { openVoucher } from '../cash/CashScreens';
 import { DefectTable, defectBody, useDefectReasons, type DefectLine } from '../costing/QualityParts';
 import { editOf, passOf, resultBody, ResultsTable, warnSpc, type QcResult, type ResultEdit } from './QcScreen';
-import { AqlBlock, type AqlFields } from './QcAql';
+import { AqlBlock, DefectCountBlock, defectCountsBody, defectCountsOf, type AqlFields, type DefectCounts } from './QcAql';
 import '../../styles/plan.css';
 
 // ================================================================ Kiểm tại công đoạn, trước khi giao hàng (272)
@@ -18,11 +18,11 @@ import '../../styles/plan.css';
 type Check = {
   id: number; check_no: string; kind: 'op' | 'delivery'; check_date: string; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; status: 'pending' | 'done'; order_id: number | null; order_code: string | null;
   seq: number | null; operation_name: string | null; work_center_code: string | null; worker: string | null; voucher_id: number | null; voucher_type: string | null; voucher_no: string | null; voucher_status: string | null; toll_order_id: number | null;
-  toll_order_no: string | null; partner_code: string | null; partner_name: string | null; recheck_of_no: string | null; plan_code: string | null; sample_qty: number | null; aql: number | null; sample_letter: string | null; severity: string | null; ac: number | null; re: number | null; full_inspection: boolean; defectives: number | null; inspector: string | null; inspected_date: string | null; result_note: string | null;
+  toll_order_no: string | null; partner_code: string | null; partner_name: string | null; recheck_of_no: string | null; plan_code: string | null; sample_qty: number | null; aql: number | null; sample_letter: string | null; severity: string | null; ac: number | null; re: number | null; full_inspection: boolean; defectives: number | null; nonconformities: number | null; inspected_units: number | null; count_defects: boolean; defect_unit: string | null; inspector: string | null; inspected_date: string | null; result_note: string | null;
   accepted_qty: number | null; scrap_qty: number | null; rework_qty: number | null; rejected_qty: number | null; reject_reason: string | null; decided_date: string | null; decided_by_name: string | null; age_days: number; criteria_count: number;
   recorded_count: number; failed_count: number; ncr_no: string | null; rechecked: boolean;
 };
-type Detail = { check: Check; results: QcResult[]; defects: { kind: 'scrap' | 'rework'; code: string; name: string; quantity: number }[] };
+type Detail = { check: Check; results: QcResult[]; defects: { kind: 'scrap' | 'rework'; code: string; name: string; quantity: number }[]; defect_counts: { reason_id: number; code: string; name: string; count: number }[] };
 const q = (v: number | null | undefined) => (Number(v) ? fmtMoney(Number(v), 3) : '');
 
 function Badge({ c }: { c: Check }) {
@@ -68,6 +68,7 @@ function CheckDialog({ id, onClose, onChanged }: { id: number; onClose: () => vo
   const [edits, setEdits] = useState<Record<number, ResultEdit>>({});
   const [head, setHead] = useState({ sample_qty: null as number | null, inspector: '', inspected_date: null as string | null, result_note: '' });
   const [defectives, setDefectives] = useState<number | null>(null);
+  const [nc, setNc] = useState<DefectCounts>({ total: null, units: null, rows: [] });
   const [dec, setDec] = useState({ scrap: null as number | null, rework: null as number | null, rejected: null as number | null, date: isoToday() as string | null, reason: '' });
   const [defects, setDefects] = useState<DefectLine[]>([]);
   const [busy, setBusy] = useState(false);
@@ -80,6 +81,7 @@ function CheckDialog({ id, onClose, onChanged }: { id: number; onClose: () => vo
       const c = r.check;
       setHead({ sample_qty: c.sample_qty == null ? null : Number(c.sample_qty), inspector: c.inspector ?? '', inspected_date: c.inspected_date?.slice(0, 10) ?? null, result_note: c.result_note ?? '' });
       setDefectives(c.defectives);
+      setNc(defectCountsOf({ ...c, defect_counts: r.defect_counts }));
       setDec({ scrap: null, rework: null, rejected: null, date: isoToday(), reason: '' }); setDefects([]);
     } catch (e) { toast(errorText(e), 'error'); }
   }
@@ -92,8 +94,8 @@ function CheckDialog({ id, onClose, onChanged }: { id: number; onClose: () => vo
   const accepted = Number(c?.quantity ?? 0) - bad;
   const failed = d ? d.results.filter((r) => passOf(r, edits[r.seq]) === false).length : 0;
   async function run(fn: () => Promise<unknown>, ok: string) { setBusy(true); setErr(''); try { await fn(); if (ok) toast(ok); await load(); onChanged(); return true; } catch (e) { setErr(errorText(e)); return false; } finally { setBusy(false); } }
-  const saveResults = () => put(`/qc/checks/${id}/results`, { sample_qty: head.sample_qty, inspector: head.inspector || null, inspected_date: head.inspected_date, result_note: head.result_note || null, defectives,
-    results: d!.results.map((r) => resultBody(r, edits[r.seq])) }).then(warnSpc);
+  const saveResults = () => Promise.resolve().then(() => put(`/qc/checks/${id}/results`, { sample_qty: head.sample_qty, inspector: head.inspector || null, inspected_date: head.inspected_date, result_note: head.result_note || null, defectives, ...defectCountsBody(nc),
+    results: d!.results.map((r) => resultBody(r, edits[r.seq])) })).then(warnSpc);
   const decide = () => run(async () => {
     if (can('qc.edit')) await saveResults();
     await post(`/qc/checks/${id}/decide`, { accepted, scrap: dec.scrap ?? 0, rework: dec.rework ?? 0, rejected: dec.rejected ?? 0, decided_date: dec.date, reason: dec.reason || null, defects: defectBody(defects) });
@@ -121,6 +123,7 @@ function CheckDialog({ id, onClose, onChanged }: { id: number; onClose: () => vo
           {c.recheck_of_no && <div className="fld"><span>Kiểm lại của</span><div>{c.recheck_of_no}</div></div>}
         </div>
         <AqlBlock d={{ ...(c as unknown as AqlFields), sample_qty: head.sample_qty }} defectives={defectives} onDefectives={setDefectives} disabled={ro} />
+        <DefectCountBlock d={{ ...c, sample_qty: head.sample_qty }} value={nc} onChange={setNc} disabled={ro} />
         <div className="form-grid" style={{ margin: '10px 0 8px' }}>
           <label className="fld"><span>Cỡ mẫu</span><MoneyInput value={head.sample_qty} decimals={3} disabled={ro} onChange={(v) => setHead({ ...head, sample_qty: v })} /></label>
           <label className="fld"><span>Người kiểm</span><input className="inp" value={head.inspector} maxLength={150} disabled={ro} onChange={(e) => setHead({ ...head, inspector: e.target.value })} /></label>

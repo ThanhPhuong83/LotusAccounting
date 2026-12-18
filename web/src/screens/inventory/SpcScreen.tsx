@@ -11,17 +11,21 @@ import { StationSampleDialog } from './StationSamples';
 
 // ================================================================ Biểu đồ kiểm soát (283)
 // Nhóm con = một lần kiểm theo kế hoạch + chỉ tiêu. n = 1: I-MR; 2–10: X̄-R; 11–25: X̄-s. Tỷ lệ đơn vị không phù hợp của lô kiểm theo AQL: biểu đồ p.
+// Số khuyết tật trong mẫu (294): biểu đồ c (cỡ mẫu không đổi), u (số khuyết tật trên một đơn vị kiểm).
 
 type Plan = { id: number; code: string; name: string; item_id: number | null; usage: string; is_active: boolean };
 type Options = {
   criteria: { name: string; unit: string | null; min_value: number | null; max_value: number | null; subgroup_size: number; chart: string; chart_name: string }[];
   items: { id: number; code: string; name: string }[];
   p_available: boolean;
+  c_available?: boolean;
+  defect_unit?: string | null;
   tests: { test: number; name: string }[];
 };
 type Point = {
   key: string; doc: 'inspection' | 'check' | 'sample'; doc_id: number; no: string; date: string; item_code: string; partner_code: string | null; source: string; order_code: string | null;
   work_center_code: string | null; values: number[]; x: number; disp: number | null; sample: number | null; defectives: number | null;
+  nonconformities?: number | null; units?: number | null; defect_detail?: string | null;
   cl: number | null; ucl: number | null; lcl: number | null; dcl: number | null; ducl: number | null; dlcl: number | null;
   limit_id: number | null; excluded_in: number | null; tests: number[]; disp_out: boolean;
   signal?: { id: number; status: 'open' | 'closed'; cause_group: string | null; cause_group_name: string | null; cause: string | null; action: string | null; ncr_no: string | null };
@@ -37,8 +41,8 @@ type LimitSet = {
   sigma: number | null; data_from: string; data_to: string; subgroups: number; excluded: { key: string; no: string }[]; tests: number[]; note: string; created_by_name: string | null; created_at: string;
 };
 type Result = {
-  chart: 'i_mr' | 'xbar_r' | 'xbar_s' | 'p'; chart_name: string; subgroup_size: number | null; criterion: string; unit: string | null; min_value: number | null; max_value: number | null;
-  tests: number[]; skipped: number;
+  chart: 'i_mr' | 'xbar_r' | 'xbar_s' | 'p' | 'c' | 'u'; chart_name: string; subgroup_size: number | null; criterion: string; unit: string | null; min_value: number | null; max_value: number | null;
+  tests: number[]; skipped: number; varying_units?: boolean;
   trial: { center: number; ucl: number | null; lcl: number | null; disp_center: number | null; disp_ucl: number | null; disp_lcl: number | null; sigma: number | null; subgroups: number } | null;
   limits: LimitSet[]; points: Point[];
   capability: { mean: number; sigma_within: number; sigma_overall: number; cp: number | null; cpk: number | null; pp: number | null; ppk: number | null; values: number; out_of_spec: number } | null;
@@ -46,9 +50,15 @@ type Result = {
 };
 
 const SOURCES: Record<string, string> = { MH: 'Hoá đơn mua', NK: 'Nhập kho từ NCC', SX: 'Thành phẩm sản xuất', TL: 'Hàng bán trả lại', op: 'Kiểm công đoạn', delivery: 'Kiểm trước khi giao', station: 'Đo tại trạm' };
-const LOC: Record<Result['chart'], string> = { i_mr: 'Giá trị đơn lẻ (I)', xbar_r: 'Trung bình nhóm con (X̄)', xbar_s: 'Trung bình nhóm con (X̄)', p: 'Tỷ lệ không phù hợp (p)' };
+const LOC: Record<Result['chart'], string> = { i_mr: 'Giá trị đơn lẻ (I)', xbar_r: 'Trung bình nhóm con (X̄)', xbar_s: 'Trung bình nhóm con (X̄)', p: 'Tỷ lệ không phù hợp (p)',
+  c: 'Số khuyết tật của mẫu (c)', u: 'Số khuyết tật trên một đơn vị (u)' };
 const DISP: Record<string, string> = { i_mr: 'Độ rộng di động (MR)', xbar_r: 'Độ rộng nhóm con (R)', xbar_s: 'Độ lệch chuẩn nhóm con (s)' };
-const P_KEY = '__p__';
+// Biểu đồ thuộc tính (chỉ tiêu trống): khoá trong ô chọn chỉ tiêu.
+const ATTR_KEY = { p: '__p__', c: '__c__', u: '__u__' } as const;
+const P_KEY = ATTR_KEY.p;
+const ATTR_LABEL: Record<string, string> = { p: 'Tỷ lệ không phù hợp (p)', c: 'Số khuyết tật (c)', u: 'Số khuyết tật / đơn vị (u)' };
+const chartOfKey = (k: string | null) => (k === ATTR_KEY.p ? 'p' : k === ATTR_KEY.c ? 'c' : k === ATTR_KEY.u ? 'u' : null);
+const isAttr = (chart: string | null | undefined) => chart === 'p' || chart === 'c' || chart === 'u';
 
 const num = (v: number | null | undefined, d = 4) => (v == null ? '' : Number(v).toLocaleString('vi-VN', { maximumFractionDigits: d }));
 const pct = (v: number | null | undefined) => (v == null ? '' : (Number(v) * 100).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + '%');
@@ -83,13 +93,14 @@ export function SpcScreen() {
     if (planId == null) return;
     get<Options>('/qc/spc/options', { planId }).then((o) => {
       setOpt(o);
-      setCrit((cur) => cur ?? o.criteria[0]?.name ?? (o.p_available ? P_KEY : null));
+      setCrit((cur) => cur ?? o.criteria[0]?.name ?? (o.p_available ? P_KEY : o.c_available ? ATTR_KEY.u : null));
     }, (e) => toast(errorText(e), 'error'));
   }, [planId]);
   const plan = plans.find((p) => p.id === planId);
   function load() {
     if (planId == null || crit == null) return;
-    get<Result>('/qc/spc', { planId, criterion: crit === P_KEY ? '' : crit, itemId: itemId ?? undefined, from: from ?? undefined, to: to ?? undefined, source: source || undefined,
+    const attrChart = chartOfKey(crit);
+    get<Result>('/qc/spc', { planId, criterion: attrChart ? '' : crit, chart: attrChart ?? undefined, itemId: itemId ?? undefined, from: from ?? undefined, to: to ?? undefined, source: source || undefined,
       tests: tests ? tests.join(',') : undefined }).then((x) => { setR(x); if (!tests) setTests(x.tests); }, (e) => toast(errorText(e), 'error'));
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,7 +110,8 @@ export function SpcScreen() {
   const flagged = r ? r.points.filter((p) => p.tests.length > 0 || p.disp_out) : [];
   const testName = (t: number) => r?.test_names.find((x) => x.test === t)?.name ?? String(t);
   const isP = r?.chart === 'p';
-  const fmtV = (v: number | null | undefined) => (isP ? pct(v) : num(v));
+  const attr = isAttr(r?.chart);
+  const fmtV = (v: number | null | undefined) => (isP ? pct(v) : r?.chart === 'c' ? num(v, 2) : num(v));
 
   return (
     <div className="page-pad overview" data-testid="spc">
@@ -108,9 +120,11 @@ export function SpcScreen() {
         <div style={{ width: 280 }}><Combo id="spc-plan" value={planId ? String(planId) : null} options={planOpts} dropdownWidth={380} onChange={(v) => { setCrit(null); setPlanId(v ? Number(v) : null); }} placeholder="Chọn kế hoạch kiểm" /></div>
         <span className="muted small">Chỉ tiêu</span>
         <select className="inp" style={{ width: 260 }} value={crit ?? ''} data-testid="spc-crit" disabled={!opt} onChange={(e) => { setCrit(e.target.value || null); setTests(null); }}>
-          {opt && opt.criteria.length === 0 && !opt.p_available && <option value="">Kế hoạch không có chỉ tiêu định lượng</option>}
+          {opt && opt.criteria.length === 0 && !opt.p_available && !opt.c_available && <option value="">Kế hoạch không có chỉ tiêu định lượng</option>}
           {opt?.criteria.map((c) => <option key={c.name} value={c.name}>{c.name}{c.unit ? ` (${c.unit})` : ''} — n = {c.subgroup_size}</option>)}
           {opt?.p_available && <option value={P_KEY}>Tỷ lệ đơn vị không phù hợp của lô (p)</option>}
+          {opt?.c_available && <option value={ATTR_KEY.c}>Số khuyết tật của mẫu (c) — cỡ mẫu không đổi</option>}
+          {opt?.c_available && <option value={ATTR_KEY.u}>Số khuyết tật trên một {opt.defect_unit || 'đơn vị'} (u)</option>}
         </select>
         {plan && plan.item_id == null && opt && (
           <select className="inp" style={{ width: 200 }} value={itemId ?? ''} data-testid="spc-item" onChange={(e) => setItemId(e.target.value ? Number(e.target.value) : null)}>
@@ -136,11 +150,11 @@ export function SpcScreen() {
           <span className="muted small">— rê chuột lên số để xem nội dung phép kiểm; biểu đồ độ phân tán chỉ xét điểm ngoài giới hạn.</span>
         </div>
       )}
-      {!planId && <div className="chart-empty card">Chọn kế hoạch kiểm có chỉ tiêu định lượng (hoặc kiểm theo AQL) để xem biểu đồ kiểm soát.</div>}
+      {!planId && <div className="chart-empty card">Chọn kế hoạch kiểm có chỉ tiêu định lượng (hoặc kiểm theo AQL, ghi số khuyết tật) để xem biểu đồ kiểm soát.</div>}
       {r && (
         <>
           <div className="kpis" data-testid="spc-kpis">
-            <Stat label="Biểu đồ" value={r.chart_name} sub={r.subgroup_size ? `cỡ nhóm con n = ${r.subgroup_size}` : 'giới hạn theo cỡ mẫu từng lô'} />
+            <Stat label="Biểu đồ" value={r.chart_name} sub={r.subgroup_size ? `cỡ nhóm con n = ${r.subgroup_size}` : r.chart === 'c' ? 'giới hạn c̄ ± 3√c̄' : 'giới hạn theo cỡ mẫu từng lô'} />
             <Stat label="Số nhóm con" value={String(r.points.length)} sub={r.skipped ? `${r.skipped} nhóm con khác cỡ n không vẽ` : r.limits.length ? `${r.limits.length} bộ giới hạn đã chốt` : 'chưa chốt giới hạn — đang dùng giới hạn thử'} />
             <Stat label="Điểm có dấu hiệu" value={String(flagged.length)} warn={flagged.length > 0}
               sub={flagged.length ? 'xem danh sách dưới biểu đồ' : 'không có điểm nào vi phạm các phép kiểm đã chọn'} />
@@ -148,19 +162,21 @@ export function SpcScreen() {
             {r.capability && <Stat label="Pp · Ppk (σ tổng)" value={`${idx2(r.capability.pp)} · ${idx2(r.capability.ppk)}`}
               sub={`σ = ${num(r.capability.sigma_overall, 6)}; ${r.capability.out_of_spec}/${r.capability.values} giá trị ngoài yêu cầu`} />}
           </div>
+          {r.varying_units && <div className="small" style={{ margin: '4px 0 0', color: 'var(--warn)' }} data-testid="spc-varying">
+            <AlertTriangle size={12} /> Số đơn vị kiểm của các lô khác nhau — biểu đồ c chỉ đúng khi cỡ mẫu không đổi; nên dùng biểu đồ u.</div>}
           {r.capability && <div className="muted small" style={{ margin: '4px 0 0' }}>
             Yêu cầu: {r.min_value != null ? `từ ${num(r.min_value)}` : ''}{r.min_value != null && r.max_value != null ? ' ' : ''}{r.max_value != null ? `đến ${num(r.max_value)}` : ''}{r.unit ? ` ${r.unit}` : ''}.
             Chỉ số năng lực tính trên dữ liệu đang xem, chỉ có ý nghĩa khi quá trình ổn định (không có điểm có dấu hiệu).</div>}
           <div className="card" style={{ marginTop: 10 }}>
             <div className="card-title">
-              <span>{LOC[r.chart]}{r.unit && !isP ? ` (${r.unit})` : ''}</span>
+              <span>{LOC[r.chart]}{r.unit && !isP ? ` (${r.chart === 'u' ? 'trên một ' : ''}${r.unit})` : ''}</span>
               <span className="legend"><TableToggle table={table} setTable={setTable} /></span>
             </div>
             {r.points.length === 0 ? <div className="chart-empty">Không có nhóm con nào theo điều kiện lọc.</div>
               : table ? <PointTable r={r} fmtV={fmtV} testName={testName} />
               : <ControlChart r={r} which="loc" fmtV={fmtV} testName={testName} />}
           </div>
-          {!isP && r.points.length > 0 && !table && (
+          {!attr && r.points.length > 0 && !table && (
             <div className="card" style={{ marginTop: 10 }}>
               <div className="card-title"><span>{DISP[r.chart]}{r.unit ? ` (${r.unit})` : ''}</span></div>
               <ControlChart r={r} which="disp" fmtV={fmtV} testName={testName} />
@@ -200,7 +216,7 @@ export function SpcScreen() {
                       <td>{fmtDate(l.effective_from)}</td>
                       <td className="small">{fmtDate(l.data_from)} – {fmtDate(l.data_to)}<br />{l.subgroups} nhóm con{l.excluded.length ? `, loại ${l.excluded.map((e) => e.no).join(', ')}` : ''}</td>
                       <td className="num">{fmtV(l.center)}</td>
-                      <td className="num">{isP ? 'theo cỡ mẫu' : `${fmtV(l.lcl)} – ${fmtV(l.ucl)}`}</td>
+                      <td className="num">{r.chart === 'c' ? `${fmtV(Math.max(0, l.center - 3 * Math.sqrt(l.center)))} – ${fmtV(l.center + 3 * Math.sqrt(l.center))}` : attr ? 'theo cỡ mẫu' : `${fmtV(l.lcl)} – ${fmtV(l.ucl)}`}</td>
                       <td className="small">{l.note}<br /><span className="muted">{l.created_by_name ?? ''} · phép kiểm {l.tests.join(', ')}</span></td>
                       <td>{canApprove && <button className="btn btn-sm" title="Xoá bộ giới hạn" onClick={async () => {
                         if (!(await confirmDialog(`Xoá bộ giới hạn hiệu lực từ ${fmtDate(l.effective_from)}?`, { okText: 'Xoá', danger: true }))) return;
@@ -215,7 +231,7 @@ export function SpcScreen() {
         </>
       )}
       <SignalCard list={sigs} status={sigStatus} setStatus={setSigStatus} planCode={plan?.code ?? null} onOpen={setSigOpen}
-        onPick={(x) => { if (x.plan_id !== planId) setPlanId(x.plan_id); setCrit(x.criterion === '' ? P_KEY : x.criterion); setTests(null); }} />
+        onPick={(x) => { if (x.plan_id !== planId) setPlanId(x.plan_id); setCrit(x.criterion === '' ? ATTR_KEY[(x.chart as 'p' | 'c' | 'u') ?? 'p'] ?? P_KEY : x.criterion); setTests(null); }} />
       {sigOpen != null && sigs && <SignalDialog id={sigOpen} groups={sigs.cause_groups} row={sigs.rows.find((x) => x.id === sigOpen)}
         onClose={() => setSigOpen(null)} onDone={() => { setSigOpen(null); void loadSigs(); load(); }} />}
       {sampleOpen != null && <StationSampleDialog id={sampleOpen} onClose={() => setSampleOpen(null)} />}
@@ -255,7 +271,7 @@ function ControlChart({ r, which, fmtV, testName }: { r: Result; which: 'loc' | 
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (lo === hi) { lo -= Math.abs(lo) * 0.01 || 1; hi += Math.abs(hi) * 0.01 || 1; }
   const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
-  if (r.chart === 'p' || !loc) lo = Math.max(lo, 0);
+  if (isAttr(r.chart) || !loc) lo = Math.max(lo, 0);
   // Vạch trục theo bước tròn 1 / 2 / 2,5 / 5 × 10^k.
   const raw = (hi - lo) / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const tickStep = ([1, 2, 2.5, 5, 10].find((m) => m * mag >= raw) ?? 10) * mag;
@@ -300,7 +316,9 @@ function ControlChart({ r, which, fmtV, testName }: { r: Result; which: 'loc' | 
           <text x={L - 8} y={yOf(t) + 4} textAnchor="end" className="axis-text">{fmtV(t)}</text></g>)}
         {changes.map((i) => <g key={`c${i}`}>
           <line x1={xOf(i) - half} x2={xOf(i) - half} y1={T} y2={T + plotH} stroke="var(--border-strong)" strokeWidth={1} />
-          <text x={xOf(i) - half + 4} y={T + plotH - 4} className="axis-text">giới hạn chốt</text></g>)}
+          {xOf(i) - half + 90 > L + plotW
+            ? <text x={xOf(i) - half - 4} y={T + 12} textAnchor="end" className="axis-text">giới hạn chốt</text>
+            : <text x={xOf(i) - half + 4} y={T + 12} className="axis-text">giới hạn chốt</text>}</g>)}
         {refs.map((rf) => <path key={rf.name} d={stepPath(rf.get)} fill="none" stroke="var(--muted)" strokeWidth={1.5} strokeDasharray={rf.name === 'CL' ? undefined : '6 4'} />)}
         {refs.map((rf) => rf.v == null ? null : (
           <text key={`t${rf.name}`} x={L + plotW + 6} y={yOf(Number(rf.v)) + 4} className="axis-text" style={{ fill: 'var(--muted-strong)' }}>{rf.name} {fmtV(rf.v)}</text>
@@ -322,8 +340,10 @@ function ControlChart({ r, which, fmtV, testName }: { r: Result; which: 'loc' | 
       {h && (
         <div className="chart-tip" style={{ left: `${(xOf(hover!) / W) * 100}%`, top: `${(((h.y == null ? T : yOf(Number(h.y))) / H) * 100)}%` }}>
           <div><b>{h.p.no}</b> · {fmtDate(h.p.date)} · {h.p.item_code}{h.p.partner_code ? ` · ${h.p.partner_code}` : ''}{h.p.work_center_code ? ` · ${h.p.work_center_code}` : ''}</div>
-          <div>{loc ? LOC[r.chart] : DISP[r.chart]}: <b>{h.y == null ? '—' : fmtV(h.y)}</b>{r.chart === 'p' && loc ? ` (${h.p.defectives}/${num(h.p.sample, 3)})` : ''}</div>
-          {loc && r.chart !== 'p' && h.p.values.length > 1 && <div className="muted">Giá trị: {h.p.values.map((v) => num(v)).join('; ')}</div>}
+          <div>{loc ? LOC[r.chart] : DISP[r.chart]}: <b>{h.y == null ? '—' : fmtV(h.y)}</b>{r.chart === 'p' && loc ? ` (${h.p.defectives}/${num(h.p.sample, 3)})` : ''}
+            {(r.chart === 'c' || r.chart === 'u') && loc ? ` (${h.p.nonconformities} khuyết tật / ${num(h.p.units, 3)} ${r.unit || 'đơn vị'} kiểm)` : ''}</div>
+          {h.p.defect_detail && loc && <div className="muted">Theo loại: {h.p.defect_detail}</div>}
+          {loc && !isAttr(r.chart) && h.p.values.length > 1 && <div className="muted">Giá trị: {h.p.values.map((v) => num(v)).join('; ')}</div>}
           {h.cl != null && <div className="muted">CL {fmtV(h.cl)} · LCL {fmtV(h.lcl)} · UCL {fmtV(h.ucl)}{h.p.limit_id ? ' (đã chốt)' : ' (thử)'}</div>}
           {h.p.excluded_in && loc && <div className="muted">Đã loại khỏi tính giới hạn</div>}
           {h.p.signal && loc && <div className="muted">{h.p.signal.status === 'closed' ? `Đã xử lý — ${h.p.signal.cause_group_name}: ${h.p.signal.cause}` : 'Điểm bất thường chưa xử lý'}{h.p.signal.ncr_no ? ` · ${h.p.signal.ncr_no}` : ''}</div>}
@@ -336,18 +356,22 @@ function ControlChart({ r, which, fmtV, testName }: { r: Result; which: 'loc' | 
 
 function PointTable({ r, fmtV, testName }: { r: Result; fmtV: (v: number | null | undefined) => string; testName: (t: number) => string }) {
   const isP = r.chart === 'p';
+  const cu = r.chart === 'c' || r.chart === 'u';
+  const attr = isP || cu;
   return (
     <div style={{ maxHeight: 420, overflow: 'auto' }}>
       <table className="mini-table" data-testid="spc-table">
         <thead><tr><th>Ngày</th><th>Phiếu kiểm</th><th>Mặt hàng</th><th>Đối tượng</th>
-          {isP ? <><th className="num">Cỡ mẫu</th><th className="num">Không phù hợp</th></> : <th>Giá trị đo</th>}
-          <th className="num">{isP ? 'p' : r.chart === 'i_mr' ? 'I' : 'X̄'}</th>{!isP && <th className="num">{r.chart === 'i_mr' ? 'MR' : r.chart === 'xbar_r' ? 'R' : 's'}</th>}
+          {isP ? <><th className="num">Cỡ mẫu</th><th className="num">Không phù hợp</th></> : cu ? <><th className="num">Đơn vị kiểm</th><th className="num">Khuyết tật</th><th>Theo loại</th></> : <th>Giá trị đo</th>}
+          <th className="num">{attr ? r.chart : r.chart === 'i_mr' ? 'I' : 'X̄'}</th>{!attr && <th className="num">{r.chart === 'i_mr' ? 'MR' : r.chart === 'xbar_r' ? 'R' : 's'}</th>}
           <th className="num">LCL</th><th className="num">CL</th><th className="num">UCL</th><th>Dấu hiệu</th></tr></thead>
         <tbody>{r.points.map((p) => (
           <tr key={p.key}>
             <td>{fmtDate(p.date)}</td><td><button type="button" className="link-btn" onClick={() => openDoc(p)}>{p.no}</button></td><td>{p.item_code}</td><td>{p.partner_code ?? p.work_center_code ?? ''}</td>
-            {isP ? <><td className="num">{num(p.sample, 3)}</td><td className="num">{p.defectives}</td></> : <td className="small">{p.values.map((v) => num(v)).join('; ')}</td>}
-            <td className="num">{fmtV(p.x)}</td>{!isP && <td className="num">{p.disp == null ? '' : fmtV(p.disp)}</td>}
+            {isP ? <><td className="num">{num(p.sample, 3)}</td><td className="num">{p.defectives}</td></>
+              : cu ? <><td className="num">{num(p.units, 3)}</td><td className="num">{p.nonconformities}</td><td className="small">{p.defect_detail ?? ''}</td></>
+              : <td className="small">{p.values.map((v) => num(v)).join('; ')}</td>}
+            <td className="num">{fmtV(p.x)}</td>{!attr && <td className="num">{p.disp == null ? '' : fmtV(p.disp)}</td>}
             <td className="num">{fmtV(p.lcl)}</td><td className="num">{fmtV(p.cl)}</td><td className="num">{fmtV(p.ucl)}</td>
             <td className="small">{[...p.tests.map((t) => `${t}: ${testName(t)}`), ...(p.disp_out ? ['độ phân tán ngoài giới hạn'] : []), ...(p.excluded_in ? ['đã loại khỏi tính giới hạn'] : [])].join('; ')}</td>
           </tr>
@@ -370,7 +394,7 @@ function FreezeDialog({ r, planId, itemId, tests, fmtV, testName, onClose, onDon
   async function save() {
     setBusy(true); setErr('');
     try {
-      await post('/qc/spc/limits', { plan_id: planId, criterion: r.criterion, item_id: itemId, effective_from: f.effective_from, data_from: f.data_from, data_to: f.data_to,
+      await post('/qc/spc/limits', { plan_id: planId, criterion: r.criterion, chart: isAttr(r.chart) ? r.chart : null, item_id: itemId, effective_from: f.effective_from, data_from: f.data_from, data_to: f.data_to,
         excluded: ex.filter((k) => inRange.some((p) => p.key === k)), tests, note: f.note });
       toast('Đã chốt giới hạn kiểm soát');
       onDone();
@@ -432,7 +456,7 @@ function SignalCard({ list, status, setStatus, planCode, onOpen, onPick }: { lis
               <tr key={x.id}>
                 <td>{fmtDate(x.subgroup_date)}</td>
                 <td><button type="button" className="link-btn" title="Xem biểu đồ" onClick={() => onPick(x)}>{x.plan_code}</button></td>
-                <td>{x.criterion || 'Tỷ lệ không phù hợp (p)'}</td>
+                <td>{x.criterion || ATTR_LABEL[x.chart ?? 'p']}</td>
                 <td>{x.item_code}</td>
                 <td><button type="button" className="link-btn" onClick={() => openDoc(x)}>{x.doc_no}</button></td>
                 <td className="small">{[...x.tests.map((t) => `Phép ${t}`), ...(x.disp_out ? ['độ phân tán'] : [])].join(', ')}</td>
@@ -466,7 +490,7 @@ function SignalDialog({ id, groups, row, onClose, onDone }: { id: number; groups
   }
   const closed = row?.status === 'closed';
   return (
-    <Dialog title={`Điểm bất thường — ${row ? `${row.doc_no}, ${row.criterion || 'tỷ lệ không phù hợp'}` : ''}`} onClose={onClose} width={640}
+    <Dialog title={`Điểm bất thường — ${row ? `${row.doc_no}, ${row.criterion || (ATTR_LABEL[row.chart ?? 'p'] ?? '').toLowerCase()}` : ''}`} onClose={onClose} width={640}
       footer={<>
         {canEdit && row && <button className="btn" onClick={() => drillTo('inventory/ncr', { prefill: row.doc === 'inspection' ? { inspectionId: row.doc_id } : row.doc === 'check' ? { checkId: row.doc_id } : { sampleId: row.doc_id } })}>
           <FileWarning size={14} /> Lập phiếu không phù hợp</button>}

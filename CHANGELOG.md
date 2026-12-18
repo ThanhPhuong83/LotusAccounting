@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 18/12/2026 — Biểu đồ kiểm soát số khuyết tật (c / u)
+- Kế hoạch kiểm có ô mới **Ghi số khuyết tật** và **Đơn vị kiểm** (tấm, m², cuộn…): dùng khi cần đếm mọi khuyết tật (vết xước, bọt khí, lỗi hàn…), một đơn vị có thể có nhiều khuyết tật.
+- Phiếu kiểm nhập kho và phiếu kiểm trước khi giao / tại công đoạn có khối **Số khuyết tật trong mẫu**: ghi số khuyết tật theo từng loại (danh mục lý do hỏng), tổng tự cộng; hoặc ghi thẳng tổng. Số đơn vị kiểm để trống là bằng cỡ mẫu.
+- Màn **Biểu đồ kiểm soát (SPC)** thêm biểu đồ **c** (số khuyết tật, cỡ mẫu không đổi) và **u** (số khuyết tật trên một đơn vị, giới hạn theo cỡ mẫu từng lô); rê chuột xem số khuyết tật theo loại; chốt đường tâm như biểu đồ p.
+- Lưu kết quả vượt giới hạn đã chốt thì cảnh báo điểm bất thường riêng cho từng biểu đồ (p, c, u) của lô.
+
 ## 18/12/2026 — Kéo thả trên bảng giờ, ca
 - Ở **Bảng lịch → Theo giờ, ca** kéo thanh công đoạn sang giờ khác, hoặc sang hàng trung tâm làm thay; thả xong công đoạn được **ghim** vào giờ đó, giờ, ca xếp lại ngay.
 - Các việc khác trên máy dời ra sau khung đã ghim; giờ thả đã có việc đang chạy hay công đoạn ghim trước thì lấy giờ trống kế tiếp. Ghim giữ khi xếp lại (lưu xếp lịch, xưởng báo tiến độ).
