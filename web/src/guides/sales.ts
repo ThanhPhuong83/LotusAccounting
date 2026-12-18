@@ -151,7 +151,7 @@ Lập, theo dõi đơn đặt hàng của khách: mặt hàng, số lượng, gi
 # Lưu ý
 ! Hoá đơn lập từ đơn phải cùng loại tiền với đơn.
 - Đơn Đang thực hiện có ghi Kho xuất: phần chưa giao được giữ cho khách ở kho đó. Agent Tồn kho ở [[ai/agents]] không lấy phần này chuyển đi, và báo khi kho không đủ giao.
-- Dải khả năng đáp ứng xét cả đơn vị; dòng có ghi Kho xuất thì xét thêm riêng kho đó. Cả đơn vị đủ mà kho xuất thiếu: lập [[inventory/transfers]] hoặc đổi kho xuất. Bấm vào mặt hàng để xem diễn biến tồn.
+- Dải khả năng đáp ứng xét cả đơn vị; dòng có ghi Kho xuất thì xét thêm riêng kho đó. Cả đơn vị đủ mà kho xuất thiếu: lập [[inventory/transfers]] hoặc đổi kho xuất. Bấm vào mặt hàng để xem diễn biến tồn. Đơn đang thực hiện (cả khi đã giao một phần) đổi kho xuất / chia một dòng ra nhiều kho được ở [[sales/availability]], cột Nguồn khác.
 - Tiến độ chi tiết: [[sales/order-progress]]; khả năng đáp ứng nhiều đơn: [[sales/availability]]; lãi lỗ theo đơn: [[sales/order-profit]].
 
 # Liên quan
@@ -633,7 +633,7 @@ Quản lý thoả thuận chiết khấu thương mại theo doanh số / số l
 - [[sales/allowances]], [[sales/einvoices]], [[purchase/rebates]], [[ar/ledger]].`;
 
 g['sales/availability'] = `# Màn này dùng để làm gì
-Cho biết các dòng đơn đặt hàng bán đang mở có giao đúng hạn được không: tồn kho hiện có cộng hàng sắp về được chia cho các dòng đơn theo hạn giao (đến hạn trước giao trước). Dòng thiếu hàng hiện số thiếu và ngày sớm nhất đủ hàng, để kế toán kho / bán hàng đặt mua, giục sản xuất hoặc hẹn lại khách. Màn chỉ xem, không ghi sổ.
+Cho biết các dòng đơn đặt hàng bán đang mở có giao đúng hạn được không: tồn kho hiện có cộng hàng sắp về được chia cho các dòng đơn theo hạn giao (đến hạn trước giao trước). Dòng thiếu hàng hiện số thiếu và ngày sớm nhất đủ hàng, để kế toán kho / bán hàng đặt mua, giục sản xuất, lấy hàng từ kho khác hoặc hẹn lại khách. Màn không ghi sổ; chỉ đổi kho xuất / chia dòng đơn bán và lập lệnh điều chuyển khi bấm.
 
 # Trước khi bắt đầu
 - Đơn đặt hàng bán ở trạng thái đang mở, có ngày giao: [[sales/orders]]. Hàng sắp về lấy từ [[purchase/orders]] và lệnh sản xuất đang thực hiện.
@@ -643,8 +643,11 @@ Cho biết các dòng đơn đặt hàng bán đang mở có giao đúng hạn �
 1. Lọc theo Hạn giao đến, Khách hàng, Mặt hàng. Mặc định tích Chỉ dòng không đủ hàng; bỏ tích để xem mọi dòng đang mở.
 2. Đọc cột Đáp ứng: Đủ hàng; Trễ N ngày (đủ nhưng hàng về sau ngày giao); Chưa có nguồn (tồn và hàng sắp về không đủ — dòng tô đỏ, cần đặt mua / sản xuất thêm); Cần chuyển kho (cả đơn vị đủ nhưng kho xuất ghi trên đơn không đủ).
 3. Nhấp đúp một dòng để xem diễn biến tồn của mặt hàng: từng ngày nhập / xuất dự kiến, tồn dự kiến, số hứa giao được, dòng đơn bán thiếu bao nhiêu và ngày đủ.
-4. Dòng có kho xuất mà chưa đủ: bấm Xem ở cột Nguồn khác. Bảng liệt kê các kho khác dư hàng: kho cùng nhà máy (lập phiếu chuyển kho) và kho của nhà máy khác — số ngày vận chuyển lấy theo mặt hàng ở [[costing/plants]] (nhà máy nhận, nhà máy cấp), ngày phải gửi, ngày về kho xuất, số dư ra được vào ngày phải gửi mà không lấy hàng đã hứa cho đơn khác. Kho đủ đúng hạn xếp trước, rồi kho về kịp nhiều hơn.
-5. Ghi số lượng, bấm Lập lệnh điều chuyển: phần mềm lập lệnh từ kho đó về kho xuất, ngày xuất là ngày phải gửi, phải đến ngày theo số ngày vận chuyển. Theo dõi, xuất hàng ở [[inventory/plant-transfers]].
+4. Dòng có kho xuất mà chưa đủ: bấm Xem ở cột Nguồn khác. Bảng liệt kê các kho khác dư hàng: kho cùng nhà máy và kho của nhà máy khác — số ngày vận chuyển lấy theo mặt hàng ở [[costing/plants]] (nhà máy nhận, nhà máy cấp), ngày phải gửi, ngày về kho xuất, số dư ra được vào ngày phải gửi mà không lấy hàng đã hứa cho đơn khác. Kho đủ đúng hạn xếp trước, rồi kho về kịp nhiều hơn.
+5. Lấy hàng từ kho khác — chọn một trong hai cách:
+   - Xuất thẳng từ kho đó: ghi số lượng, bấm Xuất từ kho này. Ghi cả số còn phải giao (dòng chưa giao gì) = đổi kho xuất của dòng đơn sang kho đó. Ghi ít hơn = chia dòng: số đó thành một dòng mới ngay sau dòng gốc, xuất ở kho đó, cùng đơn giá, tỷ lệ chiết khấu, thuế suất, khuyến mại, mã thống kê, đơn vị tính; dòng gốc giữ phần còn lại ở kho cũ. Bấm Chia theo gợi ý để chia phần thiếu sang các kho theo thứ tự gợi ý (mỗi kho lấy tối đa số dư ra được, chỉ kho về kịp hạn).
+   - Đưa hàng về kho xuất (kho của nhà máy khác): ghi số lượng, bấm Lập lệnh điều chuyển: phần mềm lập lệnh từ kho đó về kho xuất, ngày xuất là ngày phải gửi, phải đến ngày theo số ngày vận chuyển. Theo dõi, xuất hàng ở [[inventory/plant-transfers]]. Kho cùng nhà máy: lập phiếu chuyển kho.
+6. Phiếu giao hàng / hoá đơn lập từ đơn sau đó lấy kho xuất theo từng dòng.
 
 # Các ô / cột chính
 - Hạn giao: ngày giao của đơn; đơn không ghi ngày giao lấy ngày đặt. Chữ đỏ khi hạn đã qua.
@@ -657,6 +660,7 @@ Cho biết các dòng đơn đặt hàng bán đang mở có giao đúng hạn �
 
 # Lưu ý
 - Không tính dự báo bán hàng, đề nghị mua.
+- Đổi kho / chia dòng: chỉ đơn đang thực hiện, cần quyền sửa chứng từ, kho trong phạm vi dữ liệu của người dùng; kho đích là kho đang dùng, không phải kho đi đường, kho hàng gửi bán (157), kho tại bên gia công. Chỉ chuyển phần chưa lập phiếu giao / hoá đơn (kể cả chứng từ chưa ghi sổ) — phần đã lập ở lại dòng gốc để giữ liên kết. Mỗi dòng tính lại tiền như khi lập đơn (chiết khấu nhập bằng tiền chia theo số lượng, phần lẻ ở dòng gốc); tổng tiền đơn cộng lại theo các dòng. Dòng nhập theo đơn vị quy đổi: số chia phải ra tối đa 3 số lẻ theo đơn vị đó. Nhật ký thay đổi của đơn ghi lại.
 - [[sys/settings]], mục Khả năng đáp ứng đơn bán: Kiểm tra đủ hàng khi lập đơn bán hàng (chỉ cảnh báo, không chặn lưu) và số ngày nhắc trước; [[overview/todo]] nhắc dòng không đủ hàng có hạn giao trong số ngày đó.
 - Lưới xuất Excel được.
 

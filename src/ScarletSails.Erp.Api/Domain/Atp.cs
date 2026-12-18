@@ -152,5 +152,24 @@ public static class AtpSources
     public static List<AtpSource> Rank(IEnumerable<AtpSource> xs)
         => [.. xs.OrderByDescending(x => x.FullOnTime).ThenByDescending(x => x.ArriveDate <= x.DueDate ? Math.Min(x.Available, x.Need) : 0).ThenByDescending(x => x.SamePlant)
             .ThenBy(x => x.EarliestArrive ?? DateTime.MaxValue).ThenBy(x => x.WarehouseCode, StringComparer.Ordinal)];
+
+    /// <summary>
+    /// Gợi ý chia phần thiếu sang các kho khác (xuất thẳng từ kho đó): theo thứ tự gợi ý, mỗi kho lấy tối đa số dư ra được vào ngày phải gửi, đến khi đủ
+    /// <paramref name="need"/>. Kho trả về trễ hạn (ngày về sau ngày giao) không được gợi ý. Trả về số lượng gợi ý theo kho (chỉ kho có số &gt; 0).
+    /// </summary>
+    public static Dictionary<int, decimal> Spread(IEnumerable<AtpSource> ranked, decimal need)
+    {
+        var res = new Dictionary<int, decimal>();
+        var left = need;
+        foreach (var s in ranked)
+        {
+            if (left <= 0) break;
+            if (s.ArriveDate > s.DueDate || s.Available <= 0) continue;
+            var take = Math.Min(left, s.Available);
+            res[s.WarehouseId] = take;
+            left -= take;
+        }
+        return res;
+    }
 }
 

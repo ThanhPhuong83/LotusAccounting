@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 18/12/2026 — Đơn bán lấy hàng từ kho khác
+- Ở **Khả năng đáp ứng đơn bán**, hộp Nguồn khác có nút **Xuất từ kho này**: dòng đơn bán thiếu hàng ở kho xuất được đổi sang kho khác (cả dòng) hoặc tách một phần thành dòng mới xuất ở kho đó — không cần mở sửa đơn.
+- Nút **Chia theo gợi ý** chia phần thiếu sang các kho còn dư theo thứ tự gợi ý (kho đủ đúng hạn trước).
+- Dòng mới giữ đơn giá, chiết khấu, thuế suất, khuyến mại của dòng gốc; phần đã lập phiếu giao / hoá đơn ở lại dòng gốc; đơn đã giao một phần vẫn chia được.
+
 ## 18/12/2026 — Giờ, ca tự xếp lại theo tiến độ xưởng
 - Trạm bắt đầu, tạm dừng, kết thúc việc, báo cáo công đoạn, kết thúc công đoạn hay lệnh đổi tình trạng thì **giờ, ca tự xếp lại trong khoảng 1 phút**: việc xong sớm thì việc sau lên sớm, việc trễ thì việc sau lùi; danh sách việc ở trạm cập nhật theo.
 - Việc đang chạy ở trạm **giữ máy** (kể cả khi có lệnh gấp hơn), tính từ giờ bắt đầu thực tế, trừ phần đã chạy; chạy quá giờ dự kiến thì bảng giờ, ca báo.

@@ -22,6 +22,11 @@ public sealed record AtpCheckInput(DateTime? Date, int? OrderId, List<AtpCheckLi
 /// <param name="ShipDate">Trống = ngày phải gửi để kịp ngày giao (gợi ý).</param>
 public sealed record AtpTransferInput(int FromWarehouseId, decimal Quantity, DateTime? ShipDate = null);
 
+/// <summary>Một phần của dòng đơn bán chuyển sang xuất ở kho khác (số lượng theo đơn vị cơ bản).</summary>
+public sealed record AtpSplitPart(int WarehouseId, decimal Quantity);
+/// <summary>Đổi kho xuất / chia dòng đơn bán theo kho: các phần chuyển sang kho khác; phần còn lại giữ kho cũ.</summary>
+public sealed record AtpSplitInput(List<AtpSplitPart>? Parts);
+
 public static class AvailabilityEndpoints
 {
     internal sealed record SoLine(long Id, int OrderId, string OrderNo, DateTime OrderDate, DateTime? DeliveryDate, DateTime DueDate, int PartnerId,
@@ -177,6 +182,100 @@ public static class AvailabilityEndpoints
         return (line, shortAt, AtpSources.Rank(list));
     }
 
+    internal sealed record SplitLine(long LineId, int LineNo, int? WarehouseId, string? WarehouseCode, decimal Quantity, bool Added);
+
+    /// <summary>
+    /// Đổi kho xuất / chia dòng đơn bán theo kho. Đơn đang thực hiện, mặt hàng có tồn kho. Chỉ chuyển phần chưa giao: phần đã lập phiếu giao / hoá đơn (cả chưa ghi sổ)
+    /// ở lại dòng gốc để giữ liên kết. Chuyển cả dòng sang một kho (chưa giao gì) = đổi kho xuất của dòng; còn lại mỗi phần thành một dòng mới ngay sau dòng gốc
+    /// (cùng đơn giá, tỷ lệ chiết khấu, thuế suất, khuyến mại, mã thống kê, đơn vị quy đổi), dòng gốc giữ phần còn lại. Tổng tiền đơn cộng lại theo các dòng.
+    /// </summary>
+    internal static async Task<List<SplitLine>> SplitLineInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long lineId, IReadOnlyList<AtpSplitPart> parts)
+    {
+        if (parts.Count == 0) throw new ErpException("Chưa nhập kho và số lượng chuyển.");
+        if (parts.Count > 20) throw new ErpException("Tối đa 20 kho cho một dòng.");
+        var head = await conn.QuerySingleOrDefaultAsync<(int OrderId, string OrderNo, string Status, string Currency)>("""
+            select o.id, o.order_no, o.status, o.currency from order_lines ol join orders o on o.id = ol.order_id
+            where ol.id = @lineId and o.company_id = @companyId and o.kind = 'SO' for update of o
+            """, new { lineId, companyId }, tx);
+        if (head.OrderNo is null) throw new ErpException("Không tìm thấy dòng đơn bán.", 404);
+        if (head.Status != "open") throw new ErpException($"Đơn {head.OrderNo} không ở trạng thái đang thực hiện — sửa kho xuất ngay trên đơn.");
+        var l = await conn.QuerySingleAsync<(int LineNo, string ItemType, int? WarehouseId, decimal Quantity, decimal UnitPrice, decimal Amount, decimal DiscountRate,
+            decimal DiscountAmount, decimal? VatRate, decimal VatAmount, string? Uom, decimal? UomFactor, decimal? UomQty, decimal? UomPrice)>("""
+            select ol.line_no, i.item_type, ol.warehouse_id, ol.quantity, ol.unit_price, ol.amount, ol.discount_rate, ol.discount_amount, ol.vat_rate, ol.vat_amount,
+                   ol.uom, ol.uom_factor, ol.uom_qty, ol.uom_price
+            from order_lines ol join items i on i.id = ol.item_id where ol.id = @lineId
+            """, new { lineId }, tx);
+        if (l.ItemType == "service") throw new ErpException("Dòng dịch vụ không có kho xuất.");
+        if (parts.Any(p => p.Quantity <= 0)) throw new ErpException("Số lượng chuyển phải lớn hơn 0.");
+        var whIds = parts.Select(p => p.WarehouseId).ToArray();
+        if (whIds.Distinct().Count() != whIds.Length) throw new ErpException("Mỗi kho chỉ nhập một lần.");
+        if (l.WarehouseId is int cur && whIds.Contains(cur)) throw new ErpException("Kho chuyển sang trùng kho xuất hiện tại của dòng.");
+        var whs = (await conn.QueryAsync<(int Id, string Code)>("""
+            select id, code from warehouses where company_id = @companyId and id = any(@whIds) and is_active and not is_subcontract and not is_transit
+              and coalesce(inventory_account, '') not like '157%'
+            """, new { companyId, whIds }, tx)).ToDictionary(x => x.Id, x => x.Code);
+        if (whs.Count != whIds.Length)
+            throw new ErpException("Kho xuất không hợp lệ: phải là kho đang dùng của đơn vị, không phải kho đi đường, kho hàng gửi bán hay kho tại bên gia công.");
+        // Phần đã lập phiếu giao / hoá đơn theo dòng (cả chưa ghi sổ) — giữ ở dòng gốc.
+        var linked = await conn.ExecuteScalarAsync<decimal>(
+            "select coalesce(sum(quantity), 0) from trade_lines where order_line_id = @lineId and delivery_line_id is null", new { lineId }, tx);
+        var free = l.Quantity - linked;
+        var sum = parts.Sum(p => p.Quantity);
+        if (sum > free)
+            throw new ErpException(linked > 0
+                ? $"Dòng còn {free:0.###} chưa lập phiếu giao / hoá đơn ({linked:0.###} đã lập), không chuyển được {sum:0.###}."
+                : $"Tổng số chuyển {sum:0.###} vượt số lượng của dòng ({l.Quantity:0.###}).");
+        var decimals = await conn.ExecuteScalarAsync<int?>("select decimals from currencies where code = @c", new { c = head.Currency }, tx) ?? 0;
+        var money = new OrderLineMoney(l.Quantity, l.UnitPrice, l.Amount, l.DiscountRate, l.DiscountAmount, l.VatRate, l.VatAmount,
+            l.Uom is null ? null : l.UomFactor, l.Uom is null ? null : l.UomQty, l.Uom is null ? null : l.UomPrice);
+        var curCode = l.WarehouseId is int cw ? await conn.ExecuteScalarAsync<string?>("select code from warehouses where id = @cw", new { cw }, tx) : null;
+        var whole = linked == 0 && sum == l.Quantity;
+        var result = new List<SplitLine>();
+        string detail;
+        if (whole && parts.Count == 1)
+        {
+            await conn.ExecuteAsync("update order_lines set warehouse_id = @w where id = @lineId", new { w = parts[0].WarehouseId, lineId }, tx);
+            await conn.ExecuteAsync("update orders set updated_by = @userId, updated_at = now() where id = @oid", new { oid = head.OrderId, userId }, tx);
+            result.Add(new SplitLine(lineId, l.LineNo, parts[0].WarehouseId, whs[parts[0].WarehouseId], l.Quantity, false));
+            detail = $"SO {head.OrderNo}: dòng {l.LineNo} đổi kho xuất {curCode ?? "(trống)"} → {whs[parts[0].WarehouseId]}";
+        }
+        else
+        {
+            var moved = whole ? parts.Skip(1).ToList() : parts.ToList();
+            var (rest, ps) = OrderLineSplit.Split(money, moved.Select(p => p.Quantity).ToList(), decimals);
+            var restWh = whole ? parts[0].WarehouseId : l.WarehouseId;
+            await conn.ExecuteAsync("""
+                update order_lines set quantity = @Quantity, amount = @Amount, discount_amount = @DiscountAmount, vat_amount = @VatAmount, uom_qty = @UomQuantity, warehouse_id = @restWh
+                where id = @lineId
+                """, new { rest.Quantity, rest.Amount, rest.DiscountAmount, rest.VatAmount, rest.UomQuantity, restWh, lineId }, tx);
+            result.Add(new SplitLine(lineId, l.LineNo, restWh, whole ? whs[parts[0].WarehouseId] : curCode, rest.Quantity, false));
+            await conn.ExecuteAsync("update order_lines set line_no = line_no + @n where order_id = @oid and line_no > @ln",
+                new { n = moved.Count, oid = head.OrderId, ln = l.LineNo }, tx);
+            for (var k = 0; k < moved.Count; k++)
+            {
+                var p = ps[k];
+                var no = l.LineNo + k + 1;
+                var id = await conn.ExecuteScalarAsync<long>("""
+                    insert into order_lines(order_id, line_no, item_id, description, quantity, unit_price, amount, discount_rate, discount_amount, vat_rate, vat_amount,
+                        promotion_id, stat_code_id, uom, uom_factor, uom_qty, uom_price, job_id, expense_item_id, warehouse_id)
+                    select order_id, @no, item_id, description, @Quantity, unit_price, @Amount, discount_rate, @DiscountAmount, vat_rate, @VatAmount,
+                        promotion_id, stat_code_id, uom, uom_factor, @UomQuantity, uom_price, job_id, expense_item_id, @w
+                    from order_lines where id = @lineId
+                    returning id
+                    """, new { no, p.Quantity, p.Amount, p.DiscountAmount, p.VatAmount, p.UomQuantity, w = moved[k].WarehouseId, lineId }, tx);
+                result.Add(new SplitLine(id, no, moved[k].WarehouseId, whs[moved[k].WarehouseId], p.Quantity, true));
+            }
+            await conn.ExecuteAsync("""
+                update orders o set total_goods = x.g, total_discount = x.d, total_vat = x.v, total_amount = x.g - x.d + x.v, updated_by = @userId, updated_at = now()
+                from (select sum(amount) g, sum(discount_amount) d, sum(vat_amount) v from order_lines where order_id = @oid) x where o.id = @oid
+                """, new { oid = head.OrderId, userId }, tx);
+            detail = $"SO {head.OrderNo}: dòng {l.LineNo} chia kho — " + string.Join(", ", result.Select(r => $"{r.WarehouseCode ?? "(trống)"} {r.Quantity:0.###}"));
+        }
+        await Audit.WriteAsync(conn, tx, companyId, userId, "update", "order", head.OrderId, detail);
+        return result;
+    }
+
+
     private static object RowJson(SoRow r, DateTime today) => new
     {
         line_id = r.Line.Id, order_id = r.Line.OrderId, order_no = r.Line.OrderNo, order_date = r.Line.OrderDate, delivery_date = r.Line.DeliveryDate,
@@ -297,6 +396,8 @@ public static class AvailabilityEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             var (line, shortAt, sources) = await SourcesAsync(conn, ctx, companyId, lineId);
+            // Gợi ý chia phần thiếu sang các kho khác xuất thẳng (theo thứ tự gợi ý, kho về kịp hạn).
+            var suggest = AtpSources.Spread(sources, shortAt > 0 ? shortAt : line.Remaining);
             return Results.Ok(new
             {
                 line_id = line.Id, order_no = line.OrderNo, item_id = line.ItemId, item_code = line.ItemCode, item_name = line.ItemName, unit = line.Unit, due_date = line.DueDate,
@@ -304,6 +405,7 @@ public static class AvailabilityEndpoints
                 plants = await PlantStore.ContextAsync(conn, null, companyId) is not null,
                 sources = sources.Select(x => new
                 {
+                    suggest = suggest.GetValueOrDefault(x.WarehouseId),
                     warehouse_id = x.WarehouseId, warehouse_code = x.WarehouseCode, warehouse_name = x.WarehouseName, plant_id = x.PlantId, plant_code = x.PlantCode, same_plant = x.SamePlant,
                     transfer_days = x.TransferDays, ship_date = x.ShipDate, arrive_date = x.ArriveDate, available = x.Available, full_on_time = x.FullOnTime,
                     earliest_ship = x.EarliestShip, earliest_arrive = x.EarliestArrive,
@@ -328,6 +430,28 @@ public static class AvailabilityEndpoints
             await tx.CommitAsync();
             return Results.Ok(new { id, transfer_no = no });
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();
+
+        // Đổi kho xuất / chia dòng đơn bán theo kho: xuất thẳng phần thiếu từ kho khác (cùng hoặc khác nhà máy) thay vì chuyển hàng về kho xuất.
+        g.MapPost("/lines/{lineId:long}/split", async (HttpContext ctx, Db db, long lineId, AtpSplitInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            var parts = i.Parts ?? [];
+            if (parts.Any(p => !ctx.DataScope().WarehouseOk(p.WarehouseId))) throw new ErpException("Kho ngoài phạm vi dữ liệu của bạn.", 403);
+            await using var conn = await db.OpenAsync();
+            var orderId = await conn.ExecuteScalarAsync<int?>("""
+                select o.id from order_lines ol join orders o on o.id = ol.order_id where ol.id = @lineId and o.company_id = @companyId and o.kind = 'SO'
+                """, new { lineId, companyId }) ?? throw new ErpException("Không tìm thấy dòng đơn bán.", 404);
+            await DataScopeGuard.OrderAsync(ctx, conn, orderId);
+            await using var tx = await conn.BeginTransactionAsync();
+            var lines = await SplitLineInTxAsync(conn, tx, companyId, ctx.UserId(), lineId, parts);
+            await tx.CommitAsync();
+            return Results.Ok(new
+            {
+                order_id = orderId,
+                lines = lines.Select(x => new { line_id = x.LineId, line_no = x.LineNo, warehouse_id = x.WarehouseId, warehouse_code = x.WarehouseCode, quantity = x.Quantity, added = x.Added }),
+            });
+        }).RequirePerm(Perm.VoucherEdit).ScopeAware();
+
 
         g.MapGet("/sales-orders", async (HttpContext ctx, Db db, DateTime? to, int? partnerId, int? itemId, bool? onlyShort) =>
         {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRightLeft, RefreshCw } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, type ComboOption } from '../../components/inputs';
-import { Dialog, toast } from '../../components/ui';
+import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { errorText, get, post } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
 import { can } from '../../lib/session';
@@ -142,12 +142,12 @@ export function AtpItemDialog({ itemId, warehouseId = null, onClose }: { itemId:
 }
 
 type Source = { warehouse_id: number; warehouse_code: string; warehouse_name: string; plant_id: number | null; plant_code: string | null; same_plant: boolean; transfer_days: number | null;
-  ship_date: string; arrive_date: string; available: number; full_on_time: boolean; earliest_ship: string | null; earliest_arrive: string | null };
+  ship_date: string; arrive_date: string; available: number; full_on_time: boolean; earliest_ship: string | null; earliest_arrive: string | null; suggest: number };
 type Sources = { line_id: number; order_no: string; item_code: string; item_name: string; unit: string; due_date: string; warehouse_code: string; remaining: number; short: number; plants: boolean; sources: Source[] };
 
 /**
  * Nguồn hàng khác cho dòng đơn bán thiếu ở kho xuất (288): kho cùng nhà máy (chuyển kho) hoặc kho nhà máy khác (lệnh điều chuyển, tính số ngày vận chuyển);
- * xếp đủ đúng hạn trước. Lập lệnh điều chuyển ngay từ dòng gợi ý.
+ * xếp đủ đúng hạn trước. Lập lệnh điều chuyển ngay từ dòng gợi ý, hoặc xuất thẳng từ kho khác: đổi kho xuất / chia dòng đơn bán theo kho (phần chuyển thành dòng mới).
  */
 export function AtpSourcesDialog({ lineId, onClose, onDone }: { lineId: number; onClose: () => void; onDone: () => void }) {
   const [d, setD] = useState<Sources | null>(null);
@@ -168,16 +168,41 @@ export function AtpSourcesDialog({ lineId, onClose, onDone }: { lineId: number; 
       onDone();
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   }
+  /** Đổi kho xuất / chia dòng: các phần chuyển sang xuất thẳng ở kho khác, phần còn lại giữ kho cũ. */
+  async function split(parts: { s: Source; q: number }[]) {
+    if (!d || parts.length === 0) return;
+    const total = parts.reduce((a, p) => a + p.q, 0);
+    const whole = total >= Number(d.remaining) && parts.length === 1;
+    const ok = await confirmDialog(<div data-testid="split-confirm">
+      {whole
+        ? <>Đổi kho xuất của dòng {d.item_code} trên đơn {d.order_no} từ <b>{d.warehouse_code}</b> sang <b>{parts[0].s.warehouse_code}</b>?</>
+        : <>Chia dòng {d.item_code} trên đơn {d.order_no}: {parts.map((p) => <span key={p.s.warehouse_id}><b>{qty(p.q)}</b> {d.unit} xuất ở <b>{p.s.warehouse_code}</b>; </span>)}
+            phần còn lại giữ kho <b>{d.warehouse_code}</b>. Mỗi phần thành một dòng mới cùng đơn giá, chiết khấu, thuế suất.</>}
+    </div>, { title: whole ? 'Đổi kho xuất' : 'Chia dòng theo kho', okText: whole ? 'Đổi kho' : 'Chia dòng' });
+    if (!ok) return;
+    setBusy(true); setErr('');
+    try {
+      const r = await post<{ lines: { line_no: number; warehouse_code: string | null; quantity: number; added: boolean }[] }>(`/atp/lines/${lineId}/split`,
+        { parts: parts.map((p) => ({ warehouse_id: p.s.warehouse_id, quantity: p.q })) });
+      toast(whole ? `Đã đổi kho xuất sang ${parts[0].s.warehouse_code}` : `Đã chia dòng: ${r.lines.map((l) => `dòng ${l.line_no} ${l.warehouse_code ?? ''} ${qty(l.quantity)}`).join(', ')}`);
+      onDone();
+    } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
+  }
+  const suggested = d ? d.sources.filter((s) => Number(s.suggest) > 0) : [];
   return (
     <Dialog title={d ? `Nguồn hàng khác — ${d.order_no} · ${d.item_code} ${d.item_name}` : 'Nguồn hàng khác'} onClose={onClose} width={1000}
-      footer={<>{err ? <div className="form-error grow" data-testid="src-err">{err}</div> : <span className="muted small grow">Lệnh điều chuyển lập ở đây xuất hiện ở màn Điều chuyển giữa nhà máy; hàng chưa xuất vẫn là nguồn về kho xuất vào ngày phải đến.</span>}
+      footer={<>{err ? <div className="form-error grow" data-testid="src-err">{err}</div> : <span className="muted small grow">Xuất từ kho khác: dòng đơn đổi kho xuất / tách thành dòng mới ở kho đó. Lệnh điều chuyển lập ở đây xuất hiện ở màn Điều chuyển giữa nhà máy.</span>}
         <button className="btn" onClick={onClose}>Đóng</button></>}>
       {d && <div className="small" style={{ marginBottom: 8 }} data-testid="src-head">
         Kho xuất <b>{d.warehouse_code}</b> · hạn giao {fmtDate(d.due_date)} · còn phải giao {qty(d.remaining)} {d.unit} · thiếu ở kho xuất <b className="text-err">{qty(d.short)}</b>
       </div>}
+      {d && suggested.length > 0 && can('voucher.edit') && <div className="small" style={{ marginBottom: 8, display: 'flex', gap: 8, alignItems: 'center' }} data-testid="src-suggest">
+        <span>Gợi ý xuất thẳng phần thiếu: {suggested.map((s) => `${s.warehouse_code} ${qty(s.suggest)}`).join(' · ')}</span>
+        <button className="btn btn-sm btn-primary" disabled={busy} data-testid="src-split-suggest" onClick={() => void split(suggested.map((s) => ({ s, q: Number(s.suggest) })))}>Chia theo gợi ý</button>
+      </div>}
       {d && d.sources.length === 0 && <div className="chart-empty">Không kho nào khác dư hàng. Đặt mua hoặc sản xuất thêm.</div>}
       {d && d.sources.length > 0 && <table className="mini-table" data-testid="src-table">
-        <thead><tr><th>Kho</th><th>Nhà máy</th><th className="num">Ngày vận chuyển</th><th>Phải gửi</th><th>Về kho xuất</th><th className="num">Dư ra được</th><th>Đủ hàng sớm nhất</th><th>Đánh giá</th><th style={{ width: 220 }} /></tr></thead>
+        <thead><tr><th>Kho</th><th>Nhà máy</th><th className="num">Ngày vận chuyển</th><th>Phải gửi</th><th>Về kho xuất</th><th className="num">Dư ra được</th><th>Đủ hàng sớm nhất</th><th>Đánh giá</th><th style={{ width: 330 }} /></tr></thead>
         <tbody>{d.sources.map((s) => (
           <tr key={s.warehouse_id}>
             <td><b>{s.warehouse_code}</b> {s.warehouse_name}</td>
@@ -187,11 +212,15 @@ export function AtpSourcesDialog({ lineId, onClose, onDone }: { lineId: number; 
             <td className="num">{qty(s.available)}</td>
             <td>{s.earliest_ship ? `gửi ${fmtDate(s.earliest_ship)}, về ${fmtDate(s.earliest_arrive)}` : <span className="muted">không đủ</span>}</td>
             <td>{s.full_on_time ? <span className="badge badge-ok">Đủ đúng hạn</span> : Number(s.available) > 0 && s.arrive_date <= d.due_date ? <span className="badge badge-warn">Đủ một phần</span> : <span className="badge badge-warn">Trễ hạn</span>}</td>
-            <td>{s.same_plant
-              ? <span className="muted small">Lập phiếu chuyển kho từ {s.warehouse_code}</span>
-              : can('voucher.edit') && <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-                  <span style={{ width: 90 }}><MoneyInputLite value={qtyOf[s.warehouse_id] ?? null} onChange={(v) => setQtyOf({ ...qtyOf, [s.warehouse_id]: v })} /></span>
-                  <button className="btn btn-sm" disabled={busy || !(qtyOf[s.warehouse_id] ?? 0)} data-testid={`src-transfer-${s.warehouse_code}`} onClick={() => void transfer(s)}>Lập lệnh điều chuyển</button></span>}</td>
+            <td>{can('voucher.edit') && <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                  <span style={{ width: 80 }}><MoneyInputLite value={qtyOf[s.warehouse_id] ?? null} onChange={(v) => setQtyOf({ ...qtyOf, [s.warehouse_id]: v })} /></span>
+                  <button className="btn btn-sm" disabled={busy || !(qtyOf[s.warehouse_id] ?? 0)} data-testid={`src-ship-${s.warehouse_code}`}
+                    title="Đổi kho xuất của dòng đơn sang kho này (cả dòng) hoặc tách số này thành dòng mới xuất ở kho này"
+                    onClick={() => void split([{ s, q: qtyOf[s.warehouse_id] ?? 0 }])}>Xuất từ kho này</button>
+                  {s.same_plant
+                    ? <span className="muted small" title={`Hoặc lập phiếu chuyển kho từ ${s.warehouse_code} về kho xuất`}>hoặc chuyển kho</span>
+                    : <button className="btn btn-sm" disabled={busy || !(qtyOf[s.warehouse_id] ?? 0)} data-testid={`src-transfer-${s.warehouse_code}`} onClick={() => void transfer(s)}>Lập lệnh điều chuyển</button>}
+                </span>}</td>
           </tr>))}</tbody>
       </table>}
       {d && !d.plants && <div className="small muted" style={{ marginTop: 6 }}>Đơn vị chưa bật nhiều nhà máy: các kho đều tính như cùng nhà máy.</div>}

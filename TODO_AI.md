@@ -37,7 +37,8 @@
 - [x] Phân xưởng tập hợp chi phí chung: trung tâm gắn vụ việc, chia chi phí phân xưởng theo giờ tại phân xưởng (287).
 - [ ] Chi phí vượt mức, chưa làm: nhật trình máy thi công để gợi ý 623 vượt mức; phân bổ chi phí phân xưởng khi tính giá thành giản đơn (hiện chỉ cách theo vụ việc).
 - [x] Nhiều nhà máy: nguồn hàng khác cho đơn bán thiếu ở kho xuất, lập lệnh điều chuyển; phiếu 03/XKNB của lệnh điều chuyển điền sẵn lệnh điều động, kho nhà máy nhận (288).
-- [ ] Nhiều nhà máy, chưa làm: tự đổi kho xuất của dòng đơn bán sang kho gợi ý (hiện người dùng sửa đơn); gợi ý chia nhiều kho cho một dòng.
+- [x] Đơn bán lấy hàng từ kho khác: đổi kho xuất / chia một dòng ra nhiều kho từ hộp Nguồn khác, gợi ý chia (18/12, không đổi CSDL).
+- [ ] Còn có thể: chia dòng theo ngày giao (lịch giao nhiều đợt); tự chia khi lưu đơn bán (hiện người dùng bấm).
 
 ### Theo ngành nghề — làm sau, khi có nhà máy cụ thể (người dùng 18/12: ưu tiên nghiệp vụ chung)
 - [ ] Thời gian chuẩn bị phụ thuộc thứ tự: ma trận đổi khuôn / đổi màu / đổi cỡ (nhựa, in, sơn, dệt nhuộm, thực phẩm).

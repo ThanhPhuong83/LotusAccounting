@@ -43,4 +43,19 @@ public class AtpSourceTests
         var r = AtpSources.Rank([S("B", false, 2, 10, Today, due), S("A", true, 0, 10, Today, due)]);
         Assert.Equal("A", r[0].WarehouseCode);
     }
+    [Fact]
+    public void Spread_fills_need_in_rank_order_skipping_late()
+    {
+        var due = new DateTime(2026, 12, 30);
+        var a = S("K-A", true, 0, 6, null, due);
+        var late = S("K-XA", false, 20, 50, Today, due);              // về sau hạn giao: không gợi ý
+        var b = S("K-B", false, 2, 10, null, due);
+        var c = S("K-C", true, 0, 5, null, due);
+        var s = AtpSources.Spread([a, late, b, c], 10);
+        Assert.Equal(6, s[a.WarehouseId]);
+        Assert.Equal(4, s[b.WarehouseId]);
+        Assert.False(s.ContainsKey(late.WarehouseId));
+        Assert.False(s.ContainsKey(c.WarehouseId));                    // đã đủ
+        Assert.Empty(AtpSources.Spread([late], 10));
+    }
 }
