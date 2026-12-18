@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 18/12/2026 — Lịch ngày, tải năng lực theo giờ chuẩn bị của ma trận
+- Bảng lịch, Xếp lịch, Tải năng lực và giờ còn lại của công đoạn lệnh dùng giờ chuẩn bị mà bảng giờ, ca đã tính theo ma trận chuẩn bị (cùng màu chạy liền 0 giờ, đổi màu theo ma trận) thay cho giờ của quy trình — tải trung tâm sát thực tế hơn khi gom lệnh cùng nhóm.
+- Chú thích ở bảng lịch, cột Chuẩn bị ở chi tiết tải, dấu * ở Giờ còn lại cho biết giờ nào theo bảng giờ, ca. Công đoạn chưa xếp giờ, ca hoặc vừa đổi trung tâm, nhóm vẫn theo quy trình.
+
 ## 18/12/2026 — Tự gom việc cùng nhóm chuẩn bị
 - Thẻ **Chuẩn bị theo thứ tự** (Công đoạn & năng lực) có mục **Tự gom việc cùng nhóm trong ngày**: tích trung tâm (máy in, tổ sơn...) rồi Lưu.
 - Ở trung tâm được tích, bảng giờ, ca chạy liền các việc cùng nhóm chuẩn bị trong mỗi ngày, hết nhóm thì sang nhóm đổi ít giờ nhất — bớt giờ chuẩn bị. Việc không chạy sớm hay muộn hơn ngày của lịch ngày; việc đang chạy và việc ghim giữ nguyên. Bảng giờ, ca ghi "gom nhóm" dưới tên trung tâm.

@@ -402,7 +402,7 @@ public static class RoutingEndpoints
         decimal RunHours, decimal Crew, int Machines, int MoveDays, DateTime? StartDate, DateTime? EndDate, bool ManualDates, bool Late, bool Closed, string? Note,
         string ItemCode, string ItemName, string Unit, decimal Planned, decimal Good, decimal Scrap, decimal MachineHours, decimal LaborHours, int Reports,
         int FirstSeq, int LastSeq, decimal PrevGood, string OrderCode, string OrderStatus, decimal Pending, bool QcRequired, int? QcPlanId, decimal ToCheck, bool PrevQc, decimal PrevReleased,
-        int? SetupGroupId = null);
+        int? SetupGroupId = null, decimal? ShiftSetupHours = null);
 
     private const string OpViewSql = """
         select p.id as "Id", p.order_id as "OrderId", p.line_id as "LineId", p.seq as "Seq", p.name as "Name", p.work_center_id as "WorkCenterId",
@@ -418,7 +418,7 @@ public static class RoutingEndpoints
                o.code as "OrderCode", o.status as "OrderStatus", coalesce(r.pending, 0) as "Pending", p.qc_required as "QcRequired", p.qc_plan_id as "QcPlanId",
                coalesce((select sum(c.quantity) from qc_checks c where c.operation_id = p.id and c.status = 'pending'), 0) as "ToCheck", coalesce(pv.qc_required, false) as "PrevQc",
                coalesce((select sum(c.accepted_qty) from qc_checks c where c.operation_id = pv.id and c.status = 'done'), 0) as "PrevReleased",
-               p.setup_group_id as "SetupGroupId"
+               p.setup_group_id as "SetupGroupId", case when p.setup_group_id is not null then p.shift_setup_hours end as "ShiftSetupHours"
         from production_order_operations p join production_orders o on o.id = p.order_id join production_order_lines l on l.id = p.line_id
         join items i on i.id = l.item_id join work_centers w on w.id = p.work_center_id
         left join lateral (select x.id, x.qc_required from production_order_operations x where x.line_id = p.line_id and x.seq < p.seq order by x.seq desc limit 1) pv on true
@@ -445,7 +445,9 @@ public static class RoutingEndpoints
         pending_rework = p.Pending, qc_required = p.QcRequired, qc_plan_id = p.QcPlanId, to_check = p.ToCheck, prev_qc = p.PrevQc,
         machine_hours = p.MachineHours, labor_hours = p.LaborHours, reports = p.Reports, is_first = p.Seq == p.FirstSeq, is_last = p.Seq == p.LastSeq,
         planned_hours = Routing.Load(p.SetupHours, p.RunHours, p.Planned),
-        remaining_hours = Routing.Remaining(p.SetupHours, p.RunHours, p.Planned, p.Good, p.Scrap, p.Reports > 0, p.Closed),
+        // Giờ chuẩn bị theo bảng giờ, ca (ma trận chuẩn bị) khi đã xếp — như lịch ngày, tải năng lực (303).
+        remaining_hours = Routing.Remaining(p.ShiftSetupHours ?? p.SetupHours, p.RunHours, p.Planned, p.Good, p.Scrap, p.Reports > 0, p.Closed),
+        shift_setup_hours = p.Reports > 0 || p.Closed ? null : p.ShiftSetupHours,
         state = State(p), overdue = Overdue(p, today),
     };
 
@@ -561,7 +563,10 @@ public static class RoutingEndpoints
                 else
                     await conn.ExecuteAsync("""
                         update production_order_operations set seq = @Seq, name = @name, work_center_id = @WorkCenterId, setup_hours = @SetupHours, run_hours = @RunHours,
-                            crew = @Crew, machines = @Machines, move_days = @MoveDays, note = @note, qc_required = @QcRequired, qc_plan_id = @QcPlanId, setup_group_id = @SetupGroupId
+                            crew = @Crew, machines = @Machines, move_days = @MoveDays, note = @note, qc_required = @QcRequired, qc_plan_id = @QcPlanId, setup_group_id = @SetupGroupId,
+                            -- Đổi trung tâm / nhóm / giờ chuẩn bị: giờ chuẩn bị theo bảng giờ, ca cũ không còn đúng, dùng giờ quy trình tới lần xếp sau (303).
+                            shift_setup_hours = case when work_center_id = @WorkCenterId and setup_group_id is not distinct from @SetupGroupId and setup_hours = @SetupHours then shift_setup_hours end,
+                            shift_setup_from = case when work_center_id = @WorkCenterId and setup_group_id is not distinct from @SetupGroupId and setup_hours = @SetupHours then shift_setup_from end
                         where id = @oid
                         """, p, tx);
             }
@@ -732,6 +737,7 @@ public static class RoutingEndpoints
                 source = r.Source, order_id = r.OrderId, order_code = r.OrderCode, operation_id = r.OperationId, seq = r.Seq, name = r.OpName,
                 item_code = r.ItemCode, item_name = r.ItemName, planned = r.Planned, good = r.Done, start_date = r.Start, end_date = r.End, late = r.Late,
                 overdue = r.Overdue, remaining_hours = r.Remaining, load = decimal.Round(r.Days.Values.Sum(), 2),
+                setup_hours = r.SetupHours, routing_setup_hours = r.RoutingSetupHours,
             }).Where(x => x.load > 0).OrderBy(x => x.start_date).ThenBy(x => x.order_code));
         }).RequirePerm(Perm.VoucherView);
     }

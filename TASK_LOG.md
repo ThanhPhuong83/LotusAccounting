@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 18/12/2026 — Lịch ngày, tải năng lực dùng giờ chuẩn bị theo ma trận
+- Người dùng chọn lấy giờ chuẩn bị theo bảng giờ, ca lần xếp gần nhất (lịch ngày chỉ chia theo ngày, không biết việc liền trước trên máy). Cách quen của phần lập lịch chi tiết: giờ chuẩn bị phụ thuộc thứ tự xác định khi xếp trên nguồn lực, tải nguồn lực theo giờ đã xếp. Không đổi CSDL (migration kế tiếp vẫn 303).
+- Giờ còn lại của công đoạn có nhóm chuẩn bị dùng `shift_setup_hours` (chưa có thì giờ quy trình): `ScheduleEndpoints.OpRow.SetupUsed` → bảng lịch, xem trước / lưu lịch (FiniteSchedule), dời công đoạn, xếp giờ, ca; `RoutingStore.LoadAsync` → tải năng lực, chi tiết ô; giờ còn lại ở công đoạn lệnh. MRP dự kiến vẫn theo quy trình.
+- `ShiftOp.RoutingSetup` (mới): giờ quy trình khi ma trận không có dòng, tách khỏi `Setup` (giờ đã nằm trong giờ từng ngày) — test đầu tiên lộ ra: gộp hai giá trị thì xếp lại coi việc vừa có chuẩn bị 0 là "không mất giờ" khi chưa biết máy, đổi thứ tự.
+- Đổi trung tâm làm thay (`SwitchAsync`), sửa trung tâm / nhóm / giờ chuẩn bị ở công đoạn lệnh: xoá `shift_setup_*` để không dùng giờ cũ.
+- API trả thêm: bảng lịch `setup_hours`, `routing_setup_hours`; chi tiết tải `setup_hours`, `routing_setup_hours`; công đoạn lệnh `shift_setup_hours`. Web: chú thích thẻ công đoạn bảng lịch và hộp công đoạn ghi "chuẩn bị … giờ theo bảng giờ, ca (quy trình … giờ)"; chi tiết tải có cột Chuẩn bị; Giờ còn lại của công đoạn lệnh có dấu * kèm chú thích. Hướng dẫn costing/operations (Tải năng lực, Chuẩn bị theo thứ tự).
+- Kiểm thử: .NET 2.001 (SetupMatrixTests thêm: xếp lại với giờ chuẩn bị đã nằm trong lịch ngày ra cùng kết quả); `tsc -b`, guides-check OK; t359 (lần đầu theo quy trình 2 / 2 / 2; sau giờ, ca: bảng lịch 2 / 1,5 / 1, ô tổ sơn 4,5 thay 6, tải năng lực 4,5, chi tiết ô, công đoạn lệnh; xem trước / lưu lịch lại lưu 2 / 1,5 / 1, giờ, ca không đổi; tắt gom: 2,5; đổi nhóm ở lệnh bỏ giờ cũ) — TẤT CẢ OK; UI erp-370 7/7 (ảnh đã xem); hồi quy t326, t329, t342, t348, t353, t354, t355, t357, t358 OK.
+
 ## 18/12/2026 — Tự gom việc cùng nhóm chuẩn bị (302)
 - Người dùng chọn: gom trong ngày (không đổi ngày của lịch ngày), bật theo trung tâm, hết nhóm thì sang nhóm đổi ít giờ nhất. Cách quen của phần lập lịch chi tiết: tối ưu thứ tự trên một nguồn lực theo ma trận chuẩn bị, gom thành đợt cùng nhóm.
 - CSDL 302: `work_centers.setup_sequence`.

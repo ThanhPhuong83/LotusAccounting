@@ -134,7 +134,8 @@ public static class RoutingStore
     }
 
     public sealed record LoadRow(string Source, int? OrderId, string OrderCode, int? OperationId, int Seq, string OpName, int WorkCenterId, string ItemCode,
-        string ItemName, decimal Planned, decimal Done, DateTime Start, DateTime End, decimal Remaining, bool Late, bool Overdue, Dictionary<DateTime, decimal> Days);
+        string ItemName, decimal Planned, decimal Done, DateTime Start, DateTime End, decimal Remaining, bool Late, bool Overdue, Dictionary<DateTime, decimal> Days,
+        decimal? SetupHours = null, decimal? RoutingSetupHours = null);
 
     /// <summary>
     /// Tải các trung tâm trong khoảng ngày: giờ còn phải làm của công đoạn chưa kết thúc thuộc lệnh đang thực hiện (rải theo lịch công đoạn từ ngày mốc;
@@ -150,10 +151,10 @@ public static class RoutingStore
             .ToDictionary(kv => kv.Key, kv => kv.Value);
         var cals = await CalendarsAsync(conn, tx, companyId);
         var ops = (await conn.QueryAsync<(int Id, int OrderId, string Code, int Seq, string Name, int WcId, decimal Setup, decimal Run, int Machines,
-            DateTime? Start, DateTime? End, bool Late, bool Closed, decimal Planned, string ItemCode, string ItemName, decimal Good, decimal Scrap, bool Reported)>("""
+            DateTime? Start, DateTime? End, bool Late, bool Closed, decimal Planned, string ItemCode, string ItemName, decimal Good, decimal Scrap, bool Reported, decimal? ShiftSetup)>("""
             select p.id, p.order_id, o.code, p.seq, p.name, p.work_center_id, p.setup_hours, p.run_hours, p.machines,
                    p.start_date::timestamp, p.end_date::timestamp, p.late, p.closed, l.quantity, i.code, i.name,
-                   coalesce(r.good, 0), coalesce(r.scrap, 0), r.op is not null
+                   coalesce(r.good, 0), coalesce(r.scrap, 0), r.op is not null, case when p.setup_group_id is not null then p.shift_setup_hours end
             from production_order_operations p join production_orders o on o.id = p.order_id join production_order_lines l on l.id = p.line_id
             join items i on i.id = l.item_id
             left join (select operation_id as op, sum(good_qty) as good, sum(scrap_qty) as scrap from production_operation_reports group by operation_id) r on r.op = p.id
@@ -164,12 +165,13 @@ public static class RoutingStore
         var rows = new List<LoadRow>();
         foreach (var p in ops)
         {
-            var rem = Routing.Remaining(p.Setup, p.Run, p.Planned, p.Good, p.Scrap, p.Reported, p.Closed);
+            // Giờ chuẩn bị theo bảng giờ, ca lần xếp gần nhất (ma trận chuẩn bị, 303), chưa có thì của quy trình — như lịch ngày.
+            var rem = Routing.Remaining(p.ShiftSetup ?? p.Setup, p.Run, p.Planned, p.Good, p.Scrap, p.Reported, p.Closed);
             if (rem <= 0) continue;
             var days = Window(Routing.Allocate(new LoadOp(p.Id, cals[p.WcId], p.Machines, p.Start!.Value, p.End!.Value, rem), plans.GetValueOrDefault(p.Id), a, to, out var overdue));
             if (days.Count == 0) continue;
             rows.Add(new LoadRow("order", p.OrderId, p.Code, p.Id, p.Seq, p.Name, p.WcId, p.ItemCode, p.ItemName, p.Planned, p.Good, p.Start.Value, p.End.Value,
-                rem, p.Late, overdue, days));
+                rem, p.Late, overdue, days, p.Reported ? null : p.ShiftSetup, p.Setup));
         }
         if (includePlanned)
         {

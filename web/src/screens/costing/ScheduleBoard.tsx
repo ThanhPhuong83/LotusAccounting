@@ -34,7 +34,10 @@ type BoardOp = {
   id: number; order_id: number; order_code: string; priority: number; due_date: string | null; item_code: string; item_name: string; seq: number; name: string; work_center_id: number;
   start_date: string | null; end_date: string | null; hours: number; manual: boolean; late: boolean; running: boolean; overdue: boolean; planned: boolean;
   days: { date: string; hours: number }[]; alternatives: { work_center_id: number; code: string; name: string; hours: number }[];
+  setup_hours?: number | null; routing_setup_hours?: number;
 };
+/** Giờ chuẩn bị theo bảng giờ, ca (ma trận chuẩn bị) đã tính vào giờ còn lại; rỗng khi dùng giờ của quy trình. */
+const setupNote = (op: BoardOp) => (op.setup_hours == null ? '' : `chuẩn bị ${h(op.setup_hours)} giờ theo bảng giờ, ca (quy trình ${h(op.routing_setup_hours ?? 0)} giờ)`);
 type Board = {
   from: string; to: string; today: string; operations: BoardOp[];
   centers: { id: number; code: string; name: string; days: { date: string; capacity: number; load: number; over: boolean; overtime?: number }[] }[];
@@ -151,7 +154,7 @@ export function BoardTab() {
                       </div>
                       {(cells.get(k) ?? []).map(({ op, hours }) => (
                         <button key={op.id} type="button" className={`sb-op ${op.late || op.overdue ? 'sb-late' : ''} ${op.running ? 'sb-run' : ''}`} draggable={canEdit} data-testid={`sb-op-${op.order_code}-${op.seq}`}
-                          title={`${op.order_code} · ${op.item_code} ${op.item_name}\n${op.seq} ${op.name}: ${span(op.start_date, op.end_date)}, ${h(op.hours)} giờ${op.due_date ? `\nPhải xong ${dm(op.due_date)}` : ''}`}
+                          title={`${op.order_code} · ${op.item_code} ${op.item_name}\n${op.seq} ${op.name}: ${span(op.start_date, op.end_date)}, ${h(op.hours)} giờ${setupNote(op) ? `, ${setupNote(op)}` : ''}${op.due_date ? `\nPhải xong ${dm(op.due_date)}` : ''}`}
                           onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(op.id)); setDrag(op); }} onDragEnd={() => { setDrag(null); setOver(''); }} onClick={() => setOpen(op)}>
                           <span className="sb-op-top"><b>{op.item_code}</b> {op.name}{op.manual && <Hand size={11} />}{short(op) && <PackageX size={12} className="text-warn" />}</span>
                           <span className="sb-op-sub">{op.order_code} · {h(hours)} giờ{op.priority < 3 ? ` · ${PRIORITY[op.priority].toLowerCase()}` : ''}</span>
@@ -186,7 +189,7 @@ function MoveDialog({ op, center, gaps, canEdit, onClose, onMove, onReload }: {
       footer={<><button className="btn" onClick={() => openMrpDoc('MO', op.order_id)}>Mở lệnh</button><button className="btn" onClick={() => setPeg(true)}>Phục vụ ai</button><span className="grow" />
         {canEdit && op.manual && <button className="btn" onClick={() => void auto()}>Lịch tự động</button>}<button className="btn" onClick={onClose}>Đóng</button>
         {canEdit && <button className="btn btn-primary" disabled={!date} onClick={() => void onMove(op, date!, wc)} data-testid="sb-move">Dời công đoạn</button>}</>}>
-      <p style={{ marginTop: 0 }}>{op.item_code} {op.item_name}. Đang xếp {span(op.start_date, op.end_date) || 'chưa có ngày'} tại {center?.code}, còn {h(op.hours)} giờ{op.due_date ? `. Lệnh phải xong ${fmtDate(op.due_date)}` : ''}{op.late ? ', lịch đang trễ' : ''}.</p>
+      <p style={{ marginTop: 0 }}>{op.item_code} {op.item_name}. Đang xếp {span(op.start_date, op.end_date) || 'chưa có ngày'} tại {center?.code}, còn {h(op.hours)} giờ{setupNote(op) && <span data-testid="sb-setup"> ({setupNote(op)})</span>}{op.due_date ? `. Lệnh phải xong ${fmtDate(op.due_date)}` : ''}{op.late ? ', lịch đang trễ' : ''}.</p>
       {gaps && <div className="check-strip" data-testid="sb-gaps"><b>Vật tư chưa về khi lệnh bắt đầu</b><GapList items={gaps} /></div>}
       {canEdit && <div className="form-grid" style={{ marginTop: 10 }}>
         <label className="fld"><span>Bắt đầu ngày</span><DateInput value={date} onChange={setDate} /></label>

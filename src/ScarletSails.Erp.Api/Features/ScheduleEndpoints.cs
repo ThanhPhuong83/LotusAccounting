@@ -30,9 +30,11 @@ public static class ScheduleEndpoints
 {
     internal sealed record OpRow(int Id, int OrderId, int LineId, string Code, int Priority, DateTime OrderDate, DateTime? Due, int ItemId, string ItemCode, string ItemName, string Unit, decimal Quantity,
         int Seq, string Name, int CenterId, decimal Setup, decimal Run, decimal Crew, int Machines, int Move, DateTime? Start, DateTime? End, bool Manual, bool Late, decimal Good, decimal Scrap, bool Reported,
-        int? SetupGroup = null)
+        int? SetupGroup = null, decimal? ShiftSetup = null)
     {
-        public decimal Hours => Routing.Remaining(Setup, Run, Quantity, Good, Scrap, Reported, false);
+        /// <summary>Giờ chuẩn bị tính vào giờ còn lại: theo bảng giờ, ca lần xếp gần nhất (ma trận chuẩn bị, 303), chưa có thì của quy trình.</summary>
+        public decimal SetupUsed => ShiftSetup ?? Setup;
+        public decimal Hours => Routing.Remaining(SetupUsed, Run, Quantity, Good, Scrap, Reported, false);
     }
 
     internal sealed record AltRow(int OperationId, int CenterId, decimal Setup, decimal Run, decimal Crew, int Machines);
@@ -123,7 +125,8 @@ public static class ScheduleEndpoints
                 operations = d.Ops.Where(o => o.Start is null || cells[o.Id].Count > 0).Select(o => new
                 {
                     id = o.Id, order_id = o.OrderId, order_code = o.Code, priority = o.Priority, due_date = o.Due, item_code = o.ItemCode, item_name = o.ItemName, seq = o.Seq, name = o.Name,
-                    work_center_id = o.CenterId, start_date = o.Start, end_date = o.End, hours = o.Hours, manual = o.Manual, late = o.Late, running = o.Reported,
+                    work_center_id = o.CenterId, start_date = o.Start, end_date = o.End, hours = o.Hours, manual = o.Manual,
+                    setup_hours = o.Reported ? (decimal?)null : o.ShiftSetup, routing_setup_hours = o.Setup, late = o.Late, running = o.Reported,
                     overdue = o.End is DateTime e && e < today, planned = d.Days.ContainsKey(o.Id),
                     days = (cells.GetValueOrDefault(o.Id) ?? []).OrderBy(kv => kv.Key).Select(kv => new { date = kv.Key, hours = decimal.Round(kv.Value, 2) }),
                     alternatives = d.Alts[o.Id].Select(a => new { work_center_id = a.CenterId, code = d.Centers[a.CenterId].Code, name = d.Centers[a.CenterId].Name,
@@ -390,7 +393,7 @@ public static class ScheduleEndpoints
                    l.item_id as "ItemId", i.code as "ItemCode", i.name as "ItemName", i.unit as "Unit", l.quantity as "Quantity", p.seq as "Seq", p.name as "Name", p.work_center_id as "CenterId",
                    p.setup_hours as "Setup", p.run_hours as "Run", p.crew as "Crew", p.machines as "Machines", p.move_days as "Move", p.start_date::timestamp as "Start", p.end_date::timestamp as "End",
                    p.manual_dates as "Manual", p.late as "Late", coalesce(r.good, 0) as "Good", coalesce(r.scrap, 0) as "Scrap", r.op is not null as "Reported",
-                   p.setup_group_id as "SetupGroup"
+                   p.setup_group_id as "SetupGroup", case when p.setup_group_id is not null then p.shift_setup_hours end as "ShiftSetup"
             from production_order_operations p join production_orders o on o.id = p.order_id join production_order_lines l on l.id = p.line_id join items i on i.id = l.item_id
             left join (select operation_id as op, sum(good_qty) as good, sum(scrap_qty) as scrap from production_operation_reports group by operation_id) r on r.op = p.id
             where o.company_id = @companyId and o.status = 'open' and not p.closed and (@plantId::int is null or o.plant_id = @plantId) order by o.code, l.line_no, p.seq
@@ -420,14 +423,16 @@ public static class ScheduleEndpoints
     /// <summary>Công đoạn đang làm xếp lại phần còn lại: ngày bắt đầu vẫn là ngày đã bắt đầu.</summary>
     private static DateTime Begin(OpRow o, FinitePlaced p) => !p.Fixed && o.Reported && o.Start < p.Start ? o.Start!.Value : p.Start;
 
-    private static OpRow Apply(OpRow o, AltRow a) => o with { CenterId = a.CenterId, Setup = a.Setup, Run = a.Run, Crew = a.Crew, Machines = a.Machines };
+    /// <summary>Sang trung tâm làm thay: giờ chuẩn bị theo quy trình của trung tâm đó (giờ của bảng giờ, ca tính cho trung tâm cũ).</summary>
+    private static OpRow Apply(OpRow o, AltRow a) => o with { CenterId = a.CenterId, Setup = a.Setup, Run = a.Run, Crew = a.Crew, Machines = a.Machines, ShiftSetup = null };
 
     /// <summary>Đổi công đoạn sang trung tâm làm thay; trung tâm cũ thành trung tâm làm thay để đổi lại được.</summary>
     private static Task SwitchAsync(IDbConnection conn, IDbTransaction tx, OpRow op, AltRow alt)
         => conn.ExecuteAsync("""
             delete from production_operation_alternatives where operation_id = @Id and work_center_id = @toCenter;
             insert into production_operation_alternatives(operation_id, work_center_id, setup_hours, run_hours, crew, machines) values (@Id, @CenterId, @Setup, @Run, @Crew, @Machines);
-            update production_order_operations set work_center_id = @toCenter, setup_hours = @toSetup, run_hours = @toRun, crew = @toCrew, machines = @toMachines where id = @Id
+            update production_order_operations set work_center_id = @toCenter, setup_hours = @toSetup, run_hours = @toRun, crew = @toCrew, machines = @toMachines,
+                shift_setup_hours = null, shift_setup_from = null where id = @Id
             """, new { op.Id, op.CenterId, op.Setup, op.Run, op.Crew, op.Machines, toCenter = alt.CenterId, toSetup = alt.Setup, toRun = alt.Run, toCrew = alt.Crew, toMachines = alt.Machines }, tx);
 
     private static async Task WriteAsync(IDbConnection conn, IDbTransaction tx, int opId, DateTime start, DateTime end, IReadOnlyDictionary<DateTime, decimal> days, bool late, bool manual)

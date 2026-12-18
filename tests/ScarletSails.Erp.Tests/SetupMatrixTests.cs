@@ -150,4 +150,16 @@ public class SetupMatrixTests
         Assert.Equal((2m, (int?)Den), (r[1].SetupHours, r[1].SetupFrom));
         Assert.Equal(H(11, 1), r[1].End);                                          // Đen → Trắng 2 + 1 giờ chạy
     }
+
+    [Fact]
+    public void Replanning_with_the_matrix_setup_already_in_the_day_plan_is_stable()
+    {
+        // Lịch ngày dùng giờ chuẩn bị của lần xếp giờ, ca trước (303): giờ từng ngày = giờ chạy + giờ chuẩn bị đã tính, Setup = giờ đó — xếp lại ra cùng giờ.
+        var m = new SetupMatrix(Rules, [7]);
+        var first = Run([Job(1, 0, Trang), Job(2, 1, Den), Job(3, 2, Trang)], m);
+        var again = Run([.. new[] { (1, Trang), (2, Den), (3, Trang) }.Select((x, k) => new ShiftOp(x.Item1, k, 10, null, 7, 1, On(1 + first[k].SetupHours!.Value),
+            Group: x.Item2, Setup: first[k].SetupHours!.Value, RoutingSetup: 0.5m))], m);
+        Assert.Equal(first.Select(r => (r.Start, r.End, r.SetupHours)), again.Select(r => (r.Start, r.End, r.SetupHours)));
+        Assert.Equal((0m, 0.5m), (first[2].SetupHours!.Value, first[1].SetupHours!.Value));   // trắng gom liền 0, đen sau trắng 0,5
+    }
 }

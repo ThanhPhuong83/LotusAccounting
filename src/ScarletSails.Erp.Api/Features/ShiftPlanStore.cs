@@ -46,12 +46,12 @@ public static class ShiftPlanStore
             // Ghim trên bảng giờ, ca (293).
             var pins = (await conn.QueryAsync<(int Id, DateTime At, DateTime? Set, bool Overlap)>("select id, shift_pin_at, shift_pin_set_at, shift_pin_overlap from production_order_operations where id = any(@ids) and shift_pin_at is not null",
                 new { ids }, tx)).ToDictionary(x => x.Id);
-            // Chuẩn bị theo thứ tự (301): nhóm của công đoạn chưa báo số; giờ chuẩn bị quy trình đã nằm trong giờ còn lại (Routing.Remaining).
+            // Chuẩn bị theo thứ tự (301): nhóm của công đoạn chưa báo số; giờ chuẩn bị đã nằm trong giờ còn lại (lần xếp trước, chưa có thì quy trình — OpRow.SetupUsed).
             var matrix = await SetupMatrixStore.LoadAsync(conn, tx, companyId);
             var input = withShift.Select(o => new ShiftOp(o.Id, chains[o.LineId], o.Seq, prev[o.Id], o.CenterId, Math.Max(1, o.Machines), cells.GetValueOrDefault(o.Id) ?? [],
                 running.TryGetValue(o.Id, out var run) ? run.Start : null, running.TryGetValue(o.Id, out var r2) ? r2.Minutes : 0,
                 pins.TryGetValue(o.Id, out var pin) ? ShopfloorStore.Vn(pin.At) : null, pin.Set, pin.Overlap,
-                o.Reported ? null : o.SetupGroup, o.Reported ? 0 : o.Setup)).ToList();
+                o.Reported ? null : o.SetupGroup, o.Reported ? 0 : o.SetupUsed, o.Setup)).ToList();
             var result = ShiftPlan.Run(input, Windows(sc, cals), c => cals[c].Spec.Units, c => cals[c].Spec.Efficiency, nowVn, matrix);
             foreach (var r in result)
             {

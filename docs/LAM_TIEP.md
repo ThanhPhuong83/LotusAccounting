@@ -120,6 +120,7 @@ Lưu ý:
 - t356 (đo tại trạm theo số sản phẩm, sau thay dao 300 — đơn vị T356; số máy đếm ghi thẳng `machine_counter_samples`; `run ui` mở lượt mới, máy đếm 60, in `UI cid=<cid>|<mã trạm>|<số phiếu đo sau thay dao>` rồi đợi Enter) → ui/erp-366-shot.js "<...>" <thư mục ảnh>
 - t357 (chuẩn bị theo thứ tự 301 — đơn vị T357; `run ui` in `UI cid=<cid>|<ngày mai>|<lệnh ghế trắng>|<lệnh bàn>|<lệnh ghế đen>` rồi đợi Enter) → ui/erp-368-shot.js "<...>" <thư mục ảnh>
 - t358 (gom theo nhóm chuẩn bị 302 — đơn vị T358; `run ui` in `UI cid=<cid>|<ngày mai>|<lệnh ghế trắng>|<lệnh ghế đen>|<lệnh bàn trắng>` rồi đợi Enter) → ui/erp-369-shot.js "<...>" <thư mục ảnh>
+- t359 (lịch ngày, tải năng lực theo giờ chuẩn bị của bảng giờ, ca — đơn vị T359; `run ui` in `UI cid=<cid>|<ngày lịch>|<lệnh ghế trắng>|<lệnh ghế đen>|<lệnh bàn trắng>` rồi đợi Enter) → ui/erp-370-shot.js "<...>" <thư mục ảnh>
 - t347 (làm thêm giờ ngoài ca 292 — đơn vị T347; ngày +2 là ngày nghỉ; `run ui` in `UI cid=<cid>|<ngày mai>` rồi đợi Enter) → ui/erp-357-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t344 (vật tư khách giao vào định mức hải quan — đơn vị T344; ngày trong năm nay; `run ui` in `UI cid=<cid>|<id bảng định mức>` rồi đợi Enter) → ui/erp-354-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t343 (quyết toán hải quan mẫu 25, 26 — 290; đơn vị T343, gói nhà máy + phân hệ hải quan; kỳ năm nay; `run ui` in `UI cid=<cid>|<id báo cáo>|<số HĐ xuất khẩu>` rồi đợi Enter) → ui/erp-353-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>

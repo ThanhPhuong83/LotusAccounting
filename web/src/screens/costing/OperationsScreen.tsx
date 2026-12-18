@@ -21,7 +21,7 @@ export type Op = {
   work_center_code: string; work_center_name: string; setup_hours: number; run_hours: number; setup_group_id?: number | null; crew: number; machines: number; move_days: number;
   start_date: string | null; end_date: string | null; manual_dates: boolean; late: boolean; closed: boolean; note: string | null; item_code: string;
   item_name: string; unit: string; planned: number; good: number; scrap: number; remaining: number; available: number | null; machine_hours: number;
-  labor_hours: number; reports: number; is_first: boolean; is_last: boolean; planned_hours: number; remaining_hours: number;
+  labor_hours: number; reports: number; is_first: boolean; is_last: boolean; planned_hours: number; remaining_hours: number; shift_setup_hours?: number | null;
   state: 'waiting' | 'running' | 'done' | 'closed'; overdue: boolean;
   /** Chất lượng (272): chờ làm lại, phải kiểm, số đang chờ kiểm, công đoạn trước phải kiểm. */
   pending_rework: number; qc_required: boolean; qc_plan_id: number | null; to_check: number; prev_qc: boolean;
@@ -185,7 +185,9 @@ export function useOpColumns(withOrder: boolean) {
     { key: 'planned_hours', title: 'Giờ kế hoạch', type: 'number', decimals: 2, width: 90, total: true },
     { key: 'machine_hours', title: 'Giờ máy TT', type: 'number', decimals: 2, width: 86, total: true },
     { key: 'labor_hours', title: 'Giờ công TT', type: 'number', decimals: 2, width: 86, total: true },
-    { key: 'remaining_hours', title: 'Giờ còn lại', type: 'number', decimals: 2, width: 86, total: true },
+    { key: 'remaining_hours', title: 'Giờ còn lại', type: 'number', decimals: 2, width: 86, total: true,
+      render: (r) => (r.shift_setup_hours == null ? h(r.remaining_hours)
+        : <span title={`Gồm ${h(r.shift_setup_hours)} giờ chuẩn bị theo bảng giờ, ca (quy trình ${h(r.setup_hours)} giờ)`} data-testid={`op-rem-setup-${r.seq}`}>{h(r.remaining_hours)}*</span>) },
     { key: 'state', title: 'Tình trạng', width: 130, render: (r) => <span className={`badge ${r.overdue ? 'badge-err' : OP_STATE[r.state][1]}`}>
       {OP_STATE[r.state][0]}{r.overdue ? ' — quá hạn' : r.late && r.state !== 'done' && r.state !== 'closed' ? ' — lịch trễ' : ''}</span> },
     { key: 'manual_dates', title: 'Dời tay', width: 64, value: (r) => (r.manual_dates ? '✓' : '') },
@@ -410,7 +412,8 @@ type Capacity = {
     capacity: number; load: number; overdue: number; over_count: number }[];
 };
 type LoadDetail = { source: 'order' | 'planned'; order_id: number | null; order_code: string; operation_id: number | null; seq: number; name: string; item_code: string;
-  item_name: string; planned: number; good: number; start_date: string; end_date: string; late: boolean; overdue: boolean; remaining_hours: number; load: number };
+  item_name: string; planned: number; good: number; start_date: string; end_date: string; late: boolean; overdue: boolean; remaining_hours: number; load: number;
+  setup_hours: number | null; routing_setup_hours: number | null };
 
 function CapacityTab() {
   const [from, setFrom] = useState<string | null>(isoToday());
@@ -440,6 +443,9 @@ function CapacityTab() {
     { key: 'seq', title: 'CĐ', type: 'number', width: 46 }, { key: 'name', title: 'Công đoạn', width: 150 },
     { key: 'start_date', title: 'Bắt đầu', type: 'date', width: 88 }, { key: 'end_date', title: 'Kết thúc', type: 'date', width: 88 },
     { key: 'remaining_hours', title: 'Giờ còn lại', type: 'number', decimals: 2, width: 90 },
+    { key: 'setup_hours', title: 'Chuẩn bị', width: 130, value: (r) => (r.setup_hours == null ? '' : `${h(r.setup_hours)} giờ (quy trình ${h(r.routing_setup_hours)})`),
+      render: (r) => (r.setup_hours == null ? <span className="muted">theo quy trình</span>
+        : <span title="Giờ chuẩn bị theo bảng giờ, ca (ma trận chuẩn bị) đã tính vào giờ còn lại">{h(r.setup_hours)} giờ <span className="muted">(quy trình {h(r.routing_setup_hours)})</span></span>) },
     { key: 'load', title: 'Giờ trong ô', type: 'number', decimals: 2, width: 90, total: true },
     { key: 'overdue', title: 'Ghi chú', width: 150, value: (r) => (r.overdue ? 'Quá hạn — dồn vào ngày đầu' : r.late ? 'Lịch trễ hạn' : '') },
   ], []);

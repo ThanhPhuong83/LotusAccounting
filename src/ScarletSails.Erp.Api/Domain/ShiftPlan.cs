@@ -32,9 +32,10 @@ public sealed record ShiftWindow(string Code, Span Window, int BreakMinutes, IRe
 /// <param name="PinnedAt">Lúc ghim: ghim trước giữ chỗ, ghim sau trùng giờ thì lấy giờ trống kế tiếp.</param>
 /// <param name="PinOverlap">Ghim cho chồng (299): đặt đúng giờ ghim dù máy đã có việc, không giữ chỗ — việc khác không dời.</param>
 /// <param name="Group">Nhóm chuẩn bị (301: khuôn, màu, cỡ); null = không đổi giờ chuẩn bị theo thứ tự (không gắn nhóm, hoặc đã chuẩn bị xong — đã báo số / đang chạy).</param>
-/// <param name="Setup">Giờ chuẩn bị của quy trình đã tính trong <paramref name="Days"/> — thay bằng giờ của ma trận chuẩn bị theo việc chạy liền trước trên máy.</param>
+/// <param name="Setup">Giờ chuẩn bị đã tính trong <paramref name="Days"/> (của quy trình, hoặc của lần xếp giờ, ca trước — 303) — thay bằng giờ của ma trận chuẩn bị theo việc chạy liền trước trên máy.</param>
+/// <param name="RoutingSetup">Giờ chuẩn bị của quy trình, dùng khi ma trận không có dòng khớp; null = bằng <paramref name="Setup"/>.</param>
 public sealed record ShiftOp(int Id, int Order, int Seq, int? Prev, int Center, int Lanes, IReadOnlyDictionary<DateTime, decimal> Days, DateTime? RunStart = null, double ElapsedMinutes = 0,
-    DateTime? PinAt = null, DateTime? PinnedAt = null, bool PinOverlap = false, int? Group = null, decimal Setup = 0)
+    DateTime? PinAt = null, DateTime? PinnedAt = null, bool PinOverlap = false, int? Group = null, decimal Setup = 0, decimal? RoutingSetup = null)
 {
     public bool Running => RunStart is not null;
     /// <summary>Ghim còn hiệu lực: việc đã chạy ở trạm theo thực tế, bỏ qua ghim.</summary>
@@ -168,7 +169,7 @@ public static class ShiftPlan
                     var prev = h.Where(x => x.Lane == k && x.Op != o.Id && x.End <= start.AddSeconds(1)).OrderByDescending(x => x.End).Select(x => (int?)x.Op).FirstOrDefault();
                     if (prev is int pid) from = h.First(x => x.Op == pid).Group;
                 }
-                var hours = Matrix.Hours(o.Center, from, g) ?? o.Setup;
+                var hours = Matrix.Hours(o.Center, from, g) ?? o.RoutingSetup ?? o.Setup;
                 if (best is null || hours > best.Value.Hours) best = (hours, from);
             }
             return best;
