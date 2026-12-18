@@ -19,7 +19,7 @@ const E = process.env.WEB || 'http://localhost:5180';
     await p.waitForTimeout(1500);
     await p.evaluate((c) => { const s = JSON.parse(localStorage.getItem('erp.session')); s.companyId = c; localStorage.setItem('erp.session', JSON.stringify(s)); }, cid);
     await p.goto(E + '/#/sys/modules'); await p.reload(); await p.waitForTimeout(2500);
-    say(await id('mod-customs').isChecked() && /hải quan/.test(flat(await p.locator('.mod-list').innerText())), 'Phân hệ sử dụng có công tắc hải quan'); await shot('cong-tac');
+    say(await id('mod-customs').isChecked() && /hải quan/.test(flat(await p.locator('.mod-list').first().innerText())), 'Phân hệ sử dụng có công tắc hải quan'); await shot('cong-tac');
     await p.goto(E + '/#/costing/customs-norms'); await p.waitForTimeout(2000);
     let t = flat(await id('cn-products').innerText()); say(/AO — Áo sơ mi/.test(t) && /QUAN/.test(t), 'danh sách sản phẩm: ' + t);
     await id('cn-products').locator('tr', { hasText: 'QUAN' }).click(); await p.waitForTimeout(500);

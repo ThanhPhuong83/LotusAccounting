@@ -21,7 +21,8 @@
 - [ ] Giờ, ca còn: thời gian chuẩn bị phụ thuộc thứ tự (ma trận đổi khuôn / đổi màu), kéo thả trên bảng giờ, ca, xếp lại tự động khi trạm báo xong sớm / trễ, làm thêm giờ ngoài ca.
 - [x] Nhiều nhà máy (270), theo [đề xuất](docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md) đợt 1, duyệt 17/12.
 - [x] Đợt 2: nhận gia công cho khách (271, tuỳ chọn).
-- [ ] Nhận gia công, chưa làm: đưa vật tư của khách vào bảng định mức nộp hải quan (264); sản phẩm hỏng làm lại chờ đợt 3.
+- [x] Vật tư khách giao (đơn có mã loại hình E21 / E23) vào bảng định mức nộp hải quan (18/12, không đổi CSDL).
+- [ ] Nhận gia công, chưa làm: sản phẩm hỏng làm lại chờ đợt 3; quyết toán gia công (mẫu 25) chưa tính vật tư đơn vị tự cung ứng nhập khẩu cho đơn gia công.
 - [x] Đợt 3: chất lượng trong sản xuất (272).
 - [x] Kiểm theo lô lấy mẫu AQL (281).
 - [x] Hạ cấp hàng không đạt sang mã khác; bồi thường hàng hỏng trong kho và sản phẩm hỏng trong sản xuất (282).

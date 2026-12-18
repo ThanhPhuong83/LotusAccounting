@@ -13,14 +13,17 @@ public sealed record CustomsItemInput(string? CustomsCode, string? CustomsName, 
 public sealed record CustomsWipInput(int ProductId, int MaterialId, decimal Quantity);
 public sealed record CustomsReportInput(DateTime FromDate, DateTime ToDate, string? CustomsOffice = null, string? Note = null, int[]? Products = null, List<CustomsWipInput>? Wip = null);
 
-public sealed record CustomsMaterialView(int MaterialId, string Code, string Name, string Unit, decimal Input, decimal Returned, decimal Wip, decimal WipEstimated, decimal Used, decimal Norm, bool Made);
+/// <param name="MaterialId">Khoá vật tư: âm là vật tư khách giao (<see cref="CustomsNorms.SuppliedKey"/>).</param>
+/// <param name="Supplied">Vật tư khách giao theo đơn nhận gia công có mã loại hình (E21, E23): nhập khẩu theo hợp đồng gia công.</param>
+public sealed record CustomsMaterialView(int MaterialId, string Code, string Name, string Unit, decimal Input, decimal Returned, decimal Wip, decimal WipEstimated, decimal Used, decimal Norm, bool Made, bool Supplied = false);
 public sealed record CustomsProductView(int ProductId, string Code, string Name, string Unit, decimal Completed, bool Selected, List<CustomsMaterialView> Materials);
 /// <summary>Một dòng của mẫu 16/ĐMTT/GSQL (mẫu 27 bản điện tử). Quantity null = không xây dựng được định mức.</summary>
 public sealed record CustomsFormRow(int No, string ProductCode, string ProductName, string ProductUnit, string MaterialCode, string MaterialName, string MaterialUnit, decimal? Quantity, string Note);
 public sealed record CustomsReportData(List<CustomsProductView> Products, List<CustomsFormRow> Rows, List<string> Warnings, List<string> Errors);
 
 /// <summary>
-/// Định mức thực tế sản phẩm xuất khẩu nộp hải quan (264): tính từ lệnh sản xuất, phiếu xuất / nhập lại vật tư, lệnh gia công ngoài; người dùng chọn sản phẩm xuất khẩu,
+/// Định mức thực tế sản phẩm xuất khẩu nộp hải quan (264): tính từ lệnh sản xuất, phiếu xuất / nhập lại vật tư, lệnh gia công ngoài, lệnh của đơn nhận gia công có mã loại hình
+/// (vật tư khách giao theo sổ hàng của khách); người dùng chọn sản phẩm xuất khẩu,
 /// sửa số dở dang theo kiểm kê, chốt để lưu hồ sơ, xuất Excel theo mẫu 16/ĐMTT/GSQL. Công thức ở <see cref="CustomsNorms"/>.
 /// </summary>
 public static class CustomsNormEndpoints
@@ -55,10 +58,13 @@ public static class CustomsNormEndpoints
         var p = new { companyId, from, to };
         // Lệnh sản xuất: thu được = số đã báo hoàn thành; đưa vào = phiếu xuất kho gắn lệnh đã ghi sổ; thu hồi = phiếu nhập lại (Có 621) gắn lệnh.
         // Lệnh gia công ngoài: thu được = số đã nhận; đưa vào = vật tư tiêu hao theo lần nhận + phần tính vào giá thành khi quyết toán lệnh.
+        // Lệnh của đơn nhận gia công có mã loại hình (E21, E23 — 290): thêm vật tư khách giao = phiếu đưa vào sản xuất − nhập lại từ xưởng của lệnh (sổ hàng của khách, 271),
+        // khoá âm; đơn không có mã loại hình là gia công trong nước, không vào bảng. Hỏng, mất ở kho (loss) không gắn lệnh nên không tính.
         var outputs = (await conn.QueryAsync<(string Key, bool Open, int LineId, int ProductId, decimal Planned, decimal Completed, bool InPeriod)>("""
             select 'SX' || o.id, o.status = 'open', l.id, l.item_id, l.quantity, coalesce(sum(c.quantity), 0), coalesce(bool_or(c.completion_date >= @from::date), false)
             from production_orders o join production_order_lines l on l.order_id = o.id left join production_completions c on c.line_id = l.id and c.completion_date <= @to::date
-            where o.company_id = @companyId and o.status <> 'cancelled' and o.toll_order_id is null and not o.is_rework -- vật tư của khách nằm ở sổ nhận gia công (271); lệnh làm lại ra chính sản phẩm đã đếm ở lệnh gốc (272)
+            where o.company_id = @companyId and o.status <> 'cancelled' and not o.is_rework -- lệnh làm lại ra chính sản phẩm đã đếm ở lệnh gốc (272)
+              and (o.toll_order_id is null or exists(select 1 from toll_orders t where t.id = o.toll_order_id and t.customs_type is not null))
               and exists(select 1 from production_completions x where x.order_id = o.id and x.completion_date <= @to::date)
             group by o.id, l.id
             union all
@@ -72,6 +78,11 @@ public static class CustomsNormEndpoints
             union all
             select 'GC' || l.order_id, m.line_id, m.material_id, m.per_unit from subcontract_order_materials m join subcontract_order_lines l on l.id = m.line_id
             join subcontract_orders o on o.id = l.order_id where o.company_id = @companyId
+            union all
+            select 'SX' || po.id, pl.id, -m.item_id, round(m.per_unit * (1 + m.loss_rate / 100), 10)
+            from production_orders po join production_order_lines pl on pl.order_id = po.id
+            join toll_order_lines tl on tl.order_id = po.toll_order_id and tl.item_id = pl.item_id join toll_order_materials m on m.line_id = tl.id and m.supplied
+            where po.company_id = @companyId
             """, p, tx)).ToLookup(x => (x.Key, x.LineId));
         var issues = (await conn.QueryAsync<(string Key, int MaterialId, decimal Input, decimal Returned)>("""
             select k, item_id, sum(i), sum(r) from (
@@ -85,6 +96,10 @@ public static class CustomsNormEndpoints
                 union all
                 select 'GC' || s.order_id, t.item_id, t.quantity, 0 from subcontract_settlements s join subcontract_orders o on o.id = s.order_id
                 join vouchers v on v.id = s.out_voucher_id and v.status = 'posted' join trade_lines t on t.voucher_id = v.id where o.company_id = @companyId and s.settle_date <= @to::date
+                union all
+                select 'SX' || d.production_order_id, -l.item_id, case when d.kind = 'use' then l.quantity else 0 end, case when d.kind = 'restore' then l.quantity else 0 end
+                from toll_docs d join toll_doc_lines l on l.doc_id = d.id
+                where d.company_id = @companyId and d.kind in ('use', 'restore') and d.production_order_id is not null and d.doc_date <= @to::date
             ) x group by 1, 2
             """, p, tx)).ToLookup(x => x.Key);
         return outputs.Select(g => (g.Any(x => x.InPeriod), new CustomsOrder(g.First().Open,
@@ -124,11 +139,14 @@ public static class CustomsNormEndpoints
         // Bán thành phẩm làm từ kỳ trước, kỳ này chỉ lấy ra dùng: lấy định mức thực tế của các lệnh đã làm ra nó.
         foreach (var (id, n) in CustomsNorms.Compute(orders.Select(o => o.Order), wip)) norms.TryAdd(id, n);
 
-        var items = await ItemsAsync(conn, tx, companyId, norms.Keys.Concat(norms.Values.SelectMany(n => n.Materials.Select(m => m.MaterialId))).Distinct().ToArray());
+        var items = await ItemsAsync(conn, tx, companyId, norms.Keys.Concat(norms.Values.SelectMany(n => n.Materials.Select(m => CustomsNorms.ItemOf(m.MaterialId)))).Distinct().ToArray());
         var bought = await PurchasesAsync(conn, tx, companyId, r.ToDate);
         var selected = ((r.Products is { } picked ? JsonSerializer.Deserialize<int[]>(picked) : null) ?? [.. await conn.QueryAsync<int>("""
             select distinct t.item_id from vouchers v join trade_lines t on t.voucher_id = v.id
             where v.company_id = @companyId and v.voucher_type = 'HD' and v.status = 'posted' and v.posting_date between @from::date and @to::date and t.vat_rate = 0
+            union
+            select l.item_id from toll_docs d join toll_doc_lines l on l.doc_id = d.id join toll_orders o on o.id = d.order_id
+            where d.company_id = @companyId and d.kind = 'deliver' and o.customs_type is not null and d.doc_date between @from::date and @to::date
             """, new { companyId, from = r.FromDate, to = r.ToDate }, tx)]).ToHashSet();
 
         List<string> warnings = [], errors = [];
@@ -140,21 +158,23 @@ public static class CustomsNormEndpoints
         {
             var it = items[n.ProductId];
             var on = selected.Contains(it.Id);
-            products.Add(new(it.Id, it.Code, it.Name, it.Unit, n.Completed, on, n.Materials.OrderBy(m => items[m.MaterialId].Code, StringComparer.Ordinal).Select(m =>
+            products.Add(new(it.Id, it.Code, it.Name, it.Unit, n.Completed, on, n.Materials.OrderBy(m => items[CustomsNorms.ItemOf(m.MaterialId)].Code, StringComparer.Ordinal).ThenBy(m => m.MaterialId > 0).Select(m =>
             {
-                var x = items[m.MaterialId];
-                return new CustomsMaterialView(x.Id, x.Code, x.Name, x.Unit, m.Input, m.Returned, m.Wip, m.WipEstimated, m.Used, decimal.Round(m.Used / n.Completed, 6, MidpointRounding.AwayFromZero),
-                    norms.TryGetValue(x.Id, out var sub) && sub.Materials.Count > 0);
+                var x = items[CustomsNorms.ItemOf(m.MaterialId)];
+                var supplied = CustomsNorms.IsSupplied(m.MaterialId);
+                return new CustomsMaterialView(m.MaterialId, x.Code, x.Name, x.Unit, m.Input, m.Returned, m.Wip, m.WipEstimated, m.Used, decimal.Round(m.Used / n.Completed, 6, MidpointRounding.AwayFromZero),
+                    !supplied && norms.TryGetValue(x.Id, out var sub) && sub.Materials.Count > 0, supplied);
             }).ToList()));
             if (!on) continue;
             if (n.Materials.Count == 0) { errors.Add($"{it.Code}: lệnh sản xuất chưa có phiếu xuất vật tư nào ghi sổ."); continue; }
-            foreach (var m in n.Materials.Where(m => m.Used < 0)) errors.Add($"{it.Code}: vật tư {items[m.MaterialId].Code} có số đã dùng âm, kiểm tra lại phiếu nhập lại và số dở dang.");
+            foreach (var m in n.Materials.Where(m => m.Used < 0)) errors.Add($"{it.Code}: vật tư {items[CustomsNorms.ItemOf(m.MaterialId)].Code} có số đã dùng âm, kiểm tra lại phiếu nhập lại và số dở dang.");
             no++;
-            foreach (var (mid, per) in CustomsNorms.Expand(it.Id, norms).OrderBy(x => items[x.Key].FormCode, StringComparer.Ordinal))
+            foreach (var (mid, per) in CustomsNorms.Expand(it.Id, norms).OrderBy(x => items[CustomsNorms.ItemOf(x.Key)].FormCode, StringComparer.Ordinal).ThenBy(x => x.Key > 0))
             {
-                var x = items[mid];
-                var (source, percent) = SourceOf(x, bought);
-                if (x.Source is null && !x.NoNorm && !bought.ContainsKey(x.Id)) guessed.Add(x.Code);
+                var x = items[CustomsNorms.ItemOf(mid)];
+                // Vật tư khách giao theo đơn có mã loại hình E21 / E23: nhập khẩu theo hợp đồng gia công (ghi chú để trống), không xét nguồn mua của đơn vị.
+                var (source, percent) = CustomsNorms.IsSupplied(mid) ? ("import", 100m) : SourceOf(x, bought);
+                if (!CustomsNorms.IsSupplied(mid) && x.Source is null && !x.NoNorm && !bought.ContainsKey(x.Id)) guessed.Add(x.Code);
                 foreach (var (q, note) in CustomsNorms.BySource(per * x.Factor / it.Factor, source, percent, x.NoNorm))
                     rows.Add(new(no, it.FormCode, it.FormName, it.FormUnit, x.FormCode, x.FormName, x.FormUnit, q, note));
             }
@@ -168,6 +188,16 @@ public static class CustomsNormEndpoints
             select voucher_no from vouchers where company_id = @companyId and voucher_type = 'XK' and status = 'posted' and header_account like '621%' and production_order_id is null
               and posting_date between @from::date and @to::date order by posting_date, voucher_no
             """, new { companyId, from = r.FromDate, to = r.ToDate }, tx)).ToList();
+        var noSupplied = (await conn.QueryAsync<string>("""
+            select po.code from production_orders po join toll_orders t on t.id = po.toll_order_id
+            where po.company_id = @companyId and t.customs_type is not null and po.status <> 'cancelled' and not po.is_rework
+              and exists(select 1 from production_completions c where c.order_id = po.id and c.completion_date between @from::date and @to::date)
+              and exists(select 1 from production_order_lines pl join toll_order_lines tl on tl.order_id = t.id and tl.item_id = pl.item_id join toll_order_materials m on m.line_id = tl.id and m.supplied where pl.order_id = po.id)
+              and not exists(select 1 from toll_docs d where d.production_order_id = po.id and d.kind = 'use' and d.doc_date <= @to::date)
+            order by po.code
+            """, new { companyId, from = r.FromDate, to = r.ToDate }, tx)).ToList();
+        if (noSupplied.Count > 0)
+            warnings.Add($"{noSupplied.Count} lệnh của đơn nhận gia công đã báo hoàn thành nhưng chưa có phiếu đưa vật tư khách giao vào sản xuất nên định mức thiếu vật tư đó: {string.Join(", ", noSupplied.Take(5))}{(noSupplied.Count > 5 ? "…" : "")}. Ghi phiếu ở màn Nhận gia công cho khách.");
         if (loose.Count > 0)
             warnings.Add($"{loose.Count} phiếu xuất vật tư sản xuất trong kỳ không gắn lệnh nên chưa tính vào định mức: {string.Join(", ", loose.Take(5))}{(loose.Count > 5 ? "…" : "")}. Mở phiếu và chọn lệnh sản xuất.");
         return new(products, rows, warnings, errors);

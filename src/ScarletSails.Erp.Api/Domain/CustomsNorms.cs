@@ -24,6 +24,14 @@ public sealed record CustomsProduct(int ProductId, decimal Completed, List<Custo
 /// </summary>
 public static class CustomsNorms
 {
+    /// <summary>
+    /// Khoá vật tư khách giao (nhận gia công, 271): số âm của mã mặt hàng, để tách khỏi cùng vật tư do đơn vị tự cung ứng trong một sản phẩm.
+    /// Vật tư khách giao luôn là lá khi quy đổi (không phải bán thành phẩm tự làm).
+    /// </summary>
+    public static int SuppliedKey(int itemId) => -itemId;
+    public static bool IsSupplied(int key) => key < 0;
+    public static int ItemOf(int key) => Math.Abs(key);
+
     /// <summary>Hạn nộp báo cáo quyết toán: ngày thứ 90 kể từ ngày kết thúc năm tài chính (khoản 3 Điều 60).</summary>
     public static DateTime Deadline(DateTime periodEnd) => periodEnd.Date.AddDays(90);
 

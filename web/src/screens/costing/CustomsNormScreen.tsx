@@ -8,7 +8,7 @@ import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 
 type Head = { id: number; from_date: string; to_date: string; note: string | null; status: 'draft' | 'final'; created_by_name: string | null; deadline: string };
-type Material = { material_id: number; code: string; name: string; unit: string; input: number; returned: number; wip: number; wip_estimated: number; used: number; norm: number; made: boolean };
+type Material = { material_id: number; code: string; name: string; unit: string; input: number; returned: number; wip: number; wip_estimated: number; used: number; norm: number; made: boolean; supplied?: boolean };
 type Product = { product_id: number; code: string; name: string; unit: string; completed: number; selected: boolean; materials: Material[] };
 type FormRow = { no: number; product_code: string; product_name: string; product_unit: string; material_code: string; material_name: string; material_unit: string; quantity: number | null; note: string };
 type Wip = { product_id: number; material_id: number; quantity: number };
@@ -122,7 +122,7 @@ function DataTab({ d, draft, onSave }: { d: Detail; draft: boolean; onSave: (p: 
           <thead><tr><th>Vật tư</th><th>ĐVT</th><th className="r">Đưa vào sản xuất</th><th className="r">Thu hồi</th><th className="r" style={{ width: 130 }}>Đang dở dang</th><th className="r">Đã dùng</th><th className="r">Cho 1 sản phẩm</th></tr></thead>
           <tbody>{p.materials.map((m) => (
             <tr key={m.material_id}>
-              <td>{m.code} — {m.name}{m.made && <div className="muted small">tự sản xuất, quy ra vật tư ở bảng theo mẫu</div>}</td><td>{m.unit}</td><td className="r">{q(m.input)}</td><td className="r">{m.returned ? q(m.returned) : ''}</td>
+              <td>{m.code} — {m.name}{m.made && <div className="muted small">tự sản xuất, quy ra vật tư ở bảng theo mẫu</div>}{m.supplied && <div className="muted small" data-testid="cn-supplied">khách giao (đơn nhận gia công có mã loại hình) — nhập khẩu</div>}</td><td>{m.unit}</td><td className="r">{q(m.input)}</td><td className="r">{m.returned ? q(m.returned) : ''}</td>
               <td className="r">{draft ? <MoneyInput value={m.material_id in edit ? edit[m.material_id] : m.wip} decimals={3} onChange={(v) => setEdit((e) => ({ ...e, [m.material_id]: v }))} /> : q(m.wip)}
                 {m.wip !== m.wip_estimated ? <div className="muted small">ước tính {q(m.wip_estimated)}</div> : m.wip > 0 ? <div className="muted small">ước tính</div> : null}</td>
               <td className="r">{q(m.used)}</td><td className="r"><b>{q(m.norm)}</b></td>

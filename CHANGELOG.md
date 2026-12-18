@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 18/12/2026 — Định mức hải quan tính cả vật tư khách giao
+- Bảng định mức thực tế nộp hải quan nay tính cả các lệnh của **đơn nhận gia công** có mã loại hình E21 / E23: vật tư khách giao lấy theo phiếu đưa vào sản xuất trừ nhập lại từ xưởng, ghi là nhập khẩu.
+- Cùng một vật tư vừa khách giao vừa tự mua thì tách hai dòng; sản phẩm đã giao cho khách được đánh dấu sẵn; phần mềm nhắc lệnh gia công đã hoàn thành mà chưa ghi phiếu đưa vật tư.
+
 ## 18/12/2026 — Quyết toán hải quan nhập - xuất - tồn (mẫu 25, 26)
 - Màn mới **Quyết toán hải quan nhập - xuất - tồn** (Giá thành › Báo cáo): lập báo cáo năm cho loại hình **sản xuất xuất khẩu** hoặc **gia công**, ra mẫu 25 (nguyên liệu, vật tư nhập khẩu) và mẫu 26 (sản phẩm) theo chỉ tiêu của Thông tư 121/2025, theo mã và đơn vị tính khai hải quan; xuất Excel; chốt và mở chốt; nhắc hạn nộp (ngày thứ 90 sau năm tài chính).
 - Bấm đúp một dòng để xem chứng từ tạo nên số liệu. Lần đầu báo cáo thì nhập tồn đầu kỳ đã chốt với hải quan; các năm sau tự lấy tồn cuối của báo cáo đã chốt.

@@ -48,6 +48,25 @@ public class CustomsNormsTests
     }
 
     [Fact]
+    public void Vat_tu_khach_giao_tach_khoi_vat_tu_tu_mua_va_la_la()
+    {
+        var s = CustomsNorms.SuppliedKey(2);
+        Assert.True(CustomsNorms.IsSupplied(s));
+        Assert.Equal(2, CustomsNorms.ItemOf(s));
+        Assert.False(CustomsNorms.IsSupplied(2));
+        // Sản phẩm 1 làm từ vật tư 2 khách giao (đơn gia công) và vật tư 2 tự mua (lệnh thường); vật tư 2 cũng là sản phẩm 2 tự làm.
+        var r = CustomsNorms.Compute([
+            new(false, [Out(1, 100, 100, (s, 2.1m))], [new(s, 220, 10)]),
+            new(false, [Out(1, 50, 50, (2, 2))], [new(2, 105, 0)]),
+            new(false, [Out(2, 10, 10)], [new(9, 10, 0)])], new Dictionary<(int, int), decimal> { [(1, s)] = 15 });
+        var m = r[1].Materials.ToDictionary(x => x.MaterialId);
+        Assert.Equal(195, m[s].Used);
+        Assert.Equal(105, m[2].Used);
+        var e = CustomsNorms.Expand(1, r);
+        Assert.Equal(new Dictionary<int, decimal> { [s] = 1.3m, [9] = 0.7m }, e);   // vật tư 2 tự mua là bán thành phẩm 2 → quy ra 9; phần khách giao giữ nguyên
+    }
+
+    [Fact]
     public void Ghi_chu_theo_nguon()
     {
         Assert.Equal([(1.5m, "")], CustomsNorms.BySource(1.5m, "import", 50, false));

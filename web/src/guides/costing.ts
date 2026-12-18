@@ -375,7 +375,7 @@ Ví dụ: nhận 1.050 m vải, làm 500 áo, định mức 2 m, hao hụt 3%. �
 ! Hoá đơn sửa số lượng ở màn khác thì đơn không tự đổi theo, thẻ Hoá đơn tiền công báo chữ đỏ. Xoá hoá đơn rồi lập lại từ đơn.
 - Thẻ Hàng của khách đang giữ: số lượng theo khách, đơn, lô, quy cách tại một ngày. Dùng đối chiếu với khách và thuyết minh báo cáo tài chính.
 - Đã quyết toán mà cần sửa: bấm Mở lại. Phiếu bồi thường bị xoá theo.
-- Bảng định mức nộp hải quan ở [[costing/customs-norms]] không tính các lệnh của đơn nhận gia công ở màn này.
+- Bảng định mức nộp hải quan ở [[costing/customs-norms]] tính các lệnh của đơn có Mã loại hình E21 / E23: vật tư khách giao lấy theo phiếu Đưa vào sản xuất trừ Nhập lại từ xưởng của từng lệnh. Đơn không có mã loại hình (gia công trong nước) không vào bảng.
 - Hợp đồng gia công với thương nhân nước ngoài: chọn Mã loại hình E21 (hoặc E23) trên đơn. Sổ vật tư, thành phẩm của khách thuộc các đơn này là số liệu báo cáo quyết toán loại hình gia công ở [[costing/customs-settlement]]. Ô chỉ hiện khi bật phân hệ Hàng xuất khẩu, hải quan.
 
 # Liên quan
@@ -1088,12 +1088,13 @@ Tính định mức thực tế của sản phẩm xuất khẩu và lập bản
 # Trước khi bắt đầu
 - Bật phân hệ Hàng xuất khẩu, hải quan ở [[sys/modules]].
 - Trong năm: lập lệnh ở [[costing/production-orders]], phiếu xuất vật tư và phiếu nhập lại phải chọn đúng lệnh, báo hoàn thành đủ số lượng. Hàng thuê gia công lấy từ [[inventory/subcontract]].
+- Nhận gia công cho thương nhân nước ngoài: đơn ở [[costing/toll-orders]] chọn Mã loại hình E21 (hoặc E23). Phiếu Đưa vào sản xuất và Nhập lại từ xưởng phải chọn đúng lệnh.
 - Quyền: xem chứng từ để xem; lập / sửa chứng từ để lập bảng; ghi sổ chứng từ để chốt; sửa danh mục để khai mã hải quan.
 
 # Các bước thực hiện
 1. Thẻ Mã khai hải quan: bấm đúp từng mặt hàng để khai mã, tên, đơn vị tính đúng như trên tờ khai. Chọn nguồn vật tư.
 2. Bấm Lập bảng, nhập kỳ là năm tài chính của đơn vị.
-3. Thẻ Sản phẩm, vật tư đã dùng: đánh dấu sản phẩm xuất khẩu. Phần mềm đánh dấu sẵn sản phẩm đã bán với thuế suất 0% trong kỳ.
+3. Thẻ Sản phẩm, vật tư đã dùng: đánh dấu sản phẩm xuất khẩu. Phần mềm đánh dấu sẵn sản phẩm đã bán với thuế suất 0% trong kỳ và sản phẩm đã giao cho khách của đơn nhận gia công có mã loại hình.
 4. Lệnh đang làm dở: sửa ô Đang dở dang theo kiểm kê cuối kỳ, bấm Lưu số dở dang.
 5. Xem thẻ Bảng theo mẫu 27, bấm Xuất Excel theo mẫu. Số đúng thì bấm Chốt.
 
@@ -1103,15 +1104,18 @@ Tính định mức thực tế của sản phẩm xuất khẩu và lập bản
 - Bán thành phẩm tự làm được quy ra vật tư theo định mức thực tế của chính nó.
 - Lệnh làm nhiều sản phẩm: vật tư chia theo định mức × số lượng kế hoạch.
 - Dở dang ước tính = phần đã đưa vào vượt định mức của số đã thu được.
+- Lệnh của đơn nhận gia công có mã loại hình: vật tư khách giao = phiếu Đưa vào sản xuất − Nhập lại từ xưởng của lệnh; vật tư đơn vị tự cung ứng tính theo phiếu xuất kho như lệnh thường. Vật tư hỏng, mất trong kho không tính.
 
 # Cột Ghi chú trên bảng
 - Để trống: vật tư nhập khẩu. X: mua trong nước. Một vật tư có cả hai nguồn thì tách hai dòng.
 - KXDĐM: vật tư không xây dựng được định mức, ví dụ phấn, dầu máy. Bảng không ghi lượng.
-- Nguồn tự nhận theo hoá đơn mua có đánh dấu nhập khẩu. Vật tư bên đặt gia công gửi sang không có hoá đơn mua nên phải chọn Nhập khẩu.
+- Nguồn tự nhận theo hoá đơn mua có đánh dấu nhập khẩu.
+- Vật tư khách giao (dòng ghi "khách giao" ở thẻ Sản phẩm, vật tư đã dùng) luôn là nhập khẩu theo hợp đồng gia công, không theo nguồn đã chọn. Cùng một vật tư vừa khách giao vừa tự mua thì tách hai dòng.
 
 # Phần mềm tự kiểm tra
 - Không chốt được khi chưa chọn sản phẩm, sản phẩm chưa có phiếu xuất vật tư, hoặc số đã dùng bị âm.
 - Nhắc phiếu xuất vật tư không gắn lệnh: các phiếu này chưa tính vào định mức.
+- Nhắc lệnh của đơn nhận gia công đã báo hoàn thành mà chưa có phiếu đưa vật tư khách giao vào sản xuất.
 - Nhắc ở [[overview/todo]] trước hạn nộp 30 ngày. Hạn nộp là ngày thứ 90 kể từ ngày kết thúc năm tài chính.
 
 # Lưu ý
