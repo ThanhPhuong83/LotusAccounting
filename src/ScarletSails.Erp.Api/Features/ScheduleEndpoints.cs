@@ -20,7 +20,8 @@ public sealed record OpMoveInput(DateTime Date, int? WorkCenterId = null);
 /// <param name="Start">Giờ bắt đầu ghim (giờ Việt Nam).</param>
 /// <param name="WorkCenterId">Thả sang trung tâm khác: phải là trung tâm làm thay đã khai.</param>
 /// <param name="Mode">Cách thả (299): insert — chèn (mặc định), gap — chỉ giờ trống, overlap — cho chồng.</param>
-public sealed record OpPinInput(DateTime Start, int? WorkCenterId = null, string? Mode = null);
+/// <param name="Chain">Ghim cả các công đoạn sau của chuỗi (300): mỗi công đoạn sau ghim nối tiếp lúc công đoạn trước xong, cùng cách thả.</param>
+public sealed record OpPinInput(DateTime Start, int? WorkCenterId = null, string? Mode = null, bool Chain = false);
 
 /// <summary>
 /// Xếp lịch công đoạn theo giờ máy còn trống (269): xem trước rồi lưu, bảng lịch trung tâm × ngày, dời công đoạn sang ngày / trung tâm khác, đánh dấu vật tư chưa về.
@@ -203,62 +204,107 @@ public static class ScheduleEndpoints
             var d = await LoadAsync(conn, tx, companyId);
             var op = d.Ops.FirstOrDefault(o => o.Id == opId) ?? throw new ErpException("Công đoạn đã xong, đã kết thúc hoặc lệnh không còn đang thực hiện.");
             if (op.Hours <= 0) throw new ErpException("Công đoạn không còn giờ phải làm.");
-            var center = i.WorkCenterId ?? op.CenterId;
-            if (!(await ShiftCalendar.LoadAsync(conn, tx, companyId, center, at.Date, at.Date)).HasShifts(center))
-                throw new ErpException($"Trung tâm {d.Centers.GetValueOrDefault(center).Code ?? center.ToString()} chưa gán ca — không xếp giờ được. Gán ở Điều hành xưởng, thẻ Ca làm việc.");
             var mode = (i.Mode ?? "insert").Trim().ToLowerInvariant();
             if (mode is not ("insert" or "gap" or "overlap")) throw new ErpException("Cách thả phải là chèn (insert), chỉ giờ trống (gap) hoặc cho chồng (overlap).");
-            var moved = await SwitchToAsync(conn, tx, d, op, i.WorkCenterId);
-            var want = at;
-            if (mode == "gap")
+            var user = ctx.UserId();
+            var r = await PinOneAsync(conn, tx, companyId, user, d, op, orderId, at, i.WorkCenterId, mode, nowVn, null);
+            var notes = r.Notes;
+            var chain = new List<object>();
+            // Ghim cả chuỗi (300): công đoạn sau ghim lúc công đoạn trước xong; đang chạy ở trạm thì bỏ qua (giờ theo thực tế), trung tâm chưa gán ca thì dừng.
+            if (i.Chain && r.End is DateTime prevEnd)
             {
-                // Đoạn giờ, ca đang xếp của việc khác ở trung tâm (kể cả việc đang chạy, công đoạn ghim) — công đoạn này bỏ ra vì đang được dời.
-                var busy = (await conn.QueryAsync<(DateTime S, DateTime E, int L)>("""
-                    select s.start_at, s.end_at, s.lanes from production_operation_slots s join production_order_operations p on p.id = s.operation_id
-                    where p.work_center_id = @center and s.operation_id <> @opId and s.end_at > @from
-                    """, new { center = moved.CenterId, opId, from = ShopfloorStore.Utc(at) }, tx)).Select(b => (ShopfloorStore.Vn(b.S), ShopfloorStore.Vn(b.E), b.L)).ToList();
-                var sc = await ShiftCalendar.LoadAsync(conn, tx, companyId, from: nowVn.Date);
-                var cals = d.Calendars;
-                var gap = ShiftPlan.FirstGap(new ShiftOp(opId, 0, moved.Seq, null, moved.CenterId, Math.Max(1, moved.Machines), new Dictionary<DateTime, decimal> { [at.Date] = moved.Hours }, PinAt: at),
-                    ShiftPlanStore.Windows(sc, cals), c => cals[c].Spec.Units, c => cals[c].Spec.Efficiency, nowVn, busy)
-                    ?? throw new ErpException("Không còn khoảng trống đủ cho cả công đoạn trong 60 ngày tới — thả bằng cách Chèn hoặc Cho chồng.");
-                at = new DateTime(gap.Ticks / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute + (gap.Ticks % TimeSpan.TicksPerMinute > 0 ? TimeSpan.TicksPerMinute : 0));
+                var running = (await conn.QueryAsync<int>("select distinct operation_id from shopfloor_runs where operation_id = any(@ids) and status <> 'done'",
+                    new { ids = d.Ops.Where(o => o.LineId == op.LineId).Select(o => o.Id).ToArray() }, tx)).ToHashSet();
+                var late = notes.Where(n => n.StartsWith("Lệnh ")).ToList();
+                notes.RemoveAll(n => late.Contains(n) || n.Contains("ghim kèm cả công đoạn sau"));
+                foreach (var next in d.Ops.Where(o => o.LineId == op.LineId && o.Seq > op.Seq && o.Hours > 0).OrderBy(o => o.Seq))
+                {
+                    if (running.Contains(next.Id)) { notes.Add($"Công đoạn {next.Seq} {next.Name} đang chạy ở trạm — không ghim, giờ theo thực tế."); continue; }
+                    if (!(await ShiftCalendar.LoadAsync(conn, tx, companyId, next.CenterId, prevEnd.Date, prevEnd.Date)).HasShifts(next.CenterId))
+                    {
+                        notes.Add($"Công đoạn {next.Seq} {next.Name}: trung tâm {d.Centers.GetValueOrDefault(next.CenterId).Code} chưa gán ca — dừng ghim chuỗi từ đây.");
+                        break;
+                    }
+                    var t0 = prevEnd < nowVn ? nowVn : prevEnd;
+                    t0 = new DateTime(t0.Ticks / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute + (t0.Ticks % TimeSpan.TicksPerMinute > 0 ? TimeSpan.TicksPerMinute : 0));
+                    var rn = await PinOneAsync(conn, tx, companyId, user, d, next, orderId, t0, null, mode, nowVn, op.Seq);
+                    chain.Add(new { operation_id = next.Id, seq = next.Seq, name = next.Name, start = rn.Start, end = rn.End });
+                    late = rn.Notes.Where(n => n.StartsWith("Lệnh ")).ToList();
+                    notes.AddRange(rn.Notes.Where(n => !n.StartsWith("Lệnh ") && !n.StartsWith("Công đoạn ")).Select(n => $"Công đoạn {next.Seq}: {n}"));
+                    if (rn.End is not DateTime e) break;
+                    prevEnd = e;
+                }
+                notes.AddRange(late);
             }
-            // Lịch ngày giữ khi xếp lịch lại (dời tay); xếp giờ, ca viết lại giờ từng ngày theo giờ đã ghim.
-            await conn.ExecuteAsync("""
-                update production_order_operations set shift_pin_at = @pin, shift_pin_set_at = clock_timestamp(), shift_pin_overlap = @overlap, manual_dates = true,
-                       start_date = coalesce(start_date, @day::date), end_date = coalesce(end_date, @day::date)
-                where id = @opId
-                """, new { opId, pin = ShopfloorStore.Utc(at), day = at.Date, overlap = mode == "overlap" }, tx);
-            await ShiftPlanStore.RebuildAsync(conn, tx, companyId);
-            var cal = d.Calendars[moved.CenterId];
-            var r = await PinResultAsync(conn, tx, op, want, mode, moved.CenterId, Math.Max(1, Math.Min(moved.Machines, cal.Spec.Units)), cal.Spec.Units, cal.Spec.Code);
-            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "op-pin", "production_orders", orderId,
-                $"{op.Code} công đoạn {op.Seq}: ghim giờ bắt đầu {want:HH:mm dd'/'MM'/'yyyy}{(mode == "gap" ? ", chỉ giờ trống" : mode == "overlap" ? ", cho chồng" : "")}{(r.Start is DateTime s && Math.Abs((s - want).TotalMinutes) >= 1 ? $" (bắt đầu {s:HH:mm dd'/'MM})" : "")}"
-                + (moved.CenterId != op.CenterId ? $", chuyển từ {d.Centers[op.CenterId].Code} sang {d.Centers[moved.CenterId].Code}" : ""));
             await tx.CommitAsync();
-            return Results.Ok(new { start = r.Start, end = r.End, notes = r.Notes });
+            return Results.Ok(new { start = r.Start, end = r.End, notes, chain });
         }).RequirePerm(Perm.VoucherEdit);
 
-        // Bỏ ghim: giờ, ca xếp tự động lại; ngày của lịch ngày vẫn giữ (dời tay).
-        g.MapDelete("/{opId:int}/pin", async (HttpContext ctx, Db db, int opId) =>
+        // Bỏ ghim: giờ, ca xếp tự động lại; ngày của lịch ngày vẫn giữ (dời tay). chain = true: bỏ cả ghim của các công đoạn sau trong chuỗi (300).
+        g.MapDelete("/{opId:int}/pin", async (HttpContext ctx, Db db, int opId, bool? chain) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             await conn.ExecuteAsync("select pg_advisory_xact_lock(hashtext('schedule:' || @companyId))", new { companyId }, tx);
-            var op = await conn.QuerySingleOrDefaultAsync<(int OrderId, string Code, int Seq, DateTime? Pin)>("""
-                select o.id, o.code, p.seq, p.shift_pin_at from production_order_operations p join production_orders o on o.id = p.order_id
+            var op = await conn.QuerySingleOrDefaultAsync<(int OrderId, string Code, int Seq, DateTime? Pin, int LineId)>("""
+                select o.id, o.code, p.seq, p.shift_pin_at, p.line_id from production_order_operations p join production_orders o on o.id = p.order_id
                 where p.id = @opId and o.company_id = @companyId for update of p
                 """, new { opId, companyId }, tx);
             if (op.Code is null) throw new ErpException("Không tìm thấy công đoạn.", 404);
-            if (op.Pin is null) throw new ErpException("Công đoạn không ghim giờ.");
-            await conn.ExecuteAsync("update production_order_operations set shift_pin_at = null, shift_pin_set_at = null, shift_pin_overlap = false where id = @opId", new { opId }, tx);
+            var after = chain == true
+                ? (await conn.QueryAsync<int>("select seq from production_order_operations where line_id = @LineId and seq > @Seq and shift_pin_at is not null order by seq", new { op.LineId, op.Seq }, tx)).ToList()
+                : [];
+            if (op.Pin is null && after.Count == 0) throw new ErpException(chain == true ? "Công đoạn và các công đoạn sau không ghim giờ." : "Công đoạn không ghim giờ.");
+            await conn.ExecuteAsync("""
+                update production_order_operations set shift_pin_at = null, shift_pin_set_at = null, shift_pin_overlap = false
+                where shift_pin_at is not null and (id = @opId or (@chain and line_id = @LineId and seq > @Seq))
+                """, new { opId, chain = chain == true, op.LineId, op.Seq }, tx);
             await ShiftPlanStore.RebuildAsync(conn, tx, companyId);
-            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "op-pin", "production_orders", op.OrderId, $"{op.Code} công đoạn {op.Seq}: bỏ ghim giờ");
+            await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "op-pin", "production_orders", op.OrderId,
+                $"{op.Code} công đoạn {op.Seq}: bỏ ghim giờ{(after.Count > 0 ? $" (cả công đoạn {string.Join(", ", after)})" : "")}");
             await tx.CommitAsync();
-            return Results.Ok();
+            return Results.Ok(new { cleared = (op.Pin is null ? 0 : 1) + after.Count });
         }).RequirePerm(Perm.VoucherEdit);
+    }
+
+    /// <summary>Ghim một công đoạn (293, 299): kiểm ca, đổi trung tâm làm thay, tìm khoảng trống (chỉ giờ trống), ghi ghim, xếp lại giờ, ca, lưu ý, nhật ký.
+    /// <paramref name="after"/>: ghim theo chuỗi từ công đoạn này (300).</summary>
+    private static async Task<(DateTime? Start, DateTime? End, List<string> Notes)> PinOneAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, Data d, OpRow op, int orderId,
+        DateTime at, int? workCenterId, string mode, DateTime nowVn, int? after)
+    {
+        var center = workCenterId ?? op.CenterId;
+        if (!(await ShiftCalendar.LoadAsync(conn, tx, companyId, center, at.Date, at.Date)).HasShifts(center))
+            throw new ErpException($"Trung tâm {d.Centers.GetValueOrDefault(center).Code ?? center.ToString()} chưa gán ca — không xếp giờ được. Gán ở Điều hành xưởng, thẻ Ca làm việc.");
+        var moved = await SwitchToAsync(conn, tx, d, op, workCenterId);
+        var want = at;
+        if (mode == "gap")
+        {
+            // Đoạn giờ, ca đang xếp của việc khác ở trung tâm (kể cả việc đang chạy, công đoạn ghim) — công đoạn này bỏ ra vì đang được dời.
+            var busy = (await conn.QueryAsync<(DateTime S, DateTime E, int L)>("""
+                select s.start_at, s.end_at, s.lanes from production_operation_slots s join production_order_operations p on p.id = s.operation_id
+                where p.work_center_id = @center and s.operation_id <> @Id and s.end_at > @from
+                """, new { center = moved.CenterId, op.Id, from = ShopfloorStore.Utc(at) }, tx)).Select(b => (ShopfloorStore.Vn(b.S), ShopfloorStore.Vn(b.E), b.L)).ToList();
+            var sc = await ShiftCalendar.LoadAsync(conn, tx, companyId, from: nowVn.Date);
+            var cals = d.Calendars;
+            var gap = ShiftPlan.FirstGap(new ShiftOp(op.Id, 0, moved.Seq, null, moved.CenterId, Math.Max(1, moved.Machines), new Dictionary<DateTime, decimal> { [at.Date] = moved.Hours }, PinAt: at),
+                ShiftPlanStore.Windows(sc, cals), c => cals[c].Spec.Units, c => cals[c].Spec.Efficiency, nowVn, busy)
+                ?? throw new ErpException("Không còn khoảng trống đủ cho cả công đoạn trong 60 ngày tới — thả bằng cách Chèn hoặc Cho chồng.");
+            at = new DateTime(gap.Ticks / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute + (gap.Ticks % TimeSpan.TicksPerMinute > 0 ? TimeSpan.TicksPerMinute : 0));
+        }
+        // Lịch ngày giữ khi xếp lịch lại (dời tay); xếp giờ, ca viết lại giờ từng ngày theo giờ đã ghim.
+        await conn.ExecuteAsync("""
+            update production_order_operations set shift_pin_at = @pin, shift_pin_set_at = clock_timestamp(), shift_pin_overlap = @overlap, manual_dates = true,
+                   start_date = coalesce(start_date, @day::date), end_date = coalesce(end_date, @day::date)
+            where id = @Id
+            """, new { op.Id, pin = ShopfloorStore.Utc(at), day = at.Date, overlap = mode == "overlap" }, tx);
+        await ShiftPlanStore.RebuildAsync(conn, tx, companyId);
+        var cal = d.Calendars[moved.CenterId];
+        var r = await PinResultAsync(conn, tx, op, want, mode, moved.CenterId, Math.Max(1, Math.Min(moved.Machines, cal.Spec.Units)), cal.Spec.Units, cal.Spec.Code);
+        await Audit.WriteAsync(conn, tx, companyId, userId, "op-pin", "production_orders", orderId,
+            $"{op.Code} công đoạn {op.Seq}: ghim giờ bắt đầu {want:HH:mm dd'/'MM'/'yyyy}{(mode == "gap" ? ", chỉ giờ trống" : mode == "overlap" ? ", cho chồng" : "")}{(after is int a ? $", theo chuỗi từ công đoạn {a}" : "")}{(r.Start is DateTime s && Math.Abs((s - want).TotalMinutes) >= 1 ? $" (bắt đầu {s:HH:mm dd'/'MM})" : "")}"
+            + (moved.CenterId != op.CenterId ? $", chuyển từ {d.Centers[op.CenterId].Code} sang {d.Centers[moved.CenterId].Code}" : ""));
+        return r;
     }
 
     private sealed record PinChainRow(int Id, int Seq, string Name, DateTime? S, DateTime? E, DateTime? EndDate, bool Spill, bool Closed);
@@ -297,6 +343,10 @@ public static class ScheduleEndpoints
         var prev = chain.Take(k).LastOrDefault(x => !x.Closed);
         if (prev is not null && me.S is DateTime ms && prev.E is DateTime pe && pe > ms)
             notes.Add($"Công đoạn {prev.Seq} {prev.Name} xếp xong {pe:HH:mm dd'/'MM}, sau giờ bắt đầu công đoạn này.");
+        // Công đoạn sau đã ghim / đang chạy trước khi công đoạn này xong (300).
+        var next = chain.Skip(k + 1).FirstOrDefault(x => !x.Closed);
+        if (next is not null && next.S is DateTime ns && me.E is DateTime myEnd && ns < myEnd)
+            notes.Add($"Công đoạn {next.Seq} {next.Name} xếp bắt đầu {ns:HH:mm dd'/'MM}, trước khi công đoạn này xong — ghim kèm cả công đoạn sau để dời theo.");
         var end = chain.Where(x => !x.Closed && x.EndDate is not null).Select(x => x.EndDate!.Value).DefaultIfEmpty(DateTime.MinValue).Max();
         var late = op.Due is DateTime due && end > due.Date;
         await conn.ExecuteAsync("update production_order_operations set late = @late where line_id = @LineId", new { late, op.LineId }, tx);

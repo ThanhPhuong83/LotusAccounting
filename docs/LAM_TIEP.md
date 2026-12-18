@@ -116,6 +116,7 @@ Lưu ý:
 - t352 (OPC UA đăng nhập bằng chứng thư người dùng 297 — đơn vị T352; build bộ thu thật, máy chủ asyncua cổng 48410; cần asyncua, cryptography; `run ui` in `UI cid=<cid>` rồi đợi Enter) → ui/erp-362-shot.js <cid> <thư mục ảnh>
 - t353 (số máy làm thêm giờ, nhắc vượt giới hạn ở Việc cần làm 298 — đơn vị T353; `run ui` in `UI cid=<cid>|<ngày mai>` rồi đợi Enter) → ui/erp-363-shot.js "<cid>|<ngày mai>" <thư mục ảnh>
 - t354 (cách thả trên bảng giờ, ca: chèn / chỉ giờ trống / cho chồng 299 — đơn vị T354; `run ui` in `UI cid=<cid>|<ngày mai>|<mã A>|<mã B>|<mã C>` rồi đợi Enter) → ui/erp-364-shot.js "<...>" <thư mục ảnh>
+- t355 (ghim cả chuỗi công đoạn trên bảng giờ, ca, không đổi CSDL — đơn vị T355; `run ui` in `UI cid=<cid>|<ngày mai>|<mã lệnh ghế>` rồi đợi Enter) → ui/erp-365-shot.js "<...>" <thư mục ảnh>
 - t347 (làm thêm giờ ngoài ca 292 — đơn vị T347; ngày +2 là ngày nghỉ; `run ui` in `UI cid=<cid>|<ngày mai>` rồi đợi Enter) → ui/erp-357-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t344 (vật tư khách giao vào định mức hải quan — đơn vị T344; ngày trong năm nay; `run ui` in `UI cid=<cid>|<id bảng định mức>` rồi đợi Enter) → ui/erp-354-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t343 (quyết toán hải quan mẫu 25, 26 — 290; đơn vị T343, gói nhà máy + phân hệ hải quan; kỳ năm nay; `run ui` in `UI cid=<cid>|<id báo cáo>|<số HĐ xuất khẩu>` rồi đợi Enter) → ui/erp-353-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>

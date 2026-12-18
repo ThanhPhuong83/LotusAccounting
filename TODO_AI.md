@@ -23,7 +23,7 @@
 - [x] Kéo thả trên bảng giờ, ca: ghim công đoạn, chế độ chèn, sang trung tâm làm thay (293).
 - [x] Làm thêm giờ: số máy làm thêm riêng (năng lực, lịch ngày, bảng giờ, ca chỉ xếp Máy 1…N), nhắc vượt giới hạn trong 31 ngày tới ở Việc cần làm (298).
 - [x] Bảng giờ, ca: cách thả chèn / chỉ giờ trống / cho chồng (299).
-- [ ] Bảng giờ, ca: ghim cả chuỗi công đoạn.
+- [x] Bảng giờ, ca: ghim cả chuỗi công đoạn (kéo cả công đoạn sau, bỏ ghim cả chuỗi — không đổi CSDL).
 - [x] Nhiều nhà máy (270), theo [đề xuất](docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md) đợt 1, duyệt 17/12.
 - [x] Đợt 2: nhận gia công cho khách (271, tuỳ chọn).
 - [x] Vật tư khách giao (đơn có mã loại hình E21 / E23) vào bảng định mức nộp hải quan (18/12, không đổi CSDL).

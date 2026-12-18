@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 18/12/2026 — Bảng giờ, ca: kéo cả các công đoạn sau
+- Đánh dấu **Kéo cả công đoạn sau** trên bảng giờ, ca: kéo thả một công đoạn thì các công đoạn sau của lệnh tự ghim nối tiếp, mỗi công đoạn bắt đầu lúc công đoạn trước xong (cùng cách thả đã chọn). Thông báo ghi giờ từng công đoạn.
+- Hộp ghim có ô **Cả các công đoạn sau của lệnh** và nút **Bỏ ghim cả chuỗi**. Ghim một công đoạn mà công đoạn sau đã ghim sớm hơn thì phần mềm nhắc.
+
 ## 18/12/2026 — Bảng giờ, ca: chọn cách thả
 - Thanh công cụ bảng **giờ, ca** có ô **Khi thả**: **Chèn** (như trước — đúng giờ thả, việc khác dời ra sau), **Chỉ giờ trống** (phần mềm tìm khoảng trống đầu tiên từ giờ thả đủ cho cả công đoạn, việc khác giữ nguyên), **Cho chồng** (đúng giờ thả dù máy đã có việc, việc khác không dời — thanh viền đứt đỏ, thông báo nêu việc bị chồng).
 - Hộp ghim giờ (bấm vào thanh) cũng có ô Cách đặt. Phần mềm nhớ cách thả đã chọn trên máy.

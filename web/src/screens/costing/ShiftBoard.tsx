@@ -12,7 +12,7 @@ type Window = { code: string; start: string; end: string; breaks: { start: strin
 type Slot = { operation_id: number; start: string; end: string; shift_code: string; lanes: number; work_center_id: number; seq: number; operation_name: string; order_id: number; order_code: string;
   priority: number; item_code: string; spill: boolean; running?: boolean; planned_start: string | null; planned_end: string | null; pin_at?: string | null; pin_overlap?: boolean };
 type Center = { id: number; code: string; name: string; units: number; windows: Window[] };
-type PinResult = { start: string | null; end: string | null; notes: string[] };
+type PinResult = { start: string | null; end: string | null; notes: string[]; chain?: { operation_id: number; seq: number; name: string; start: string | null; end: string | null }[] };
 type Overrun = { order_code: string; seq: number; operation_name: string; center_code: string; started_at: string | null };
 type Data = { from: string; to: string; now: string; plan_at: string | null; replan?: 'auto' | 'manual'; pending?: { count: number; first: string | null }; overrun?: Overrun[]; centers: Center[]; slots: Slot[]; no_shift_centers: number };
 
@@ -25,6 +25,8 @@ const MODES: { v: DropMode; label: string; hint: string }[] = [
 ];
 const MODE_KEY = 'erp.shiftDropMode';
 const savedMode = (): DropMode => { const v = localStorage.getItem(MODE_KEY); return v === 'gap' || v === 'overlap' ? v : 'insert'; };
+/** Kéo cả các công đoạn sau của chuỗi (300): công đoạn sau ghim nối tiếp lúc công đoạn trước xong. */
+const CHAIN_KEY = 'erp.shiftDropChain';
 const t = (s: string) => new Date(s).getTime();
 const hm = (s: string) => new Date(s).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 const SNAP = 15 * 60000;
@@ -53,6 +55,8 @@ export function ShiftBoard({ plant }: { plant: number | null }) {
   const [open, setOpen] = useState<Slot | null>(null);
   const [mode, setModeState] = useState<DropMode>(savedMode);
   const setMode = (m: DropMode) => { setModeState(m); localStorage.setItem(MODE_KEY, m); };
+  const [chain, setChainState] = useState(() => localStorage.getItem(CHAIN_KEY) === '1');
+  const setChain = (v: boolean) => { setChainState(v); localStorage.setItem(CHAIN_KEY, v ? '1' : '0'); };
   // Kéo thả (293): đoạn đang kéo, vị trí bắt đầu, độ dời, trung tâm dưới con trỏ, giờ bắt đầu mới của công đoạn.
   const [drag, setDrag] = useState<{ s: Slot; x0: number; y0: number; dx: number; dy: number; w: number; center: number; at: number; moved: boolean; cx: number; cy: number } | null>(null);
   const dragRef = useRef(drag);
@@ -81,19 +85,23 @@ export function ShiftBoard({ plant }: { plant: number | null }) {
   }, [range]);
   const spilled = (d?.slots ?? []).filter((s) => s.spill);
   const centerOf = (id: number) => d?.centers.find((c) => c.id === id);
-  async function pin(s: Slot, at: number, center: number, how: DropMode = mode) {
+  async function pin(s: Slot, at: number, center: number, how: DropMode = mode, all: boolean = chain) {
     setBusy(true);
     try {
-      const r = await put<PinResult>(`/production-ops/${s.operation_id}/pin`, { start: local(at), work_center_id: center !== s.work_center_id ? center : null, mode: how });
+      const r = await put<PinResult>(`/production-ops/${s.operation_id}/pin`, { start: local(at), work_center_id: center !== s.work_center_id ? center : null, mode: how, chain: all });
       const head = `Đã ghim${how === 'overlap' ? ' cho chồng' : how === 'gap' ? ' vào giờ trống' : ''} ${s.order_code} CĐ ${s.seq}${center !== s.work_center_id ? ` sang ${centerOf(center)?.code ?? ''}` : ''}: ${r.start ? `${hm(r.start)} ${dm(t(r.start))}` : ''} – ${r.end ? `${hm(r.end)} ${dm(t(r.end))}` : ''}.`;
-      toast(r.notes.length ? `${head} ${r.notes.join(' ')}` : head, r.notes.length ? 'warn' : undefined);
+      const tail = r.chain?.length ? ` Cả chuỗi: ${r.chain.map((c) => `CĐ ${c.seq} ${c.start ? hm(c.start) : ''}–${c.end ? `${hm(c.end)} ${dm(t(c.end))}` : ''}`).join(', ')}.` : '';
+      toast(`${head}${tail}${r.notes.length ? ` ${r.notes.join(' ')}` : ''}`, r.notes.length ? 'warn' : undefined);
       setOpen(null);
       await load();
     } catch (e) { toast(errorText(e), 'error'); } finally { setBusy(false); }
   }
-  async function unpin(s: Slot) {
+  async function unpin(s: Slot, all: boolean) {
     setBusy(true);
-    try { await del(`/production-ops/${s.operation_id}/pin`); toast(`Đã bỏ ghim ${s.order_code} CĐ ${s.seq}, giờ xếp tự động lại.`); setOpen(null); await load(); }
+    try {
+      const r = await del<{ cleared: number }>(`/production-ops/${s.operation_id}/pin${all ? '?chain=true' : ''}`);
+      toast(`Đã bỏ ghim ${s.order_code} CĐ ${s.seq}${all && r && r.cleared > 1 ? ` và ${r.cleared - 1} công đoạn sau` : ''}, giờ xếp tự động lại.`); setOpen(null); await load();
+    }
     catch (e) { toast(errorText(e), 'error'); } finally { setBusy(false); }
   }
   const draggable = (s: Slot) => canEdit && !s.running && !busy;
@@ -136,6 +144,8 @@ export function ShiftBoard({ plant }: { plant: number | null }) {
         {canEdit && <div className="seg" data-testid="shb-mode" title="Cách đặt công đoạn khi kéo thả">
           <span className="muted small" style={{ alignSelf: 'center', padding: '0 6px' }}>Khi thả</span>
           {MODES.map((m) => <button key={m.v} className={mode === m.v ? 'on' : ''} title={m.hint} onClick={() => setMode(m.v)} data-testid={`shb-mode-${m.v}`}>{m.label}</button>)}</div>}
+        {canEdit && <label className="fld-check small" title="Thả một công đoạn thì các công đoạn sau của lệnh ghim nối tiếp lúc công đoạn trước xong (cùng cách thả)">
+          <input type="checkbox" checked={chain} onChange={(e) => setChain(e.target.checked)} data-testid="shb-chain" /> Kéo cả công đoạn sau</label>}
         {canEdit && <button className="btn btn-primary" disabled={busy} onClick={() => void rebuild()} data-testid="sf-rebuild"><Clock size={14} /> Xếp giờ, ca</button>}
         <button className="icon-btn" onClick={() => void load()} title="Làm tươi"><RefreshCw size={16} /></button>
       </div>
@@ -176,18 +186,19 @@ export function ShiftBoard({ plant }: { plant: number | null }) {
         </div>
       )}
       {drag?.moved && <div className="shb-ghost" style={{ left: drag.cx + 14, top: drag.cy + 14 }} data-testid="shb-ghost">
-        {drag.s.order_code} CĐ {drag.s.seq} → {centerOf(drag.center)?.code ?? ''} {new Date(drag.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} {dm(drag.at)} · {MODES.find((m) => m.v === mode)?.label}
+        {drag.s.order_code} CĐ {drag.s.seq} → {centerOf(drag.center)?.code ?? ''} {new Date(drag.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} {dm(drag.at)} · {MODES.find((m) => m.v === mode)?.label}{chain ? ' · cả công đoạn sau' : ''}
       </div>}
-      {open && <PinDialog s={open} centers={d?.centers ?? []} canEdit={canEdit} busy={busy} mode={open.pin_at && open.pin_overlap ? 'overlap' : mode} onClose={() => setOpen(null)}
-        onPin={(at, c, m) => void pin(open, at, c, m)} onUnpin={() => void unpin(open)} />}
+      {open && <PinDialog s={open} centers={d?.centers ?? []} canEdit={canEdit} busy={busy} mode={open.pin_at && open.pin_overlap ? 'overlap' : mode} chain={chain} onClose={() => setOpen(null)}
+        onPin={(at, c, m, all) => void pin(open, at, c, m, all)} onUnpin={(all) => void unpin(open, all)} />}
     </div>
   );
 }
 
 /** Ghim giờ bắt đầu bằng bàn phím (thay cho kéo thả) / bỏ ghim. */
-function PinDialog({ s, centers, canEdit, busy, mode, onClose, onPin, onUnpin }: { s: Slot; centers: Center[]; canEdit: boolean; busy: boolean; mode: DropMode; onClose: () => void;
-  onPin: (at: number, center: number, mode: DropMode) => void; onUnpin: () => void }) {
+function PinDialog({ s, centers, canEdit, busy, mode, chain, onClose, onPin, onUnpin }: { s: Slot; centers: Center[]; canEdit: boolean; busy: boolean; mode: DropMode; chain: boolean;
+  onClose: () => void; onPin: (at: number, center: number, mode: DropMode, chain: boolean) => void; onUnpin: (chain: boolean) => void }) {
   const [how, setHow] = useState<DropMode>(mode);
+  const [all, setAll] = useState(chain);
   const st = local(t(s.pin_at ?? s.planned_start ?? s.start));
   const [day, setDay] = useState<string | null>(st.slice(0, 10));
   const [time, setTime] = useState(st.slice(11, 16));
@@ -195,9 +206,9 @@ function PinDialog({ s, centers, canEdit, busy, mode, onClose, onPin, onUnpin }:
   const at = day && /^\d{2}:\d{2}$/.test(time) ? new Date(`${day}T${time}:00`).getTime() : NaN;
   return (
     <Dialog title={`${s.order_code} · ${s.item_code} · CĐ ${s.seq} ${s.operation_name}`} onClose={onClose} width={520}
-      footer={<>{canEdit && s.pin_at && !s.running && <button className="btn" disabled={busy} onClick={onUnpin} data-testid="pin-clear">Bỏ ghim</button>}<span className="grow" />
+      footer={<>{canEdit && (s.pin_at || all) && !s.running && <button className="btn" disabled={busy} onClick={() => onUnpin(all)} data-testid="pin-clear">{all ? 'Bỏ ghim cả chuỗi' : 'Bỏ ghim'}</button>}<span className="grow" />
         <button className="btn" onClick={onClose}>Đóng</button>
-        {canEdit && !s.running && <button className="btn btn-primary" disabled={busy || Number.isNaN(at)} onClick={() => onPin(at, center, how)} data-testid="pin-save"><Pin size={14} /> Ghim giờ</button>}</>}>
+        {canEdit && !s.running && <button className="btn btn-primary" disabled={busy || Number.isNaN(at)} onClick={() => onPin(at, center, how, all)} data-testid="pin-save"><Pin size={14} /> Ghim giờ</button>}</>}>
       <p className="small" style={{ marginTop: 0 }}>Đang xếp: {s.planned_start ? fmtDateTime(s.planned_start) : '—'} – {s.planned_end ? fmtDateTime(s.planned_end) : '—'}
         {s.pin_at && <> · <b>đã ghim {fmtDateTime(s.pin_at)}{s.pin_overlap ? ' (cho chồng)' : ''}</b></>}{s.running && <> · <b>đang chạy ở trạm</b></>}</p>
       {canEdit && !s.running && <div className="form-grid">
@@ -207,8 +218,9 @@ function PinDialog({ s, centers, canEdit, busy, mode, onClose, onPin, onUnpin }:
           {centers.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}</select></label>
         <label className="fld"><span>Cách đặt</span><select className="inp" value={how} onChange={(e) => setHow(e.target.value as DropMode)} data-testid="pin-mode">
           {MODES.map((m) => <option key={m.v} value={m.v} title={m.hint}>{m.label}</option>)}</select></label>
+        <label className="fld-check" style={{ alignSelf: 'end' }}><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} data-testid="pin-chain" /> Cả các công đoạn sau của lệnh</label>
       </div>}
-      <p className="muted small">Ghim: công đoạn chạy liền từ giờ này theo ca. {MODES.find((m) => m.v === how)?.label}: {MODES.find((m) => m.v === how)?.hint}. Xếp giờ, ca lại vẫn giữ ghim. Sang trung tâm khác phải là trung tâm làm thay đã khai. Dời ngày ở bảng lịch, lập lại lịch hay sửa công đoạn của lệnh thì bỏ ghim.</p>
+      <p className="muted small">Ghim: công đoạn chạy liền từ giờ này theo ca. {MODES.find((m) => m.v === how)?.label}: {MODES.find((m) => m.v === how)?.hint}.{all ? ' Các công đoạn sau của lệnh ghim nối tiếp lúc công đoạn trước xong, cùng cách đặt; bỏ ghim thì bỏ cả các công đoạn sau.' : ''} Xếp giờ, ca lại vẫn giữ ghim. Sang trung tâm khác phải là trung tâm làm thay đã khai. Dời ngày ở bảng lịch, lập lại lịch hay sửa công đoạn của lệnh thì bỏ ghim.</p>
     </Dialog>
   );
 }

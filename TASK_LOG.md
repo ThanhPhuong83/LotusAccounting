@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 18/12/2026 — Ghim cả chuỗi công đoạn trên bảng giờ, ca (không đổi CSDL)
+- MES còn lại, việc 3c. Kéo thả một công đoạn thường kéo theo các công đoạn sau của lệnh (cách quen của bảng lập lịch: dời cùng các công đoạn sau).
+- Thiết kế: `PUT /production-ops/{id}/pin` nhận `chain`; ghim công đoạn được kéo như cũ (tách thành `PinOneAsync`), rồi từng công đoạn sau của dòng lệnh (còn giờ) ghim lúc công đoạn trước xong (làm tròn lên phút, không trước bây giờ), cùng cách thả (chèn / chỉ giờ trống / cho chồng), mỗi lần xếp lại giờ, ca để công đoạn sau thấy giờ xong thật của công đoạn trước. Đang chạy ở trạm: bỏ qua; trung tâm chưa gán ca: dừng chuỗi, có lưu ý. Lưu ý của công đoạn sau có tiền tố "Công đoạn N:", lưu ý trễ hạn chỉ giữ lần cuối; trả `chain` (giờ từng công đoạn). Nhật ký từng công đoạn ghi "theo chuỗi từ công đoạn N".
+- Ghim không kéo chuỗi mà công đoạn sau đã ghim / đang chạy trước khi công đoạn này xong: lưu ý gợi ý ghim kèm cả công đoạn sau. `DELETE …/pin?chain=true` bỏ ghim cả các công đoạn sau, trả `cleared`.
+- Web: ô Kéo cả công đoạn sau (nhớ trên máy), nhãn kéo ghi, thông báo ghi giờ từng công đoạn của chuỗi; hộp ghim có ô Cả các công đoạn sau của lệnh, nút Bỏ ghim cả chuỗi. Hướng dẫn costing/operations.
+- Kiểm thử: .NET 1.989; `tsc -b`, guides-check 380 / 380; t355 (chèn cả chuỗi từ 13:00 → May 15–16, dừng ở Đóng gói chưa gán ca; chèn 8:00 → May 10–11 đẩy bàn ra 11–15; bỏ ghim cả chuỗi cleared 2; chỉ giờ trống cả chuỗi → May vào 11–12, bàn giữ, lưu ý "Công đoạn 20:"; cho chồng cả chuỗi; không kéo chuỗi → lưu ý May ghim trước; bỏ ghim lẻ / cả chuỗi khi không còn ghim 400; nhật ký 4 lần theo chuỗi) TẤT CẢ OK; ui/erp-365 9 / 9 OK (đã xem ảnh); hồi quy t348, t354 TẤT CẢ OK.
+
 ## 18/12/2026 — Cách thả trên bảng giờ, ca: chèn / chỉ giờ trống / cho chồng (299)
 - MES còn lại, việc 3b. Cách quen của bảng lập lịch theo giờ: thả kiểu chèn (đẩy việc sau), lấp khoảng trống (không đẩy ai), hoặc cho chồng (bỏ qua năng lực, người lập lịch tự chịu).
 - Thiết kế: **Chèn** như 293. **Chỉ giờ trống** tính lúc thả — `ShiftPlan.FirstGap` đi theo ca từ giờ thả, `ShiftPlan.Conflict` đếm số máy việc khác đang chiếm (đoạn giờ, ca đang lưu của trung tâm, bỏ chính công đoạn đang dời) + số máy công đoạn > số máy trung tâm thì thử lại từ lúc việc sớm nhất xong; được giờ thì ghim chèn vào đó (không cần cột mới, xếp lại sau vẫn là ghim chèn). **Cho chồng**: cột mới, xếp đúng giờ ghim không tránh việc khác và không thêm khung bận (việc khác không dời, ghim chèn sau không bị chặn bởi nó); ghim cho chồng xếp sau ghim chèn.
