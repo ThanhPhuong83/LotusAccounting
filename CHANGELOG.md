@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 18/12/2026 — Bán hàng trên xe (DMS đợt 3)
+- Màn mới "Xe bán hàng": khai xe (kho riêng của xe, kho nguồn, nhân viên giữ xe, ký hiệu hoá đơn điện tử); xuất hàng lên xe (phiếu chuyển kho ghi sổ, lô hạn gần xuất trước, bỏ lô hết hạn); xem chứng từ và tồn trên xe; quyết toán cuối ngày — xác nhận số trả về kho (phiếu chuyển về kho nguồn), chênh lệch đếm / sổ lập biên bản kiểm kê nháp; huỷ xác nhận được.
+- Điện thoại bán hàng: nút "Bán trên xe" — lập đơn và hoá đơn bán ngay từ hàng trên xe (giá, khuyến mại, hạn mức nợ như đặt hàng), phát hành hoá đơn điện tử nếu xe có ký hiệu, thu tiền điền sẵn tổng hoá đơn; mục "Xe": hàng trên xe, bán / thu hôm nay, đếm hàng và khai tiền mặt để nộp quyết toán.
+
 ## 18/12/2026 — Chương trình trưng bày, khuyến mại và bảng giá theo kênh (DMS đợt 2)
 - Màn mới "Chương trình trưng bày": khai mức trưng bày (số mặt kệ, vị trí, hàng bắt buộc, thưởng mỗi tháng), đăng ký điểm bán, chấm đạt / không đạt theo ảnh nhân viên chụp khi ghé, quyết toán thưởng tháng — trừ vào hoá đơn bán kế tiếp của điểm bán (chứng từ giảm giá gắn hoá đơn, lên cùng hoá đơn điện tử) hoặc tặng hàng (đơn bán nháp). Huỷ quyết toán được.
 - Điện thoại bán hàng: nút Trưng bày khi ở điểm bán đã đăng ký (số mặt kệ, hàng thiếu, cần ảnh); báo chương trình khuyến mại hết ngân sách khi tính đơn.

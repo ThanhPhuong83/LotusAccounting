@@ -32,7 +32,7 @@ public static class AppModules
         new("service", "Dịch vụ sau bán", "Phiếu dịch vụ, bảo hành, hợp đồng dịch vụ, lịch bảo trì cho khách", ["sales/warranty", "sales/service-contracts", "sales/maintenance-schedule"],
             ["/warranty-claims", "/service-contracts"], [], Any("warranty_claims", "service_contracts"), "phiếu dịch vụ hoặc hợp đồng dịch vụ"),
         new("dms", "Bán hàng hiện trường (DMS)", "Điểm bán, khu vực, tuyến và lịch ghé; nhân viên bán hàng dùng điện thoại /ban: ghé điểm (vào / ra điểm theo vị trí), chụp ảnh, hàng trên kệ, đặt hàng theo bảng giá và khuyến mại, thu tiền (phiếu thu nháp chờ thủ quỹ), đề xuất điểm bán mới, khảo sát, chụp trưng bày, đề nghị trả hàng; giám sát duyệt điểm bán, xem lần ghé, bản đồ trong ngày, ghé cùng chấm điểm, chỉ số và chỉ tiêu, chương trình trưng bày (thưởng trừ vào hoá đơn kế tiếp hoặc tặng hàng)",
-            ["sales/dms-setup", "sales/dms-outlets", "sales/dms-visits", "sales/dms-monitor", "sales/dms-kpi", "sales/dms-surveys", "sales/dms-display"], ["/dms"], [Orders],
+            ["sales/dms-setup", "sales/dms-outlets", "sales/dms-visits", "sales/dms-monitor", "sales/dms-kpi", "sales/dms-surveys", "sales/dms-display", "sales/dms-vans"], ["/dms"], [Orders],
             Any("dms_routes", "dms_outlets", "dms_visits"), "tuyến, điểm bán hoặc lần ghé điểm bán"),
         new("stock-plus", "Kho nâng cao", "Vị trí trong kho, lô, hạn dùng, serial, kiểm kê luân phiên, thu hồi sản phẩm, lắp ráp",
             ["inventory/bins", "inventory/bin-import", "inventory/bin-moves", "inventory/bin-stock", "inventory/lot-trace", "inventory/lot-expiry", "inventory/recalls", "inventory/serials", "sales/serials", "inventory/cycle-count", "inventory/assembly"],

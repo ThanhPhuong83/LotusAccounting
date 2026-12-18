@@ -35,7 +35,7 @@ public static class DmsEndpoints
         => TimeSpan.TryParseExact(s?.Trim() ?? "", [@"hh\:mm", @"h\:mm"], CultureInfo.InvariantCulture, out var t) && t >= TimeSpan.Zero && t < TimeSpan.FromDays(1)
             ? t : throw new ErpException($"{label} dạng giờ:phút (vd 07:30).");
 
-    private static async Task EnsureUserAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, int? userId, string label)
+    internal static async Task EnsureUserAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, int? userId, string label)
     {
         if (userId is int u && !await conn.ExecuteScalarAsync<bool>("""
                 select exists(select 1 from users x where x.id = @u and x.is_active and (x.is_admin or exists(select 1 from user_companies c where c.user_id = x.id and c.company_id = @companyId)))

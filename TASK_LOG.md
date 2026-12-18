@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 18/12/2026 — Bán hàng hiện trường (DMS) đợt 3 phần bán trên xe (313)
+- Người dùng: "làm tiếp đợt 3 DMS". Chia hai phần: bán trên xe (313, phần này); nhà phân phối (314, làm tiếp).
+- CSDL 313: `dms_vans` (kho xe duy nhất, kho nguồn, nhân viên giữ xe — một xe đang dùng mỗi người, ký hiệu hoá đơn điện tử), `dms_visits.van_id / invoice_id / einvoice_error`, `dms_van_settlements` (một quyết toán / xe / ngày, submitted → done, phiếu trả về, biên bản kiểm kê), `dms_van_settlement_lines`.
+- Máy chủ: Features/DmsVanEndpoints.cs (mới: xe, xuất lên xe = CK ghi sổ lô theo hạn gần trước bỏ lô hết hạn, tồn / chứng từ xe, quyết toán, xác nhận / huỷ; điện thoại /dms/field/van, /visits/{cid}/sale = `DmsStore.CreateOrderAsync` với kho xe rồi HD từ đơn, phát hành hoá đơn điện tử sau commit, /van/settle), Domain/Dms.cs (`VanReturnProblem`), DmsEndpoints (`EnsureUserAsync` internal), TradeService (chặn sửa / xoá phiếu CK trả về của quyết toán), AppModules, Program.
+- Web: screens/trade/DmsVanScreens.tsx (mới, sales/dms-vans: Xe, Xuất lên xe, Chứng từ / tồn trên xe, Quyết toán cuối ngày), ban/BanApp.tsx (Bán trên xe, mục Xe: hàng trên xe, nộp quyết toán), ban.css (thanh điều hướng co theo số mục), registry, screenIcons, ProcessFlow; hướng dẫn sales/dms-vans (mới), cập nhật sales/dms-visits.
+- Kiểm thử: dotnet test 2044 đạt (thêm `VanReturnProblem`); tsc; guides-check 394/394; t384 0 không đạt; ảnh ui/erp-384 0 không đạt, không lỗi trang (bắt lỗi cột tồn ở danh sách xe → sửa, thêm kiểm tra vào t384); hồi quy t381, t382, t383 0 không đạt. Đã dọn T384, T381, T382, T383.
+
 ## 18/12/2026 — Bán hàng hiện trường (DMS) đợt 2 phần trưng bày, khuyến mại / bảng giá theo kênh (312)
 - Người dùng: "làm tiếp đợt 2 DMS" (phần sau sau commit 311).
 - Tra quy định: NĐ 239/2026 sửa NĐ 81/2018 — bỏ giới hạn mức giảm giá tối đa / thời gian giảm giá, giữ danh mục hàng không được khuyến mại (rượu, thuốc lá, sữa thay thế sữa mẹ, thuốc kê đơn…). Hỗ trợ trưng bày trả riêng có thể bị coi là chi khác — theo duyệt: trừ trên hoá đơn kế tiếp hoặc tặng hàng, không chi tiền.

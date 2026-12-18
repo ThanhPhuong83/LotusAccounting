@@ -189,4 +189,16 @@ public class DmsTests
         Assert.False(DmsRules.Overlaps(d, d.AddDays(9), d.AddDays(10), d.AddDays(20)));
         Assert.False(DmsRules.Overlaps(d.AddDays(21), null, d.AddDays(10), d.AddDays(20)));
     }
+
+    [Fact]
+    public void Van_return_within_counted_and_book_stock()
+    {
+        Assert.Null(DmsRules.VanReturnProblem("A", 3, 2, 2));
+        Assert.Null(DmsRules.VanReturnProblem("A", 3, 3, 0));
+        Assert.Null(DmsRules.VanReturnProblem("A", 3, 3, 1.5m));
+        Assert.Contains("không âm", DmsRules.VanReturnProblem("A", 3, 3, -1));
+        Assert.Contains("không âm", DmsRules.VanReturnProblem("A", 3, 3, 0.0001m));
+        Assert.Contains("số đếm", DmsRules.VanReturnProblem("A", 3, 2, 3));
+        Assert.Contains("tồn sổ sách", DmsRules.VanReturnProblem("B", 30, 31, 31));
+    }
 }

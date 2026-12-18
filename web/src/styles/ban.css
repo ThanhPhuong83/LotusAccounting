@@ -1,7 +1,7 @@
 /* Bán hàng hiện trường trên điện thoại (310): dùng chung kiểu của màn hình trạm (xuong.css) và máy cầm tay kho (kho.css) */
 .bn { font-size: 17px; padding-bottom: 64px; }
 .bn-main { padding-bottom: 80px; }
-.bn-nav { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: #1f2937; z-index: 20; }
+.bn-nav { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: #1f2937; z-index: 20; }
 .bn-nav button { min-height: 56px; border: 0; background: transparent; color: #d1d5db; font-size: 16px; }
 .bn-nav button.on { color: #fff; font-weight: 700; box-shadow: inset 0 -4px 0 #60a5fa; }
 .bn-banner { display: block; width: 100%; border: 0; background: #fef3c7; color: #92400e; padding: 10px 12px; font-size: 16px; text-align: left; }

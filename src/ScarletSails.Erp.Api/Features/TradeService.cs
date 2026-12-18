@@ -122,6 +122,11 @@ public sealed class TradeService(Db db)
                 join dms_display_programs p on p.id = g.program_id where r.voucher_id = @id limit 1
                 """, new { id }, tx) is { } dr)
             throw new ErpException($"Chứng từ này do quyết toán thưởng trưng bày {dr} lập — hãy huỷ quyết toán ở màn Chương trình trưng bày.");
+        // Quyết toán xe (313): phiếu trả hàng từ xe về kho chỉ bỏ bằng huỷ xác nhận quyết toán.
+        if (await conn.ExecuteScalarAsync<string?>("""
+                select x.code || ' ngày ' || to_char(s.settle_date, 'DD/MM/YYYY') from dms_van_settlements s join dms_vans x on x.id = s.van_id where s.return_voucher_id = @id limit 1
+                """, new { id }, tx) is { } vs)
+            throw new ErpException($"Phiếu này do quyết toán xe {vs} lập — hãy huỷ xác nhận ở màn Xe bán hàng.");
         // Kiểm tra chất lượng khi nhập (158): chứng từ do xử lý hàng không đạt lập chỉ huỷ bằng huỷ xử lý.
         await QcStore.EnsureNotDispositionAsync(conn, tx, id);
         await MaintenanceStore.EnsureVoucherFreeAsync(conn, tx, id);

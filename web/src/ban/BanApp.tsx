@@ -27,14 +27,19 @@ type CatItem = { id: number; code: string; name: string; unit: string; barcode: 
 type Line = { item_id: number; quantity: number; uom: string | null };
 type QLine = { item_id: number; code: string; name: string; unit: string; quantity: number; unit_price: number; amount: number; discount: number; vat: number; gift: boolean; price_list: string | null };
 type Quote = { lines: QLine[]; applied: { code: string; name: string }[]; stopped?: { code: string; name: string }[]; goods: number; discount: number; vat: number; total: number };
-type Visit = { cid: string; partner_id: number; name: string; at: string; order: { cid: string; no?: string | null; total?: number; hold?: string | null; queued?: boolean } | null;
+type Visit = { cid: string; partner_id: number; name: string; at: string;
+  order: { cid: string; no?: string | null; total?: number; hold?: string | null; queued?: boolean; invoice?: string | null; einvoice?: string | null; einvoice_error?: string | null } | null;
   photos: number; stock: number; collected: number; coords?: boolean; surveys?: number[]; returns?: number; displays?: number[] };
 type SQuestion = { id: number; text: string; kind: 'choice' | 'multi' | 'number' | 'price' | 'text' | 'photo'; options: string[]; required: boolean };
 type Survey = { id: number; code: string; name: string; once: boolean; note: string | null; outlets: number[]; questions: SQuestion[] };
 type RLine = { item_id: number; quantity: number; lot_no: string; reason: string };
 type Disp = { reg_id: number; partner_id: number; program: string; level: string; facings: number; position: string | null; month_checks: number; last_result: string | null;
   items: { id: number; code: string; name: string }[] };
-type View = { kind: 'today' } | { kind: 'outlets' } | { kind: 'outlet'; o: Outlet } | { kind: 'visit' } | { kind: 'new' } | { kind: 'history' };
+type View = { kind: 'today' } | { kind: 'outlets' } | { kind: 'outlet'; o: Outlet } | { kind: 'visit' } | { kind: 'new' } | { kind: 'history' } | { kind: 'van' };
+type VanStock = { item_id: number; code: string; name: string; unit: string; quantity: number };
+type VanInfo = { van: { id: number; code: string; name: string; plate_no: string | null; einvoice: boolean } | null; stock?: VanStock[]; sales?: number; collected?: number;
+  settlement?: { id: number; status: 'submitted' | 'done'; cash_counted: number; note: string | null } | null; counted?: { item_id: number; counted_qty: number }[] };
+type Sale = { order_id: number; order_no: string; invoice_id: number; invoice_no: string; total: number; einvoice_status: string | null; einvoice_no: string | null; lookup_code: string | null; einvoice_error: string | null };
 type Say = (t: string, bad?: boolean) => void;
 
 const money = (v: number | null | undefined) => Number(v ?? 0).toLocaleString('vi-VN', { maximumFractionDigits: 0 });
@@ -72,6 +77,7 @@ function Phone() {
   const [surveys, setSurveysState] = useState<Survey[]>(() => loadCache<Survey[]>('surveys') ?? []);
   const setSurveys = useCallback((v: Survey[]) => { setSurveysState(v); saveCache('surveys', v); }, []);
   const [displays, setDisplays] = useState<Disp[]>(() => loadCache<Disp[]>('displays') ?? []);
+  const [van, setVan] = useState<VanInfo | null>(() => loadCache<VanInfo>('van'));
   const busy = useRef(false);
   const timer = useRef<number>(0);
   const setVisit = useCallback((v: Visit | null) => { setVisitState(v); saveCache('visit', v); }, []);
@@ -109,6 +115,8 @@ function Phone() {
   useEffect(() => { if (online) call<Survey[]>('/surveys', undefined, true).then(setSurveys, () => undefined); }, [tick, online, setSurveys]);
   // Đăng ký trưng bày của các điểm trong tuyến (312).
   useEffect(() => { if (online) call<Disp[]>('/displays', undefined, true).then((d) => { setDisplays(d); saveCache('displays', d); }, () => undefined); }, [tick, online]);
+  // Xe bán hàng đang giữ (313): hàng trên xe, bán / thu hôm nay, quyết toán.
+  useEffect(() => { if (online) call<VanInfo>('/van', undefined, true).then((d) => { setVan(d); saveCache('van', d); }, () => undefined); }, [tick, online]);
   const afterSend = useCallback(() => { setPending(queueSize()); void refresh(); }, [refresh]);
 
   async function checkin(o: Outlet) {
@@ -132,7 +140,7 @@ function Phone() {
   }
 
   if (!me) return <div className="xg bn xg-setup"><h1>Đang kết nối…</h1>{!online && <p>Chưa kết nối được máy chủ. Kiểm tra mạng.</p>}</div>;
-  const ctx = { me, say, catalog, visit, setVisit, afterSend, tick, online, surveys, setSurveys, displays };
+  const ctx = { me, say, catalog, visit, setVisit, afterSend, tick, online, surveys, setSurveys, displays, van: van?.van ? van : null };
   return (
     <div className="xg kh bn">
       <header className="xg-head kh-head">
@@ -147,10 +155,11 @@ function Phone() {
           : view.kind === 'outlet' ? <OutletView {...ctx} o={view.o} onCheckin={() => void checkin(view.o)} onBack={() => setView({ kind: 'today' })} />
           : view.kind === 'visit' ? (visit ? <VisitView {...ctx} visit={visit} onDone={() => setView({ kind: 'today' })} /> : <div className="xg-muted">Chưa vào điểm nào.</div>)
           : view.kind === 'new' ? <NewOutletView {...ctx} onDone={() => setView({ kind: 'history' })} />
+          : view.kind === 'van' ? <VanView key={`${van?.settlement?.id ?? 0}-${van?.settlement?.status ?? ''}`} {...ctx} />
           : <HistoryView {...ctx} />}
       </main>
       <nav className="bn-nav">
-        {([['today', 'Hôm nay'], ['outlets', 'Điểm bán'], ['new', 'Điểm mới'], ['history', 'Lịch sử']] as const).map(([k, t]) => (
+        {([['today', 'Hôm nay'], ['outlets', 'Điểm bán'], ['new', 'Điểm mới'], ['history', 'Lịch sử'], ...(van?.van ? [['van', 'Xe']] as const : [])] as const).map(([k, t]) => (
           <button key={k} className={view.kind === k ? 'on' : ''} onClick={() => setView({ kind: k })} data-testid={`bn-nav-${k}`}>{t}</button>))}
       </nav>
     </div>
@@ -158,7 +167,7 @@ function Phone() {
 }
 
 type Ctx = { me: Me; say: Say; catalog: CatItem[]; visit: Visit | null; setVisit: (v: Visit | null) => void; afterSend: () => void; tick: number; online: boolean;
-  surveys: Survey[]; setSurveys: (v: Survey[]) => void; displays: Disp[] };
+  surveys: Survey[]; setSurveys: (v: Survey[]) => void; displays: Disp[]; van: VanInfo | null };
 
 function useData<T>(path: string, cacheKey: string, tick: number) {
   const [data, setData] = useState<T | null>(() => loadCache<T>(cacheKey));
@@ -284,8 +293,8 @@ function LinesEditor({ catalog, lines, setLines, units, testid }: { catalog: Cat
   );
 }
 
-function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surveys, setSurveys, displays, onDone }: Ctx & { visit: Visit; onDone: () => void }) {
-  const [panel, setPanel] = useState<'order' | 'stock' | 'collect' | 'survey' | 'return' | 'display' | null>('order');
+function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surveys, setSurveys, displays, van, onDone }: Ctx & { visit: Visit; onDone: () => void }) {
+  const [panel, setPanel] = useState<'order' | 'sale' | 'stock' | 'collect' | 'survey' | 'return' | 'display' | null>(van && (!visit.order || visit.order.invoice) ? 'sale' : 'order');
   const myDisplays = displays.filter((d) => d.partner_id === visit.partner_id);
   const displaysLeft = myDisplays.filter((d) => !(visit.displays ?? []).includes(d.reg_id));
   const mySurveys = surveys.filter((x) => x.outlets.includes(visit.partner_id) && !(visit.surveys ?? []).includes(x.id));
@@ -323,6 +332,19 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
     else { setVisit({ ...visit, order: { cid, no: r.data.order_no, total: r.data.total, hold: r.data.hold } }); say(r.data.hold ? `Đơn ${r.data.order_no} chờ xử lý: ${r.data.hold}` : `Đã đặt đơn ${r.data.order_no}.`, !!r.data.hold); }
     saveCache(`draft.${visit.cid}`, null); afterSend();
   });
+  // Bán trên xe (313): cần có mạng — máy chủ lập đơn + hoá đơn bán, xuất kho xe, phát hành hoá đơn điện tử nếu xe có ký hiệu.
+  const doSale = () => run(async () => {
+    if (valid.length === 0) throw new Error('Chưa có mặt hàng nào.');
+    if (!window.confirm(`Bán và lập hoá đơn cho ${visit.name}?`)) return;
+    const cid = visit.order?.cid || uuid();
+    const r = await call<Sale>(`${base}/sale`, { client_id: cid, lines: valid, note: note.trim() || null });
+    setVisit({ ...visit, order: { cid, no: r.order_no, total: Number(r.total), invoice: r.invoice_no, einvoice: r.einvoice_no, einvoice_error: r.einvoice_error } });
+    saveCache(`draft.${visit.cid}`, null); afterSend();
+    setAmount(String(Math.round(Number(r.total))));
+    say(`Đã bán, hoá đơn ${r.invoice_no}${r.einvoice_no ? ` · HĐĐT số ${r.einvoice_no}` : ''} — thu tiền nếu khách trả ngay.`, !!r.einvoice_error);
+    setPanel('collect');
+  });
+  const vanQty = useMemo(() => new Map((van?.stock ?? []).map((x) => [x.item_id, Number(x.quantity)])), [van]);
   const doStock = () => run(async () => {
     const r = await send(`${base}/stock`, { lines: stock.map((l) => ({ item_id: l.item_id, quantity: l.quantity })) }, `Hàng trên kệ ${visit.name}`);
     setVisit({ ...visit, stock: stock.length }); afterSend(); say(r.queued ? 'Đã ghi, sẽ gửi khi có mạng.' : 'Đã lưu hàng trên kệ.'); setPanel(null);
@@ -354,7 +376,8 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
       <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} data-testid="bn-photo-file" />
       <div className="bn-grid">
         <button className="xg-btn" onClick={() => file.current?.click()} data-testid="bn-photo">Chụp ảnh{visit.photos ? ` (${visit.photos})` : ''}</button>
-        <button className={`xg-btn ${panel === 'order' ? 'xg-primary' : ''}`} onClick={() => setPanel('order')} data-testid="bn-p-order">{visit.order ? 'Đơn đã đặt' : 'Đặt hàng'}</button>
+        {van && (!visit.order || visit.order.invoice) && <button className={`xg-btn ${panel === 'sale' ? 'xg-primary' : ''}`} onClick={() => setPanel('sale')} data-testid="bn-p-sale">{visit.order?.invoice ? 'Đã bán' : 'Bán trên xe'}</button>}
+        {!visit.order?.invoice && <button className={`xg-btn ${panel === 'order' ? 'xg-primary' : ''}`} onClick={() => setPanel('order')} data-testid="bn-p-order">{visit.order ? 'Đơn đã đặt' : 'Đặt hàng'}</button>}
         <button className={`xg-btn ${panel === 'stock' ? 'xg-primary' : ''}`} onClick={() => setPanel('stock')} data-testid="bn-p-stock">Hàng trên kệ{visit.stock ? ` (${visit.stock})` : ''}</button>
         <button className={`xg-btn ${panel === 'collect' ? 'xg-primary' : ''}`} onClick={() => setPanel('collect')} data-testid="bn-p-collect">Thu tiền</button>
         <button className={`xg-btn ${panel === 'survey' ? 'xg-primary' : ''}`} onClick={() => setPanel('survey')} data-testid="bn-p-survey">Khảo sát{mySurveys.length ? ` (${mySurveys.length})` : ''}</button>
@@ -386,6 +409,34 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
             <button className="xg-btn grow" disabled={!online || valid.length === 0 || working} onClick={() => void doQuote()} data-testid="bn-quote-btn">Tính đơn</button>
             <button className="xg-btn xg-primary grow" disabled={valid.length === 0 || working} onClick={() => void doOrder()} data-testid="bn-order-send">Đặt hàng</button>
           </div>
+        </div>
+      ))}
+
+      {panel === 'sale' && (visit.order ? (
+        <div className="kh-item kh-done" data-testid="bn-sale-done">
+          {visit.order.invoice ? <b>Hoá đơn {visit.order.invoice} · {money(visit.order.total)}</b> : <b>Lần ghé đã có đơn {visit.order.no ?? ''}</b>}
+          {visit.order.einvoice && <div className="bn-small" data-testid="bn-sale-einvoice">Hoá đơn điện tử số {visit.order.einvoice}</div>}
+          {visit.order.einvoice_error && <div className="bn-bad bn-small" data-testid="bn-sale-einvoice-error">Chưa phát hành hoá đơn điện tử: {visit.order.einvoice_error} — văn phòng phát hành lại.</div>}
+          {visit.order.invoice && !visit.order.einvoice && !visit.order.einvoice_error && <div className="xg-muted bn-small">Xe chưa gắn ký hiệu hoá đơn điện tử — văn phòng phát hành.</div>}
+        </div>
+      ) : (
+        <div className="kh-col" data-testid="bn-sale">
+          <div className="xg-muted bn-small">Bán hàng có sẵn trên xe {van?.van?.code}: lập hoá đơn bán ngay, xuất kho xe. Giá, khuyến mại như đặt hàng. Cần có mạng.</div>
+          <LinesEditor catalog={catalog} lines={lines} setLines={setLines} units testid="bn-sale" />
+          {valid.length > 0 && <div className="bn-small" data-testid="bn-sale-stock">Trên xe: {valid.map((l) => { const it = byId.get(l.item_id); return `${it?.code ?? l.item_id} ${num(vanQty.get(l.item_id) ?? 0)} ${it?.unit ?? ''}`; }).join(' · ')}</div>}
+          {quote ? (
+            <div className="kh-item" data-testid="bn-sale-quote">
+              {quote.lines.map((l, i) => <div key={i} className="kh-line bn-small"><span className="grow">{l.gift ? '🎁 ' : ''}{l.name}</span><span>{num(l.quantity)} {l.unit} × {money(l.unit_price)}</span><b>{money(l.amount - l.discount)}</b></div>)}
+              {quote.applied.length > 0 && <div className="bn-small">Khuyến mại: {quote.applied.map((a) => a.name || a.code).join('; ')}</div>}
+              <b className="bn-total">Cộng {money(quote.total)}</b>
+            </div>
+          ) : valid.length > 0 && <div className="xg-muted bn-small">Tạm tính {money(estimate)} (giá chung).</div>}
+          <input className="xg-input" value={note} maxLength={250} onChange={(e) => setNote(e.target.value)} placeholder="Ghi chú (không bắt buộc)" />
+          <div className="xg-row">
+            <button className="xg-btn grow" disabled={!online || valid.length === 0 || working} onClick={() => void doQuote()} data-testid="bn-sale-quote-btn">Tính tiền</button>
+            <button className="xg-btn xg-primary grow" disabled={!online || valid.length === 0 || working} onClick={() => void doSale()} data-testid="bn-sale-send">Bán, lập hoá đơn</button>
+          </div>
+          {!online && <div className="bn-bad bn-small">Mất mạng — không bán trên xe được; có thể Đặt hàng (gửi khi có mạng).</div>}
         </div>
       ))}
 
@@ -640,6 +691,55 @@ function HistoryView({ tick, me }: Ctx) {
       {(h.returns ?? []).map((r) => <div key={r.id} className="kh-line bn-small" data-testid={`bn-ret-${r.id}`}><span className="grow">{r.name}: {r.lines}</span><b>{RET[r.status] ?? r.status}</b>{r.voucher_no ? ` ${r.voucher_no}` : ''}{r.decision_note ? ` — ${r.decision_note}` : ''}</div>)}
       {h.requests.length > 0 && <h3>Đề xuất của bạn</h3>}
       {h.requests.map((r) => <div key={r.id} className="kh-line bn-small"><span className="grow">{r.kind === 'coords' ? 'Vị trí: ' : 'Điểm mới: '}{r.name}</span><b>{REQ[r.status] ?? r.status}</b>{r.decision_note ? ` — ${r.decision_note}` : ''}</div>)}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Xe bán hàng: hàng trên xe, quyết toán cuối ngày (313)
+
+function VanView({ van, visit, say, afterSend, online }: Ctx) {
+  const done = van?.settlement?.status === 'done';
+  const [counts, setCounts] = useState<Record<number, string>>(() => Object.fromEntries((van?.counted ?? []).map((c) => [c.item_id, String(Number(c.counted_qty))])));
+  const [cash, setCash] = useState(() => (van?.settlement ? String(Math.round(Number(van.settlement.cash_counted))) : ''));
+  const [note, setNote] = useState(van?.settlement?.note ?? '');
+  const [working, setWorking] = useState(false);
+  if (!van?.van) return <div className="xg-muted">Bạn không giữ xe bán hàng nào.</div>;
+  const stock = van.stock ?? [];
+  // Hàng đã đếm lần nộp trước mà nay không còn trên xe vẫn hiện để sửa.
+  const rows = [...stock, ...(van.counted ?? []).filter((c) => !stock.some((x) => x.item_id === c.item_id)).map((c) => ({ item_id: c.item_id, code: `#${c.item_id}`, name: '', unit: '', quantity: 0 }))];
+  async function submit() {
+    if (working) return;
+    setWorking(true);
+    try {
+      const missing = rows.filter((x) => (counts[x.item_id] ?? '').trim() === '');
+      if (missing.length) throw new Error(`Chưa đếm: ${missing.map((x) => x.code).join(', ')} (hết hàng thì ghi 0).`);
+      const v = Number(cash.replace(/\D/g, '') || 0);
+      if (!window.confirm(`Nộp quyết toán xe ${van!.van!.code}: tiền mặt ${money(v)} đồng?`)) return;
+      const r = await call<{ id: number; diff: number }>('/van/settle', { cash: v, note: note.trim() || null,
+        lines: rows.map((x) => ({ item_id: x.item_id, quantity: Number(counts[x.item_id].replace(',', '.')) || 0 })) });
+      afterSend();
+      say(r.diff ? `Đã nộp quyết toán — ${r.diff} mặt hàng lệch số trên sổ, văn phòng kiểm tra.` : 'Đã nộp quyết toán, số đếm khớp sổ.', r.diff > 0);
+    } catch (e) { say((e as Error).message, true); } finally { setWorking(false); }
+  }
+  return (
+    <div className="kh-col" data-testid="bn-van">
+      <div className="kh-top"><h2>Xe {van.van.code} · {van.van.name}</h2><div className="xg-muted bn-small">{van.van.plate_no ?? ''}{van.van.einvoice ? ' · phát hành hoá đơn điện tử khi bán' : ''}</div></div>
+      <div className="kh-item"><b data-testid="bn-van-sales">Bán hôm nay {money(van.sales)}</b> <span className="bn-small">· tiền đã thu {money(van.collected)}</span></div>
+      {van.settlement && <div className={`kh-item ${done ? 'kh-done' : ''}`} data-testid="bn-van-status">{done ? 'Văn phòng đã xác nhận quyết toán hôm nay — không bán trên xe tiếp được.' : `Đã nộp quyết toán (tiền mặt ${money(van.settlement.cash_counted)}) — chờ văn phòng xác nhận, nộp lại được.`}</div>}
+      <h3>Hàng trên xe — đếm khi quyết toán</h3>
+      {rows.length === 0 && <div className="xg-muted">Trên xe không còn hàng.</div>}
+      {rows.map((x) => (
+        <div key={x.item_id} className="kh-line" data-testid={`bn-van-line-${x.code}`}>
+          <span className="grow bn-small">{x.code} · {x.name}</span><span className="bn-small">sổ {num(x.quantity)} {x.unit}</span>
+          <input className="xg-input bn-qty" inputMode="decimal" disabled={done} value={counts[x.item_id] ?? ''} placeholder="đếm" onChange={(e) => setCounts({ ...counts, [x.item_id]: e.target.value })} data-testid={`bn-van-count-${x.code}`} />
+        </div>))}
+      {!done && <>
+        <input className="xg-input" inputMode="numeric" value={cash ? money(Number(cash.replace(/\D/g, ''))) : ''} onChange={(e) => setCash(e.target.value.replace(/\D/g, ''))} placeholder="Tiền mặt đang giữ" data-testid="bn-van-cash" />
+        <input className="xg-input" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Ghi chú (hàng hỏng, thiếu…)" />
+        {visit && <div className="bn-bad bn-small">Bạn đang ở điểm {visit.name} — ra điểm trước khi quyết toán.</div>}
+        <button className="xg-btn xg-primary xg-big" disabled={working || !online || !!visit} onClick={() => void submit()} data-testid="bn-van-settle">Nộp quyết toán cuối ngày</button>
+        <div className="xg-muted bn-small">Văn phòng xác nhận: hàng mang về kho được nhập lại kho chính, lệch số thì lập biên bản kiểm kê để xử lý.</div>
+      </>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 # Đề xuất: Quản lý bán hàng hiện trường và phân phối (DMS)
 
-Ngày 18/12/2026. **Đã duyệt 18/12/2026 theo các đề nghị ở mục Cần quyết. Đợt 1 đã làm (migration 310); đợt 2 đã làm: giám sát, chỉ số, khảo sát, hàng trả lại (migration 311); trưng bày, khuyến mại / bảng giá theo kênh (migration 312)** — xem mục Kết quả đợt 1, Kết quả đợt 2. Đợt 3 làm khi người dùng yêu cầu.
+Ngày 18/12/2026. **Đã duyệt 18/12/2026 theo các đề nghị ở mục Cần quyết. Đợt 1 đã làm (migration 310); đợt 2 đã làm: giám sát, chỉ số, khảo sát, hàng trả lại (migration 311); trưng bày, khuyến mại / bảng giá theo kênh (migration 312); đợt 3 phần bán trên xe (migration 313)** — xem mục Kết quả đợt 1, 2, 3. Đợt 3 phần nhà phân phối đang làm.
 
 **DMS là gì ở đây:** nhân viên bán hàng đi tuyến tới điểm bán (cửa hàng tạp hoá, đại lý, siêu thị nhỏ), ghé thăm theo lịch, chụp ảnh, kiểm hàng trên kệ, đặt hàng và thu tiền ngay trên điện thoại; giám sát theo dõi tuyến, viếng thăm, chỉ tiêu; đơn vị theo dõi bán qua nhà phân phối (tồn và bán ra của nhà phân phối), trưng bày, khuyến mại tại điểm bán.
 
@@ -121,6 +121,14 @@ Cách chia tuyến, lịch ghé theo tần suất, đặt hàng trước – gia
 - **Bảng giá bán theo kênh / khu vực / loại điểm bán** (màn Bảng giá bán, khi bật bán hàng hiện trường): thứ tự chọn giá bảng riêng của khách → bảng theo đối tượng (khớp nhiều ô hơn trước) → bảng chung; dùng cho đơn / hoá đơn ở văn phòng và đơn trên điện thoại.
 - Quy định: NĐ 239/2026 (sửa NĐ 81/2018) bỏ giới hạn mức giảm giá tối đa và thời gian giảm giá, giữ danh mục hàng không được khuyến mại — nên không thêm kiểm tra mức giảm tối đa; danh mục hàng cấm do đơn vị đánh dấu.
 - Khác đề xuất: chưa chi thưởng trưng bày bằng tiền (tiền mặt / chuyển khoản) và chưa đối trừ với nhà phân phối — cần kế toán đơn vị xác nhận cách hạch toán, chứng từ; ngân sách chỉ kiểm khi áp khuyến mại (sửa tay dòng chứng từ không bị chặn); kênh / khu vực / loại điểm bán đang dùng ở chương trình, bảng giá không xoá được (để trống sẽ làm chương trình áp cho mọi khách). Sửa kèm: xoá khu vực chưa dùng trước đây luôn báo "Không tìm thấy".
+
+## Kết quả đợt 3 — bán trên xe (migration 313)
+
+- Màn **Xe bán hàng** (`sales/dms-vans`): khai xe (mã, tên, biển số, **kho xe** riêng, **kho nguồn**, nhân viên giữ xe — mỗi nhân viên một xe đang dùng, ký hiệu hoá đơn điện tử). Kho xe / kho nguồn không quản lý vị trí, không phải kho quản lý theo việc / gia công / đang đi đường; kho xe không dùng cho xe khác; xe đã bán / quyết toán không đổi kho xe, không xoá.
+- **Xuất lên xe**: phiếu chuyển kho (CK) kho nguồn → kho xe, ghi sổ ngay; hàng theo lô xuất theo hạn dùng gần nhất trước, bỏ lô hết hạn; hàng theo serial không chở. Phiếu xuất kho kiêm vận chuyển nội bộ điện tử lập từ phiếu CK này như chuyển kho thường (176).
+- **Bán trên điện thoại** (nút Bán trên xe khi ở điểm bán, nhân viên giữ xe): máy chủ lập **đơn bán** (giá, khuyến mại, ngân sách, hạn mức nợ như đặt hàng tại điểm, kho = kho xe, ngày giao = hôm nay) rồi **hoá đơn bán từ đơn** (ghi sổ, xuất kho xe, lô theo hạn dùng gần nhất trước, hàng tặng giữ giá 0) — đơn tự hoàn thành, chỉ số / doanh số / ngân sách khuyến mại tính như đơn thường. Đơn bị giữ (vượt hạn mức, cần duyệt) hoặc hoá đơn thuộc quy trình phê duyệt → không bán, nhân viên đặt hàng thay. Xe có ký hiệu → phát hành hoá đơn điện tử ngay; lỗi phát hành ghi lại, văn phòng phát hành ở màn hoá đơn điện tử. Cần có mạng (không xếp hàng chờ như đặt hàng). Thu tiền điền sẵn bằng tổng hoá đơn.
+- **Quyết toán cuối ngày**: nhân viên (mục Xe trên điện thoại) đếm mọi mặt hàng còn trên xe, khai tiền mặt đang giữ, nộp (nộp lại được tới khi xác nhận; đang ở điểm bán thì không nộp). Văn phòng mở quyết toán: số sổ lúc nộp / đếm / lệch / tồn hiện tại, hoá đơn bán và tiền thu trong ngày; nhập **số trả về kho** (mặc định = số đếm, không vượt đếm và tồn sổ; để hàng lại trên xe thì giảm) → phiếu CK kho xe → kho nguồn (ghi sổ); số đếm khác sổ → **biên bản kiểm kê nháp** kho xe (thực tế = đếm − trả về) để kế toán xử lý thừa / thiếu. Đã xác nhận thì xe không bán tiếp trong ngày. **Huỷ xác nhận** xoá phiếu trả về và biên bản (biên bản đã xử lý thì không huỷ được). Phiếu CK trả về không sửa / xoá ở màn chứng từ. Tiền mặt vẫn nộp qua phiếu thu nháp → thủ quỹ ghi sổ (đợt 1).
+- Khác đề xuất: hoá đơn từ máy tính tiền chưa làm (dùng hoá đơn điện tử có mã theo ký hiệu của xe hoặc văn phòng phát hành); hàng theo serial không bán trên xe; kho có quản lý vị trí không dùng làm kho xe / kho nguồn.
 
 ## Chưa làm trong đề xuất này
 

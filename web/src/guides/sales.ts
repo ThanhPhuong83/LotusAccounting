@@ -1644,7 +1644,7 @@ Danh sách điểm bán (khách hàng có thêm loại, kênh, khu vực, toạ 
 - [[sales/dms-setup]], [[sales/dms-visits]], [[sales/customers]].`;
 
 g['sales/dms-visits'] = `# Màn này dùng để làm gì
-Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ảnh, hàng trên kệ, chụp trưng bày, đơn đặt, tiền thu, khảo sát, lý do không đặt), tiền nhân viên đã thu tại điểm bán chờ nộp thủ quỹ, và đề nghị trả hàng nhân viên ghi tại điểm bán.
+Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ảnh, hàng trên kệ, chụp trưng bày, đơn đặt hoặc hoá đơn bán trên xe, tiền thu, khảo sát, lý do không đặt), tiền nhân viên đã thu tại điểm bán chờ nộp thủ quỹ, và đề nghị trả hàng nhân viên ghi tại điểm bán.
 
 # Trước khi bắt đầu
 - Tuyến, lịch ghé đã khai ở [[sales/dms-setup]]; nhân viên dùng ứng dụng điện thoại /#/ban.
@@ -1670,6 +1670,7 @@ Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ản
 - Người phụ trách khu vực chỉ thấy lần ghé, tiền thu, ảnh của điểm bán / tuyến thuộc khu vực mình.
 - Giá, khuyến mại của đơn đặt tại điểm bán tính như đơn ở văn phòng: theo kênh / khu vực / loại điểm bán, bỏ qua hàng không được khuyến mại, chương trình hết ngân sách thì không áp (điện thoại báo "Hết ngân sách").
 - Chụp trưng bày (điểm bán đăng ký chương trình trưng bày) chấm ở [[sales/dms-display]].
+- Nhân viên giữ xe bán hàng ([[sales/dms-vans]]) có thêm nút Bán trên xe: lập đơn và hoá đơn bán ngay từ hàng trên xe (cần có mạng); lần ghé hiện số đơn như đặt hàng, hoá đơn ở [[sales/invoices]].
 - Đơn đặt tại điểm bán đi qua kiểm tra hạn mức nợ và quy trình duyệt như đơn lập ở văn phòng: bị chặn thì đơn lưu nháp, cột Đơn chờ xử lý ghi lý do; thuộc quy trình duyệt thì tự gửi duyệt.
 - Ghi sổ phiếu thu theo kỳ khoá sổ và quy trình duyệt phiếu thu như ở màn chứng từ.
 - Gắn phiếu: phải là phiếu hàng bán bị trả lại của chính điểm bán, chưa gắn đề nghị khác. Phiếu đã gắn bị xoá thì đề nghị hiện "Phiếu đã bị xoá" và gắn lại được.
@@ -1679,7 +1680,7 @@ Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ản
 - Ảnh và toạ độ lần ghé quá số ngày giữ (Thiết lập › Tuỳ chọn) được tác vụ nền xoá.
 
 # Liên quan
-- [[sales/dms-setup]], [[sales/dms-outlets]], [[sales/dms-monitor]], [[sales/orders]], [[sales/returns]], [[cash/receipts]].`;
+- [[sales/dms-setup]], [[sales/dms-outlets]], [[sales/dms-monitor]], [[sales/dms-vans]], [[sales/orders]], [[sales/returns]], [[cash/receipts]].`;
 
 g['sales/dms-monitor'] = `# Màn này dùng để làm gì
 Giám sát bán hàng hiện trường trong ngày: bản đồ các điểm phải ghé của từng nhân viên (đã ghé, chưa ghé, ngoài tuyến, vào điểm xa điểm bán) và phiếu ghé cùng — giám sát đi cùng tuyến, chấm điểm nhân viên theo tiêu chí.
@@ -1842,5 +1843,57 @@ Chương trình trưng bày tại điểm bán: khai các mức trưng bày (s�
 - [[sales/dms-visits]] — lần ghé, ảnh.
 - [[sales/dms-setup]] — loại điểm bán, khu vực.
 - [[sales/invoices]] — hoá đơn bán được trừ thưởng; [[sales/orders]] — đơn tặng hàng.`;
+
+g['sales/dms-vans'] = `# Màn này dùng để làm gì
+Bán hàng trên xe: mỗi xe là một kho riêng giao cho một nhân viên. Đầu ngày văn phòng xuất hàng lên xe, nhân viên ghé điểm bán và bán ngay từ hàng trên xe trên điện thoại (lập hoá đơn bán, phát hành hoá đơn điện tử nếu xe có ký hiệu), cuối ngày nhân viên đếm hàng còn trên xe và khai tiền mặt, văn phòng xác nhận quyết toán — hàng mang về nhập lại kho nguồn, lệch số thì lập biên bản kiểm kê.
+
+# Trước khi bắt đầu
+- Khai kho cho từng xe ở [[inventory/warehouses]] (kho xe không quản lý vị trí, không dùng quản lý kho theo việc). Kho nguồn cũng không quản lý vị trí.
+- Nhân viên giữ xe có quyền bán hàng hiện trường trên điện thoại, được giao tuyến ở [[sales/dms-setup]].
+- Muốn phát hành hoá đơn điện tử ngay khi bán: khai kết nối và ký hiệu hoá đơn ở [[sales/einvoice-series]], chọn ký hiệu cho xe.
+- Thêm / sửa xe cần quyền thiết lập bán hàng hiện trường; xuất lên xe, xác nhận quyết toán cần quyền ghi sổ chứng từ.
+
+# Khai xe
+1. Thẻ Xe, bấm Thêm xe: Mã xe, Tên xe, Biển số.
+2. Kho xe: kho riêng của xe. Kho nguồn: kho xuất hàng lên xe và nhận hàng trả về.
+3. Nhân viên giữ xe (mỗi nhân viên giữ một xe đang dùng), Ký hiệu hoá đơn điện tử (để trống: văn phòng phát hành). Bấm Lưu.
+4. Xe đã bán / quyết toán thì không đổi kho xe, không xoá được — bỏ Đang dùng.
+
+# Xuất hàng lên xe
+1. Thẻ Xuất lên xe: chọn Xe, Ngày. Bên phải là tồn trên xe.
+2. Thêm dòng mặt hàng, số lượng; bấm Xuất lên xe (ghi sổ). Phần mềm lập phiếu chuyển kho từ kho nguồn sang kho xe và ghi sổ.
+- Hàng theo lô xuất theo hạn dùng gần nhất trước, bỏ qua lô đã hết hạn; không đủ hàng thì báo thiếu.
+
+# Bán trên điện thoại
+1. Nhân viên vào điểm như thường ([[sales/dms-visits]]), bấm Bán trên xe, chọn hàng, Tính tiền để xem giá theo khách và khuyến mại, bấm Bán, lập hoá đơn.
+2. Phần mềm lập đơn bán và hoá đơn bán từ đơn (ghi sổ, xuất kho xe, hàng theo lô xuất theo hạn dùng gần nhất trước), phát hành hoá đơn điện tử theo ký hiệu của xe. Điện thoại hiện số hoá đơn, số hoá đơn điện tử hoặc lỗi phát hành.
+3. Khách trả tiền ngay: Thu tiền (số tiền điền sẵn bằng tổng hoá đơn) — phiếu thu nháp chờ nộp thủ quỹ.
+- Bán trên xe cần có mạng. Mất mạng thì Đặt hàng (gửi khi có mạng, văn phòng giao).
+
+# Quyết toán cuối ngày
+1. Trên điện thoại, mục Xe: đếm từng mặt hàng còn trên xe (hết thì ghi 0), nhập tiền mặt đang giữ, bấm Nộp quyết toán cuối ngày. Nộp lại được tới khi văn phòng xác nhận.
+2. Thẻ Quyết toán cuối ngày: lọc Chờ xác nhận; chọn dòng, bấm Mở quyết toán. Hộp thoại cho số sổ lúc nộp, số đếm, lệch, tồn hiện tại; hoá đơn bán và tiền thu trong ngày.
+3. Cột Trả về kho mặc định bằng số đếm — giảm nếu để hàng lại trên xe cho ngày sau. Bấm Xác nhận quyết toán.
+- Phần mềm lập phiếu chuyển kho từ kho xe về kho nguồn (ghi sổ). Số đếm khác sổ: lập biên bản kiểm kê nháp của kho xe ở [[inventory/stocktakes]] (số thực tế = đếm − trả về) để kế toán xử lý thừa / thiếu.
+- Tiền mặt: thủ quỹ ghi sổ các phiếu thu nháp ở [[sales/dms-visits]] › Tiền thu chờ nộp; so tiền nhân viên khai với tiền đã thu trong hộp thoại.
+4. Sai sót: mở quyết toán đã xác nhận, bấm Huỷ xác nhận — xoá phiếu chuyển trả về và biên bản kiểm kê nháp; quyết toán trở lại Chờ xác nhận.
+
+# Phần mềm tự kiểm tra
+- Kho xe, kho nguồn thuộc đơn vị, đang dùng, khác nhau, không quản lý vị trí, không phải kho gia công / đang đi đường; kho xe không dùng cho xe khác.
+- Hàng theo serial không xuất lên xe, không bán trên xe.
+- Bán trên xe đi qua giá, khuyến mại, ngân sách khuyến mại, hạn mức nợ như đơn đặt tại điểm bán: đơn bị giữ (vượt hạn mức, cần duyệt) hoặc hoá đơn thuộc quy trình phê duyệt thì không bán — nhân viên đặt hàng thay.
+- Không bán quá tồn trên xe; mỗi lần ghé một đơn / hoá đơn; bấm gửi lại không lập trùng.
+- Xe đã xác nhận quyết toán ngày hôm nay thì không bán tiếp; đang ở điểm bán thì không nộp quyết toán; phải đếm đủ mặt hàng đang có trên xe.
+- Số trả về không âm, không vượt số đếm và tồn sổ hiện tại.
+- Phiếu chuyển trả về do quyết toán lập không sửa / xoá ở màn chứng từ; biên bản kiểm kê đã xử lý thì không huỷ xác nhận được.
+
+# Lưu ý
+- Hoá đơn bán trên xe sửa / huỷ như hoá đơn bán ở văn phòng ([[sales/invoices]]); hoá đơn điện tử đã phát hành thì xử lý theo quy định hoá đơn điện tử.
+- Thẻ Chứng từ, tồn trên xe: các phiếu xuất lên xe, trả về kho, hoá đơn bán trên xe trong khoảng ngày và trạng thái hoá đơn điện tử; nhấp đúp để mở chứng từ.
+
+# Liên quan
+- [[sales/dms-visits]] — lần ghé, tiền thu chờ nộp.
+- [[inventory/transfers]] — phiếu chuyển kho; [[inventory/stocktakes]] — kiểm kê kho xe.
+- [[sales/invoices]], [[sales/einvoices]].`;
 
 export default g;

@@ -43,6 +43,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'sales/dms-kpi': (s) => <Gauge size={s} />,
   'sales/dms-surveys': (s) => <ClipboardPen size={s} />,
   'sales/dms-display': (s) => <LayoutGrid size={s} />,
+  'sales/dms-vans': (s) => <Truck size={s} />,
   'sales/warranty': (s) => <ShieldCheck size={s} />,
   'sales/service-contracts': (s) => <FileSignature size={s} />,
   'sales/maintenance-schedule': (s) => <CalendarClock size={s} />,

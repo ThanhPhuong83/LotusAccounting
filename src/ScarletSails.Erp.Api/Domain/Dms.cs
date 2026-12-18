@@ -202,4 +202,16 @@ public static class DmsRules
     /// <summary>Đăng ký trưng bày có hiệu lực trong khoảng ngày (giao nhau).</summary>
     public static bool Overlaps(DateTime from, DateTime? to, DateTime rangeFrom, DateTime rangeTo)
         => from.Date <= rangeTo.Date && (to is null || to.Value.Date >= rangeFrom.Date);
+
+    /// <summary>
+    /// Quyết toán xe (313): số trả về kho nguồn của một mặt hàng không âm, tối đa 3 số lẻ, không vượt số nhân viên đếm được và tồn sổ sách của kho xe
+    /// (phần đếm thừa so với sổ sách để lại trên xe tới khi biên bản kiểm kê xử lý). Hợp lệ → null.
+    /// </summary>
+    public static string? VanReturnProblem(string code, decimal system, decimal counted, decimal ret)
+    {
+        if (ret < 0 || decimal.Round(ret, 3) != ret) return $"{code}: số trả về kho không âm, tối đa 3 số lẻ.";
+        if (ret > counted) return $"{code}: trả về {ret:0.###} nhiều hơn số đếm được {counted:0.###}.";
+        if (ret > system) return $"{code}: trả về {ret:0.###} nhiều hơn tồn sổ sách của xe {system:0.###} — phần thừa xử lý ở biên bản kiểm kê trước.";
+        return null;
+    }
 }
