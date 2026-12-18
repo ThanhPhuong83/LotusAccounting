@@ -49,7 +49,7 @@ const STATUS_CLASS: Record<Status, string> = { draft: 'badge-warn', open: 'badge
 
 type Row = {
   id: number; order_no: string; order_date: string; delivery_date: string | null; partner_id: number; partner_code: string; partner_name: string;
-  description: string | null; status: Status; total_goods: number; total_discount: number; total_vat: number; total_amount: number;
+  description: string | null; status: Status; auto_done?: boolean; total_goods: number; total_discount: number; total_vat: number; total_amount: number;
   /** invoiced_qty: theo hoá đơn đã ghi sổ; draft_invoiced_qty: trên hoá đơn nháp (chưa tính là đã lập). */
   ordered_qty: number; invoiced_qty: number; draft_invoiced_qty?: number; delivered_qty?: number; draft_delivered_qty?: number; vouchers: string | null; currency: string; exchange_rate: number;
   valid_until: string | null; salesperson_id: number | null; salesperson_code?: string | null; salesperson_name?: string | null; contract_id?: number | null;
@@ -363,9 +363,12 @@ export function OrderScreen({ kind }: { kind: Kind }) {
     { key: 'description', title: 'Diễn giải', width: 220 },
     ...(sale ? [{ key: 'salesperson_name', title: 'NV bán hàng', width: 150 } as Column<Row>] : []),
     ];
+    // Đơn mua / đơn bán tự hoàn thành khi đã nhận / giao và lập hoá đơn đủ (303): ghi chú "tự", mở lại khi chứng từ làm thiếu.
     const statusCol: Column<Row> = {
-      key: 'status', title: 'Trạng thái', width: 120, align: 'center', value: (r) => STATUS[r.status],
-      render: (r) => <span className={'badge ' + STATUS_CLASS[r.status]}>{STATUS[r.status]}</span>,
+      key: 'status', title: 'Trạng thái', width: 120, align: 'center', value: (r) => STATUS[r.status] + (r.status === 'done' && r.auto_done ? ' (tự)' : ''),
+      render: (r) => <span className={'badge ' + STATUS_CLASS[r.status]} data-testid={r.auto_done ? `order-auto-${r.order_no}` : undefined}
+        title={r.status === 'done' && r.auto_done ? `Tự hoàn thành: đã ${sale ? 'giao' : 'nhận'} đủ và lập hoá đơn đủ (chứng từ đã ghi sổ). Bỏ ghi / xoá chứng từ làm thiếu thì đơn tự mở lại.` : undefined}>
+        {STATUS[r.status]}{r.status === 'done' && r.auto_done ? ' (tự)' : ''}</span>,
     };
     const pctCol = (key: string, title: string, done: (r: Row) => number): Column<Row> => ({
       key, title, width: 120, align: 'center',

@@ -224,7 +224,7 @@ Lưu ý:
      sản phẩm, đọc thước điện tử) để sau, khi có nhà máy cụ thể — mục riêng trong TODO_AI.md.
    - 18/12 chiều: người dùng "quy trình cần thiết trước" → chạy thông mua / bán / sản xuất / cuối kỳ (t360–t363, docs/CHAY_THONG_QUY_TRINH_20261218.md):
      số liệu khớp; chờ người dùng chọn quy tắc trạng thái đơn mua / đơn bán / lệnh sản xuất tự "Hoàn thành" (M1, M2, B1, S1).
-   - Migration kế tiếp: **303**. API (5190) và web (5180) có thể còn chạy từ phiên trước; không thì xem mục 2.
+   - Migration kế tiếp: **304** (303 = `orders.auto_done`, đơn mua / đơn bán tự hoàn thành). API (5190) và web (5180) có thể còn chạy từ phiên trước; không thì xem mục 2.
    - Chạy kịch bản giao diện: `scratchpad/ui3.sh <t> <ui>` (chờ dòng `UI cid=`); t317 in `CID <id>` — dùng biến thể chờ `^CID `.
 000. **Làm tiếp từ 12/12/2026** (người dùng: "lưu lại mai làm tiếp"). Ngày 11/12 đã xong theo đề xuất đối chiếu SAP (TODO_AI.md ERP-SAP-GAPS):
    đơn vị quy đổi 140, phiếu giao hàng 141, đề nghị mua → báo giá NCC → đơn mua 142, doanh thu chưa thực hiện 143, lãi lỗ theo mã thống kê (báo cáo),

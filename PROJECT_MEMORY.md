@@ -12,6 +12,10 @@ Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công n�
 - Đa đơn vị: header `X-Company-Id`, nhóm endpoint `.CompanyScope()` kiểm quyền vào đơn vị.
 - Quyền: mã quyền trong `roles.permissions` → claim `perm` trong JWT; `.RequirePerm(...)`. `is_admin` có mọi quyền.
 
+## Trạng thái đơn mua / đơn bán tự hoàn thành (18/12/2026, 303)
+- Đơn PO / SO Đang thực hiện mà mọi dòng đã nhận / giao đủ và lập hoá đơn đủ (chứng từ đã ghi sổ, cùng cách tính danh sách đơn) → `done`, `auto_done = true`; thiếu lại thì đơn `auto_done` mở lại. Đổi tay (PUT status, đổi trạng thái khi sửa đơn) → `auto_done = false`, không tự đổi nữa.
+- Mã mới thêm / sửa / xoá / đổi ghi sổ chứng từ hàng hoá có `order_line_id` phải đi qua `TradeService` (đã gọi `OrderStatusSync`) hoặc tự gọi `OrderStatusSync.SyncAsync` với các đơn bị ảnh hưởng.
+
 ## Agent tự động (16/12/2026, 252)
 - Thêm agent: khai ở `AgentRules.All`, viết lớp `IAgent`, đăng ký `AddSingleton<IAgent, …>` ở Program.cs, phần giao diện riêng ở `AgentParts.tsx`, hướng dẫn `ai/agents`.
 - Agent chỉ dùng `AgentContext.RunAs / User`, không bao giờ tự duyệt, chuyển tiền, nộp tờ khai, khoá sổ. Việc cần người: `AgentItems.PutAsync` với khoá ổn định (không sinh trùng, việc đã bỏ qua không sống lại).

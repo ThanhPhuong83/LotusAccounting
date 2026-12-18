@@ -191,6 +191,7 @@ Lập, theo dõi đơn mua hàng gửi nhà cung cấp: mặt hàng, số lượ
 
 # Các ô / cột chính
 - Trạng thái: Nháp, Đang thực hiện, Hoàn thành, Huỷ. Đơn Hoàn thành / Huỷ không lập hoá đơn từ nút trên thanh công cụ.
+- Tự hoàn thành: đơn Đang thực hiện mà mọi dòng đã nhận đủ và lập hoá đơn đủ (chứng từ đã ghi sổ) tự chuyển Hoàn thành, cột Trạng thái ghi "Hoàn thành (tự)". Bỏ ghi sổ, xoá hoặc sửa chứng từ làm thiếu thì đơn tự mở lại Đang thực hiện. Đơn đổi trạng thái tay (kể cả đóng khi nhà cung cấp không giao phần còn lại) giữ nguyên, không tự đổi.
 - Từ báo giá NCC, Theo đề nghị: chứng từ gốc của đơn.
 - Đã nhận HĐ (%), Hoá đơn: tiến độ theo chứng từ mua đã ghi sổ và các chứng từ đã lập. Chi tiết dưới lưới: SL đặt, Đã lập HĐ (chỉ chứng từ đã ghi sổ), Còn lại, Trên HĐ nháp.
 - Chứng từ mua nháp lập theo đơn chưa tính là đã nhận hoá đơn (hiện riêng ở cột Trên HĐ nháp); nhưng Lập hoá đơn mua không lấy lại phần đã nằm trên chứng từ nháp — mở chứng từ nháp để ghi sổ.

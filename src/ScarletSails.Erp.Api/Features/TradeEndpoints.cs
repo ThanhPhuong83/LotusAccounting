@@ -712,7 +712,7 @@ public static class TradeEndpoints
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync($"""
                 select o.id, o.kind, o.order_no, o.order_date, o.delivery_date, o.partner_id, p.code as partner_code, p.name as partner_name,
-                       o.description, o.status, o.total_goods, o.total_discount, o.total_vat, o.total_amount, o.currency, o.exchange_rate,
+                       o.description, o.status, o.auto_done, o.total_goods, o.total_discount, o.total_vat, o.total_amount, o.currency, o.exchange_rate,
                        coalesce(q.ordered, 0) as ordered_qty, coalesce(q.invoiced, 0) as invoiced_qty, coalesce(q.draft_invoiced, 0) as draft_invoiced_qty,
                        coalesce(q.delivered, 0) as delivered_qty, coalesce(q.draft_delivered, 0) as draft_delivered_qty,
                        (select string_agg(v.voucher_no, ', ' order by v.voucher_no) from vouchers v where v.order_id = o.id) as vouchers,
@@ -824,7 +824,8 @@ public static class TradeEndpoints
             var kind = cur.Kind ?? throw new ErpException("Không tìm thấy đơn hàng.", 404);
             // Kiểm soát ngân sách (165): mở lại / chuyển nháp sang đang thực hiện đề nghị mua, đơn mua làm phát sinh cam kết.
             var gate = kind is "PR" or "PO" ? await BudgetControlService.BeginAsync(conn, tx, ctx.CompanyId()) : null;
-            await conn.ExecuteAsync("update orders set status = @status, updated_by = @u, updated_at = now() where id = @id", new { status, id, u = ctx.UserId() }, tx);
+            // Đổi tay: không còn là đơn tự hoàn thành (303) — chứng từ sau đó không tự đổi trạng thái đơn này nữa, trừ khi mở lại rồi đủ.
+            await conn.ExecuteAsync("update orders set status = @status, auto_done = false, updated_by = @u, updated_at = now() where id = @id", new { status, id, u = ctx.UserId() }, tx);
             // Huỷ / mở lại đơn mua theo đề nghị → đề nghị tính lại đã đặt mua đủ hay chưa (142).
             await RefreshRequestAsync(conn, tx, await conn.ExecuteScalarAsync<int?>("select request_id from orders where id = @id and kind = 'PO'", new { id }, tx));
             // Hạn mức nợ: đơn bán chuyển sang Đang thực hiện (nháp / huỷ / xong → mở) làm tăng nợ dự kiến — kiểm như khi lưu đơn.
@@ -1055,7 +1056,8 @@ public static class TradeEndpoints
                             w = warehouses[l.LineNo - 1], oid, n = l.LineNo }, tx);
                 await conn.ExecuteAsync("""
                     update orders set order_no = @orderNo, order_date = @d::date, delivery_date = @dd::date, partner_id = @p,
-                        description = @desc, status = @status, salesperson_id = @salesperson, contract_id = @contractId, updated_by = @userId, updated_at = now() where id = @oid
+                        description = @desc, status = @status, auto_done = auto_done and status = @status, salesperson_id = @salesperson, contract_id = @contractId,
+                        updated_by = @userId, updated_at = now() where id = @oid
                     """, new { orderNo, d = input.OrderDate.Date, dd = input.DeliveryDate?.Date, p = input.PartnerId,
                         desc = input.Description?.Trim(), status, salesperson, contractId, userId, oid }, tx);
                 if (gate is not null) await gate.EnforceAsync(conn, tx, companyId, userId, new BudgetDocRef(kind, oid), budget);
@@ -1063,7 +1065,7 @@ public static class TradeEndpoints
             }
             await conn.ExecuteAsync("""
                 update orders set order_no = @orderNo, order_date = @d::date, delivery_date = @dd::date, partner_id = @p, description = @desc,
-                    status = @status, total_goods = @goods, total_discount = @disc, total_vat = @vat, total_amount = @goods - @disc + @vat,
+                    status = @status, auto_done = auto_done and status = @status, total_goods = @goods, total_discount = @disc, total_vat = @vat, total_amount = @goods - @disc + @vat,
                     currency = @currency, exchange_rate = @rate, valid_until = @validUntil::date, salesperson_id = @salesperson,
                     contract_id = @contractId, request_id = @requestId, updated_by = @userId, updated_at = now()
                 where id = @oid

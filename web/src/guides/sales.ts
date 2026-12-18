@@ -137,6 +137,7 @@ Lập, theo dõi đơn đặt hàng của khách: mặt hàng, số lượng, gi
 
 # Các ô / cột chính
 - Trạng thái: Nháp, Đang thực hiện, Hoàn thành, Huỷ. Đơn Hoàn thành / Huỷ không lập phiếu giao, hoá đơn từ nút trên thanh công cụ.
+- Tự hoàn thành: đơn Đang thực hiện mà mọi dòng đã giao đủ và lập hoá đơn đủ (chứng từ đã ghi sổ; hoá đơn lập từ phiếu giao không tính giao hai lần) tự chuyển Hoàn thành, cột Trạng thái ghi "Hoàn thành (tự)". Bỏ ghi sổ, xoá hoặc sửa chứng từ làm thiếu thì đơn tự mở lại Đang thực hiện. Đơn đổi trạng thái tay (kể cả đóng khi khách không lấy phần còn lại) giữ nguyên, không tự đổi.
 - Đã xuất HĐ (%), Hoá đơn: tiến độ theo hoá đơn đã ghi sổ và các chứng từ đã lập. Chi tiết dưới lưới: SL đặt, Đã giao, Giao trên CT nháp, Đã lập HĐ (chỉ hoá đơn đã ghi sổ), Còn lại, Trên HĐ nháp.
 - Đã giao: phiếu giao hàng và hoá đơn xuất thẳng theo đơn đã ghi sổ. Phiếu giao / hoá đơn còn nháp chưa tính là đã giao (hiện ở cột Giao trên CT nháp); Lập phiếu giao hàng, Lập hoá đơn bán không lấy lại phần này — mở chứng từ nháp để ghi sổ.
 - Hoá đơn nháp lập theo đơn chưa tính là đã lập hoá đơn (hiện riêng ở cột Trên HĐ nháp); nhưng Lập hoá đơn đơn bán không lấy lại phần đã nằm trên hoá đơn nháp — mở hoá đơn nháp để ghi sổ.

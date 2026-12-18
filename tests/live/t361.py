@@ -117,6 +117,19 @@ if step == "run":
     o = [x for x in call("GET", f"/orders?kind=SO&from={F}&to={T}") if x["id"] == so][0]
     check(float(o["invoiced_qty"]) == 65 and float(o["delivered_qty"] or 0) >= 30, f"đơn bán đã lập HĐ 65 / 65 ({o['invoiced_qty']}, giao {o['delivered_qty']})")
     check(o["status"] != "open", f"đơn bán đủ hoá đơn: trạng thái tự chuyển khỏi 'đang thực hiện' (đang: {o['status']})")
+    # Tự hoàn thành (303): bỏ ghi hoá đơn → đơn mở lại; ghi lại → tự hoàn thành; đổi tay → giữ nguyên dù chứng từ đổi.
+    sto = lambda: sql(f"select status || '/' || auto_done from orders where id = {so}")
+    check(sto() == "done/true", f"đơn bán: Hoàn thành (tự) ({sto()})")
+    call("POST", f"/trade-vouchers/{h2}/unpost")
+    check(sto() == "open/false", f"bỏ ghi HD2: đơn mở lại Đang thực hiện ({sto()})")
+    call("POST", f"/trade-vouchers/{h2}/post")
+    check(sto() == "done/true", f"ghi sổ lại HD2: đơn tự hoàn thành ({sto()})")
+    call("PUT", f"/orders/{so}/status", {"status": "done"})
+    call("POST", f"/trade-vouchers/{h2}/unpost")
+    check(sto() == "done/false", f"đơn đóng tay: bỏ ghi HD2 không mở lại ({sto()})")
+    call("PUT", f"/orders/{so}/status", {"status": "open"})
+    call("POST", f"/trade-vouchers/{h2}/post")
+    check(sto() == "done/true", f"mở tay rồi ghi sổ đủ: lại tự hoàn thành ({sto()})")
 
     # ---- 4. Hoá đơn điện tử (nhà cung cấp thử)
     call("PUT", "/einvoice/settings", {"provider": "sandbox", "environment": "test", "template_code": "1", "serial": "C26TAA", "api_url": None, "username": None,

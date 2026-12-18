@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 18/12/2026 — Đơn mua, đơn bán tự hoàn thành
+- Đơn mua đã nhận đủ và lập hoá đơn đủ, đơn đặt hàng bán đã giao đủ và lập hoá đơn đủ tự chuyển **Hoàn thành** (ghi "Hoàn thành (tự)"); bỏ ghi sổ, xoá hoặc sửa chứng từ làm thiếu thì đơn tự mở lại. Đơn đổi trạng thái tay giữ nguyên.
+- Các đơn đang mở mà đã đủ từ trước được chuyển Hoàn thành khi cập nhật.
+
 ## 18/12/2026 — Chạy thông quy trình chính
 - Đã chạy thử trọn quy trình mua hàng, bán hàng, sản xuất (MRP → lệnh → công đoạn → giá thành) và cuối kỳ (khấu hao → kết chuyển → khoá sổ → báo cáo tài chính, tờ khai GTGT) trên đơn vị thử: số liệu khớp giữa chứng từ, sổ cái, kho, công nợ, báo cáo và tờ khai. Kết quả từng bước ở docs/CHAY_THONG_QUY_TRINH_20261218.md.
 

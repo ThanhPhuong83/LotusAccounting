@@ -140,7 +140,9 @@ public sealed class TradeService(Db db)
         var pairs = await StockPairs(conn, tx, id);
         var lots = await LotKeys(conn, tx, id);
         var serials = await SerialStore.IdsAsync(conn, tx, id);
+        var orders = await OrderStatusSync.OrdersOfVoucherAsync(conn, tx, id);
         await conn.ExecuteAsync("delete from vouchers where id = @id and company_id = @companyId", new { id, companyId }, tx);
+        await OrderStatusSync.SyncAsync(conn, tx, orders);
         await EnsureNoNegativeStock(conn, tx, companyId, pairs);
         await EnsureLotBalances(conn, tx, companyId, lots);
         if (checkSerials) await SerialStore.EnsureAsync(conn, tx, companyId, null, serials);
@@ -158,7 +160,9 @@ public sealed class TradeService(Db db)
         var pairs = await StockPairs(conn, tx, id);
         var lots = await LotKeys(conn, tx, id);
         var serials = await SerialStore.IdsAsync(conn, tx, id);
+        var orders = await OrderStatusSync.OrdersOfVoucherAsync(conn, tx, id);
         await conn.ExecuteAsync("delete from vouchers where id = @id", new { id }, tx);
+        await OrderStatusSync.SyncAsync(conn, tx, orders);
         await EnsureNoNegativeStock(conn, tx, companyId, pairs);
         await EnsureLotBalances(conn, tx, companyId, lots);
         await SerialStore.EnsureAsync(conn, tx, companyId, null, serials);
@@ -395,6 +399,8 @@ public sealed class TradeService(Db db)
     private async Task<long> SaveCoreAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long? id, TradeInput input,
         bool enforceBins = false)
     {
+        // Đơn của các dòng cũ (sửa chứng từ thay dòng): xét lại trạng thái tự hoàn thành sau khi lưu (303).
+        var oldOrders = id is long prev ? await OrderStatusSync.OrdersOfVoucherAsync(conn, tx, prev) : [];
         var def = TradeTypes.Get(input.VoucherType);
         // Giảm giá hàng bán (114): hàng bán bị trả lại đánh dấu chỉ giảm giá — không kho, không dòng hoá đơn gốc.
         if (input.PriceOnly && def.Code is not ("TL" or "CP"))
@@ -769,6 +775,7 @@ public sealed class TradeService(Db db)
         }
 
         await RebuildAsync(conn, tx, companyId, userId, voucherId, input.Post, null, replacedPairs);
+        await OrderStatusSync.SyncAsync(conn, tx, oldOrders);
         // Hoá đơn mua theo đơn mua (154): lệch giá / số lượng quá dung sai → chặn thanh toán.
         await InvoiceMatchStore.RefreshAsync(conn, tx, companyId, voucherId);
         await Audit.WriteAsync(conn, tx, companyId, userId, id is null ? "create" : "update", "voucher", voucherId, $"{def.Code} {voucherNo}");
@@ -1148,6 +1155,8 @@ public sealed class TradeService(Db db)
                 posted_at = case when @post then coalesce(posted_at, now()) end
             where id = @voucherId
             """, new { goods, disc, vat, cost, total, totalVnd, post, userId, voucherId }, tx);
+        // Đơn mua / đơn bán tự hoàn thành / mở lại theo chứng từ đã ghi sổ (303); tính lại giá xuất kho không đổi số lượng.
+        if (!recalc) await OrderStatusSync.SyncVoucherAsync(conn, tx, voucherId);
         return costItems;
     }
 

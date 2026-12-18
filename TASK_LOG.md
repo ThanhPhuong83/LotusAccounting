@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 18/12/2026 — Đơn mua / đơn bán tự hoàn thành (303)
+- Từ chạy thông (M1, B1): người dùng chọn tự "Hoàn thành" khi đủ — đơn mua: nhận đủ + hoá đơn đủ; đơn bán: giao đủ + hoá đơn đủ; chứng từ làm thiếu thì tự mở lại; vẫn đóng tay được. Cách quen của các ERP lớn (đánh dấu giao xong khi nhận / giao đủ).
+- CSDL 303: `orders.auto_done`; đơn đang mở mà đã đủ được chuyển luôn (đánh dấu tự).
+- `OrderStatusSync` (mới): tính đủ theo chứng từ đã ghi sổ (cùng cách tính Đã lập HĐ / Đã giao của danh sách đơn); gọi ở `TradeService` khi lưu / sửa (cả đơn của dòng cũ), ghi sổ / bỏ ghi (`RebuildAsync`, không gọi khi tính lại giá), xoá. Đổi trạng thái tay hoặc đổi trạng thái khi sửa đơn → `auto_done = false`.
+- Web: danh sách đơn ghi "Hoàn thành (tự)" kèm chú thích; hướng dẫn đơn mua, đơn đặt hàng bán thêm mục Tự hoàn thành.
+- Kiểm thử: .NET 2.001; `tsc -b`, guides-check 380/380; t360, t361 (thêm bỏ ghi → mở lại, ghi lại → tự hoàn thành, đóng tay giữ nguyên, mở tay rồi đủ → tự hoàn thành), t362 đều 0 không đạt.
+
 ## 18/12/2026 — Chạy thông quy trình chính (không đổi mã nguồn)
 - Người dùng: "mình muốn cái quy trình cần thiết trước" → chọn chạy thông từng quy trình đầu – cuối trên đơn vị thử, ghi chỗ đứt / số sai rồi sửa. Theo dõi: docs/CHAY_THONG_QUY_TRINH_20261218.md.
 - t360 mua hàng (đơn mua → nhập 2 đợt theo dòng đơn → trả lại → giảm giá được hưởng → trả tiền từ hoá đơn), t361 bán hàng (báo giá → đơn bán → phiếu giao 157 → hoá đơn → hoá đơn điện tử thử → trả lại / giảm giá → thu tiền),

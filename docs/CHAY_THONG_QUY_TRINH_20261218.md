@@ -29,7 +29,7 @@ Bài thử `tests/live/t360.py` (đơn vị T360): đơn mua 2 mặt hàng (vậ
 
 | Mã | Mức | Phát hiện | Tình huống | Kết quả |
 |---|---|---|---|---|
-| M1 | P1 | Đơn mua đã nhận đủ và lập đủ hoá đơn vẫn ở "Đang thực hiện" — chỉ đổi tay mới thành "Hoàn thành" | t360 bước 2: nhận 120/120, hoá đơn 120/120 → `orders.status = open` | chờ người dùng chọn quy tắc |
+| M1 | P1 | Đơn mua đã nhận đủ và lập đủ hoá đơn vẫn ở "Đang thực hiện" — chỉ đổi tay mới thành "Hoàn thành" | t360 bước 2: nhận 120/120, hoá đơn 120/120 → `orders.status = open` | Người dùng chọn tự hoàn thành khi đủ, thiếu thì mở lại, đổi tay giữ nguyên → sửa (303), t360 đạt |
 | M2 | P2 | Trả lại hàng mua theo dòng hoá đơn không mở lại số còn phải nhận của đơn mua (tiến độ đơn vẫn còn 0) | t360 bước 4: trả 10 VT → còn phải nhận 0 | chờ người dùng chọn (đi cùng M1) |
 
 ## Bán hàng
@@ -40,7 +40,7 @@ Bài thử `tests/live/t361.py` (đơn vị T361): nhập kho (bình quân và n
 
 | Mã | Mức | Phát hiện | Tình huống | Kết quả |
 |---|---|---|---|---|
-| B1 | P1 | Đơn bán đã giao đủ, lập đủ hoá đơn (và đã thu đủ) vẫn ở "Đang thực hiện" | t361 bước 3–6: giao 50/50 (HB), 15/15 (HF), hoá đơn đủ → `orders.status = open` | chờ người dùng chọn quy tắc (đi cùng M1) |
+| B1 | P1 | Đơn bán đã giao đủ, lập đủ hoá đơn (và đã thu đủ) vẫn ở "Đang thực hiện" | t361 bước 3–6: giao 50/50 (HB), 15/15 (HF), hoá đơn đủ → `orders.status = open` | Sửa cùng M1 (303): t361 thêm bỏ ghi → mở lại, ghi lại → tự hoàn thành, đóng tay giữ nguyên |
 
 ## Sản xuất
 
