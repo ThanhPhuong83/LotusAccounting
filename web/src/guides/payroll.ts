@@ -30,7 +30,7 @@ Khai mỗi bộ phận trong bảng lương ghi chi phí lương vào tài kho�
 1. Bấm Thêm. Ô Bộ phận ghi đúng tên bộ phận như trong bảng lương HRM / tệp Excel (không phân biệt hoa thường, khoảng trắng thừa được bỏ).
 2. Chọn TK chi phí (TK chi tiết đầu 154, 241, 622, 627, 641, 642, 811). Mặc định 6421.
 3. Chọn Dự án, vụ việc nếu chi phí lương của bộ phận cần theo dõi theo vụ việc.
-4. Khấu trừ khác (tạm ứng, bồi thường…): chọn TK khấu trừ khác (141, 1388, 3388, 3348; để trống = 3388) và Đối tượng nếu TK đó theo dõi theo đối tượng (vd 141 — người tạm ứng).
+4. Khấu trừ khác (tạm ứng, bồi thường…): chọn TK khấu trừ khác (141, 1388, 3388, 3348; để trống = 3388). TK theo dõi theo đối tượng (vd 141 — người tạm ứng): để trống Đối tượng thì khoản khấu trừ của mỗi nhân viên ghi vào đối tượng có mã trùng mã nhân viên (cần bảng lương chi tiết theo nhân viên); chọn Đối tượng thì cả bộ phận ghi vào đối tượng đó.
 5. Lưu. Lặp lại cho mọi bộ phận.
 
 # Các ô / cột chính
@@ -38,7 +38,7 @@ Khai mỗi bộ phận trong bảng lương ghi chi phí lương vào tài kho�
 
 # Phần mềm tự kiểm tra
 - TK phải là tài khoản chi tiết đang dùng; TK khấu trừ khác phải là TK phải thu (1xx) hoặc phải trả (3xx).
-- TK khấu trừ theo dõi đối tượng thì bắt buộc chọn đối tượng.
+- TK khấu trừ theo dõi đối tượng mà để trống Đối tượng: khi hạch toán, bảng lương chỉ theo bộ phận bị chặn; bảng chi tiết có nhân viên khấu trừ mà chưa có đối tượng cùng mã thì báo tên nhân viên thiếu.
 - Mỗi bộ phận chỉ khai một lần.
 
 # Lưu ý

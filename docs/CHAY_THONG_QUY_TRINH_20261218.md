@@ -20,6 +20,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Bán hàng → xuất kho → hoá đơn → thu tiền | t361 | đã chạy, 1 điểm chờ quyết định (B1) |
 | Kế hoạch → lệnh sản xuất → xuất vật tư → báo cáo công đoạn → nhập thành phẩm → giá thành | t362 | đã chạy, không sai số liệu; trạng thái lệnh đi cùng M1 (S1) |
 | Cuối kỳ: khấu hao, phân bổ, kết chuyển, khoá sổ → báo cáo tài chính, thuế | t363 | đã chạy, không sai số liệu |
+| Tiền lương: bảng lương → hạch toán → trừ tạm ứng → trả lương, nộp bảo hiểm, thuế TNCN → tờ khai, chứng từ khấu trừ | t364 | đã chạy, sửa L1 |
 
 ## Mua hàng
 
@@ -59,6 +60,16 @@ Bài thử `tests/live/t363.py` (đơn vị T363, tháng 11/2026): góp vốn, m
 Đạt: khấu hao 2tr (Nợ 6424 / Có 2141), phân bổ 1tr (Nợ 6423 / Có 242), khấu trừ 33311 2tr với 1331 trước rồi 1332, còn khấu trừ 11tr, kết chuyển 511 / 632 / 642 / 911 về 0, lãi 6tr vào 4212; khoá sổ chặn ghi chứng từ thường, chứng từ mua bán và chạy lại cuối kỳ; B01 cân (652tr), tổng tài sản = số dư TK loại 1 + 2, B02 doanh thu 20tr / giá vốn 8tr / QLDN 6tr / lãi 6tr, B03 tiền cuối kỳ = 111 + 112; 01/GTGT [23] 130tr, [25] 13tr, [28] 2tr, [43] 11tr = số dư 133; mở khoá thêm chi phí, kết chuyển lại ra lãi 5,5tr. Khi dòng thuế đầu vào ghi tay thiếu giá chưa thuế, tờ khai cảnh báo chỉ tiêu [23] thiếu (đúng).
 
 Không có phát hiện.
+
+## Tiền lương
+
+Bài thử `tests/live/t364.py` (đơn vị T364, tháng 11/2026): tạm ứng NV02 2tr, NV04 1tr (PC, Nợ 141 theo đối tượng) → bộ phận ↔ TK chi phí (Sản xuất 622, Quản lý 6421 có khấu trừ khác vào 141) → bảng lương chi tiết 4 người (có thời vụ khấu trừ 10%) → hạch toán LG → trả lương qua ngân hàng + tiền mặt, nộp bảo hiểm, nộp thuế TNCN → tờ khai khấu trừ TNCN, chứng từ khấu trừ thuế (PDF), tổng hợp chi phí lương, bảng cân đối tài khoản.
+
+Đạt: 622 / 6421 = lương + phần doanh nghiệp đóng theo bộ phận; 3341 = thực lĩnh; 3383 / 3384 / 3386 / 3382 = phần người lao động + doanh nghiệp; 3335 = thuế TNCN khấu trừ; 141 từng nhân viên về 0; trả đủ thì 334, 338x, 3335 về 0 và trả thêm bị chặn ("đã trả đủ"); tờ khai TNCN 4 người, thu nhập chịu thuế, số thuế khớp bảng lương; tổng hợp chi phí lương = 622 + 6421; bảng cân đối cân.
+
+| Mã | Mức | Phát hiện | Tình huống | Kết quả |
+|---|---|---|---|---|
+| L1 | P1 | Khấu trừ khác (trừ tạm ứng) vào TK theo dõi đối tượng (141) bắt buộc chọn **một** đối tượng cho cả bộ phận — bộ phận có nhiều người tạm ứng không trừ đúng từng người được | t364: Quản lý → 141 không chọn đối tượng → 400 | Sửa (không đổi CSDL): bảng lương chi tiết theo nhân viên thì khấu trừ khác ghi Nợ 3341 / Có 141 theo từng người, đối tượng trùng mã nhân viên (cách quen: khấu trừ theo từng nhân viên); thiếu đối tượng cùng mã → báo tên nhân viên; bảng lương theo bộ phận vẫn phải chọn đối tượng chung. t364 0 không đạt |
 
 ## Kết luận đợt chạy 18/12/2026
 

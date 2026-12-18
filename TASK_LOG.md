@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông tiền lương, trừ tạm ứng theo từng nhân viên (không đổi CSDL)
+- Người dùng: "làm tiếp quy trình cần thiết khác" → chạy thông tiền lương (t364): tạm ứng → bảng lương chi tiết → hạch toán → trả lương, nộp BH, thuế TNCN → tờ khai TNCN, chứng từ khấu trừ, tổng hợp chi phí lương. Số liệu khớp; phát hiện L1.
+- L1: khấu trừ khác vào TK theo dõi đối tượng (141) chỉ cho một đối tượng mỗi bộ phận. Sửa: `Payroll.Build` nhận tách khấu trừ theo đối tượng; `PayrollEndpoints.DeductSplitsAsync` — bộ phận không chọn đối tượng chung thì lấy khấu trừ khác của từng nhân viên, đối tượng trùng mã nhân viên (thiếu → báo tên; bảng lương theo bộ phận → báo phải chọn đối tượng). Bộ phận ↔ TK chi phí không còn bắt chọn đối tượng cho TK khấu trừ theo dõi đối tượng. Hướng dẫn `payroll` (bước 4, kiểm tra).
+- Kiểm thử: .NET 2.002 (thêm `Payroll_other_deductions_split_by_employee_partner`); `tsc -b`, guides-check 380/380; t364 0 không đạt (kể cả 2 trường hợp báo lỗi). Đã dọn T364.
+
 ## 18/12/2026 — Nhắc lệnh sản xuất đã làm xong chưa kết thúc (không đổi CSDL)
 - Từ chạy thông (S1): người dùng chọn giữ kết thúc lệnh bằng tay (còn nhập lại NVL thừa, thu hồi, làm lại — giống kết thúc kỹ thuật làm tay của các ERP lớn) và nhắc.
 - `TodoEndpoints`: mục `production-order-finished` — lệnh Đang thực hiện mà mọi dòng thành phẩm đã xong (công đoạn cuối đã kết thúc hoặc đạt + hỏng đủ số kế hoạch; dòng không có công đoạn thì báo hoàn thành đủ), liệt kê 5 mã lệnh đầu, mở màn Lệnh sản xuất. Hướng dẫn `costing/production-orders` mục Trạng thái lệnh.

@@ -51,7 +51,10 @@ public static class PayrollRules
     /// Bút toán: Nợ CP / Có 3341 (tổng thu nhập); Nợ 3341 / Có 3383, 3384, 3386, 3335, TK khấu trừ khác của bộ phận (mặc định 3388);
     /// Nợ CP / Có 3383, 3384, 3386, 3382 (phần DN đóng). Gộp theo cặp TK + vụ việc.
     /// </summary>
-    public static List<GenLine> Build(IReadOnlyList<PayrollLine> lines, IReadOnlyDictionary<string, PayrollMapping> mappings)
+    /// <param name="deductSplits">Khấu trừ khác chia theo nhân viên (khoá bộ phận → đối tượng, số tiền): bộ phận có TK khấu trừ theo dõi đối tượng
+    /// mà không chọn đối tượng chung — mỗi nhân viên ghi vào đối tượng có mã trùng mã nhân viên (trừ tạm ứng 141 đúng người).</param>
+    public static List<GenLine> Build(IReadOnlyList<PayrollLine> lines, IReadOnlyDictionary<string, PayrollMapping> mappings,
+        IReadOnlyDictionary<string, List<(int PartnerId, decimal Amount)>>? deductSplits = null)
     {
         var missing = lines.Where(l => !mappings.ContainsKey(Key(l.Department))).Select(l => l.Department).ToList();
         if (missing.Count > 0)
@@ -70,7 +73,9 @@ public static class PayrollRules
             Add(Payable, Hi, l.EmpHi, "Khấu trừ BHYT người lao động", null);
             Add(Payable, Ui, l.EmpUi, "Khấu trừ BHTN người lao động", null);
             Add(Payable, PitAcc, l.Pit, "Khấu trừ thuế TNCN", null);
-            Add(Payable, m.DeductAccount ?? Other, l.OtherDeduct, "Các khoản khấu trừ khác", null, m.DeductPartnerId);
+            if (deductSplits is not null && deductSplits.TryGetValue(Key(l.Department), out var split))
+                foreach (var (partnerId, amount) in split) Add(Payable, m.DeductAccount ?? Other, amount, "Các khoản khấu trừ khác", null, partnerId);
+            else Add(Payable, m.DeductAccount ?? Other, l.OtherDeduct, "Các khoản khấu trừ khác", null, m.DeductPartnerId);
             Add(Payable, Other, l.EmpUnion, "Đoàn phí công đoàn người lao động", null);
             Add(m.ExpenseAccount, Si, l.CoSi, "BHXH doanh nghiệp đóng", m.JobId);
             Add(m.ExpenseAccount, Hi, l.CoHi, "BHYT doanh nghiệp đóng", m.JobId);

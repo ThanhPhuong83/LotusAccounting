@@ -54,6 +54,21 @@ public class PayrollBudgetTests
     }
 
     [Fact]
+    public void Payroll_other_deductions_split_by_employee_partner()
+    {
+        // Xưởng: 141 không chọn đối tượng chung → khấu trừ từng nhân viên (đối tượng 11: 300.000, đối tượng 12: 200.000); bộ phận khác giữ một dòng.
+        var maps = new Dictionary<string, PayrollMapping>
+        {
+            [PayrollRules.Key("Xưởng")] = new("Xưởng", "622", null, "141", null),
+            [PayrollRules.Key("Văn phòng")] = new("Văn phòng", "6421", null, "141", 9),
+        };
+        var lines = PayrollRules.Normalize([Line("Xưởng", 10_000_000) with { OtherDeduct = 500_000 }, Line("Văn phòng", 8_000_000) with { OtherDeduct = 100_000 }]);
+        var splits = new Dictionary<string, List<(int, decimal)>> { [PayrollRules.Key("Xưởng")] = [(11, 300_000), (12, 200_000)] };
+        var adv = PayrollRules.Build(lines, maps, splits).Where(g => g.Credit == "141").OrderBy(g => g.PartnerId).Select(g => (g.PartnerId, g.Amount)).ToList();
+        Assert.Equal([((int?)9, 100_000m), (11, 300_000m), (12, 200_000m)], adv);
+    }
+
+    [Fact]
     public void Payroll_employee_union_fee_goes_to_3388_and_reduces_net()
     {
         var lines = PayrollRules.Normalize([Line("Văn phòng", 10_000_000) with { EmpUnion = 100_000 }]);

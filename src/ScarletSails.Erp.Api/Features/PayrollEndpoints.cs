@@ -45,7 +45,7 @@ public sealed class PayrollService(Db db, VoucherService vouchers)
                    deduct_account as "DeductAccount", deduct_partner_id as "DeductPartnerId"
             from payroll_mappings where company_id = @companyId
             """, new { companyId }, tx)).ToDictionary(m => PayrollRules.Key(m.Department));
-        var gen = PayrollRules.Build(lines, maps);
+        var gen = PayrollRules.Build(lines, maps, await DeductSplitsAsync(conn, tx, companyId, lines, employees, maps));
 
         await RemoveAsync(conn, tx, companyId, input.Year, input.Month);
         var end = new DateTime(input.Year, input.Month, 1).AddMonths(1).AddDays(-1);
@@ -75,6 +75,37 @@ public sealed class PayrollService(Db db, VoucherService vouchers)
             $"{input.Month:00}/{input.Year} {source} {lines.Sum(l => l.Gross):0}{(employees is null ? "" : $", {employees.Count} nhân viên")}");
         await tx.CommitAsync();
         return new { batch_id = batchId, voucher_id = voucherId, total_gross = lines.Sum(l => l.Gross), lines = gen.Count, employees = employees?.Count ?? 0 };
+    }
+
+    /// <summary>
+    /// Khấu trừ khác theo từng nhân viên (người dùng 18/12/2026): bộ phận có TK khấu trừ theo dõi đối tượng (141 tạm ứng, 1388…) mà không chọn đối tượng chung
+    /// thì mỗi nhân viên ghi vào đối tượng có mã trùng mã nhân viên. Bảng lương chỉ theo bộ phận thì phải chọn đối tượng chung.
+    /// </summary>
+    private static async Task<Dictionary<string, List<(int PartnerId, decimal Amount)>>> DeductSplitsAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId,
+        List<PayrollLine> lines, List<PayrollEmployee>? employees, Dictionary<string, PayrollMapping> maps)
+    {
+        var result = new Dictionary<string, List<(int, decimal)>>();
+        var accounts = maps.Values.Where(m => m.DeductAccount is not null && m.DeductPartnerId is null).Select(m => m.DeductAccount!).Distinct().ToArray();
+        if (accounts.Length == 0) return result;
+        var tracked = (await conn.QueryAsync<string>("select code from accounts where company_id = @companyId and code = any(@accounts) and track_partner",
+            new { companyId, accounts }, tx)).ToHashSet();
+        var deps = lines.Where(l => l.OtherDeduct > 0 && maps.TryGetValue(PayrollRules.Key(l.Department), out var m)
+            && m.DeductPartnerId is null && m.DeductAccount is string a && tracked.Contains(a)).ToList();
+        if (deps.Count == 0) return result;
+        if (employees is null)
+            throw new ErpException($"Bộ phận {string.Join(", ", deps.Select(d => d.Department))}: TK khấu trừ khác theo dõi theo đối tượng — bảng lương theo bộ phận phải chọn đối tượng ở Bộ phận ↔ TK chi phí, hoặc nhận bảng lương chi tiết theo nhân viên (khấu trừ ghi theo từng người).");
+        var keys = deps.Select(d => PayrollRules.Key(d.Department)).ToHashSet();
+        var who = employees.Where(e => e.OtherDeduct > 0 && keys.Contains(PayrollRules.Key(e.Department))).ToList();
+        var codes = who.Select(e => e.EmployeeCode).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var partners = (await conn.QueryAsync<(string Code, int Id)>(
+            "select code, id from partners where company_id = @companyId and upper(code) = any(@codes)", new { companyId, codes = codes.Select(c => c.ToUpperInvariant()).ToArray() }, tx))
+            .ToDictionary(x => x.Code, x => x.Id, StringComparer.OrdinalIgnoreCase);
+        var missing = codes.Where(c => !partners.ContainsKey(c)).ToList();
+        if (missing.Count > 0)
+            throw new ErpException($"Nhân viên {string.Join(", ", missing)} có khoản khấu trừ khác vào TK theo dõi theo đối tượng nhưng chưa có đối tượng cùng mã — thêm vào danh mục đối tượng (nhân viên) với mã trùng mã nhân viên, hoặc chọn đối tượng chung cho bộ phận.");
+        foreach (var g in who.GroupBy(e => PayrollRules.Key(e.Department)))
+            result[g.Key] = g.GroupBy(e => partners[e.EmployeeCode]).Select(x => (x.Key, x.Sum(e => e.OtherDeduct))).ToList();
+        return result;
     }
 
     public async Task DeleteAsync(int companyId, int userId, int year, int month)
@@ -364,8 +395,7 @@ public static class PayrollEndpoints
             if (acc is not { Detail: true }) throw new ErpException($"TK khấu trừ khác {dacc} không có hoặc không phải tài khoản chi tiết.");
             if (!dacc.Trim().StartsWith('1') && !dacc.Trim().StartsWith('3'))
                 throw new ErpException("TK khấu trừ khác phải là TK phải thu (1xx) hoặc phải trả (3xx), vd 141, 1388, 3388.");
-            if (acc.Value.TrackPartner && v.GetValueOrDefault("deduct_partner_id") is not int)
-                throw new ErpException($"TK {dacc} theo dõi theo đối tượng — chọn đối tượng nhận khoản khấu trừ.");
+            // TK theo dõi đối tượng mà để trống đối tượng: khấu trừ ghi theo từng nhân viên (đối tượng trùng mã nhân viên) khi nhận bảng lương chi tiết.
             if (!acc.Value.TrackPartner) v["deduct_partner_id"] = null;
             v["deduct_account"] = dacc.Trim();
         }
