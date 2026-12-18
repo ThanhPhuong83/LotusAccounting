@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 18/12/2026 — Chạy thử quy trình ngoại tệ
+- Đã chạy thử trọn quy trình ngoại tệ: góp vốn, nhập khẩu, xuất khẩu, trả và thu tiền bằng USD với chênh lệch tỷ giá ghi ngay, đánh giá lại số dư cuối tháng — số dư nguyên tệ và tiền Việt khớp sổ cái.
+
 ## 18/12/2026 — Chạy thử vòng đời tài sản
 - Đã chạy thử trọn vòng đời tài sản cố định và công cụ dụng cụ: ghi tăng, khấu hao / phân bổ, điều chuyển bộ phận, tách công cụ, thanh lý, ghi giảm một phần — sổ tài sản, khấu hao theo bộ phận khớp sổ cái.
 

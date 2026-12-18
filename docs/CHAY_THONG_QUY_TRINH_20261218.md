@@ -24,6 +24,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Tiền: đề nghị chi → tạm ứng → thanh toán tạm ứng → ngân hàng, sao kê, đối chiếu → kiểm kê quỹ | t365 | đã chạy, không sai số liệu |
 | Kho: mua nhập → chuyển kho → xuất dùng → kiểm kê thừa / thiếu → tính giá xuất → nhập xuất tồn | t366 | đã chạy, không sai số liệu |
 | Tài sản: ghi tăng → khấu hao, phân bổ → điều chuyển, tách CCDC → thanh lý, ghi giảm một phần | t367 | đã chạy, không sai số liệu |
+| Ngoại tệ: góp vốn USD → nhập khẩu → trả NCC → xuất khẩu → khách trả → đánh giá lại cuối tháng | t368 | đã chạy, không sai số liệu |
 
 ## Mua hàng
 
@@ -95,6 +96,14 @@ Không có phát hiện.
 Bài thử `tests/live/t367.py` (đơn vị T367, tháng 9–11/2026): máy 120tr / 60 tháng mua chịu thuế 10% → ghi tăng → khấu hao tháng 9 (phân xưởng 6274) → điều chuyển sang văn phòng (6424) từ tháng 10; CCDC 10 bộ 6tr / 6 tháng → điều chuyển 4 bộ sang kho (tách) → thanh lý máy 15/11, bán 100tr + thuế → ghi giảm 2 bộ CCDC hỏng → khấu hao, phân bổ tháng 11 → huỷ ghi giảm, ghi giảm lại → khấu hao theo bộ phận, sổ TSCĐ, tăng giảm TSCĐ.
 
 Đạt: ghi tăng Nợ 2112 / 1332 Có 331 (có thuế mà thiếu thuế suất bị chặn, không ghi tăng lần hai); khấu hao, phân bổ theo bộ phận / TK chi phí của từng tháng sau điều chuyển; tách CCDC 6 bộ 3,6tr / 4 bộ 2,4tr, phân bổ 600k / 400k; thanh lý: hao mòn đến hết tháng trước 4tr, Nợ 2141 4tr, 811 116tr / Có 2112, không ghi giảm lần hai; CCDC 2 bộ còn 800k vào 6423; tháng 11 không khấu hao máy đã thanh lý; huỷ ghi giảm sau khi đã chạy khấu hao tháng 11 thì màn cuối kỳ báo khấu hao tháng 11 cần chạy lại (2tr), ghi giảm lại thì hết báo; 2112, 2141 về 0, 242 còn 2,4tr; sổ TSCĐ, tăng giảm TSCĐ, khấu hao theo bộ phận khớp; bảng cân đối cân.
+
+Không có phát hiện.
+
+## Ngoại tệ
+
+Bài thử `tests/live/t368.py` (đơn vị T368, tháng 11/2026, đơn vị ghi tỷ giá ghi sổ; tỷ giá USD 01/11 25.000, 10/11 25.200, 20/11 25.400, 25/11 25.450, 30/11 25.500): góp vốn 10.000 USD → nhập khẩu 2.000 USD chịu → trả NCC 1.500 USD → xuất khẩu 1.000 USD (thuế 0%) → khách trả 600 USD → đánh giá lại cuối tháng, chạy lại → số dư tiền.
+
+Đạt: nhập khẩu Nợ 1561 / Có 331 50,4tr; trả NCC Nợ 331 theo tỷ giá ghi sổ công nợ (37,8tr), Có 1122 theo ghi sổ bình quân (37,5tr), lãi 515 300k ngay; xuất khẩu 131 1.000 USD / 25,4tr, giá vốn theo giá nhập; khách trả Nợ 1122 theo tỷ giá giao dịch, Có 131 theo ghi sổ, lãi 515 30k; đánh giá lại 1122 +4.280.000, 131 +40.000, 331 lỗ 150.000 → số dư = nguyên tệ × 25.500; chạy lại không ghi trùng; số dư tiền 1122 9.100 USD / 232,05tr; bảng cân đối cân.
 
 Không có phát hiện.
 

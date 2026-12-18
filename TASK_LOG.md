@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông ngoại tệ (không đổi mã nguồn)
+- t368 (tỷ giá ghi sổ): góp vốn USD → nhập khẩu chịu → trả NCC (515 ngay) → xuất khẩu → khách trả (515 ngay) → đánh giá lại 1122 / 131 / 331 cuối tháng, chạy lại không trùng → số dư tiền. Số liệu khớp, không có phát hiện. Tỷ giá USD tháng 11/2026 thêm khi chạy, xoá khi dọn.
+- Kiểm thử: t368 0 không đạt. Đã dọn T368.
+
 ## 18/12/2026 — Chạy thông vòng đời tài sản (không đổi mã nguồn)
 - t367: ghi tăng TSCĐ mua chịu có thuế → khấu hao, phân bổ → điều chuyển bộ phận, tách CCDC theo số lượng → thanh lý (811 / 711) → ghi giảm CCDC một phần → huỷ ghi giảm sau khi đã khấu hao (màn cuối kỳ báo cần chạy lại) → sổ TSCĐ, tăng giảm, khấu hao theo bộ phận. Số liệu khớp, không có phát hiện.
 - Kiểm thử: t367 0 không đạt. Đã dọn T367.

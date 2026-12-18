@@ -7,7 +7,8 @@
 - [x] Chạy thông tiền (t365): không có phát hiện.
 - [x] Chạy thông kho (t366): không có phát hiện.
 - [x] Chạy thông tài sản (t367): không có phát hiện.
-- [ ] Chạy thông tiếp: ngoại tệ (mua nhập khẩu USD, chênh lệch tỷ giá, đánh giá lại cuối kỳ), cuối năm (thuế TNDN tạm nộp, kết chuyển năm).
+- [x] Chạy thông ngoại tệ (t368): không có phát hiện.
+- [ ] Chạy thông tiếp: cuối năm (thuế TNDN tạm nộp, kết chuyển năm).
 - [ ] Soát hoá đơn đã nhập từ XML trước bản 256 có đơn vị tính khác đơn vị kho (số lượng nhập kho có thể sai) — kiểm 16/12: dữ liệu máy thử không có hoá đơn nào nhập từ XML; chỉ cần soát ở máy chủ đã dùng thật.
 
 ## Nhà máy lớn (người dùng 16/12: lõi ERP trước; MES, WMS, DMS để sau)
