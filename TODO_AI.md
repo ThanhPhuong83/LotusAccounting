@@ -12,7 +12,8 @@
 - [x] Chạy thông khởi tạo số dư đầu kỳ (t370): không có phát hiện.
 - [x] Chạy thông công nợ (t371): không có phát hiện.
 - [x] Chạy thông nhập khẩu đủ chi phí (t372): không có phát hiện.
-- [ ] Chạy thông tiếp: vay, chi phí trả trước / dự phòng giảm giá hàng tồn kho.
+- [x] Chạy thông vay ngân hàng (t373): không có phát hiện.
+- [ ] Chạy thông tiếp: chi phí trả trước / dự phòng giảm giá hàng tồn kho.
 - [ ] Soát hoá đơn đã nhập từ XML trước bản 256 có đơn vị tính khác đơn vị kho (số lượng nhập kho có thể sai) — kiểm 16/12: dữ liệu máy thử không có hoá đơn nào nhập từ XML; chỉ cần soát ở máy chủ đã dùng thật.
 
 ## Nhà máy lớn (người dùng 16/12: lõi ERP trước; MES, WMS, DMS để sau)

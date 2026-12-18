@@ -29,6 +29,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Khởi tạo số dư đầu kỳ: số dư TK, hoá đơn công nợ, tồn kho, tài sản đang khấu hao → phát sinh tháng đầu | t370 | đã chạy, không sai số liệu |
 | Công nợ: bù trừ 131 / 331, đối chiếu, dự phòng nợ khó đòi, xoá nợ, hoàn nhập | t371 | đã chạy, không sai số liệu |
 | Nhập khẩu đủ chi phí: tờ khai, thuế NK, GTGT hàng nhập khẩu, chi phí vận chuyển, trả USD, bán | t372 | đã chạy, không sai số liệu |
+| Vay ngân hàng: khế ước, giải ngân, lịch trả nợ, trích lãi cuối tháng, trả gốc + lãi | t373 | đã chạy, không sai số liệu |
 
 ## Mua hàng
 
@@ -142,6 +143,14 @@ Bài thử `tests/live/t372.py` (đơn vị T372, tháng 11/2026, tỷ giá giao
 Đạt: trị giá tính thuế 253tr, thuế NK 12,65tr vào giá kho, GTGT khâu nhập khẩu 10% × 265,65tr = 26.565.000 Nợ 1331 / Có 33312, 331 người bán 10.000 USD; nộp 3333, 33312 về 0; chi phí mua Nợ 1561 / 1331 Có 331 nhà vận tải, giá trị lô 270,65tr; trả USD theo tỷ giá giao dịch để lại 331 +1,5tr / 1122 −1,5tr (nguyên tệ 0), đánh giá cuối tháng đưa về 0 (515 / 635); giá vốn 400 × 270.650; bảng kê đầu vào có dòng tờ khai (giá tính thuế 265,65tr) và hoá đơn cước, tổng = 1331; 01/GTGT [23] 270,65tr, [25] 26.965.000.
 
 Không có phát hiện.
+
+## Vay ngân hàng
+
+Bài thử `tests/live/t373.py` (đơn vị T373, tháng 9–11/2026): khế ước KU01 600tr, 9%/năm, 12 tháng, trả gốc đều ngày 01 → giải ngân 01/09 → lịch trả nợ → trích lãi tháng 9 → trả kỳ 1 (gốc + lãi đã trích) → trích lãi tháng 10 trên dư nợ mới → trả kỳ 2 → chạy lại trích lãi → báo cáo tiền vay, B01.
+
+Đạt: cách trả nợ gốc sai bị chặn; lịch 12 kỳ × 50tr, kỳ đầu 01/10, lãi từng kỳ theo dư nợ × ngày / 365 (báo kỳ cuối 01/09/2027 khác ngày đáo hạn 31/08/2027); trích lãi tháng 9 Nợ 635 / Có 335 4.438.356 gắn khế ước; trả kỳ Nợ 3411, Nợ 335 / Có 1121, không ghi chi phí lãi trùng; tháng 10 550tr × 9% × 31 / 365; chạy lại không trùng; báo cáo tiền vay vay 600tr / trả 100tr / còn 500tr; B01 [320] vay ngắn hạn 500tr, cân.
+
+Không có phát hiện. Phiếu chi làm quỹ tiền mặt âm không bị chặn khi lưu (đúng như hướng dẫn màn phiếu chi; quỹ âm được báo ở màn Bất thường).
 
 ## Kết luận đợt chạy 18/12/2026
 

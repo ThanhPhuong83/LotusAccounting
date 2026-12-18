@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông vay ngân hàng (không đổi mã nguồn)
+- t373: khế ước vay trả gốc đều → giải ngân → lịch trả nợ → trích lãi cuối tháng theo dư nợ từng ngày → trả gốc + lãi đã trích → trích tháng sau, chạy lại không trùng → báo cáo tiền vay, B01 [320]. Số liệu khớp, không có phát hiện.
+- Kiểm thử: t373 0 không đạt. Đã dọn T373.
+
 ## 18/12/2026 — Chạy thông nhập khẩu đủ chi phí (không đổi mã nguồn)
 - t372: hoá đơn nhập khẩu USD theo tờ khai (thuế NK, GTGT khâu nhập khẩu) → nộp thuế hải quan → chi phí vận chuyển phân bổ vào lô → trả USD (tỷ giá giao dịch) → đánh giá tỷ giá cuối tháng → bán → bảng kê đầu vào, 01/GTGT. Số liệu khớp, không có phát hiện. Tỷ giá USD thêm khi chạy, xoá khi dọn.
 - Kiểm thử: t372 0 không đạt. Đã dọn T372.
