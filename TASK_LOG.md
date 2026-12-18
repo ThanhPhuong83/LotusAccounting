@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 18/12/2026 — Đề xuất WMS (chờ duyệt)
+- Người dùng hỏi chuyển sang DMS, WMS; chọn WMS trước. Rà phần kho đang có (vị trí, sức chứa, lô, hạn dùng, serial, kiểm kê theo vị trí, đếm luân phiên, kiểm tra khi nhập, trạm xưởng) và viết docs/DE_XUAT_WMS.md: ba đợt, mục Cần quyết.
+- Chưa đổi mã nguồn.
+
 ## 18/12/2026 — Chạy thông phân phối lợi nhuận, TK 332 phải trả cổ tức, lợi nhuận (306)
 - t377: trích quỹ (414, 3531, 3532), chia lợi nhuận cho chủ sở hữu → khấu trừ TNCN 5% → trả → nộp TNCN → chi quỹ → B01, B03, B03I.
 - Phát hiện D1 (P1): B03 [36] chỉ lấy đối ứng 421 nên trả lợi nhuận qua phải trả rơi vào [07]. Theo TT99/2025 (TK 332 "Phải trả cổ tức, lợi nhuận"): migration 306 thêm TK 332 (mẫu + mọi đơn vị); [36] = CFO(421,332); B01 332 ở [319] / [136]; cảnh báo B03 / B03I khi cổ tức còn ghi Có 3388 và kỳ có chi tiền đối ứng 3388.

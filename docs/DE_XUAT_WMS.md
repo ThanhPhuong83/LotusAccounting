@@ -1,0 +1,92 @@
+# Đề xuất: Quản lý kho theo việc (WMS)
+
+Ngày 18/12/2026. **Chờ duyệt** — xem mục Cần quyết.
+
+**Hướng làm:** như Điều hành xưởng — chung hệ thống với ERP (một máy chủ, một cơ sở dữ liệu), thêm giao diện cho máy cầm tay của nhân viên kho tại địa chỉ `/#/kho`. Không dựng hệ thống kho thứ hai có tồn kho riêng: tồn theo kho, vị trí, lô, serial, giá vốn, sổ cái đã nằm trong ERP; tách ra phải đồng bộ hai chiều và dễ lệch số.
+
+**Quản lý kho theo việc** là một phân hệ bật ở Phân hệ sử dụng, mặc định tắt, và **bật cho từng kho**. Kho không bật chạy như hiện nay (lập phiếu ở văn phòng, ghi vị trí trên dòng phiếu).
+
+## Đang có và còn thiếu
+
+| Việc | Hiện nay | Còn thiếu |
+|---|---|---|
+| Vị trí trong kho | Danh mục vị trí theo kho, sức chứa (chặn hoặc cảnh báo), tồn theo vị trí, phiếu điều chuyển vị trí (148, 151) | Khu trong kho (nhận hàng, cất trữ, soạn lẻ, chờ kiểm, giao hàng, hàng hỏng); thứ tự đi; ô cố định của mặt hàng |
+| Mã vạch | Ô mã vạch ở mặt hàng và từng đơn vị tính (140) | In nhãn vị trí, mặt hàng, lô; quét thay gõ |
+| Lô, hạn dùng, serial | Lô, hạn dùng, chọn lô hạn sớm trước (FEFO), serial, truy xuất lô (090, 144, 159) | Quét lô / serial tại chỗ khi nhận, cất, soạn |
+| Nhận hàng | Hoá đơn mua / phiếu nhập lập ở văn phòng; hàng về trước hoá đơn về sau (117); kiểm tra chất lượng khi nhập (158) | Nhận theo đơn mua bằng máy cầm tay, số thực nhận, chênh lệch so với đơn |
+| Cất hàng | Người lập phiếu tự ghi vị trí | Việc cất hàng có gợi ý vị trí, xác nhận bằng quét vị trí |
+| Soạn, giao hàng | Hoá đơn bán / phiếu xuất ghi vị trí lấy; đơn bán chọn kho, chia nhiều kho (258) | Việc soạn hàng từ đơn bán, lệnh điều chuyển, lệnh sản xuất; gom theo đợt; đi theo thứ tự vị trí; đóng gói; chứng từ xuất theo số thực soạn |
+| Cấp vật tư cho xưởng | Phiếu xuất theo lệnh; trạm xưởng gọi vật tư (andon, 274) | Lời gọi vật tư thành việc soạn hàng ra chuyền |
+| Bổ sung ô soạn | Mức tồn theo kho (257) | Mức tối thiểu / tối đa theo ô soạn, tự lập việc chuyển từ khu cất trữ |
+| Kiểm kê | Kiểm kê theo vị trí (149), đếm luân phiên ABC, đếm mù (169) | Đếm trên máy cầm tay tại vị trí |
+| Năng suất kho | Không có | Số việc, số dòng, thời gian của từng nhân viên; việc chờ, việc trễ |
+
+## Cách làm chung cho cả ba đợt
+
+1. **Việc kho.** Mọi thao tác trong kho bật chế độ này là một *việc*: nhận, cất, soạn, chuyển ô, bổ sung, đếm. Việc có người làm, giờ bắt đầu, giờ xong, số yêu cầu, số đã làm. Việc gom thành *phiếu việc* giao cho một người trong một lượt đi.
+2. **Tách ghi sổ và di chuyển trong kho.** Chỉ hai thời điểm làm đổi tồn kho kế toán: nhận hàng xong (nhập) và giao hàng xong (xuất). Cất hàng, chuyển ô, bổ sung chỉ đổi vị trí — chỉ số lượng, không giá trị, không ghi sổ cái, như phiếu điều chuyển vị trí hiện có.
+3. **Chứng từ kế toán vẫn là chứng từ hiện có** (hoá đơn mua, phiếu nhập, hoá đơn bán, phiếu xuất, phiếu chuyển kho), do phần mềm điền sẵn từ số thực làm. Mọi kiểm tra hiện có chạy ở máy chủ: kỳ khoá sổ, sức chứa, lô hết hạn, serial, hàng chờ kiểm.
+4. **Nhân viên kho đăng nhập máy cầm tay** bằng mã nhân viên và mã PIN (dùng chung danh mục công nhân của Điều hành xưởng), chỉ làm được việc kho của kho mình.
+5. **Quét thay gõ.** Mỗi bước quét vị trí, mặt hàng, lô; quét sai thì máy báo ngay. Gõ tay được khi nhãn hỏng, có ghi lại.
+6. **Mất mạng vẫn làm được.** Máy lưu tạm, có mạng thì gửi lại; mỗi lần xác nhận có mã riêng nên máy chủ không ghi trùng (như trạm xưởng).
+
+## Đợt 1. Khu, nhãn, máy cầm tay, nhận hàng, cất hàng
+
+1. **Khu trong kho.** Mỗi vị trí thuộc một khu; loại khu: nhận hàng, cất trữ, soạn lẻ, chờ kiểm, giao hàng, hàng hỏng. Vị trí có *thứ tự đi* để xếp đường đi khi soạn.
+2. **Ô cố định của mặt hàng** (tuỳ chọn theo mặt hàng × kho), kèm mức tối thiểu / tối đa dùng ở đợt 3.
+3. **In nhãn** (PDF cho máy in nhãn): nhãn vị trí, nhãn mặt hàng, nhãn lô (mã hàng, số lô, hạn dùng). Mặt hàng đã có mã GTIN thì nhãn lô theo dạng GS1-128 (mã hàng, số lô, hạn dùng); chưa có thì dùng mã QR nội bộ.
+4. **Nhận hàng theo đơn mua.** Máy cầm tay thấy các đơn mua sắp về của kho. Quét mặt hàng, nhập số thực nhận, lô, hạn dùng, serial. Nhận thiếu, thừa so với đơn thì báo; vượt mức cho phép ở tuỳ chọn đối chiếu (154) thì cần người có quyền đồng ý. Xác nhận xong thì phần mềm lập chứng từ nhập theo cách đơn vị đang dùng — hoá đơn mua, hoặc hàng về trước hoá đơn về sau (117) — để kế toán ghi sổ. Hàng phải kiểm vào khu chờ kiểm như hiện nay (158).
+5. **Việc cất hàng** tự lập khi nhận xong (và khi kiểm đạt). Phần mềm gợi ý vị trí theo thứ tự quy tắc đơn vị chọn cho kho:
+   - ô cố định của mặt hàng;
+   - ô đang chứa cùng mặt hàng (cùng lô) còn chỗ;
+   - ô trống trong khu cất trữ, theo sức chứa và thứ tự đi.
+   Nhân viên quét vị trí để xác nhận; cất vào ô khác gợi ý thì ghi lại. Cất xong hàng mới tính là tồn sẵn sàng ở vị trí đó.
+6. **Danh sách việc của kho** ở văn phòng: việc chờ, đang làm, xong; giao việc cho người; huỷ việc khi chứng từ gốc bị huỷ.
+
+## Đợt 2. Soạn hàng, đóng gói, giao hàng, cấp vật tư ra chuyền
+
+1. **Việc soạn hàng** lập từ: đơn bán (theo ngày giao), lệnh điều chuyển kho / nhà máy, lệnh sản xuất (vật tư theo định mức), lời gọi vật tư ở trạm xưởng.
+2. **Chọn vị trí lấy:** hàng có hạn dùng lấy hạn sớm trước; hàng theo lô lấy lô nhập trước; ô soạn lẻ trước khu cất trữ; giảm số ô phải đi. Khách hoặc đơn yêu cầu lô cụ thể thì theo yêu cầu.
+3. **Gom theo đợt:** gom nhiều đơn cùng tuyến xe, cùng giờ giao vào một lượt soạn; xếp đường đi theo thứ tự vị trí.
+4. **Quét xác nhận** vị trí, mặt hàng, lô từng dòng. Thiếu hàng tại vị trí thì báo thiếu; phần mềm tìm vị trí khác hoặc để giao thiếu.
+5. **Đóng gói:** chia hàng đã soạn vào thùng, in nhãn thùng và phiếu đóng gói.
+6. **Giao hàng:** xác nhận giao thì phần mềm lập chứng từ xuất theo số thực soạn (hoá đơn bán, phiếu xuất cho sản xuất, phiếu chuyển kho). Hoá đơn điện tử vẫn phát hành theo quy trình hiện có; giao thiếu so với đơn thì đơn bán còn lại phần chưa giao.
+7. **Cấp vật tư ra chuyền:** vật tư soạn cho lệnh sản xuất chuyển đến khu cạnh chuyền; trạm xưởng thấy vật tư đã đến.
+
+## Đợt 3. Bổ sung ô soạn, đếm trên máy cầm tay, năng suất
+
+1. **Bổ sung ô soạn:** tồn ở ô soạn dưới mức tối thiểu thì tự lập việc chuyển từ khu cất trữ lên tới mức tối đa; soạn thiếu cũng lập việc bổ sung ngay.
+2. **Đếm trên máy cầm tay:** biên bản kiểm kê theo vị trí và đếm luân phiên hiện có đưa xuống máy; nhân viên quét vị trí, đếm mù, quét lô. Xử lý chênh lệch vẫn ở văn phòng như hiện nay.
+3. **Năng suất và điều hành kho:** số việc, số dòng, số lượng, thời gian của từng nhân viên theo ngày; việc chờ, việc trễ theo khu; màn hình tổng kho cho TV.
+4. **Pallet, thùng có mã riêng** (đơn vị chứa hàng): nhận, cất, chuyển cả pallet bằng một lần quét — chỉ làm khi đơn vị cần.
+
+## Cần quyết
+
+| Câu hỏi | Đề nghị |
+|---|---|
+| Bật theo đơn vị hay theo kho | Theo kho; kho không bật chạy như hiện nay |
+| Thiết bị | Máy kiểm kho cầm tay Android có đầu quét (quét như gõ bàn phím); điện thoại dùng camera quét được nhưng chậm hơn, dùng cho kho nhỏ |
+| Nhân viên kho đăng nhập thế nào | Mã nhân viên + PIN, dùng chung danh mục công nhân của Điều hành xưởng |
+| Khi nào ghi sổ nhập | Khi nhận hàng xong (hàng đã về kho của đơn vị); cất hàng chỉ đổi vị trí |
+| Khi nào ghi sổ xuất | Khi xác nhận giao; chứng từ điền theo số thực soạn, người có quyền ghi sổ / phát hành hoá đơn như hiện nay |
+| Gợi ý vị trí cất | Thứ tự: ô cố định → ô cùng mặt hàng còn chỗ → ô trống trong khu; đơn vị đổi thứ tự theo kho |
+| In nhãn | PDF qua trình duyệt trước; lệnh in trực tiếp cho máy in nhãn để sau |
+| Làm thử ở kho nào | Một kho có nhiều vị trí, xuất nhập hằng ngày; chạy song song cách cũ một đến hai tuần |
+| Thứ tự | 1, 2, 3. Pallet / thùng có mã riêng chỉ làm khi đơn vị cần |
+
+## Chưa làm trong đề xuất này
+
+- Phân phối, nhà phân phối, nhân viên bán hàng đi tuyến (DMS): làm sau WMS.
+- Kho lạnh theo dõi nhiệt độ, cảm biến; băng tải, kho tự động, robot; thẻ RFID.
+- Hàng nhập giao thẳng không qua cất trữ (cross-dock); lịch hẹn xe tại cửa nhận / giao.
+- Tính phí lưu kho cho khách gửi hàng (kho cho thuê).
+
+## Căn cứ
+
+- Luật Kế toán 2015, Điều 40: kiểm kê tài sản cuối kỳ kế toán năm; đếm trên máy cầm tay chỉ là cách đếm, biên bản và xử lý chênh lệch giữ như hiện nay.
+- Nghị định 123/2020/NĐ-CP (sửa đổi bởi Nghị định 70/2025/NĐ-CP), Điều 9: thời điểm lập hoá đơn bán hàng hoá là thời điểm chuyển giao quyền sở hữu hoặc quyền sử dụng hàng hoá — vì vậy hoá đơn bán lập khi xác nhận giao, theo số thực giao.
+- Chứng từ nhập, xuất kho: doanh nghiệp tự thiết kế theo nội dung bắt buộc của Luật Kế toán (Điều 16); phiếu do phần mềm lập giữ các mẫu in hiện có.
+- Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15, Điều 25: số việc, thời gian làm của từng nhân viên kho là dữ liệu người lao động — đơn vị thông báo mục đích và thời hạn lưu trước khi dùng báo cáo năng suất (như Điều hành xưởng).
+- Mã GTIN, GS1-128: chỉ in mã GTIN mà doanh nghiệp đã được cấp; mã vị trí, mã lô, mã thùng nội bộ không phải đăng ký. Cần đối chiếu văn bản hiện hành về mã số, mã vạch trước khi làm phần nhãn.
+
+Cách chia việc (nhận, cất, soạn, bổ sung, đếm), gợi ý vị trí theo quy tắc, gom đợt, tách ghi sổ khỏi di chuyển trong kho là cách làm phổ biến của các hệ thống quản lý kho trong ERP lớn; chi tiết ở đây chọn theo cái đã có trong phần mềm.
