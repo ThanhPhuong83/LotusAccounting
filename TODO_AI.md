@@ -23,7 +23,9 @@
 - [x] WMS đợt 2 (migration 308): soạn hàng (đơn bán, lệnh điều chuyển, lệnh sản xuất, gọi vật tư), gom đợt, đóng gói, giao hàng → chứng từ xuất theo số thực soạn, cấp vật tư ra chuyền — [đề xuất](docs/DE_XUAT_WMS.md) mục Kết quả đợt 2.
 - [x] WMS đợt 3 (migration 309): bổ sung ô soạn theo tối thiểu / tối đa và khi soạn báo thiếu, đếm trên máy cầm tay, năng suất, bảng điều hành kho — [đề xuất](docs/DE_XUAT_WMS.md) mục Kết quả đợt 3.
 - [ ] WMS còn lại (chỉ làm khi đơn vị cần): pallet / thùng có mã riêng; dòng chưa xếp vị trí đếm trên máy. Còn ở đợt 1 (khác đề xuất): người có quyền đồng ý nhận vượt tại máy; lựa chọn lập phiếu nhập thay hoá đơn mua; chuyển hàng phải kiểm sang khu chờ kiểm; ghi riêng mã gõ tay. Còn ở đợt 2: tồn theo vị trí theo lô; cân nặng thùng; gom tuyến xe tự động; trạm xưởng xem vật tư đã đến.
-- [ ] DMS: đề xuất đã viết 18/12 ([docs/DE_XUAT_DMS.md](docs/DE_XUAT_DMS.md)) — chờ người dùng duyệt mục Cần quyết rồi làm đợt 1.
+- [x] DMS đợt 1 (duyệt 18/12, migration 310): khu vực, điểm bán, tuyến / lịch ghé, điện thoại /#/ban (vào / ra điểm theo vị trí, ảnh, hàng trên kệ, đặt hàng, thu tiền, đề xuất điểm mới / đổi vị trí), duyệt, lần ghé, tiền thu chờ nộp — [đề xuất](docs/DE_XUAT_DMS.md) mục Kết quả đợt 1.
+- [ ] DMS đợt 2: giám sát (bản đồ, lộ trình trong ngày), chỉ số (tỷ lệ ghé, đơn / lần ghé, điểm hoạt động), chương trình trưng bày (thưởng trừ vào hoá đơn kế tiếp; trả tiền mặt cần kế toán xác nhận), khảo sát, khuyến mại theo kênh / khu vực. Còn từ đợt 1: ô ảnh mặt tiền riêng ở điểm bán, gợi ý số đặt từ hàng trên kệ.
+- [ ] DMS đợt 3: nhà phân phối (tồn, bán ra — số liệu thống kê), bán trên xe, quyết toán hỗ trợ với nhà phân phối (cần kế toán xác nhận).
 - [x] Bật, tắt phân hệ theo đơn vị (262).
 - [x] Kỹ thuật sản phẩm đợt 1: quản lý định mức (263), theo [đề xuất](docs/DE_XUAT_KY_THUAT_SAN_PHAM.md).
 - [x] Đợt 2: vật tư thay thế, hao hụt cố định mỗi lệnh (265).

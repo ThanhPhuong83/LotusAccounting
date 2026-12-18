@@ -100,6 +100,7 @@ import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inv
 import { CycleCountScreen } from './inventory/CycleCountScreen';
 import { BinMoveScreen, BinStockScreen } from './inventory/BinScreens';
 import { WmsSetupScreen, WmsWorkScreen } from './inventory/WmsScreens';
+import { DmsOutletsScreen, DmsSetupScreen, DmsVisitsScreen } from './trade/DmsScreens';
 import { WmsPickScreen } from './inventory/WmsPickScreen';
 import { WmsBoardScreen } from './inventory/WmsBoardScreen';
 import { BomScreen } from './costing/BomScreen';
@@ -352,6 +353,9 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ap/partner-groups', title: 'Nhóm khách hàng, nhà cung cấp', module: 'ap', group: 'Danh mục', perm: 'cat.view', keywords: 'phan nhom nha cung cap', render: () => <CatalogScreen spec={partnerGroupCatalog} /> },
 
   // ---- Bán hàng
+  { key: 'sales/dms-visits', title: 'Ghé thăm, đơn hiện trường', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms ban hang hien truong nhan vien thi truong ghe tham diem ban check in vao diem ra diem anh chup don dat tai diem ban thu tien tai diem ban tien thu cho nop thu quy ghi so phieu thu giam sat tuyen', render: () => <DmsVisitsScreen /> },
+  { key: 'sales/dms-outlets', title: 'Điểm bán', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms diem ban cua hang tap hoa outlet toa do vi tri ban do kenh khu vuc duyet diem ban moi de xuat doi vi tri trung', render: () => <DmsOutletsScreen /> },
+  { key: 'sales/dms-setup', title: 'Thiết lập bán hàng hiện trường', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms thiet lap ban hang hien truong khu vuc nguoi phu trach giam sat tuyen lich ghe tan suat tuan le chan loai diem ban ly do khong dat hang ban kinh vao diem gio lam ung dung dien thoai /ban', render: () => <DmsSetupScreen /> },
   { key: 'sales/contracts', title: 'Hợp đồng bán', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'hop dong ban khach hang gia tri thuc hien thanh ly het han da thu con lai', render: () => <ContractScreen kind="sale" /> },
   { key: 'sales/quotes', title: 'Báo giá', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'bao gia khach hang hieu luc chot don', render: () => <OrderScreen kind="QT" /> },
   { key: 'sales/orders', title: 'Đơn đặt hàng', module: 'sales', group: 'Chứng từ', perm: 'voucher.view', keywords: 'so don ban bao gia', render: () => <OrderScreen kind="SO" /> },

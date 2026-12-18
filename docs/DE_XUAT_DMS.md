@@ -1,6 +1,6 @@
 # Đề xuất: Quản lý bán hàng hiện trường và phân phối (DMS)
 
-Ngày 18/12/2026. **Chờ duyệt** — xem mục Cần quyết.
+Ngày 18/12/2026. **Đã duyệt 18/12/2026 theo các đề nghị ở mục Cần quyết. Đợt 1 đã làm (migration 310)** — xem mục Kết quả đợt 1.
 
 **DMS là gì ở đây:** nhân viên bán hàng đi tuyến tới điểm bán (cửa hàng tạp hoá, đại lý, siêu thị nhỏ), ghé thăm theo lịch, chụp ảnh, kiểm hàng trên kệ, đặt hàng và thu tiền ngay trên điện thoại; giám sát theo dõi tuyến, viếng thăm, chỉ tiêu; đơn vị theo dõi bán qua nhà phân phối (tồn và bán ra của nhà phân phối), trưng bày, khuyến mại tại điểm bán.
 
@@ -95,6 +95,15 @@ Cách chia tuyến, lịch ghé theo tần suất, đặt hàng trước – gia
 | Bản đồ | Đợt 1: nút Chỉ đường mở ứng dụng bản đồ của điện thoại (không cần khoá). Đợt 2: bản đồ giám sát dùng nền bản đồ mở, địa chỉ máy chủ bản đồ đặt trong cấu hình |
 | Làm thử | Một khu vực, 3–5 nhân viên, chạy song song cách cũ hai tuần |
 | Thứ tự | 1, 2, 3 |
+
+## Kết quả đợt 1 (migration 310)
+
+- Phân hệ "Bán hàng hiện trường (DMS)" (cần Đơn hàng), có trong gói Thương mại và Nhà máy. Quyền: `dms.field` (điện thoại), `dms.view` (xem; duyệt ở khu vực mình phụ trách và khu vực con), `dms.manage` (thiết lập, mọi khu vực).
+- Màn văn phòng: Thiết lập bán hàng hiện trường (tuỳ chọn, khu vực, tuyến và lịch ghé, loại điểm bán, lý do không đặt hàng), Điểm bán (danh sách, thêm từ khách hàng, duyệt đề xuất có cảnh báo trùng), Ghé thăm, đơn hiện trường (lần ghé, chi tiết có ảnh, tiền thu chờ nộp → thủ quỹ ghi sổ phiếu thu).
+- Điện thoại `/#/ban`: đăng nhập tài khoản ERP; Hôm nay (lịch theo thứ / tần suất, đã ghé, doanh số), Điểm bán của các tuyến, chi tiết (công nợ, quá hạn, hay mua 90 ngày, đơn gần đây, lần ghé trước), Chỉ đường, vào điểm, ảnh, hàng trên kệ, đặt hàng (tính đơn ở máy chủ: bảng giá riêng → giá chung → giá bán mặt hàng, khuyến mại, hàng tặng giá 0), thu tiền, đề nghị đổi vị trí, ra điểm (lý do khi không đặt), đề xuất điểm mới, lịch sử và tiền đang giữ. Mất mạng: thao tác xếp hàng đợi trên điện thoại, gửi bù đúng thứ tự, máy chủ bỏ qua thao tác đã nhận (mã thao tác).
+- Đơn đặt tại điểm: lưu như đơn bán ở văn phòng (đang mở) qua kiểm tra hạn mức nợ; bị chặn thì lưu nháp kèm lý do; thuộc quy trình duyệt thì tự gửi duyệt. Kho của tuyến (không có thì kho mặc định), nhân viên bán hàng của tuyến, mã thống kê kênh của điểm bán (không có thì của khu vực).
+- Thêm so với đề xuất: thời hạn lưu vị trí, ảnh lần ghé (tác vụ nền "dms-retention", trống = giữ mãi); ảnh lần ghé / đề xuất xem qua đính kèm, giới hạn theo khu vực phụ trách.
+- Khác đề xuất: vị trí chỉ lấy khi vào điểm, ra điểm, đề nghị đổi vị trí, đề xuất điểm mới (không lấy lại khi đặt hàng, thu tiền, chụp ảnh — đã có vị trí lúc vào điểm, lấy ít dữ liệu cá nhân hơn); ảnh mặt tiền là ảnh đính kèm của đề xuất điểm mới, chưa có ô ảnh riêng ở điểm bán; hàng trên kệ chỉ ghi nhận, chưa gợi ý số đặt; nút Chỉ đường mở đường dẫn bản đồ chung (điện thoại tự mở ứng dụng bản đồ); mỗi lần ghé một đơn.
 
 ## Chưa làm trong đề xuất này
 

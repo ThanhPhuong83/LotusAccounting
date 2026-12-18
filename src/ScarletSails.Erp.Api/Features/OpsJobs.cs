@@ -169,6 +169,13 @@ public sealed class JobRegistry
             new("import-purge", "Dọn tệp nhập dữ liệu", "Xoá tệp gốc của lịch sử nhập quá số ngày giữ (và dòng lịch sử quá hạn nếu có cấu hình).",
                 TimeSpan.FromHours(6), TimeSpan.FromMinutes(3), true, null, true, NS + "ImportPurge",
                 async (sp, ct) => await sp.GetRequiredService<ImportHistoryService>().PurgeAsync(ct)),
+            new("dms-retention", "Dọn vị trí, ảnh ghé điểm bán", "Xoá ảnh lần ghé và toạ độ vào / ra điểm quá thời hạn lưu đơn vị đặt ở Thiết lập bán hàng hiện trường (trống = giữ mãi).",
+                TimeSpan.FromHours(6), TimeSpan.FromMinutes(7), true, null, true, NS + "DmsRetention",
+                async (sp, ct) =>
+                {
+                    var n = await DmsStore.PurgeAsync(sp.GetRequiredService<Db>(), ct);
+                    return new(n, n > 0 ? $"Đã dọn {n} lần ghé / đề xuất quá hạn lưu." : null);
+                }),
             new("shift-replan", "Xếp lại giờ, ca theo tiến độ xưởng", "Đơn vị đặt tự động xếp lại: khi trạm bắt đầu / kết thúc việc, báo cáo công đoạn, công đoạn hoặc lệnh đổi tình trạng thì xếp lại giờ, ca.",
                 TimeSpan.FromSeconds(Int(cfg, "ShiftReplan:IntervalSeconds", 60, 15)), TimeSpan.FromSeconds(Int(cfg, "ShiftReplan:StartDelaySeconds", 60, 0)), !Off(cfg, "ShiftReplan:Enabled"),
                 "ShiftReplan:Enabled=false", false, NS + "ShiftPlanStore",

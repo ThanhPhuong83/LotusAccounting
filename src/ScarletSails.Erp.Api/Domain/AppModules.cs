@@ -31,6 +31,9 @@ public static class AppModules
         new("contracts", "Hợp đồng mua bán", "Theo dõi giá trị, tiến độ thanh toán hợp đồng bán, hợp đồng mua", ["sales/contracts", "purchase/contracts"], ["/contracts"], [], Any("contracts"), "hợp đồng"),
         new("service", "Dịch vụ sau bán", "Phiếu dịch vụ, bảo hành, hợp đồng dịch vụ, lịch bảo trì cho khách", ["sales/warranty", "sales/service-contracts", "sales/maintenance-schedule"],
             ["/warranty-claims", "/service-contracts"], [], Any("warranty_claims", "service_contracts"), "phiếu dịch vụ hoặc hợp đồng dịch vụ"),
+        new("dms", "Bán hàng hiện trường (DMS)", "Điểm bán, khu vực, tuyến và lịch ghé; nhân viên bán hàng dùng điện thoại /ban: ghé điểm (vào / ra điểm theo vị trí), chụp ảnh, hàng trên kệ, đặt hàng theo bảng giá và khuyến mại, thu tiền (phiếu thu nháp chờ thủ quỹ), đề xuất điểm bán mới; giám sát duyệt điểm bán, xem lần ghé",
+            ["sales/dms-setup", "sales/dms-outlets", "sales/dms-visits"], ["/dms"], [Orders],
+            Any("dms_routes", "dms_outlets", "dms_visits"), "tuyến, điểm bán hoặc lần ghé điểm bán"),
         new("stock-plus", "Kho nâng cao", "Vị trí trong kho, lô, hạn dùng, serial, kiểm kê luân phiên, thu hồi sản phẩm, lắp ráp",
             ["inventory/bins", "inventory/bin-import", "inventory/bin-moves", "inventory/bin-stock", "inventory/lot-trace", "inventory/lot-expiry", "inventory/recalls", "inventory/serials", "sales/serials", "inventory/cycle-count", "inventory/assembly"],
             ["/warehouse-bins", "/bin-moves", "/cycle-count", "/assembly-orders", "/boms", "/lots", "/import/warehouse-bins", "/import/bin-placements"], [],
@@ -74,8 +77,8 @@ public static class AppModules
     public static readonly (string Code, string Name, string[] Modules)[] Packages =
     [
         ("basic", "Kế toán + Kho", ["assets"]),
-        ("trade", "Thương mại", [Orders, "pricing", "contracts", "service", "stock-plus", "assets", "crm"]),
-        ("factory", "Nhà máy", [Orders, "pricing", "contracts", "stock-plus", "assets", "maintenance", "production", "planning", "quality"]),
+        ("trade", "Thương mại", [Orders, "pricing", "contracts", "service", "stock-plus", "assets", "crm", "dms"]),
+        ("factory", "Nhà máy", [Orders, "pricing", "contracts", "dms", "stock-plus", "assets", "maintenance", "production", "planning", "quality"]),
     ];
 
     public static AppModule Get(string code) => All.FirstOrDefault(m => m.Code == code) ?? throw new ErpException($"Không có phân hệ \"{code}\".");

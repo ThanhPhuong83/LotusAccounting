@@ -16,6 +16,8 @@ public class AttachmentOwnerTests
         Assert.Equal((AttachmentOwners.Partner, 11L), AttachmentOwners.Of(null, null, null, null, 11));
         Assert.Equal((AttachmentOwners.CashRequest, 12L), AttachmentOwners.Of(null, null, null, null, null, 12));
         Assert.Equal((AttachmentOwners.CloseTask, 13L), AttachmentOwners.Of(null, null, null, null, null, closeTaskId: 13));
+        Assert.Equal((AttachmentOwners.DmsVisit, 14L), AttachmentOwners.Of(null, null, null, null, null, dmsVisitId: 14));
+        Assert.Equal((AttachmentOwners.DmsRequest, 15L), AttachmentOwners.Of(null, null, null, null, null, dmsRequestId: 15));
         Assert.Throws<ErpException>(() => AttachmentOwners.Of(null, null, null, null, null));
     }
 
@@ -37,8 +39,8 @@ public class AttachmentOwnerTests
     [Fact]
     public void Only_cash_requests_freeze_their_files_by_status()
     {
-        // Đề nghị thu / chi theo trạng thái; việc khoá sổ (163) theo kỳ của danh mục đã khoá sổ; phiếu không phù hợp (272) đã đóng.
-        Assert.Equal(["cash_request", "close_task", "ncr"], AttachmentOwners.All.Where(o => o.FrozenSql is not null).Select(o => o.Kind));
+        // Đề nghị thu / chi theo trạng thái; việc khoá sổ (163) theo kỳ của danh mục đã khoá sổ; phiếu không phù hợp (272) đã đóng; đề xuất điểm bán (310) đã duyệt / từ chối.
+        Assert.Equal(["cash_request", "close_task", "ncr", "dms_request"], AttachmentOwners.All.Where(o => o.FrozenSql is not null).Select(o => o.Kind));
         Assert.Contains("f.year = t.year and f.month = t.month and f.is_locked", AttachmentOwners.CloseTask.FrozenOf("t"));
         Assert.Equal("r.status not in ('draft', 'rejected')", AttachmentOwners.CashRequest.FrozenOf("r"));
         Assert.Equal("false", AttachmentOwners.Partner.FrozenOf("r"));

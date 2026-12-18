@@ -1567,4 +1567,93 @@ Cấu hình hoá đơn điện tử của đơn vị: kết nối mặc định 
 # Liên quan
 - [[sales/einvoices]], [[sales/einvoice-registration]].`;
 
+g['sales/dms-setup'] = `# Màn này dùng để làm gì
+Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuyến, ghé điểm bán (cửa hàng, tạp hoá) theo lịch, đặt hàng và thu tiền trên điện thoại. Màn này khai tuỳ chọn chung, khu vực và người phụ trách, tuyến và lịch ghé, loại điểm bán, lý do không đặt hàng. Nhân viên dùng ứng dụng điện thoại ở địa chỉ /#/ban (nút Mở ứng dụng điện thoại).
+
+# Trước khi bắt đầu
+- Quản trị bật phân hệ Bán hàng hiện trường ở [[sys/modules]] (cần phân hệ Đơn hàng).
+- Mỗi nhân viên một tài khoản người dùng riêng (không dùng chung), vai trò có quyền "Bán hàng hiện trường trên điện thoại"; người phụ trách khu vực cần quyền "xem bán hàng hiện trường"; người thiết lập cần quyền "thiết lập bán hàng hiện trường". Khai ở [[sys/users]], [[sys/roles]].
+- Khách hàng muốn đưa vào tuyến phải là điểm bán: thêm ở [[sales/dms-outlets]].
+- Nhân viên bán hàng ghi trên đơn là đối tượng đánh dấu nhân viên ở [[sales/customers]] hoặc danh mục đối tượng.
+
+# Các bước thiết lập
+1. Thẻ Tuỳ chọn: khoảng cách cho phép khi vào điểm (mặc định 200 m), chặn hay chỉ ghi lại khi xa hơn, giờ làm, bắt buộc ảnh, số ngày giữ vị trí / ảnh; kho xuất mặc định, ngày giao sau ngày đặt, TK tiền mặt của phiếu thu. Bấm Lưu tuỳ chọn.
+2. Thẻ Khu vực: thêm khu vực theo cây (Thuộc khu vực), chọn Người phụ trách và Mã thống kê (ghi lên dòng đơn khi điểm bán không gắn kênh).
+3. Thẻ Loại điểm bán, Lý do không đặt hàng: khai danh mục cho nhân viên chọn trên điện thoại.
+4. Thẻ Tuyến, lịch ghé: Thêm tuyến, chọn Khu vực, Nhân viên (tài khoản đăng nhập điện thoại), NV bán hàng ghi trên đơn, Kho xuất. Phần Lịch ghé: Thêm điểm, chọn điểm bán, thứ, tần suất (hằng tuần, tuần lẻ / chẵn, tuần 1–4 của tháng) và thứ tự đi. Bấm Lưu.
+
+# Phần mềm tự kiểm tra
+- Khoảng cách cho phép 10–5.000 m; giờ làm đến phải sau giờ làm từ; TK tiền mặt phải là tài khoản 111x đang dùng.
+- Khu vực cha không được là chính nó hoặc khu vực con của nó (không tạo vòng); mã khu vực, mã tuyến không trùng.
+- Người phụ trách, nhân viên của tuyến phải là người dùng đang hoạt động được vào đơn vị.
+- Lịch ghé chỉ gồm khách hàng đã là điểm bán; một điểm không lặp lại cùng thứ trong một tuyến.
+- Khu vực, tuyến đã có điểm bán / lần ghé / đề xuất thì không xoá được — bỏ chọn Đang dùng.
+
+# Lưu ý
+! Vị trí chỉ lấy khi nhân viên bấm vào điểm, ra điểm hoặc đề nghị cập nhật vị trí, và chỉ trong giờ làm — không theo dõi liên tục. Vị trí là dữ liệu cá nhân theo pháp luật bảo vệ dữ liệu cá nhân: thông báo cho nhân viên mục đích lấy vị trí khi giao tài khoản và đặt số ngày giữ phù hợp.
+- Đổi nhân viên của tuyến: lần ghé, đơn cũ giữ nguyên người làm; lịch sử giao tuyến xem trong hộp sửa tuyến.
+- Tuần lẻ / chẵn theo số tuần trong năm (tuần bắt đầu thứ Hai); "tuần n của tháng" là lần thứ n của thứ đó trong tháng, lần thứ 5 không ghé theo lịch tháng.
+
+# Liên quan
+- [[sales/dms-outlets]] — điểm bán, duyệt đề xuất của nhân viên.
+- [[sales/dms-visits]] — lần ghé, đơn hiện trường, tiền thu chờ nộp.
+- [[sales/price-lists]], [[sales/promotions]] — giá và khuyến mại áp cho đơn đặt tại điểm bán.`;
+
+g['sales/dms-outlets'] = `# Màn này dùng để làm gì
+Danh sách điểm bán (khách hàng có thêm loại, kênh, khu vực, toạ độ, giờ mở cửa) và duyệt đề xuất của nhân viên: điểm bán mới, đổi vị trí điểm bán.
+
+# Trước khi bắt đầu
+- Phân hệ Bán hàng hiện trường đã bật; khu vực, loại điểm bán đã khai ở [[sales/dms-setup]].
+- Kênh lấy theo mã thống kê ([[gl/stat-codes]]).
+
+# Thêm, sửa điểm bán
+1. Thẻ Điểm bán: lọc theo khu vực, tuyến, tình trạng.
+2. Bấm Thêm từ khách hàng: tìm khách hàng chưa là điểm bán, chọn loại, kênh, khu vực, toạ độ (để trống thì lần ghé đầu tiên lấy vị trí của nhân viên), giờ mở cửa. Bấm Lưu.
+3. Chọn dòng, bấm Sửa để đổi các thông tin trên; Ngừng thì điểm không còn trong lịch ghé, không vào điểm được.
+4. Cột Vị trí: bấm biểu tượng để xem trên bản đồ.
+
+# Duyệt đề xuất
+1. Thẻ Đề xuất chờ duyệt: chọn dòng, bấm Xem, duyệt.
+2. Điểm bán mới: nhập Mã khách hàng (bắt buộc), sửa tên, địa chỉ, điện thoại… nếu cần, chọn khu vực, tuyến, thứ ghé, tần suất. Bấm Duyệt — phần mềm tạo khách hàng, điểm bán và thêm vào cuối lịch ghé của thứ đó.
+3. Đổi vị trí: so vị trí đang có với vị trí đề nghị (bấm để mở bản đồ), bấm Duyệt để cập nhật toạ độ.
+4. Không đồng ý: nhập lý do, bấm Từ chối. Nhân viên thấy kết quả ở mục Lịch sử trên điện thoại.
+
+# Phần mềm tự kiểm tra
+- Người phụ trách chỉ thấy, duyệt đề xuất của khu vực mình và các khu vực con; người có quyền thiết lập duyệt mọi khu vực.
+- Cột Có thể trùng: khách hàng cùng số điện thoại / mã số thuế, hoặc điểm bán trong vòng 30 m — kiểm tra trước khi duyệt.
+- Mã khách hàng không trùng; đề xuất đã xử lý không duyệt lại, không thêm ảnh.
+- Vĩ độ, kinh độ nhập cả hai hoặc để trống cả hai.
+
+# Liên quan
+- [[sales/dms-setup]], [[sales/dms-visits]], [[sales/customers]].`;
+
+g['sales/dms-visits'] = `# Màn này dùng để làm gì
+Giám sát bán hàng hiện trường: các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ảnh, hàng trên kệ, đơn đặt, tiền thu, lý do không đặt) và tiền nhân viên đã thu tại điểm bán chờ nộp thủ quỹ.
+
+# Trước khi bắt đầu
+- Tuyến, lịch ghé đã khai ở [[sales/dms-setup]]; nhân viên dùng ứng dụng điện thoại /#/ban.
+- Ghi sổ phiếu thu cần quyền ghi sổ chứng từ.
+
+# Xem lần ghé
+1. Thẻ Lần ghé: chọn khoảng ngày (tối đa 3 tháng), lọc nhân viên, tuyến. Dòng tóm tắt cho số lần ghé, số đơn, doanh số.
+2. Cột Ghi chú vị trí: ngoài lịch (ghé điểm không có trong lịch hôm đó), xa … m (vào điểm ngoài khoảng cách cho phép), ghi vị trí lần đầu, ngoài giờ làm, không có vị trí (điện thoại từ chối).
+3. Chọn dòng, bấm Chi tiết: dòng đơn (giá, khuyến mại, hàng tặng), hàng trên kệ, tiền thu, ảnh chụp tại điểm; bấm số đơn để mở [[sales/orders]].
+
+# Tiền thu chờ nộp
+1. Thẻ Tiền thu chờ nộp: các khoản nhân viên thu, mỗi khoản một phiếu thu nháp (Nợ TK tiền mặt / Có 131 khách hàng). Dòng trên cùng cho số đang giữ của từng nhân viên.
+2. Khi nhận tiền: chọn dòng, bấm Đã nhận tiền — ghi sổ phiếu thu. Muốn sửa phiếu (ngày, diễn giải) bấm Mở phiếu thu.
+3. Đánh dấu Cả khoản đã ghi sổ để xem lại 30 ngày.
+
+# Phần mềm tự kiểm tra
+- Người phụ trách khu vực chỉ thấy lần ghé, tiền thu, ảnh của điểm bán / tuyến thuộc khu vực mình.
+- Đơn đặt tại điểm bán đi qua kiểm tra hạn mức nợ và quy trình duyệt như đơn lập ở văn phòng: bị chặn thì đơn lưu nháp, cột Đơn chờ xử lý ghi lý do; thuộc quy trình duyệt thì tự gửi duyệt.
+- Ghi sổ phiếu thu theo kỳ khoá sổ và quy trình duyệt phiếu thu như ở màn chứng từ.
+
+# Lưu ý
+- Giá trên đơn do máy chủ tính theo bảng giá của khách và khuyến mại đang chạy; nhân viên không sửa giá, không bỏ khuyến mại trên điện thoại. Muốn sửa đơn thì sửa ở [[sales/orders]].
+- Ảnh và toạ độ lần ghé quá số ngày giữ (Thiết lập › Tuỳ chọn) được tác vụ nền xoá.
+
+# Liên quan
+- [[sales/dms-setup]], [[sales/dms-outlets]], [[sales/orders]], [[cash/receipts]].`;
+
 export default g;

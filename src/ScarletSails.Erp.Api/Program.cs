@@ -365,6 +365,8 @@ WmsEndpoints.Map(api);
 WmsPickEndpoints.Map(api);
 WmsOpsEndpoints.Map(api);
 WmsDeviceEndpoints.Map(api);
+DmsEndpoints.Map(api);
+DmsFieldEndpoints.Map(api);
 FxLedgerEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);
 ReceiptScanEndpoints.Map(api);

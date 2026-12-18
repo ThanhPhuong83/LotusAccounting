@@ -65,14 +65,23 @@ public static class AttachmentOwners
     public static readonly AttachmentOwner Ncr = new("ncr", "qc/ncrs", "ncr_id", "ncrs", "phiếu không phù hợp", Perm.VoucherView, Perm.QcEdit, "'Phiếu ' || {0}.ncr_no",
         "{0}.status <> 'open'", "Phiếu đã đóng, chỉ xem tệp.");
 
-    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection, CloseTask, Bom, Ncr];
+    /// <summary>Lần ghé điểm bán (310): ảnh chụp tại điểm bán gửi từ điện thoại; văn phòng xem, người thiết lập thêm / xoá.</summary>
+    public static readonly AttachmentOwner DmsVisit = new("dms_visit", "dms/visits", "dms_visit_id", "dms_visits", "lần ghé điểm bán", Perm.DmsView, Perm.DmsManage,
+        "'Ghé ' || (select p.name from partners p where p.id = {0}.partner_id) || ' ' || to_char({0}.visit_date, 'DD/MM/YYYY')");
+
+    /// <summary>Đề xuất điểm bán mới / đổi toạ độ (310): ảnh mặt tiền; đã duyệt / từ chối thì chỉ xem.</summary>
+    public static readonly AttachmentOwner DmsRequest = new("dms_request", "dms/requests", "dms_request_id", "dms_outlet_requests", "đề xuất điểm bán", Perm.DmsView,
+        Perm.DmsManage, "'Đề xuất ' || coalesce({0}.name, (select p.name from partners p where p.id = {0}.partner_id))",
+        "{0}.status <> 'pending'", "Đề xuất đã duyệt / từ chối — chỉ xem tệp.");
+
+    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection, CloseTask, Bom, Ncr, DmsVisit, DmsRequest];
 
     public static AttachmentOwner ByKind(string kind)
         => All.FirstOrDefault(o => o.Kind == kind) ?? throw new ErpException("Loại chủ tệp đính kèm không hợp lệ.");
 
     /// <summary>Chủ của một tệp theo các cột khoá ngoại (đúng một cột có giá trị — ràng buộc attachments_one_owner).</summary>
     public static (AttachmentOwner Owner, long Id) Of(long? voucherId, int? orderId, int? assetId, int? loanId, int? partnerId, int? cashRequestId = null,
-        int? jobId = null, int? qcInspectionId = null, int? closeTaskId = null, int? bomId = null, int? ncrId = null)
+        int? jobId = null, int? qcInspectionId = null, int? closeTaskId = null, int? bomId = null, int? ncrId = null, long? dmsVisitId = null, int? dmsRequestId = null)
         => voucherId is long v ? (Voucher, v)
          : orderId is int o ? (Order, o)
          : assetId is int a ? (Asset, a)
@@ -84,6 +93,8 @@ public static class AttachmentOwners
          : closeTaskId is int ct ? (CloseTask, ct)
          : bomId is int b ? (Bom, b)
          : ncrId is int n ? (Ncr, n)
+         : dmsVisitId is long dv ? (DmsVisit, dv)
+         : dmsRequestId is int dr ? (DmsRequest, dr)
          : throw new ErpException("Tệp đính kèm không có chủ.");
 
     /// <summary>SQL loại chủ của dòng attachments (bí danh {alias}) — dùng cho thống kê dung lượng.</summary>

@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 18/12/2026 — Bán hàng hiện trường (DMS) đợt 1 (310)
+- Người dùng: "duyệt theo đề nghị, làm đợt 1 DMS" (duyệt mọi đề nghị ở mục Cần quyết của docs/DE_XUAT_DMS.md).
+- CSDL 310: `dms_settings`, `dms_areas`, `dms_outlet_types`, `dms_reasons`, `dms_outlets`, `dms_routes`, `dms_route_history`, `dms_route_outlets`, `dms_visits`, `dms_visit_stock`, `dms_collections`, `dms_outlet_requests`, `dms_photos`; `attachments.dms_visit_id / dms_request_id`.
+- Máy chủ: Domain/Dms.cs (lịch theo thứ / tần suất, khoảng cách, đánh giá vào điểm, giờ thao tác, giờ làm), Features/DmsStore.cs (tuỳ chọn, khu vực phụ trách, tuyến của nhân viên, tính đơn, lập đơn bán / phiếu thu nháp, ảnh, dọn quá hạn), DmsFieldEndpoints.cs (/dms/field — điện thoại), DmsEndpoints.cs (/dms — văn phòng); quyền dms.field / dms.view / dms.manage; chủ đính kèm dms_visit / dms_request (kiểm khu vực phụ trách); phân hệ "dms"; tác vụ nền dms-retention.
+- Web: ban/BanApp.tsx + banApi.ts (`/#/ban`), styles/ban.css, screens/trade/DmsScreens.tsx (sales/dms-setup, sales/dms-outlets, sales/dms-visits), App.tsx, Attachments.tsx, registry, screenIcons, ProcessFlow; hướng dẫn ba màn mới.
+- Sửa trong lúc làm: cột `time` đọc bằng `::interval`, ghi dạng chuỗi; tham số `@UserId` / `@userId` trùng tên (Dapper không phân biệt hoa thường) làm lịch sử giao tuyến ghi sai người sửa; cột json đơn vị tính trả mảng thật; đính kèm DMS giới hạn theo khu vực phụ trách.
+- Kiểm thử: dotnet test 2032 đạt (DmsTests 7, AttachmentOwnerTests cập nhật); tsc; guides-check 389/389; t381 0 không đạt; ảnh ui/erp-381 đạt, không lỗi trang. Đã dọn T381.
+
 ## 18/12/2026 — Đề xuất DMS (chờ duyệt)
 - Người dùng: "chuyển qua DMS, viết đề xuất trước". Rà phần bán hàng đang có (khách hàng, bảng giá, khuyến mại 091/094, chiết khấu theo doanh số, hạn mức nợ, đơn bán, CRM, chỉ tiêu, hoa hồng, mã thống kê kênh / khu vực, phạm vi dữ liệu, phiếu xuất kho kiêm vận chuyển nội bộ 176, WMS) và tra quy định: NĐ 81/2018 sửa bởi NĐ 128/2024, NĐ 239/2026 (bỏ hạn mức 50%); NĐ 123/2020 + 70/2025, NĐ 181/2025 (giá tính thuế hàng khuyến mại = 0); Luật BVDLCN 91/2025 Điều 25, 31 + NĐ 356/2025 (vị trí nhân viên).
 - Viết docs/DE_XUAT_DMS.md: hai cách phân phối (bán thẳng, qua nhà phân phối), ba đợt (điểm bán / tuyến / ghé thăm / đặt hàng / thu tiền trên điện thoại `/#/ban`; giám sát, chỉ số, trưng bày, khảo sát, khuyến mại theo kênh; nhà phân phối, bán trên xe), mục Cần quyết (trả thưởng trưng bày, quyết toán với nhà phân phối cần kế toán xác nhận).

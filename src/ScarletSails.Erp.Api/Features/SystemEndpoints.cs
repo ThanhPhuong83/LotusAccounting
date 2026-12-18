@@ -61,6 +61,9 @@ public static class SystemEndpoints
         [Perm.SubcontractApprove] = "Quyết toán / huỷ quyết toán lệnh gia công (NVL còn lại: nhận lại kho, bắt bồi thường, tính vào giá thành)",
         [Perm.CloseManage] = "Quản lý danh mục việc khoá sổ: mẫu việc, sinh danh mục kỳ, phân công / hạn / phụ thuộc, đánh dấu không áp dụng",
         [Perm.BudgetOverride] = "Lưu đề nghị mua / đơn mua / đề nghị chi vượt ngân sách khi đơn vị chọn chặn (ghi lý do, nhật ký)",
+        [Perm.DmsField] = "Bán hàng hiện trường trên điện thoại (/#/ban): ghé điểm bán trong tuyến của mình, chụp ảnh, kiểm hàng trên kệ, đặt hàng (giá, khuyến mại theo bảng), thu tiền (phiếu thu nháp), đề xuất điểm bán mới",
+        [Perm.DmsView] = "Xem điểm bán, tuyến, lần ghé, đơn và tiền thu hiện trường; duyệt điểm bán mới / đổi toạ độ ở khu vực mình phụ trách (không có quyền thiết lập: chỉ khu vực mình phụ trách)",
+        [Perm.DmsManage] = "Thiết lập bán hàng hiện trường: tuỳ chọn, khu vực, loại điểm bán, tuyến và lịch ghé, lý do không đặt hàng, thông tin điểm bán; xem và duyệt mọi khu vực",
     };
 
     public static void Map(RouteGroupBuilder api)

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 18/12/2026 — Bán hàng hiện trường trên điện thoại (DMS đợt 1)
+- Phân hệ mới "Bán hàng hiện trường (DMS)". Màn "Thiết lập bán hàng hiện trường": khoảng cách cho phép khi vào điểm (cảnh báo hoặc chặn), giờ làm, bắt buộc ảnh, thời hạn giữ vị trí / ảnh, kho và ngày giao mặc định, TK tiền mặt; khu vực theo cây có người phụ trách; tuyến giao cho nhân viên với lịch ghé theo thứ, tần suất (hằng tuần, tuần lẻ / chẵn, tuần 1–4 của tháng), thứ tự đi; loại điểm bán; lý do không đặt hàng.
+- Ứng dụng điện thoại cho nhân viên bán hàng (mở /#/ban, đăng nhập bằng tài khoản riêng): danh sách điểm phải ghé hôm nay, chỉ đường, vào điểm theo vị trí, xem công nợ / đơn gần đây / hàng hay mua, chụp ảnh, ghi hàng trên kệ, đặt hàng theo bảng giá và khuyến mại (không sửa giá), thu tiền, ra điểm với lý do khi không đặt, đề xuất điểm bán mới hoặc đổi vị trí; mất mạng vẫn ghi được, có mạng tự gửi.
+- Đơn đặt tại điểm bán thành đơn đặt hàng bán, qua kiểm tra hạn mức nợ và quy trình duyệt như đơn lập ở văn phòng; tiền thu thành phiếu thu nháp, thủ quỹ ghi sổ khi nhận tiền.
+- Màn "Điểm bán": danh sách điểm bán, thêm từ khách hàng, duyệt / từ chối đề xuất của nhân viên (cảnh báo trùng số điện thoại, mã số thuế, vị trí gần). Màn "Ghé thăm, đơn hiện trường": lần ghé theo ngày, nhân viên, tuyến (vị trí, ảnh, đơn, tiền thu), tiền thu chờ nộp.
+- Vị trí chỉ lấy khi nhân viên thao tác và trong giờ làm; người phụ trách khu vực chỉ thấy dữ liệu khu vực mình.
+
 ## 18/12/2026 — Quản lý kho theo việc: bổ sung ô soạn, kiểm kê trên máy cầm tay, điều hành kho (đợt 3)
 - Bổ sung ô soạn: ô cố định khai tối thiểu, tối đa thì phần mềm tự lập việc chuyển hàng từ khu cất trữ lên khi tồn dưới tối thiểu; soạn hàng báo thiếu ở ô cố định thì lập việc bổ sung gấp. Nhân viên kho làm trên máy cầm tay (quét ô lấy, hàng, ô đích); văn phòng theo dõi, giao người, bỏ việc, huỷ đã chuyển và xem tình trạng ô cố định ở màn Nhận hàng, việc kho.
 - Kiểm kê trên máy cầm tay: biên bản kiểm kê theo vị trí và đếm luân phiên của kho quản lý theo việc hiện trên máy; nhân viên đi theo thứ tự vị trí, quét hàng, nhập số đếm (không thấy số sổ sách), ghi lô, quét serial; xong ô thì hàng sổ sách không thấy ghi 0. Văn phòng xem tiến độ, lần quét, cho đếm lại ô; xử lý chênh lệch như hiện nay.
