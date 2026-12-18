@@ -122,6 +122,7 @@ Lưu ý:
 - t358 (gom theo nhóm chuẩn bị 302 — đơn vị T358; `run ui` in `UI cid=<cid>|<ngày mai>|<lệnh ghế trắng>|<lệnh ghế đen>|<lệnh bàn trắng>` rồi đợi Enter) → ui/erp-369-shot.js "<...>" <thư mục ảnh>
 - t360–t363 (chạy thông quy trình chính, docs/CHAY_THONG_QUY_TRINH_20261218.md — mua hàng T360 / bán hàng T361 tháng 12, sản xuất T362 / cuối kỳ T363 tháng 11/2026;
   chỉ API, các phép kiểm không dừng ở lỗi đầu, in TỔNG KẾT; `run` rồi `clean`). Sau mỗi sửa ở luồng chính chạy lại cả bốn bài.
+- t376 (thuế GTGT nhiều kỳ, khai bổ sung, [37], nộp thuế, tiền chậm nộp — đơn vị T376; clean xoá vat_adjustments trước tax_filings).
 - t375 (xoá nợ phải thu khó đòi, thu hồi, huỷ; dự phòng giảm giá hàng tồn kho trích / hoàn nhập / huỷ — 305, đơn vị T375) → ui/erp-375-shot.js <cid T375> trước clean.
 - t364–t374 (chạy thông tiền lương, tiền, kho, tài sản, ngoại tệ, cuối năm, số dư đầu kỳ, công nợ, nhập khẩu, vay, chi phí trả trước / dự phòng hàng tồn kho — đơn vị T364–T374; t372 cũng thêm / xoá tỷ giá USD; t368 thêm / xoá tỷ giá USD tháng 11/2026; cùng kiểu t360–t363).
 - t359 (lịch ngày, tải năng lực theo giờ chuẩn bị của bảng giờ, ca — đơn vị T359; `run ui` in `UI cid=<cid>|<ngày lịch>|<lệnh ghế trắng>|<lệnh ghế đen>|<lệnh bàn trắng>` rồi đợi Enter) → ui/erp-370-shot.js "<...>" <thư mục ảnh>

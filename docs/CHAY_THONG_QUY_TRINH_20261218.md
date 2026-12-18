@@ -31,6 +31,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Nhập khẩu đủ chi phí: tờ khai, thuế NK, GTGT hàng nhập khẩu, chi phí vận chuyển, trả USD, bán | t372 | đã chạy, không sai số liệu |
 | Vay ngân hàng: khế ước, giải ngân, lịch trả nợ, trích lãi cuối tháng, trả gốc + lãi | t373 | đã chạy, không sai số liệu |
 | Chi phí trả trước, dự phòng giảm giá hàng tồn kho | t374 | đã chạy, sửa P1 (B01 tách chi phí trả trước dài hạn [261]) |
+| Thuế GTGT nhiều kỳ: [43] chuyển kỳ sau, khấu trừ, nộp tờ khai, khai bổ sung, [37], nộp thuế, tiền chậm nộp | t376 | đã chạy, không sai số liệu; 1 điểm cần hỏi (G1) |
 
 ## Mua hàng
 
@@ -162,6 +163,16 @@ Bài thử `tests/live/t374.py` (đơn vị T374, tháng 10/2026 – 01/2027): t
 **P1 — đã sửa:** B01 đưa toàn bộ dư Nợ TK 242 vào [151] "Chi phí trả trước", không có chỉ tiêu [261] "Chi phí trả trước dài hạn" của mẫu B01-DN (Thông tư 200, Điều 112: [261] là phần TK 242 còn thời hạn trên 12 tháng kể từ ngày báo cáo). Sửa: lập B01 tách dư Nợ TK 242 theo lịch phân bổ của từng khoản ở danh mục chi phí trả trước — phần còn phân bổ sau 12 tháng vào [261] (dưới [260]), còn lại ở [151] "Chi phí trả trước ngắn hạn"; tháng đã chạy lấy số thực tế, tháng chưa chạy lấy theo kế hoạch; khoản ghi giảm trong 12 tháng tính ngắn hạn; dư Nợ TK 242 không thuộc khoản nào xếp ngắn hạn kèm cảnh báo (cùng cách tách vay dài hạn [338]). Kiểm lại: 31/12/2026 [151] 220tr (100tr + 120tr), [261] 220tr; 31/01/2027 [151] 210tr, [261] 210tr, cột đầu năm 220tr / 220tr; khoản 5tr chưa khai có cảnh báo.
 
 Lúc chạy chưa có màn riêng (người dùng đã chọn làm — xong ở 305, xem cuối tài liệu): trích lập / hoàn nhập dự phòng giảm giá hàng tồn kho (TK 2294) đang làm bằng phiếu kế toán; B01 [149] lấy đúng số dư 2294.
+
+## Thuế GTGT nhiều kỳ
+
+Bài thử `tests/live/t376.py` (đơn vị T376, khai theo tháng 9–11/2026): tháng 9 mua 200tr, bán 100tr → [43] 10tr → khấu trừ cuối kỳ → nộp tờ khai → tháng 10 [22] lấy [43] tháng 9, phải nộp 15tr → khấu trừ → nộp thuế → nhập sót hoá đơn bán 25/09 (GTGT 2tr) → tờ khai tháng 9 đã nộp báo lệch sổ → tờ khai bổ sung lần 1 ([28] +2tr, [43] 10tr → 8tr), XML → tháng 11 gợi ý [37] 2tr, khai → phải nộp 12tr → theo dõi nộp thuế, tiền chậm nộp → nộp đủ.
+
+Đạt: các chỉ tiêu [22], [25], [28], [36], [40], [41], [43] từng tháng; [22] ghi nguồn từ tờ khai kỳ trước đã nộp; khấu trừ Nợ 33311 / Có 1331 đúng số; tờ khai đã nộp không cập nhật được (409), lập bổ sung có bảng chênh lệch; gợi ý [37] mất sau khi khai; 33311 sau khấu trừ tháng 11 = 2tr + 10tr; theo dõi nộp thuế: phần bổ sung tháng 9 quá hạn từ 21/10, tiền chậm nộp ước tính 0,03%/ngày (chưa nộp: đến hết ngày xem; nộp 15/12: 55 ngày = 33.000), ghi Nợ 811 / Có 3339; nộp đủ mọi kỳ về 0; bảng cân đối cân.
+
+| Mã | Mức | Phát hiện | Tình huống | Kết quả |
+|---|---|---|---|---|
+| G1 | cần hỏi | Tiền chậm nộp ước tính của phần thuế tăng do khai bổ sung **giảm số được khấu trừ chuyển kỳ sau** (kỳ 9 vẫn còn được khấu trừ, số khấu trừ thừa đã dùng ở kỳ 10) tính từ hạn của kỳ bổ sung (21/10), vì số thuế tăng ghi vào sổ của kỳ 9. Chưa tìm được văn bản nói rõ mốc tính cho trường hợp này (có thể là hạn của kỳ đã dùng số khấu trừ, 21/11). | t376 | Chưa sửa — số chỉ là ước tính, số chính thức theo thông báo của cơ quan thuế (màn ghi tiền chậm nộp theo thông báo). Cần người dùng / kế toán trưởng xác nhận mốc tính. |
 
 ## Kết luận đợt chạy 18/12/2026
 

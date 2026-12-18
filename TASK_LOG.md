@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông thuế GTGT nhiều kỳ (không đổi mã nguồn)
+- t376: [43] chuyển kỳ sau → khấu trừ cuối kỳ → nộp tờ khai → [22] kỳ sau → nộp thuế → sót hoá đơn bán kỳ trước → tờ khai bổ sung, XML → [37] kỳ hiện tại → theo dõi nộp thuế, tiền chậm nộp → nộp đủ. Số liệu khớp.
+- Điểm cần hỏi G1: mốc tính tiền chậm nộp ước tính khi khai bổ sung giảm số được khấu trừ đã chuyển kỳ sau (đang từ hạn kỳ bổ sung).
+- Kiểm thử: t376 0 không đạt. Đã dọn T376.
+
 ## 18/12/2026 — Màn Xoá nợ phải thu khó đòi, màn Dự phòng giảm giá hàng tồn kho (305)
 - Người dùng chọn làm màn riêng cho hai nghiệp vụ đang làm bằng phiếu kế toán (phát hiện ở t371, t374).
 - Xoá nợ (ar/write-offs): chọn hoá đơn còn nợ → PK Nợ 2293 (gợi ý = dự phòng theo tuổi nợ, không quá số dư) + Nợ 6426 / Có 131, đối trừ đích danh; quyết định, lý do; sổ theo dõi nợ đã xoá 10 năm; thu hồi PT / BC Nợ 111/112 / Có 711; huỷ thu hồi, huỷ xoá nợ.
