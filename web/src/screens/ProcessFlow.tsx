@@ -99,7 +99,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Xuất, chuyển kho', hint: 'Xuất NVL theo lệnh sản xuất', nodes: ['inventory/issues', 'inventory/transfers', 'inventory/production-orders', 'inventory/assembly', 'inventory/subcontract'] },
       { title: 'Kiểm tra chất lượng', hint: 'Kết luận hàng nhập, xử lý hàng không đạt, thu hồi lô', nodes: ['inventory/quality', 'inventory/quality-checks', 'inventory/spc', 'inventory/ncr', 'inventory/recalls'] },
       { title: 'Kiểm kê, vị trí', hint: 'Xếp hàng vào ngăn / kệ', nodes: ['inventory/stocktakes', 'inventory/cycle-count', 'inventory/bin-moves'] },
-      { title: 'Kho theo việc', hint: 'Máy cầm tay: nhận theo đơn mua, cất có gợi ý vị trí; soạn theo đơn bán / điều chuyển / lệnh sản xuất, đóng gói, giao', nodes: ['inventory/wms-work', 'inventory/wms-pick', 'inventory/wms-setup'] },
+      { title: 'Kho theo việc', hint: 'Máy cầm tay: nhận theo đơn mua, cất có gợi ý vị trí; soạn theo đơn bán / điều chuyển / lệnh sản xuất, đóng gói, giao; bổ sung ô soạn, đếm tại vị trí; điều hành, năng suất', nodes: ['inventory/wms-work', 'inventory/wms-pick', 'inventory/wms-board', 'inventory/wms-setup'] },
       { title: 'Tính giá xuất', hint: 'Bình quân, FIFO, đích danh; dự phòng giảm giá', nodes: ['inventory/recalc-cost', 'inventory/provision'] },
     ],
     reports: ['inventory/charts', 'inventory/stock-summary', 'inventory/stock-by-account', 'inventory/item-ledger', 'inventory/by-warehouse', 'inventory/lot-expiry', 'inventory/lot-trace', 'inventory/serials', 'inventory/slow-moving', 'inventory/bin-stock'],

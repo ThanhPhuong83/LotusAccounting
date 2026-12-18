@@ -1,6 +1,6 @@
 # Đề xuất: Quản lý kho theo việc (WMS)
 
-Ngày 18/12/2026. **Đã duyệt 18/12/2026** theo các đề nghị ở mục Cần quyết. **Đợt 1 đã làm** (migration 307), **đợt 2 đã làm** (migration 308) — xem mục Kết quả từng đợt.
+Ngày 18/12/2026. **Đã duyệt 18/12/2026** theo các đề nghị ở mục Cần quyết. **Đợt 1 đã làm** (migration 307), **đợt 2 đã làm** (migration 308), **đợt 3 đã làm** (migration 309, trừ pallet) — xem mục Kết quả từng đợt.
 
 **Hướng làm:** như Điều hành xưởng — chung hệ thống với ERP (một máy chủ, một cơ sở dữ liệu), thêm giao diện cho máy cầm tay của nhân viên kho tại địa chỉ `/#/kho`. Không dựng hệ thống kho thứ hai có tồn kho riêng: tồn theo kho, vị trí, lô, serial, giá vốn, sổ cái đã nằm trong ERP; tách ra phải đồng bộ hai chiều và dễ lệch số.
 
@@ -33,7 +33,7 @@ Ngày 18/12/2026. **Đã duyệt 18/12/2026** theo các đề nghị ở mục C
 ## Đợt 1. Khu, nhãn, máy cầm tay, nhận hàng, cất hàng
 
 1. **Khu trong kho.** Mỗi vị trí thuộc một khu; loại khu: nhận hàng, cất trữ, soạn lẻ, chờ kiểm, giao hàng, hàng hỏng. Vị trí có *thứ tự đi* để xếp đường đi khi soạn.
-2. **Ô cố định của mặt hàng** (tuỳ chọn theo mặt hàng × kho), kèm mức tối thiểu / tối đa dùng ở đợt 3.
+2. **Ô cố định của mặt hàng** (tuỳ chọn theo mặt hàng × kho), kèm mức tối thiểu / tối đa dùng ở đợt 3 (đã làm).
 3. **In nhãn** (PDF cho máy in nhãn): nhãn vị trí, nhãn mặt hàng, nhãn lô (mã hàng, số lô, hạn dùng). Mặt hàng đã có mã GTIN thì nhãn lô theo dạng GS1-128 (mã hàng, số lô, hạn dùng); chưa có thì dùng mã QR nội bộ.
 4. **Nhận hàng theo đơn mua.** Máy cầm tay thấy các đơn mua sắp về của kho. Quét mặt hàng, nhập số thực nhận, lô, hạn dùng, serial. Nhận thiếu, thừa so với đơn thì báo; vượt mức cho phép ở tuỳ chọn đối chiếu (154) thì cần người có quyền đồng ý. Xác nhận xong thì phần mềm lập chứng từ nhập theo cách đơn vị đang dùng — hoá đơn mua, hoặc hàng về trước hoá đơn về sau (117) — để kế toán ghi sổ. Hàng phải kiểm vào khu chờ kiểm như hiện nay (158).
 5. **Việc cất hàng** tự lập khi nhận xong (và khi kiểm đạt). Phần mềm gợi ý vị trí theo thứ tự quy tắc đơn vị chọn cho kho:
@@ -91,6 +91,21 @@ Khác đề xuất, cần biết:
 2. **Đếm trên máy cầm tay:** biên bản kiểm kê theo vị trí và đếm luân phiên hiện có đưa xuống máy; nhân viên quét vị trí, đếm mù, quét lô. Xử lý chênh lệch vẫn ở văn phòng như hiện nay.
 3. **Năng suất và điều hành kho:** số việc, số dòng, số lượng, thời gian của từng nhân viên theo ngày; việc chờ, việc trễ theo khu; màn hình tổng kho cho TV.
 4. **Pallet, thùng có mã riêng** (đơn vị chứa hàng): nhận, cất, chuyển cả pallet bằng một lần quét — chỉ làm khi đơn vị cần.
+
+### Kết quả đợt 3 (18/12/2026)
+
+- Migration 309: `wms_replenishments` (việc bổ sung: ô lấy, ô đích, số, lý do dưới tối thiểu / soạn báo thiếu, trạng thái, người, lô, phiếu điều chuyển vị trí), `wms_count_scans` (lần quét đếm: vị trí, mặt hàng, lô, serial, số, người, máy), `wms_count_bins` (vị trí đã đếm xong của biên bản).
+- **Bổ sung ô soạn:** ô cố định khai cả tối thiểu và tối đa. Tồn dự kiến = tồn ở ô − phần đang chờ soạn ở ô + việc bổ sung đang mở tới ô; dưới tối thiểu thì lập việc tới tối đa, lấy ở ô khu Cất trữ hoặc chưa gắn khu còn hàng (trừ phần đã giữ cho việc soạn, việc bổ sung khác) — ô một mình đủ số trước, rồi theo thứ tự đi; mỗi ô một việc. Kiểm tra sau mỗi lần lấy ở ô cố định, khi máy / văn phòng xem danh sách, khi xem bảng điều hành, nút Tính bổ sung. Soạn báo thiếu ở ô cố định: lập việc gấp ngay, coi số báo thiếu là không còn ở ô. Việc soạn mới không lấy phần hàng đã giữ cho việc bổ sung.
+- Máy cầm tay: Bổ sung ô soạn — quét ô lấy (lấy ô khác ở khu cất trữ được), quét hàng, số (lô với hàng theo dõi lô), quét ô đích → phiếu điều chuyển vị trí (khoá ở màn Điều chuyển vị trí); chuyển một phần thì phần còn lại thành việc mới; Báo thiếu → tìm ô khác cho đúng số còn thiếu, ô vừa báo thiếu không gợi ý lại cho mặt hàng tới khi có hàng chuyển vào / ra ô hoặc ô được đếm lại.
+- Văn phòng (Nhận hàng, việc kho › Bổ sung ô soạn): việc theo trạng thái, giao người, bỏ việc, huỷ đã chuyển; tình trạng ô cố định (tồn, chờ soạn, đang bổ sung, dự kiến, còn ở khu cất trữ).
+- **Đếm trên máy:** biên bản kiểm kê theo vị trí và đếm luân phiên theo vị trí đang kiểm của kho hiện trên máy. Vị trí theo thứ tự đi (kiểm kê toàn kho thêm mọi vị trí của kho, đếm luân phiên chỉ vị trí có mặt hàng của biên bản). Đếm mù (máy không hiện số sổ sách); hàng lô phải ghi lô, hàng serial quét từng serial, không trùng trong biên bản; đếm luân phiên chỉ nhận mặt hàng của biên bản. Số thực tế của dòng (mặt hàng × vị trí) = tổng các lần quét; mặt hàng chưa có dòng thì thêm dòng với số sổ sách lúc quét. Xong ô: dòng sổ sách của ô chưa có số thì ghi 0; ô đã xong không quét thêm. Văn phòng (thẻ Đếm trên máy): tiến độ, chi tiết lần quét, Đếm lại ô. Xử lý chênh lệch, kết thúc biên bản vẫn ở màn Kiểm kê kho.
+- **Năng suất, điều hành:** màn Điều hành kho, năng suất (`inventory/wms-board`): ô số liệu việc đang chờ, việc chờ theo khu, việc trễ (chờ quá số giờ, quá ngày giao), nhân viên đang trên máy, tự làm mới 30 giây, toàn màn hình cho TV; năng suất theo ngày × nhân viên (dòng nhận, việc cất, việc soạn / số lượng, báo thiếu, dòng đóng thùng, bổ sung, lần quét đếm, giờ đầu / cuối, phút làm, thao tác mỗi giờ).
+
+Khác đề xuất, chưa làm:
+- **Pallet / thùng có mã riêng: chưa làm** (chỉ làm khi đơn vị cần).
+- Vị trí vẫn theo mặt hàng, không theo lô: lô ghi trên việc bổ sung và lần quét đếm để tra cứu; dòng biên bản vẫn mặt hàng × vị trí.
+- Dòng hàng chưa xếp vị trí của biên bản nhập ở văn phòng. Lần quét ghi đè số thực tế bằng tổng lần quét (văn phòng sửa tay vẫn được). Phiếu ghi sau ngày kiểm kê không cập nhật biên bản (như hiện nay).
+- Phút làm tính từ thao tác đầu đến cuối trong ngày, gồm cả lúc nghỉ; không thay chấm công.
 
 ## Cần quyết
 

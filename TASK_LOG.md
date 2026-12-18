@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 18/12/2026 — Kho theo việc (WMS) đợt 3: bổ sung ô soạn, đếm trên máy, năng suất (309)
+- Người dùng: "làm tiếp đợt 3 WMS". Pallet chưa làm (đề xuất: chỉ khi đơn vị cần).
+- CSDL 309: `wms_replenishments`, `wms_count_scans`, `wms_count_bins`.
+- Máy chủ: Domain/Wms.cs (`WmsReplenish.Need / Sources`, `WmsPicking.Bins` nhận bộ lọc khu), Features/WmsReplStore.cs (tính bổ sung, xác nhận, báo thiếu, bỏ, huỷ đã chuyển), WmsCountStore.cs (biên bản đếm, vị trí, quét, xong ô, đếm lại), WmsOpsEndpoints.cs (/wms: bổ sung, tình trạng ô cố định, đếm, năng suất, bảng điều hành), WmsDeviceEndpoints.cs (bổ sung, đếm trên máy), WmsPickStore (giữ hàng cho bổ sung, gọi bổ sung sau lấy / báo thiếu), BinEndpoints (khoá phiếu điều chuyển của bổ sung), AppModules, Program.
+- Web: kho/KhoApp.tsx (Bổ sung ô soạn, Kiểm kê), screens/inventory/WmsScreens.tsx (thẻ Bổ sung ô soạn, Đếm trên máy), WmsBoardScreen.tsx (inventory/wms-board), registry, screenIcons, ProcessFlow; hướng dẫn màn mới + cập nhật wms-setup, wms-work, wms-pick, stocktakes, cycle-count, bin-moves.
+- Sửa trong lúc làm: bổ sung báo thiếu mất nhu cầu khi tồn sổ sách còn cao → chuyển đúng số còn thiếu; bổ sung một phần thì phần còn lại thành việc mới (như soạn).
+- Kiểm thử: dotnet test 2025 đạt (WmsTests 14); tsc; guides-check 386/386; t380 0 không đạt; ảnh ui/erp-380 19/19 đạt, không lỗi trang; hồi quy t379, t378 0 không đạt. Đã dọn T378, T379, T380.
+
 ## 18/12/2026 — Kho theo việc (WMS) đợt 2: soạn hàng, đóng gói, giao hàng (308)
 - Người dùng: "làm tiếp đợt 2 WMS"; ghi sổ xuất khi xác nhận giao theo số thực soạn (đã duyệt ở đề xuất).
 - CSDL 308: `warehouses.wms_shipping_bin_id / wms_line_bin_id / wms_ship_doc`, `wms_waves`, `wms_picks` (một nguồn: đơn bán / lệnh điều chuyển / lệnh sản xuất, lời gọi vật tư, chứng từ, `ship_client_id`), `wms_pick_lines`, `wms_pick_tasks` (`from_short_id` để huỷ báo thiếu đúng phần tìm lại), `wms_packages`, `wms_package_lines`.

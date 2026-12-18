@@ -21,7 +21,8 @@
 ## Nhà máy lớn (người dùng 16/12: lõi ERP trước; MES, WMS, DMS để sau)
 - [x] WMS đợt 1 (duyệt 18/12, migration 307): khu, thứ tự đi, ô cố định, nhãn, máy cầm tay /#/kho, nhận theo đơn mua, cất có gợi ý, việc kho ở văn phòng — [đề xuất](docs/DE_XUAT_WMS.md) mục Kết quả đợt 1.
 - [x] WMS đợt 2 (migration 308): soạn hàng (đơn bán, lệnh điều chuyển, lệnh sản xuất, gọi vật tư), gom đợt, đóng gói, giao hàng → chứng từ xuất theo số thực soạn, cấp vật tư ra chuyền — [đề xuất](docs/DE_XUAT_WMS.md) mục Kết quả đợt 2.
-- [ ] WMS đợt 3: bổ sung ô soạn theo tối thiểu / tối đa, đếm trên máy cầm tay, năng suất. Còn ở đợt 1 (khác đề xuất): người có quyền đồng ý nhận vượt tại máy; lựa chọn lập phiếu nhập thay hoá đơn mua; chuyển hàng phải kiểm sang khu chờ kiểm; ghi riêng mã gõ tay. Còn ở đợt 2: tồn theo vị trí theo lô; cân nặng thùng; gom tuyến xe tự động; trạm xưởng xem vật tư đã đến.
+- [x] WMS đợt 3 (migration 309): bổ sung ô soạn theo tối thiểu / tối đa và khi soạn báo thiếu, đếm trên máy cầm tay, năng suất, bảng điều hành kho — [đề xuất](docs/DE_XUAT_WMS.md) mục Kết quả đợt 3.
+- [ ] WMS còn lại (chỉ làm khi đơn vị cần): pallet / thùng có mã riêng; dòng chưa xếp vị trí đếm trên máy. Còn ở đợt 1 (khác đề xuất): người có quyền đồng ý nhận vượt tại máy; lựa chọn lập phiếu nhập thay hoá đơn mua; chuyển hàng phải kiểm sang khu chờ kiểm; ghi riêng mã gõ tay. Còn ở đợt 2: tồn theo vị trí theo lô; cân nặng thùng; gom tuyến xe tự động; trạm xưởng xem vật tư đã đến.
 - [ ] DMS: sau WMS (hỏi trước khi làm).
 - [x] Bật, tắt phân hệ theo đơn vị (262).
 - [x] Kỹ thuật sản phẩm đợt 1: quản lý định mức (263), theo [đề xuất](docs/DE_XUAT_KY_THUAT_SAN_PHAM.md).

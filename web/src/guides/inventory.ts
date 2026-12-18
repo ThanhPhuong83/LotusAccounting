@@ -354,9 +354,10 @@ Lập biên bản kiểm kê một kho: phần mềm chụp số tồn sổ sác
 
 # Lưu ý
 ! Sổ sách chỉ chụp một lần khi lập biên bản. Phiếu ghi thêm sau đó có ngày đến hết ngày kiểm kê không cập nhật vào biên bản: xoá biên bản đang kiểm và lập lại.
+- Kho quản lý theo việc: biên bản kiểm kê theo vị trí đang kiểm hiện trên máy cầm tay — nhân viên quét vị trí, quét hàng, nhập số đếm (không thấy số sổ sách); số thực tế của dòng là tổng các lần quét, ô đếm xong thì mặt hàng sổ sách có ở ô mà không quét thấy ghi 0. Theo dõi tiến độ, lần quét, cho đếm lại ô ở [[inventory/wms-work]] (thẻ Đếm trên máy). Sửa tay số thực tế ở đây vẫn được; lần quét sau của cùng mặt hàng, vị trí ghi lại bằng tổng các lần quét.
 
 # Liên quan
-- [[inventory/cycle-count]], [[inventory/by-warehouse]], [[inventory/bin-stock]], [[inventory/bin-moves]].`;
+- [[inventory/cycle-count]], [[inventory/by-warehouse]], [[inventory/bin-stock]], [[inventory/bin-moves]], [[inventory/wms-work]].`;
 
 g['inventory/cycle-count'] = `# Màn này dùng để làm gì
 Tổ chức đếm kho luân phiên quanh năm: hàng quan trọng đếm nhiều lần, hàng ít quan trọng đếm ít lần. Phần mềm xếp mặt hàng vào nhóm A, B, C, lập lịch đến hạn đếm, lập biên bản và đo độ chính xác tồn kho. Đếm luân phiên không thay thế kiểm kê cuối kỳ kế toán năm (Luật Kế toán 2015, Điều 40), vẫn làm ở [[inventory/stocktakes]].
@@ -400,9 +401,10 @@ Tổ chức đếm kho luân phiên quanh năm: hàng quan trọng đếm nhiề
 ! Trước khi lập biên bản, ghi sổ đủ chứng từ đến ngày đếm: số sổ sách chụp lúc lập, không tự cập nhật.
 - Mặt hàng chưa phân loại được xếp lịch như nhóm C. Nên phân loại lại định kỳ.
 - Thiếu hàng theo dõi lô hoặc tính giá đích danh phải xử lý bằng phiếu xuất tay, xem [[inventory/stocktakes]].
+- Kho quản lý theo việc: biên bản đếm theo vị trí hiện trên máy cầm tay; máy chỉ cho quét mặt hàng của biên bản, chỉ hiện các vị trí có mặt hàng đó (xem [[inventory/wms-work]], thẻ Đếm trên máy).
 
 # Liên quan
-- [[inventory/stocktakes]], [[inventory/slow-moving]], [[inventory/stock-analysis]], [[inventory/bins]].`;
+- [[inventory/stocktakes]], [[inventory/slow-moving]], [[inventory/stock-analysis]], [[inventory/bins]], [[inventory/wms-work]].`;
 
 g['inventory/bin-moves'] = `# Màn này dùng để làm gì
 Ghi việc chuyển hàng giữa các vị trí (ngăn, kệ) trong cùng một kho, hoặc xếp hàng chưa có vị trí vào ngăn. Phiếu chỉ đổi số lượng theo vị trí; không đổi tồn kho, không hạch toán. Kết quả xem ở [[inventory/bin-stock]].
@@ -439,7 +441,7 @@ Ghi việc chuyển hàng giữa các vị trí (ngăn, kệ) trong cùng một 
 # Lưu ý
 ! Ghi đúng ngày chuyển thực tế. Nếu hàng chuyển đến ngăn ngày 10 thì phiếu xuất ngày 8 không lấy được ở ngăn đó.
 - Kiểm kê theo vị trí ở [[inventory/stocktakes]] tự lập phiếu điều chuyển khi hàng để nhầm ngăn; các phiếu này cũng hiện trong danh sách nhưng chỉ bỏ được bằng Huỷ xử lý ở biên bản kiểm kê.
-- Kho quản lý theo việc: mỗi lần nhân viên xác nhận cất hàng trên máy cầm tay lập một phiếu điều chuyển vị trí. Phiếu này không sửa, xoá ở đây; cất nhầm thì Huỷ cất ở [[inventory/wms-work]] (thẻ Đã cất / đã bỏ).
+- Kho quản lý theo việc: mỗi lần nhân viên xác nhận cất hàng trên máy cầm tay lập một phiếu điều chuyển vị trí. Phiếu này không sửa, xoá ở đây; cất nhầm thì Huỷ cất ở [[inventory/wms-work]] (thẻ Đã cất / đã bỏ). Tương tự với phiếu do soạn hàng lập (huỷ việc đã lấy ở [[inventory/wms-pick]]) và do bổ sung ô soạn lập (Huỷ đã chuyển ở [[inventory/wms-work]], thẻ Bổ sung ô soạn).
 - Muốn mọi phiếu nhập, xuất, chuyển kho phải ghi vị trí: bật Bắt buộc ghi vị trí của kho ở [[inventory/warehouses]].
 
 # Liên quan
@@ -1553,7 +1555,7 @@ Thiết lập quản lý kho theo việc cho từng kho: vị trí nhận hàng,
 1. Thẻ Khu & vị trí: chọn kho, thêm khu (Nhận hàng, Cất trữ, Soạn lẻ, Chờ kiểm, Giao hàng, Hàng hỏng). Gắn từng vị trí vào khu và ghi Thứ tự đi (số nhỏ đi trước), bấm Lưu khu, thứ tự đi.
 2. Thẻ Kho: chọn kho, bấm Thiết lập kho. Đánh dấu Quản lý kho theo việc, chọn Vị trí nhận hàng (ở khu Nhận hàng hoặc chưa gắn khu), sắp thứ tự quy tắc gợi ý bằng nút mũi tên.
 3. Cùng hộp đó, phần Soạn hàng, giao hàng: chọn Vị trí chờ giao (hàng soạn xong để ở đây), Vị trí cấp ra chuyền (vật tư soạn cho lệnh sản xuất; trống thì dùng vị trí chờ giao) — ở khu Giao hàng hoặc chưa gắn khu. Chọn Giao đơn bán thì lập: Hoá đơn bán (nháp, văn phòng ghi sổ và phát hành hoá đơn điện tử) hoặc Phiếu giao hàng (ghi sổ ngay, hoá đơn lập sau).
-4. Thẻ Ô cố định (tuỳ chọn): mặt hàng nào có chỗ quen thì khai vị trí cố định, mức tối thiểu, tối đa.
+4. Thẻ Ô cố định (tuỳ chọn): mặt hàng nào có chỗ quen thì khai vị trí cố định. Khai cả Tối thiểu và Tối đa thì phần mềm tự lập việc bổ sung ô từ khu cất trữ (xem [[inventory/wms-work]], thẻ Bổ sung ô soạn); bỏ trống thì không bổ sung tự động.
 5. Thẻ Nhân viên kho: thêm người, đặt PIN 4–6 số. Danh sách dùng chung với công nhân ở [[costing/shopfloor]].
 6. Thẻ Máy cầm tay: thêm máy, chọn kho. Lưu xong hiện mã máy và đường dẫn gắn máy một lần — mở đường dẫn trên điện thoại / máy quét.
 7. In nhãn: nhãn vị trí ở thẻ Khu & vị trí (vị trí đang chọn hoặc tất cả); nhãn mặt hàng ở thẻ In nhãn, khổ A4 hai cột hoặc cuộn 100×50 mm. Dán nhãn vị trí lên kệ để nhân viên quét khi cất.
@@ -1583,10 +1585,10 @@ Thiết lập quản lý kho theo việc cho từng kho: vị trí nhận hàng,
 - Máy có đầu quét gõ mã như bàn phím; điện thoại bấm biểu tượng máy ảnh để quét bằng camera (trình duyệt Chrome trên Android).
 
 # Liên quan
-- [[inventory/wms-work]], [[inventory/wms-pick]], [[inventory/bins]], [[inventory/bin-stock]], [[inventory/bin-moves]], [[costing/shopfloor]].`;
+- [[inventory/wms-work]], [[inventory/wms-pick]], [[inventory/wms-board]], [[inventory/bins]], [[inventory/bin-stock]], [[inventory/bin-moves]], [[costing/shopfloor]].`;
 
 g['inventory/wms-work'] = `# Màn này dùng để làm gì
-Theo dõi việc ở kho quản lý theo việc: phiếu nhận hàng lập trên máy cầm tay theo đơn mua, chứng từ nhập kho sinh ra, việc cất hàng (giao người, bỏ việc), lịch sử cất (huỷ cất khi cất nhầm), in nhãn lô cho hàng vừa nhận.
+Theo dõi việc ở kho quản lý theo việc: phiếu nhận hàng lập trên máy cầm tay theo đơn mua, chứng từ nhập kho sinh ra, việc cất hàng (giao người, bỏ việc), lịch sử cất (huỷ cất khi cất nhầm), in nhãn lô cho hàng vừa nhận; bổ sung ô cố định (ô soạn) từ khu cất trữ; đếm kiểm kê tại vị trí trên máy cầm tay.
 
 # Trước khi bắt đầu
 - Kho đã thiết lập ở [[inventory/wms-setup]]: bật quản lý theo việc, có vị trí nhận hàng, có máy cầm tay và nhân viên kho.
@@ -1598,7 +1600,9 @@ Theo dõi việc ở kho quản lý theo việc: phiếu nhận hàng lập trê
 2. Nhận hàng: chọn đơn mua (hoặc phiếu đang nhận dở), quét mã hàng hoặc nhãn GS1 của nhà cung cấp. Hàng không theo dõi lô, hạn dùng, serial thì mỗi lần quét cộng 1; mã có số lượng (GS1 AI 37) hoặc mã vạch thùng thì nhập số lượng. Hàng theo dõi lô / hạn dùng nhập số lô, hạn dùng (nhãn GS1 tự điền); hàng theo dõi serial quét từng serial.
 3. Bấm Xong, nhập kho: hệ thống lập hoá đơn mua hàng theo số đã quét (giá, chiết khấu, thuế lấy từ đơn mua), ghi vào vị trí nhận hàng và ghi sổ ngay.
 4. Cất hàng: chọn việc, đến vị trí gợi ý, quét mã vị trí (cất chỗ khác thì quét vị trí đó), có thể sửa số lượng để cất một phần — phần còn lại thành việc mới.
-5. Mất mạng vẫn quét được: thao tác chờ gửi hiện trên đầu màn hình, có mạng tự gửi bù. Bấm Xong, nhập kho cần có mạng.
+5. Bổ sung ô soạn: máy hiện việc theo thứ tự đi (việc gấp do soạn hàng báo thiếu ghi rõ). Quét ô lấy ở khu cất trữ, quét mã hàng, nhập số chuyển (hàng theo dõi lô ghi lô), quét ô đích để chuyển. Chuyển một phần thì phần còn lại thành việc mới; ô không đủ hàng thì Báo thiếu — phần mềm tìm ô khác.
+6. Kiểm kê: chọn biên bản, quét vị trí (hoặc chạm vào ô trong danh sách), quét từng mặt hàng trong ô và nhập số đếm (hàng theo dõi lô ghi lô, theo dõi serial quét từng serial). Quét nhầm thì bấm ✕ ở dòng đó. Đếm hết ô thì bấm Xong ô; ô không có hàng bấm Ô trống — xong ô. Máy không hiện số sổ sách.
+7. Mất mạng vẫn quét được khi nhận, cất, bổ sung: thao tác chờ gửi hiện trên đầu màn hình, có mạng tự gửi bù. Bấm Xong, nhập kho và đếm kiểm kê cần có mạng.
 
 # Thẻ Phiếu nhận hàng
 - Chọn Từ, Đến ngày rồi Xem; phiếu đang mở luôn hiện. Dòng tô màu: chứng từ còn nháp, cột Lý do chưa ghi sổ ghi rõ vì sao.
@@ -1614,6 +1618,23 @@ Theo dõi việc ở kho quản lý theo việc: phiếu nhận hàng lập trê
 - Mỗi lần cất lập một phiếu điều chuyển vị trí; ô Đã cất vào tô đỏ khi cất khác gợi ý.
 - Huỷ cất: xoá phiếu điều chuyển vị trí, việc mở lại để cất lại. Với việc đã bỏ: Mở lại.
 
+# Thẻ Bổ sung ô soạn
+- Việc bổ sung: chọn kho, trạng thái (Chờ chuyển, Đã chuyển, Báo thiếu, Đã bỏ). Xem danh sách đang chờ thì phần mềm kiểm tra ô cố định trước và lập việc còn thiếu. Dòng vàng: việc gấp do soạn hàng báo thiếu ở ô cố định.
+- Tính bổ sung: kiểm tra mọi ô cố định của kho ngay, báo mặt hàng mà khu cất trữ đã hết.
+- Giao người, Bỏ việc (ghi lý do; lần kiểm tra sau còn dưới mức thì lập lại), Huỷ đã chuyển (xoá phiếu điều chuyển vị trí, hàng về ô lấy, việc mở lại).
+- Tình trạng ô cố định: tồn ở ô, chờ soạn, đang bổ sung, tồn dự kiến (dòng vàng: dưới tối thiểu), số còn ở khu cất trữ.
+
+# Khi nào phần mềm lập việc bổ sung
+- Ô cố định có khai Tối thiểu và Tối đa ở [[inventory/wms-setup]]. Tồn dự kiến = tồn ở ô − phần đang chờ soạn ở ô + việc bổ sung đang mở tới ô. Dưới tối thiểu thì bổ sung tới tối đa. Kiểm tra sau mỗi lần lấy hàng ở ô, khi máy hoặc văn phòng xem danh sách việc bổ sung, khi xem bảng điều hành.
+- Soạn hàng báo thiếu ở ô cố định: lập việc bổ sung ngay (coi số báo thiếu là không còn ở ô), kể cả khi tồn sổ sách còn trên tối thiểu.
+- Lấy ở ô thuộc khu Cất trữ hoặc chưa gắn khu, còn hàng sau phần đã giữ cho việc soạn, bổ sung đang mở; ô một mình đủ số trước, rồi theo thứ tự đi. Mỗi ô lấy một việc.
+- Báo thiếu khi bổ sung: ô đó không gợi ý lại cho mặt hàng này tới khi có hàng chuyển vào / ra ô hoặc ô được đếm lại trên máy.
+
+# Thẻ Đếm trên máy
+- Biên bản kiểm kê theo vị trí và đếm luân phiên theo vị trí đang kiểm của kho (đánh dấu Cả biên bản đã xử lý để xem lại 90 ngày): số ô có hàng sổ sách, ô đã đếm xong, dòng đã có số đếm, dòng hàng chưa xếp vị trí còn chưa đếm (nhập ở [[inventory/stocktakes]]), lần quét gần nhất.
+- Chi tiết: từng vị trí (đã đếm xong lúc nào, ai đếm), các lần quét (mặt hàng, số lượng, lô, serial, người đếm, máy). Bấm vào vị trí để lọc lần quét. Đếm lại: bỏ các lần quét và trạng thái đếm xong của ô, dòng của ô để trống số thực tế để đếm lại trên máy.
+- Xử lý chênh lệch ở [[inventory/stocktakes]] như hiện nay.
+
 # Phần mềm tự kiểm tra
 - Mặt hàng quét phải có trên đơn mua ở kho này; tổng nhận không vượt số còn phải nhận của đơn (cộng mức cho phép theo tỷ lệ chênh lệch số lượng khi bật đối chiếu đơn mua, phiếu nhập, hoá đơn ở [[sys/settings]]).
 - Hàng theo dõi hạn dùng phải có hạn dùng; theo dõi serial phải quét đủ số serial, không trùng với phiếu nhận đang mở khác.
@@ -1621,14 +1642,18 @@ Theo dõi việc ở kho quản lý theo việc: phiếu nhận hàng lập trê
 - Chứng từ để nháp (không ghi sổ ngay) khi: đơn mua bằng ngoại tệ, chứng từ thuộc quy trình duyệt, hoặc ghi sổ báo lỗi (kỳ đã khoá, vượt sức chứa vị trí...). Mở chứng từ, sửa rồi ghi sổ; ghi sổ xong việc cất tự sinh.
 - Cất: vị trí quét phải thuộc kho, đang dùng, khác vị trí lấy hàng, ở khu Cất trữ, Soạn lẻ hoặc chưa gắn khu; số lượng không quá số của việc; vị trí bật chặn sức chứa thì không vượt.
 - Huỷ cất bị chặn khi hàng ở vị trí đó đã lấy đi tiếp (vị trí sẽ âm) hoặc kỳ đã khoá.
+- Bổ sung: ô lấy ở khu Cất trữ hoặc chưa gắn khu (lấy chỗ khác gợi ý vẫn được), khác ô đích; đúng mặt hàng; số không quá số của việc; quét đúng ô cố định đích; hàng theo dõi lô phải ghi lô.
+- Đếm: biên bản theo vị trí, đang kiểm, thuộc kho của máy; ô đã đếm xong không quét thêm (văn phòng cho đếm lại); đếm luân phiên chỉ quét mặt hàng của biên bản; hàng theo dõi lô phải có lô; theo dõi serial mỗi lần một serial, không trùng trong biên bản.
 
 # Lưu ý
 ! Hoá đơn mua hàng lập khi nhận ghi nhận hàng về trước, hoá đơn của nhà cung cấp về sau: khi có hoá đơn, mở chứng từ để nhập số hoá đơn, ngày hoá đơn (kê khai thuế GTGT đầu vào theo kỳ có hoá đơn).
 - Đơn mua chia nhiều dòng cùng mặt hàng: số quét chia lần lượt theo dòng đơn, phần vượt (trong mức cho phép) cộng vào dòng cuối.
-- Việc cất chỉ đổi vị trí trong kho, không hạch toán.
+- Việc cất, bổ sung chỉ đổi vị trí trong kho, không hạch toán.
+! Vị trí trong kho theo dõi theo mặt hàng, không theo lô: lô ghi khi bổ sung, khi đếm để tra cứu; biên bản kiểm kê vẫn theo mặt hàng × vị trí.
+- Báo thiếu nhiều lần ở một ô: tồn sổ sách của ô sai — lập biên bản kiểm kê theo vị trí, đếm ô trên máy rồi xử lý chênh lệch để sổ sách khớp.
 
 # Liên quan
-- [[inventory/wms-setup]], [[inventory/wms-pick]] (soạn hàng, giao hàng), [[purchase/orders]], [[purchase/invoices]], [[inventory/quality]], [[inventory/bin-moves]], [[inventory/bin-stock]].`;
+- [[inventory/wms-setup]], [[inventory/wms-pick]] (soạn hàng, giao hàng), [[inventory/wms-board]] (điều hành, năng suất), [[inventory/stocktakes]], [[inventory/cycle-count]], [[purchase/orders]], [[purchase/invoices]], [[inventory/quality]], [[inventory/bin-moves]], [[inventory/bin-stock]].`;
 
 g['inventory/wms-pick'] = `# Màn này dùng để làm gì
 Soạn hàng ở kho quản lý theo việc: lập phiếu soạn từ đơn bán (theo ngày giao), lệnh điều chuyển giữa nhà máy, lệnh sản xuất (vật tư theo định mức) hoặc lời gọi vật tư của trạm xưởng; gom nhiều phiếu thành đợt soạn; theo dõi việc lấy hàng trên máy cầm tay, đóng thùng, xác nhận giao. Giao thì hệ thống lập chứng từ xuất theo số thực lấy.
@@ -1646,7 +1671,7 @@ Soạn hàng ở kho quản lý theo việc: lập phiếu soạn từ đơn bá
 # Trên máy cầm tay (nhân viên kho)
 1. Bấm Soạn hàng, chọn đợt hoặc phiếu. Máy hiện từng việc theo thứ tự đi: vị trí lấy, mặt hàng, số lượng, lô gợi ý, khách / nơi nhận.
 2. Quét mã vị trí (lấy chỗ khác thì quét vị trí đó), quét mã hàng, nhập số lấy; hàng theo dõi lô nhập số lô đang lấy (nhãn lô tự điền), hàng theo dõi serial quét từng serial. Bấm Lấy: hàng chuyển về vị trí chờ giao. Lấy một phần thì phần còn lại thành việc mới.
-3. Ô không đủ hàng: lấy phần có rồi bấm Báo thiếu — hệ thống tìm ô khác còn hàng; không còn ô nào thì ghi giao thiếu.
+3. Ô không đủ hàng: lấy phần có rồi bấm Báo thiếu — hệ thống tìm ô khác còn hàng; không còn ô nào thì ghi giao thiếu. Báo thiếu ở ô cố định của mặt hàng thì phần mềm lập ngay việc bổ sung ô (gấp) cho nhân viên kho.
 4. Mở phiếu: Thùng mới, quét hàng cho vào thùng (không quá số đã lấy). Hết việc thì Xác nhận giao.
 
 # Thẻ Phiếu soạn
@@ -1672,8 +1697,38 @@ Soạn hàng ở kho quản lý theo việc: lập phiếu soạn từ đơn bá
 # Lưu ý
 ! Vị trí trong kho theo dõi theo mặt hàng, không theo lô: lô gợi ý tính theo hạn dùng của cả kho, nhân viên nhập đúng lô thực lấy.
 - Phiếu điều chuyển vị trí do soạn hàng lập không sửa, xoá ở [[inventory/bin-moves]] — huỷ việc đã lấy ở thẻ Phiếu soạn.
+- Hàng đã giữ cho việc bổ sung ô đang mở không gợi ý lấy cho phiếu soạn mới.
 
 # Liên quan
-- [[inventory/wms-setup]], [[inventory/wms-work]], [[sales/orders]], [[sales/invoices]], [[sales/deliveries]], [[inventory/plant-transfers]], [[costing/production-orders]], [[costing/shopfloor]].`;
+- [[inventory/wms-setup]], [[inventory/wms-work]], [[inventory/wms-board]], [[sales/orders]], [[sales/invoices]], [[sales/deliveries]], [[inventory/plant-transfers]], [[costing/production-orders]], [[costing/shopfloor]].`;
+
+g['inventory/wms-board'] = `# Màn này dùng để làm gì
+Điều hành kho quản lý theo việc: việc đang chờ (nhận, cất, soạn, giao, bổ sung ô, kiểm kê), việc chờ theo khu, việc trễ, nhân viên đang trên máy cầm tay; năng suất từng nhân viên theo ngày. Mở toàn màn hình để chiếu lên TV ở kho.
+
+# Trước khi bắt đầu
+- Kho đã bật quản lý theo việc ở [[inventory/wms-setup]], vị trí đã gắn khu (việc chưa có vị trí hoặc vị trí chưa gắn khu gộp một dòng).
+- Quyền: thẻ Điều hành cần quyền xem chứng từ; thẻ Năng suất nhân viên cần quyền xem báo cáo.
+
+# Thẻ Điều hành
+1. Chọn kho. Ô số liệu: phiếu nhận đang mở, việc cất chờ làm (kèm số chờ kiểm), phiếu đang soạn (kèm số việc soạn), soạn xong chờ giao, phiếu quá ngày giao (tô đỏ khi có), bổ sung ô chờ làm, biên bản đang đếm, nhân viên đang đăng nhập máy.
+2. Tính trễ khi chờ quá: số giờ (1–168, mặc định 4). Việc chờ theo khu: số việc cất / soạn / bổ sung đang chờ ở từng khu (theo vị trí lấy hàng), số việc chờ quá giờ.
+3. Việc trễ: việc chờ quá số giờ trên, việc soạn của phiếu quá ngày giao, phiếu soạn xong mà quá ngày giao chưa giao (tối đa 200 dòng, ngày giao sớm trước).
+4. Nhân viên đang trên máy: máy, giờ đăng nhập, thao tác gần nhất, số thao tác hôm nay.
+5. Tự làm mới 30 giây (bỏ chọn để dừng); Toàn màn hình (TV) để chiếu, bấm Esc để thoát.
+
+# Thẻ Năng suất nhân viên
+- Chọn khoảng ngày (tối đa một năm). Mỗi dòng một nhân viên một ngày: dòng nhận hàng đã quét, việc cất, việc soạn và số lượng soạn, báo thiếu (soạn và bổ sung), dòng cho vào thùng, việc bổ sung ô, lần quét đếm, tổng thao tác, giờ thao tác đầu / cuối, phút làm, thao tác mỗi giờ.
+
+# Phần mềm tự kiểm tra
+- Xem bảng điều hành thì phần mềm đồng bộ việc cất theo chứng từ nhận và kiểm tra bổ sung ô cố định trước khi đếm, như khi mở danh sách việc.
+- Kho chưa bật quản lý theo việc thì không xem được.
+
+# Lưu ý
+! Phút làm tính từ thao tác đầu đến thao tác cuối trong ngày, gồm cả lúc nghỉ và việc không ghi trên máy; dùng để so sánh giữa các ngày, các người, không thay chấm công.
+- Số lượng soạn cộng mọi mặt hàng theo đơn vị cơ bản — chỉ so được khi cùng loại hàng.
+- Ngày tính theo giờ Việt Nam.
+
+# Liên quan
+- [[inventory/wms-work]], [[inventory/wms-pick]], [[inventory/wms-setup]].`;
 
 export default g;

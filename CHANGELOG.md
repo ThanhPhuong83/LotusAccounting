@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 18/12/2026 — Quản lý kho theo việc: bổ sung ô soạn, kiểm kê trên máy cầm tay, điều hành kho (đợt 3)
+- Bổ sung ô soạn: ô cố định khai tối thiểu, tối đa thì phần mềm tự lập việc chuyển hàng từ khu cất trữ lên khi tồn dưới tối thiểu; soạn hàng báo thiếu ở ô cố định thì lập việc bổ sung gấp. Nhân viên kho làm trên máy cầm tay (quét ô lấy, hàng, ô đích); văn phòng theo dõi, giao người, bỏ việc, huỷ đã chuyển và xem tình trạng ô cố định ở màn Nhận hàng, việc kho.
+- Kiểm kê trên máy cầm tay: biên bản kiểm kê theo vị trí và đếm luân phiên của kho quản lý theo việc hiện trên máy; nhân viên đi theo thứ tự vị trí, quét hàng, nhập số đếm (không thấy số sổ sách), ghi lô, quét serial; xong ô thì hàng sổ sách không thấy ghi 0. Văn phòng xem tiến độ, lần quét, cho đếm lại ô; xử lý chênh lệch như hiện nay.
+- Màn mới "Điều hành kho, năng suất": việc đang chờ, việc chờ theo khu, việc trễ, nhân viên đang trên máy, tự làm mới, chiếu toàn màn hình lên TV; năng suất từng nhân viên theo ngày.
+
 ## 18/12/2026 — Quản lý kho theo việc: soạn hàng, đóng gói, giao hàng (đợt 2)
 - Màn mới "Soạn hàng, giao hàng" (Tồn kho): xem việc cần soạn từ đơn bán (theo ngày giao), lệnh điều chuyển giữa nhà máy, lệnh sản xuất (vật tư theo định mức) và lời gọi vật tư của trạm xưởng; lập phiếu soạn, ghi lô khách yêu cầu; gom nhiều phiếu thành đợt soạn; giao người; theo dõi, xác nhận giao, in phiếu đóng gói và nhãn thùng.
 - Phần mềm gợi ý lấy hàng: lô hạn dùng sớm trước, nhập trước (đơn bán không lấy lô hết hạn, lô đang thu hồi không bán), khu soạn lẻ trước khu cất trữ, theo thứ tự đi trong kho.

@@ -205,8 +205,13 @@ public static class WmsPickStore
         => new()
         {
             Bins = await WmsStore.BinsAsync(conn, tx, companyId, warehouseId),
+            // Giữ chỗ: việc soạn đang mở và việc bổ sung ô đang mở (309) lấy ở ô đó.
             Reserved = (await conn.QueryAsync<(int Bin, int Item, decimal Qty)>("""
-                select from_bin_id, item_id, sum(quantity) from wms_pick_tasks where warehouse_id = @warehouseId and status = 'open' and from_bin_id is not null group by 1, 2
+                select bin, item, sum(q) from (
+                    select from_bin_id as bin, item_id as item, quantity as q from wms_pick_tasks where warehouse_id = @warehouseId and status = 'open' and from_bin_id is not null
+                    union all
+                    select from_bin_id, item_id, quantity from wms_replenishments where warehouse_id = @warehouseId and status = 'open') x
+                group by 1, 2
                 """, new { warehouseId }, tx)).ToDictionary(x => (x.Bin, x.Item), x => x.Qty),
         };
 
@@ -376,6 +381,7 @@ public static class WmsPickStore
                    bin_move_id = @move, done_at = now(), client_id = @clientId where id = @taskId
             """, new { quantity, fromBin, lot, expiry, serials = ser.Count == 0 ? null : ser.ToArray(), workerId, move = move.Id, clientId, taskId }, tx);
         await RefreshStatusAsync(conn, tx, t.PickId);
+        await WmsReplStore.AfterPickAsync(conn, tx, companyId, warehouseId, t.ItemId, fromBin);
         return new { id = taskId, move_no = move.No, bin_code = fromCode, lot_no = lot, off_bin = t.FromBinId is int fb && fb != fromBin,
             off_lot = t.SuggestedLot is not null && LotKey(t.SuggestedLot) != LotKey(lot) };
     }
@@ -400,6 +406,8 @@ public static class WmsPickStore
             : await AllocateAsync(conn, tx, companyId, warehouseId, t.PickId, t.LineId, t.ItemId, t.Quantity, t.LineLot, t.Kind, await AllocatorAsync(conn, tx, companyId, warehouseId),
                 exclude, shortIfNone: true, fromShort: taskId);
         await RefreshStatusAsync(conn, tx, t.PickId);
+        // Báo thiếu ở ô cố định: lập việc bổ sung ngay (309).
+        await WmsReplStore.AfterPickAsync(conn, tx, companyId, warehouseId, t.ItemId, t.FromBinId, t.Quantity);
         return new { id = taskId, short_qty = shortQty, reallocated = t.Quantity - shortQty };
     }
 

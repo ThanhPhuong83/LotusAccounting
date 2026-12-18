@@ -242,7 +242,7 @@ function FixedTab() {
         <button className="btn" disabled={!canEdit || !sel} onClick={() => sel && setEditing(sel)}><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={() => void remove()}><Trash2 size={14} /> Xoá</button>
       </div>
-      <div className="muted small pad">Ô cố định: mỗi mặt hàng một vị trí quen thuộc ở khu Cất trữ / Soạn lẻ, gợi ý cất ưu tiên ô này (theo thứ tự quy tắc của kho). Mức tối thiểu, tối đa dùng cho bổ sung ô soạn ở đợt sau.</div>
+      <div className="muted small pad">Ô cố định: mỗi mặt hàng một vị trí quen thuộc ở khu Cất trữ / Soạn lẻ, gợi ý cất ưu tiên ô này (theo thứ tự quy tắc của kho). Khai cả tối thiểu và tối đa thì phần mềm tự lập việc bổ sung ô từ khu cất trữ (Nhận hàng, việc kho › Bổ sung ô soạn); bỏ trống thì không bổ sung tự động.</div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!!wh && !rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => canEdit && setEditing(r)}
         storageKey="inventory/wms-setup/fixed" exportName="O co dinh" emptyText="Chưa khai ô cố định" />
       {editing && wh && <FixedDialog wh={wh} row={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); setSel(null); void load(); }} />}
@@ -418,7 +418,7 @@ function LabelsTab() {
 
 // ---------------------------------------------------------------- Việc kho
 
-const WORK_TABS = [['receipts', 'Phiếu nhận hàng'], ['tasks', 'Việc cất hàng'], ['history', 'Đã cất / đã bỏ']] as const;
+const WORK_TABS = [['receipts', 'Phiếu nhận hàng'], ['tasks', 'Việc cất hàng'], ['history', 'Đã cất / đã bỏ'], ['repl', 'Bổ sung ô soạn'], ['counts', 'Đếm trên máy']] as const;
 type WorkTab = (typeof WORK_TABS)[number][0];
 
 export function WmsWorkScreen() {
@@ -430,6 +430,8 @@ export function WmsWorkScreen() {
       {tab === 'receipts' && <ReceiptsTab />}
       {tab === 'tasks' && <TasksTab />}
       {tab === 'history' && <HistoryTab />}
+      {tab === 'repl' && <ReplTab />}
+      {tab === 'counts' && <CountsTab />}
     </div>
   );
 }
@@ -559,5 +561,153 @@ function HistoryTab() {
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!!wh && !rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)}
         storageKey="inventory/wms-work/history" exportName="Lich su cat hang" emptyText="Không có" />
     </>
+  );
+}
+
+// ---------------------------------------------------------------- Bổ sung ô soạn (309)
+
+type Repl = { id: number; status: string; reason: 'min' | 'short'; item_code: string; item_name: string; unit: string; quantity: number; from_bin_code: string; to_bin_code: string; bin_code: string | null;
+  lot_no: string | null; assigned_worker_id: number | null; assigned_worker_name: string | null; worker_name: string | null; created_at: string; done_at: string | null; note: string | null; move_no: string | null };
+type FixedStatus = { id: number; item_code: string; item_name: string; unit: string; bin_code: string; min_qty: number | null; max_qty: number | null; stock: number; picking: number; incoming: number;
+  projected: number; storage: number; below_min: boolean };
+const PSTAT: Record<string, string> = { open: 'Chờ chuyển', done: 'Đã chuyển', short: 'Báo thiếu', cancelled: 'Đã bỏ' };
+
+function ReplTab() {
+  const [wh, setWh] = useState<number | null>(null);
+  const [view, setView] = useState<'tasks' | 'fixed'>('tasks');
+  const [status, setStatus] = useState('open');
+  const [from, setFrom] = useState<string | null>(() => { const d = new Date(); d.setDate(d.getDate() - 7); return d.toISOString().slice(0, 10); });
+  const [to, setTo] = useState<string | null>(isoToday());
+  const [rows, load] = useLoad<Repl[]>(wh && view === 'tasks' ? '/wms/replenishments' : null, wh ? { warehouseId: String(wh), status, from: from ?? '', to: to ?? '' } : undefined);
+  const [fixed, loadFixed] = useLoad<FixedStatus[]>(wh && view === 'fixed' ? '/wms/fixed-status' : null, wh ? { warehouseId: String(wh) } : undefined);
+  const [workers] = useLoad<Worker[]>('/wms/workers');
+  const [sel, setSel] = useState<Repl | null>(null);
+  const [assign, setAssign] = useState(false);
+  const canEdit = can('voucher.edit');
+  const cols = useMemo<Column<Repl>[]>(() => [
+    { key: 'status', title: 'Trạng thái', width: 90, value: (r) => PSTAT[r.status] }, { key: 'reason', title: 'Lý do', width: 120, value: (r) => (r.reason === 'short' ? 'Soạn báo thiếu' : 'Dưới tối thiểu') },
+    { key: 'item_code', title: 'Mã hàng', width: 100 }, { key: 'item_name', title: 'Tên hàng', width: 200 }, { key: 'quantity', title: 'Số lượng', width: 90, type: 'number', decimals: 3 }, { key: 'unit', title: 'ĐVT', width: 60 },
+    { key: 'from_bin_code', title: 'Lấy ở', width: 80 }, { key: 'bin_code', title: 'Thực lấy', width: 80, cellClass: (r) => (r.bin_code && r.bin_code !== r.from_bin_code ? 'cell-warn' : undefined) },
+    { key: 'to_bin_code', title: 'Bổ sung vào', width: 90 }, { key: 'lot_no', title: 'Lô', width: 90 }, { key: 'assigned_worker_name', title: 'Giao cho', width: 130 }, { key: 'worker_name', title: 'Người chuyển', width: 130 },
+    { key: 'created_at', title: 'Lập lúc', width: 130, value: (r) => fmtDateTime(r.created_at) }, { key: 'done_at', title: 'Xong lúc', width: 130, value: (r) => (r.done_at ? fmtDateTime(r.done_at) : '') },
+    { key: 'move_no', title: 'Phiếu điều chuyển', width: 120 }, { key: 'note', title: 'Ghi chú', width: 200 },
+  ], []);
+  const fcols = useMemo<Column<FixedStatus>[]>(() => [
+    { key: 'bin_code', title: 'Ô cố định', width: 90 }, { key: 'item_code', title: 'Mã hàng', width: 100 }, { key: 'item_name', title: 'Tên hàng', width: 200 }, { key: 'unit', title: 'ĐVT', width: 60 },
+    { key: 'min_qty', title: 'Tối thiểu', width: 90, type: 'number', decimals: 3 }, { key: 'max_qty', title: 'Tối đa', width: 90, type: 'number', decimals: 3 },
+    { key: 'stock', title: 'Tồn ở ô', width: 90, type: 'number', decimals: 3 }, { key: 'picking', title: 'Chờ soạn', width: 90, type: 'number', decimals: 3 },
+    { key: 'incoming', title: 'Đang bổ sung', width: 100, type: 'number', decimals: 3 }, { key: 'projected', title: 'Tồn dự kiến', width: 100, type: 'number', decimals: 3, cellClass: (r) => (r.below_min ? 'cell-warn' : undefined) },
+    { key: 'storage', title: 'Khu cất trữ còn', width: 110, type: 'number', decimals: 3 },
+  ], []);
+  const refresh = () => (view === 'tasks' ? load() : loadFixed());
+  async function run() {
+    if (!wh) return;
+    try { const r = await post<{ created: number; missing: string[] }>('/wms/replenishments/run', { warehouse_id: wh });
+      toast(`Đã lập ${r.created} việc bổ sung.${r.missing.length ? ` Khu cất trữ hết hàng: ${r.missing.join(', ')}.` : ''}`, r.missing.length ? 'error' : undefined); void refresh(); }
+    catch (e) { toast(errorText(e), 'error'); }
+  }
+  async function cancel() {
+    if (!sel) return;
+    const note = window.prompt(`Bỏ việc bổ sung ${sel.item_code} ${sel.from_bin_code} → ${sel.to_bin_code}. Lý do:`);
+    if (note === null) return;
+    try { await post(`/wms/replenishments/${sel.id}/cancel`, { note }); setSel(null); void load(); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  async function undo() {
+    if (!sel || !(await confirmDialog(`Huỷ đã chuyển ${sel.item_code} vào ${sel.to_bin_code}? Phiếu điều chuyển vị trí ${sel.move_no ?? ''} bị xoá, hàng về ô ${sel.bin_code}, việc mở lại.`, { danger: true }))) return;
+    try { await post(`/wms/replenishments/${sel.id}/undo`); setSel(null); void load(); toast('Đã mở lại việc bổ sung.'); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  return (
+    <>
+      <div className="toolbar">
+        <WhPicker value={wh} onChange={setWh} onlyWms />
+        <div className="seg">{([['tasks', 'Việc bổ sung'], ['fixed', 'Tình trạng ô cố định']] as const).map(([k, t]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => { setView(k); setSel(null); }} data-testid={`wmsw-repl-${k}`}>{t}</button>)}</div>
+        {view === 'tasks' && <select className="inp tb-select" value={status} onChange={(e) => { setStatus(e.target.value); setSel(null); }} data-testid="wmsw-repl-status">{Object.entries(PSTAT).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}
+        {view === 'tasks' && status !== 'open' && <><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label><label className="tb-field">Đến <DateInput value={to} onChange={setTo} /></label></>}
+        <button className="btn" onClick={() => void refresh()}><RefreshCw size={14} /> Xem</button>
+        <span className="toolbar-sep" />
+        <button className="btn btn-primary" disabled={!canEdit || !wh} onClick={() => void run()} data-testid="wmsw-repl-run"><RefreshCw size={14} /> Tính bổ sung</button>
+        {view === 'tasks' && <>
+          <button className="btn" disabled={!canEdit || sel?.status !== 'open'} onClick={() => setAssign(true)}><UserCheck size={14} /> Giao người</button>
+          <button className="btn" disabled={!canEdit || sel?.status !== 'open'} onClick={() => void cancel()}><X size={14} /> Bỏ việc</button>
+          <button className="btn" disabled={!canEdit || sel?.status !== 'done'} onClick={() => void undo()} data-testid="wmsw-repl-undo"><Undo2 size={14} /> Huỷ đã chuyển</button>
+        </>}
+      </div>
+      <div className="muted small pad">Ô cố định có khai tối thiểu, tối đa (Thiết lập kho theo việc › Ô cố định): tồn dự kiến (tồn ở ô − chờ soạn + đang bổ sung) dưới tối thiểu thì phần mềm tự lập việc chuyển từ khu cất trữ lên tới tối đa — sau mỗi lần lấy ở ô, khi máy hoặc văn phòng xem danh sách. Soạn hàng báo thiếu ở ô cố định thì lập việc bổ sung ngay (gấp). Mỗi lần chuyển lập một phiếu điều chuyển vị trí (không hạch toán); chuyển nhầm thì Huỷ đã chuyển.</div>
+      {view === 'tasks'
+        ? <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!!wh && !rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)}
+            rowClass={(r) => (r.reason === 'short' && r.status === 'open' ? 'row-warn' : undefined)} storageKey="inventory/wms-work/repl" exportName="Bo sung o soan" emptyText="Không có việc bổ sung" />
+        : <DataGrid rows={fixed ?? []} columns={fcols} rowKey={(r) => r.id} loading={!!wh && !fixed} rowClass={(r) => (r.below_min ? 'row-warn' : undefined)}
+            storageKey="inventory/wms-work/fixed" exportName="Tinh trang o co dinh" emptyText="Kho chưa khai ô cố định" />}
+      {assign && sel && (
+        <Dialog title={`Giao việc bổ sung ${sel.item_code}`} onClose={() => setAssign(false)} width={420} footer={<button className="btn" onClick={() => setAssign(false)}>Đóng</button>}>
+          <div className="form-grid"><label className="fld span3"><span>Nhân viên (để trống = ai cũng làm được)</span>
+            <Combo value={sel.assigned_worker_id ? String(sel.assigned_worker_id) : null} allowClear options={(workers ?? []).filter((w) => w.is_active).map((w) => ({ value: String(w.id), code: w.code, label: w.name }))}
+              onChange={(v) => void put(`/wms/replenishments/${sel.id}/assign`, { worker_id: v ? Number(v) : null }).then(() => { setAssign(false); void load(); }, (e) => toast(errorText(e), 'error'))} id="wmsw-repl-worker" /></label></div>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Đếm trên máy cầm tay (309)
+
+type CountRow = { id: number; stocktake_no: string; stocktake_date: string; description: string | null; cycle: boolean; blind: boolean; status: string; bins: number; bins_done: number; lines: number; counted: number;
+  unbinned_open: number; scans: number; last_scan: string | null };
+type CountBinRow = { bin_id: number; bin_code: string; zone_kind: string | null; expected: boolean; done_at: string | null; done_by: string | null; scans: number };
+type CountScanRow = { id: number; bin_code: string; item_code: string; item_name: string; unit: string; lot_no: string | null; serial_no: string | null; quantity: number; worker_name: string | null; device_code: string | null; scanned_at: string };
+
+function CountsTab() {
+  const [wh, setWh] = useState<number | null>(null);
+  const [all, setAll] = useState(false);
+  const [rows, load] = useLoad<CountRow[]>(wh ? '/wms/counts' : null, wh ? { warehouseId: String(wh), all: String(all) } : undefined);
+  const [sel, setSel] = useState<CountRow | null>(null);
+  const [detail, setDetail] = useState<CountRow | null>(null);
+  const cols = useMemo<Column<CountRow>[]>(() => [
+    { key: 'stocktake_no', title: 'Biên bản', width: 110 }, { key: 'stocktake_date', title: 'Ngày', width: 90, value: (r) => r.stocktake_date.slice(0, 10).split('-').reverse().join('/') },
+    { key: 'cycle', title: 'Loại', width: 110, value: (r) => (r.cycle ? 'Đếm luân phiên' : 'Kiểm kê') }, { key: 'status', title: 'Trạng thái', width: 100, value: (r) => (r.status === 'draft' ? 'Đang kiểm' : 'Đã xử lý') },
+    { key: 'description', title: 'Diễn giải', width: 220 }, { key: 'bins', title: 'Ô có hàng sổ sách', width: 110, type: 'number' }, { key: 'bins_done', title: 'Ô đã đếm xong', width: 100, type: 'number' },
+    { key: 'counted', title: 'Dòng có số đếm', width: 110, type: 'number' }, { key: 'lines', title: 'Tổng dòng', width: 80, type: 'number' },
+    { key: 'unbinned_open', title: 'Chưa xếp vị trí chưa đếm', width: 140, type: 'number', cellClass: (r) => (r.unbinned_open > 0 ? 'cell-warn' : undefined) },
+    { key: 'scans', title: 'Lần quét', width: 80, type: 'number' }, { key: 'last_scan', title: 'Quét gần nhất', width: 130, value: (r) => (r.last_scan ? fmtDateTime(r.last_scan) : '') },
+  ], []);
+  return (
+    <>
+      <div className="toolbar">
+        <WhPicker value={wh} onChange={setWh} onlyWms />
+        <label className="tb-field"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Cả biên bản đã xử lý (90 ngày)</label>
+        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /> Xem</button>
+        <span className="toolbar-sep" />
+        <button className="btn" disabled={!sel} onClick={() => sel && setDetail(sel)} data-testid="wmsw-count-detail">Chi tiết</button>
+        <button className="btn" onClick={() => { window.location.hash = '#/inventory/stocktakes'; }}>Màn Kiểm kê kho</button>
+      </div>
+      <div className="muted small pad">Biên bản kiểm kê theo vị trí và đếm luân phiên theo vị trí đang kiểm của kho hiện trên máy cầm tay. Nhân viên quét vị trí, quét hàng (lô, serial), nhập số đếm; máy không hiện số sổ sách. Số thực tế của dòng = tổng các lần quét; Xong ô thì mặt hàng sổ sách có ở ô mà không quét thấy ghi 0. Xử lý chênh lệch ở màn Kiểm kê kho như hiện nay; dòng hàng chưa xếp vị trí nhập ở đó.</div>
+      <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!!wh && !rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => setDetail(r)}
+        storageKey="inventory/wms-work/counts" exportName="Dem tren may" emptyText="Không có biên bản kiểm kê theo vị trí" />
+      {detail && <CountDialog row={detail} onClose={() => { setDetail(null); void load(); }} />}
+    </>
+  );
+}
+
+function CountDialog({ row, onClose }: { row: CountRow; onClose: () => void }) {
+  const [d, load] = useLoad<{ bins: CountBinRow[]; scans: CountScanRow[] }>(`/wms/counts/${row.id}`);
+  const [bin, setBin] = useState<number | null>(null);
+  const editable = row.status === 'draft' && can('voucher.edit');
+  async function recount(b: CountBinRow) {
+    if (!(await confirmDialog(`Cho đếm lại ô ${b.bin_code}? Bỏ ${b.scans} lần quét và trạng thái đã đếm xong; dòng của ô để trống số thực tế.`, { danger: true }))) return;
+    try { await post(`/wms/counts/${row.id}/bins/${b.bin_id}/recount`); toast(`Ô ${b.bin_code} đếm lại được trên máy.`); void load(); } catch (e) { toast(errorText(e), 'error'); }
+  }
+  const scans = (d?.scans ?? []).filter((x) => !bin || d?.bins.find((b) => b.bin_id === bin)?.bin_code === x.bin_code);
+  return (
+    <Dialog title={`Đếm trên máy — ${row.stocktake_no}`} onClose={onClose} width={1000} footer={<button className="btn" onClick={onClose}>Đóng</button>}>
+      <h4>Vị trí</h4>
+      <table className="tbl" data-testid="wmsw-count-bins"><thead><tr><th>Vị trí</th><th>Khu</th><th>Có hàng sổ sách</th><th className="num">Lần quét</th><th>Đếm xong</th><th>Người đếm</th><th /></tr></thead>
+        <tbody>{d?.bins.map((b) => <tr key={b.bin_id} style={{ cursor: 'pointer', background: bin === b.bin_id ? 'var(--primary-soft, #eef4ff)' : undefined }} onClick={() => setBin(bin === b.bin_id ? null : b.bin_id)}>
+          <td>{b.bin_code}</td><td>{b.zone_kind ? ZK[b.zone_kind] : ''}</td><td>{b.expected ? '✓' : ''}</td><td className="num">{b.scans || ''}</td><td>{b.done_at ? fmtDateTime(b.done_at) : ''}</td><td>{b.done_by}</td>
+          <td>{editable && (b.done_at || b.scans > 0) && <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); void recount(b); }} data-testid={`wmsw-recount-${b.bin_code}`}><Undo2 size={12} /> Đếm lại</button>}</td></tr>)}</tbody></table>
+      <h4>Lần quét{bin ? ` ở ${d?.bins.find((b) => b.bin_id === bin)?.bin_code}` : ''}</h4>
+      <table className="tbl" data-testid="wmsw-count-scans"><thead><tr><th>Lúc</th><th>Vị trí</th><th>Mặt hàng</th><th className="num">Số lượng</th><th>Lô</th><th>Serial</th><th>Người đếm</th><th>Máy</th></tr></thead>
+        <tbody>{scans.map((x) => <tr key={x.id}><td>{fmtDateTime(x.scanned_at)}</td><td>{x.bin_code}</td><td>{x.item_code} {x.item_name}</td><td className="num">{qty(x.quantity)} {x.unit}</td><td>{x.lot_no}</td><td>{x.serial_no}</td>
+          <td>{x.worker_name}</td><td>{x.device_code}</td></tr>)}</tbody></table>
+    </Dialog>
   );
 }

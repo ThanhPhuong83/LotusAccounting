@@ -121,10 +121,11 @@ public static class WmsPicking
     /// Chọn vị trí lấy <paramref name="qty"/> mặt hàng: chỉ ô ở khu được lấy, còn hàng sau khi trừ phần đã giữ cho việc soạn khác (<paramref name="reserved"/>).
     /// Thứ tự: khu soạn lẻ trước khu cất trữ; ô một mình đủ số trước (ít ô phải đi); rồi theo thứ tự đi. Lấy lần lượt tới đủ; thiếu thì trả phần lấy được.
     /// </summary>
-    public static List<(WmsBin Bin, decimal Qty)> Bins(int itemId, decimal qty, IReadOnlyList<WmsBin> bins, IReadOnlyDictionary<int, decimal> reserved, ISet<int>? exclude = null)
+    public static List<(WmsBin Bin, decimal Qty)> Bins(int itemId, decimal qty, IReadOnlyList<WmsBin> bins, IReadOnlyDictionary<int, decimal> reserved, ISet<int>? exclude = null,
+        Func<string?, bool>? zone = null)
     {
         decimal Avail(WmsBin b) => b.Items.GetValueOrDefault(itemId) - reserved.GetValueOrDefault(b.Id);
-        var cand = bins.Where(b => PickZone(b.ZoneKind) && (exclude is null || !exclude.Contains(b.Id)) && Avail(b) > 0)
+        var cand = bins.Where(b => (zone ?? PickZone)(b.ZoneKind) && (exclude is null || !exclude.Contains(b.Id)) && Avail(b) > 0)
             .OrderBy(b => b.ZoneKind == "picking" ? 0 : 1).ThenBy(b => Avail(b) >= qty ? 0 : 1).ThenBy(b => b.WalkSeq ?? int.MaxValue)
             .ThenBy(b => b.Code, StringComparer.Ordinal).ToList();
         var result = new List<(WmsBin, decimal)>();
@@ -161,6 +162,31 @@ public static class WmsPicking
     /// <summary>Thứ tự đi khi soạn một lượt: theo thứ tự đi của vị trí lấy, rồi mã vị trí; cùng vị trí thì theo phiếu soạn.</summary>
     public static IEnumerable<T> Route<T>(IEnumerable<T> tasks, Func<T, int?> walkSeq, Func<T, string?> binCode, Func<T, int> pickId)
         => tasks.OrderBy(t => walkSeq(t) ?? int.MaxValue).ThenBy(t => binCode(t) ?? "", StringComparer.Ordinal).ThenBy(pickId);
+}
+
+/// <summary>Bổ sung ô cố định (đợt 3): khi nào bổ sung, bổ sung bao nhiêu, lấy ở đâu.</summary>
+public static class WmsReplenish
+{
+    /// <summary>Khu lấy hàng để bổ sung: cất trữ hoặc vị trí chưa gắn khu (không lấy ở ô soạn lẻ khác, nhận hàng, chờ kiểm, giao hàng, hàng hỏng).</summary>
+    public static bool SourceZone(string? kind) => kind is null or "storage";
+
+    /// <summary>
+    /// Số cần bổ sung cho ô cố định: tồn dự kiến = tồn ô − phần đang chờ soạn ở ô − số vừa báo thiếu ở ô + việc bổ sung đang mở tới ô.
+    /// Dưới mức tối thiểu (hoặc <paramref name="force"/> — vừa báo thiếu ở ô) thì bổ sung tới mức tối đa; không thì 0.
+    /// </summary>
+    public static decimal Need(decimal min, decimal max, decimal binQty, decimal pickReserved, decimal openRepl, decimal shorted, bool force)
+    {
+        var projected = binQty - pickReserved - shorted + openRepl;
+        if (projected >= max || (projected >= min && !force)) return 0;
+        return max - projected;
+    }
+
+    /// <summary>Chọn ô lấy hàng bổ sung: khu cất trữ, trừ ô cố định đích và ô loại trừ, còn hàng sau phần đã giữ; ô một mình đủ số trước, rồi thứ tự đi.</summary>
+    public static List<(WmsBin Bin, decimal Qty)> Sources(int itemId, decimal qty, IReadOnlyList<WmsBin> bins, IReadOnlyDictionary<int, decimal> reserved, int toBinId, ISet<int>? exclude)
+    {
+        var ex = new HashSet<int>(exclude ?? new HashSet<int>()) { toBinId };
+        return WmsPicking.Bins(itemId, qty, bins, reserved, ex, SourceZone);
+    }
 }
 
 /// <summary>Kết quả đọc chuỗi GS1 (mã GS1-128, GS1 DataMatrix / QR): mã sản phẩm GTIN-14, số lô, hạn dùng, serial, số lượng, mã thùng SSCC.</summary>

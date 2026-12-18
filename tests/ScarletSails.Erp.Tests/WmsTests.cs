@@ -178,4 +178,33 @@ public class WmsTests
         Assert.Equal([("L1", 5m), ("L2", 10m), ("L3", 5m)], WmsPicking.Lots(lots, 20, asOf, true).Select(x => (x.Lot.LotNo, x.Qty)));
         Assert.Equal("L0", WmsPicking.Lots(lots, 20, asOf, false)[0].Lot.LotNo);
     }
+
+    [Fact]
+    public void Replenish_need_below_min_or_on_short_up_to_max()
+    {
+        Assert.Equal(0m, WmsReplenish.Need(10, 50, 12, 0, 0, 0, false));               // trên tối thiểu
+        Assert.Equal(42m, WmsReplenish.Need(10, 50, 12, 4, 0, 0, false));              // 12 − 4 chờ soạn = 8 < 10 → tới 50
+        Assert.Equal(0m, WmsReplenish.Need(10, 50, 8, 0, 40, 0, false));               // đã có việc bổ sung 40 đang mở
+        Assert.Equal(38m, WmsReplenish.Need(10, 50, 20, 0, 0, 8, true));               // báo thiếu 8 ở ô: bổ sung ngay dù 12 ≥ tối thiểu
+        Assert.Equal(0m, WmsReplenish.Need(10, 50, 60, 0, 0, 5, true));                // vẫn đủ tối đa
+        Assert.Equal(55m, WmsReplenish.Need(10, 50, 0, 5, 0, 0, false));               // chờ soạn vượt tồn: bù cả phần chờ
+    }
+
+    [Fact]
+    public void Replenish_sources_only_storage_and_not_target()
+    {
+        var bins = new List<WmsBin>
+        {
+            Bin(1, "S-01", "picking", 1, null, (7, 5)),       // ô cố định đích
+            Bin(2, "S-02", "picking", 2, null, (7, 80)),      // ô soạn lẻ khác: không lấy để bổ sung
+            Bin(3, "A-01", "storage", 3, null, (7, 30)),
+            Bin(4, "A-02", "storage", 4, null, (7, 100)),
+            Bin(5, "Q-01", "qc", 5, null, (7, 100)),          // chờ kiểm: không lấy
+            Bin(6, "X-01", null, 6, null, (7, 10)),           // chưa gắn khu: lấy được
+        };
+        var none = new Dictionary<int, decimal>();
+        Assert.Equal([(4, 45m)], WmsReplenish.Sources(7, 45, bins, none, 1, null).Select(x => (x.Bin.Id, x.Qty)));
+        Assert.Equal([(3, 30m), (6, 10m)], WmsReplenish.Sources(7, 45, bins, new Dictionary<int, decimal> { [4] = 100 }, 1, null).Select(x => (x.Bin.Id, x.Qty)));
+        Assert.Equal(40m, WmsReplenish.Sources(7, 500, bins, none, 1, new HashSet<int> { 4 }).Sum(x => x.Qty));
+    }
 }

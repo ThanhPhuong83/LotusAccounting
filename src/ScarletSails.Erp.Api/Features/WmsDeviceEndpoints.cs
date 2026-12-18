@@ -19,6 +19,11 @@ public sealed record WmsScanInput(string? Code);
 public sealed record WmsPickConfirmInput(Guid ClientId, string? Bin, string? Code, string? LotNo, decimal? Quantity, List<string>? Serials);
 public sealed record WmsPickShortInput(Guid ClientId, string? Note);
 public sealed record WmsPackInput(Guid ClientId, string? Code, string? LotNo, decimal? Quantity);
+/// <param name="FromBin">Ô lấy hàng (khu cất trữ); <paramref name="ToBin"/>: ô cố định được bổ sung (quét để xác nhận).</param>
+public sealed record WmsReplConfirmInput(Guid ClientId, string? FromBin, string? Code, string? LotNo, decimal? Quantity, string? ToBin);
+/// <param name="Quantity">Số đếm theo đơn vị của mã quét (thùng nếu quét mã vạch thùng); trống = số trong mã GS1 hoặc 1.</param>
+public sealed record WmsCountScanInput(Guid ClientId, string? Bin, string? Code, string? LotNo, string? Serial, decimal? Quantity);
+public sealed record WmsCountBinInput(string? Bin);
 
 /// <summary>
 /// Máy cầm tay của kho (307): xác thực bằng mã máy (header X-Wms-Token), nhân viên kho đăng nhập bằng mã nhân viên + PIN (hoặc thẻ) — danh mục công nhân dùng chung
@@ -107,6 +112,8 @@ public static class WmsDeviceEndpoints
                 open_receipts = await conn.ExecuteScalarAsync<int>("select count(*) from wms_receipts where warehouse_id = @WarehouseId and status = 'open'", new { d.WarehouseId }),
                 open_tasks = await conn.ExecuteScalarAsync<int>("select count(*) from wms_tasks where warehouse_id = @WarehouseId and status = 'open'", new { d.WarehouseId }),
                 open_picks = await conn.ExecuteScalarAsync<int>("select count(*) from wms_picks where warehouse_id = @WarehouseId and status in ('open', 'picked')", new { d.WarehouseId }),
+                open_repl = await conn.ExecuteScalarAsync<int>("select count(*) from wms_replenishments where warehouse_id = @WarehouseId and status = 'open'", new { d.WarehouseId }),
+                open_counts = await conn.ExecuteScalarAsync<int>("select count(*) from stocktakes where warehouse_id = @WarehouseId and by_bin and status = 'draft'", new { d.WarehouseId }),
             });
         });
 
@@ -448,6 +455,111 @@ public static class WmsDeviceEndpoints
             if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from wms_picks where id = @id and warehouse_id = @WarehouseId)", new { id, d.WarehouseId }, tx))
                 throw new ErpException("Không tìm thấy phiếu soạn.", 404);
             var r = await WmsPickStore.ShipAsync(conn, tx, trades, d.CompanyId, d.CreatedBy, id, true, i.ClientId);
+            await tx.CommitAsync();
+            return Results.Ok(r);
+        });
+
+        // ---------------- bổ sung ô cố định (309)
+        // Việc bổ sung đang mở (kiểm tra ô dưới mức trước), chưa giao ai hoặc giao người đang đăng nhập, theo thứ tự đi của ô lấy.
+        g.MapGet("/replenishments", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var d = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            await WmsReplStore.CheckAsync(conn, tx, d.CompanyId, d.WarehouseId);
+            var w = (await WorkerAsync(conn, tx, d.Id))?.Id ?? -1;
+            var rows = await WmsReplStore.ListAsync(conn, tx, d.CompanyId, d.WarehouseId, "open", w);
+            await tx.CommitAsync();
+            return Results.Ok(rows);
+        });
+
+        g.MapPost("/repl-tasks/{id:int}/confirm", async (HttpContext ctx, Db db, int id, WmsReplConfirmInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var d = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            var workerId = await RequireWorkerAsync(conn, tx, d);
+            var it = await ResolveItemAsync(conn, tx, d.CompanyId, i.Code);
+            var uomQty = i.Quantity ?? it.Count ?? 1;
+            if (uomQty <= 0 || decimal.Round(uomQty, 3) != uomQty) throw new ErpException("Số lượng lớn hơn 0, tối đa 3 số lẻ.");
+            var r = await WmsReplStore.ConfirmAsync(conn, tx, d.CompanyId, d.CreatedBy, d.WarehouseId, id, i.FromBin, it.ItemId, string.IsNullOrWhiteSpace(i.LotNo) ? it.Lot : i.LotNo,
+                decimal.Round(uomQty * it.Factor, 3), i.ToBin, workerId, i.ClientId);
+            await tx.CommitAsync();
+            return Results.Ok(r);
+        });
+
+        g.MapPost("/repl-tasks/{id:int}/short", async (HttpContext ctx, Db db, int id, WmsPickShortInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var d = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            var workerId = await RequireWorkerAsync(conn, tx, d);
+            var r = await WmsReplStore.ShortAsync(conn, tx, d.CompanyId, d.WarehouseId, id, i.Note, workerId, i.ClientId);
+            await tx.CommitAsync();
+            return Results.Ok(r);
+        });
+
+        // ---------------- đếm trên máy (309): biên bản kiểm kê / đếm luân phiên theo vị trí đang kiểm của kho; không trả số sổ sách.
+        g.MapGet("/counts", async (HttpContext ctx, Db db) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var d = await AuthAsync(ctx, conn);
+            return Results.Ok(await WmsCountStore.ListAsync(conn, d.CompanyId, d.WarehouseId, false));
+        });
+
+        g.MapGet("/counts/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var d = await AuthAsync(ctx, conn);
+            var h = await conn.QuerySingleOrDefaultAsync("""
+                select id, stocktake_no, stocktake_date, description, cycle, status from stocktakes where id = @id and warehouse_id = @WarehouseId and by_bin
+                """, new { id, d.WarehouseId }) ?? throw new ErpException("Không tìm thấy biên bản kiểm kê.", 404);
+            return Results.Ok(new { header = h, bins = await WmsCountStore.BinsAsync(conn, id) });
+        });
+
+        g.MapGet("/counts/{id:int}/bins/{binId:int}", async (HttpContext ctx, Db db, int id, int binId) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var d = await AuthAsync(ctx, conn);
+            if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from stocktakes where id = @id and warehouse_id = @WarehouseId and by_bin)", new { id, d.WarehouseId }))
+                throw new ErpException("Không tìm thấy biên bản kiểm kê.", 404);
+            var done = await conn.ExecuteScalarAsync<DateTime?>("select done_at from wms_count_bins where stocktake_id = @id and bin_id = @binId", new { id, binId });
+            return Results.Ok(new { done_at = done, scans = await WmsCountStore.ScansAsync(conn, id, binId) });
+        });
+
+        g.MapPost("/counts/{id:int}/scan", async (HttpContext ctx, Db db, int id, WmsCountScanInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var d = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            var workerId = await RequireWorkerAsync(conn, tx, d);
+            var it = await ResolveItemAsync(conn, tx, d.CompanyId, i.Code);
+            var uomQty = i.Quantity ?? it.Count ?? 1;
+            if (uomQty <= 0 || decimal.Round(uomQty, 3) != uomQty) throw new ErpException("Số lượng lớn hơn 0, tối đa 3 số lẻ.");
+            var r = await WmsCountStore.ScanAsync(conn, tx, d.CompanyId, d.WarehouseId, d.Id, workerId, id, i.Bin, it.ItemId, string.IsNullOrWhiteSpace(i.LotNo) ? it.Lot : i.LotNo,
+                string.IsNullOrWhiteSpace(i.Serial) ? it.Serial : i.Serial, decimal.Round(uomQty * it.Factor, 3), i.ClientId);
+            await tx.CommitAsync();
+            return Results.Ok(r);
+        });
+
+        g.MapPost("/counts/{id:int}/scans/{scanId:long}/remove", async (HttpContext ctx, Db db, int id, long scanId) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var d = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            await RequireWorkerAsync(conn, tx, d);
+            await WmsCountStore.RemoveScanAsync(conn, tx, d.CompanyId, d.WarehouseId, id, scanId);
+            await tx.CommitAsync();
+            return Results.Ok();
+        });
+
+        g.MapPost("/counts/{id:int}/bin-done", async (HttpContext ctx, Db db, int id, WmsCountBinInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var d = await AuthAsync(ctx, conn);
+            await using var tx = await conn.BeginTransactionAsync();
+            var workerId = await RequireWorkerAsync(conn, tx, d);
+            var r = await WmsCountStore.BinDoneAsync(conn, tx, d.CompanyId, d.WarehouseId, id, i.Bin, workerId);
             await tx.CommitAsync();
             return Results.Ok(r);
         });
