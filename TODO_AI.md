@@ -18,7 +18,8 @@
 - [x] Đợt 2: giữ ổn định kế hoạch, nhắc điều chỉnh đơn mua, lệnh, truy nhu cầu (268).
 - [x] Đợt 3: xếp lịch theo giờ máy còn trống, bảng lịch kéo thả (269).
 - [x] Xếp theo giờ, ca: chia lịch ngày vào ca của trung tâm, bảng giờ, ca, trạm theo giờ dự kiến (289).
-- [ ] Giờ, ca còn: thời gian chuẩn bị phụ thuộc thứ tự (ma trận đổi khuôn / đổi màu), kéo thả trên bảng giờ, ca, xếp lại tự động khi trạm báo xong sớm / trễ, làm thêm giờ ngoài ca.
+- [x] Giờ, ca tự xếp lại khi trạm báo xong sớm / trễ, việc đang chạy giữ máy, chạy quá giờ (291).
+- [ ] Giờ, ca còn: thời gian chuẩn bị phụ thuộc thứ tự (ma trận đổi khuôn / đổi màu), kéo thả trên bảng giờ, ca, làm thêm giờ ngoài ca.
 - [x] Nhiều nhà máy (270), theo [đề xuất](docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md) đợt 1, duyệt 17/12.
 - [x] Đợt 2: nhận gia công cho khách (271, tuỳ chọn).
 - [x] Vật tư khách giao (đơn có mã loại hình E21 / E23) vào bảng định mức nộp hải quan (18/12, không đổi CSDL).

@@ -114,4 +114,6 @@
 .shb-bar { position: absolute; border-radius: 4px; background: var(--series-1); color: #fff; font-size: 11px; padding: 2px 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; box-shadow: 0 0 0 1px var(--panel); cursor: default; }
 .shb-bar.shb-hot { background: var(--series-2); }
 .shb-bar.shb-spill { background: var(--warn); }
+.shb-bar.shb-run { outline: 2px solid var(--ok); outline-offset: -2px; }
+.shb-run-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 4px; box-shadow: 0 0 0 1.5px #fff; }
 .shb-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--err); }

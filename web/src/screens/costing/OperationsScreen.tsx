@@ -72,13 +72,19 @@ export function OperationsScreen() {
   );
 }
 
+const REPLAN_MODES: ComboOption[] = [
+  { value: 'auto', code: 'Tự động', label: 'Tự xếp lại giờ, ca trong khoảng 1 phút' },
+  { value: 'manual', code: 'Chỉ nhắc', label: 'Bảng giờ, ca nhắc, người lập lịch bấm Xếp giờ, ca' },
+];
+
 function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [days, setDays] = useState<number | null>(null);
   const [order, setOrder] = useState<string | null>(null);
+  const [replan, setReplan] = useState<'auto' | 'manual'>('auto');
   const [err, setErr] = useState('');
-  useEffect(() => { get<{ horizon_days: number; schedule_order: string }>('/production-ops/settings').then((r) => { setDays(r.horizon_days); setOrder(r.schedule_order); }, (e) => setErr(errorText(e))); }, []);
+  useEffect(() => { get<{ horizon_days: number; schedule_order: string; shift_replan: 'auto' | 'manual' }>('/production-ops/settings').then((r) => { setDays(r.horizon_days); setOrder(r.schedule_order); setReplan(r.shift_replan); }, (e) => setErr(errorText(e))); }, []);
   async function save() {
-    try { await put('/production-ops/settings', { horizon_days: days, schedule_order: order }); toast('Đã lưu tuỳ chọn.'); onClose(); } catch (e) { setErr(errorText(e)); }
+    try { await put('/production-ops/settings', { horizon_days: days, schedule_order: order, shift_replan: replan }); toast('Đã lưu tuỳ chọn.'); onClose(); } catch (e) { setErr(errorText(e)); }
   }
   return (
     <Dialog title="Tuỳ chọn năng lực sản xuất" onClose={onClose} width={520}
@@ -88,6 +94,8 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         <MoneyInput value={days} decimals={0} onChange={setDays} /></label>
       <label className="fld" style={{ marginTop: 10 }}><span>Thứ tự xếp lệnh khi bấm Xếp lịch (lệnh đứng trước giữ giờ máy trước)</span>
         <Combo value={order} options={SCHEDULE_ORDERS} onChange={(v) => v && setOrder(v)} /></label>
+      <label className="fld" style={{ marginTop: 10 }}><span>Khi trạm bắt đầu / kết thúc việc, báo cáo công đoạn, công đoạn hoặc lệnh đổi tình trạng</span>
+        <div data-testid="ops-replan"><Combo value={replan} options={REPLAN_MODES} onChange={(v) => v && setReplan(v as 'auto' | 'manual')} /></div></label>
     </Dialog>
   );
 }

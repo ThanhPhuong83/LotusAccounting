@@ -52,6 +52,31 @@ public class ShiftPlanTests
     }
 
     [Fact]
+    public void Running_job_keeps_the_machine_and_counts_elapsed_time()
+    {
+        // Lệnh 2 (ưu tiên sau) đang chạy ở trạm từ 8:00, đã chạy 90 phút; bây giờ 9:30. Lệnh 1 ưu tiên hơn vẫn phải chờ máy.
+        var now = H(9.5);
+        var r = Run([new(1, 0, 10, null, 7, 1, On(2)), new(2, 1, 10, null, 7, 1, On(4), RunStart: H(8), ElapsedMinutes: 90)], now: now);
+        Assert.Equal((H(8), H(12)), (r[1].Start, r[1].End));                      // bắt đầu thực tế 8:00; còn 2,5 giờ: 9:30–12:00
+        Assert.Equal((H(13), H(15)), (r[0].Start, r[0].End));                     // sau nghỉ trưa
+        Assert.False(r[1].Overrun);
+        // Công đoạn sau của chuỗi đang chạy dù công đoạn trước chưa xong: theo thực tế, không chờ.
+        var chain = Run([new(1, 0, 10, null, 7, 1, On(3)), new(2, 0, 20, 1, 8, 1, On(1), RunStart: H(9), ElapsedMinutes: 30)], now: now);
+        Assert.Equal(H(10), chain[1].End);
+    }
+
+    [Fact]
+    public void Running_past_the_planned_hours_is_flagged()
+    {
+        var r = Run([new(1, 0, 10, null, 7, 1, On(1), RunStart: H(8), ElapsedMinutes: 120), new(2, 0, 20, 1, 8, 1, On(1))], now: H(10));
+        Assert.True(r[0].Overrun);
+        Assert.Empty(r[0].Slots);
+        Assert.Equal((H(8), H(10)), (r[0].Start, r[0].End));
+        Assert.Equal(H(10), r[1].Start);                                           // công đoạn sau không bị treo
+        Assert.Equal(new Dictionary<DateTime, decimal> { [D.AddDays(1)] = 1.5m }, ShiftPlan.Consume(new Dictionary<DateTime, decimal> { [D.AddDays(1)] = 2, [D] = 1 }, 1.5m));
+    }
+
+    [Fact]
     public void Break_minutes_only_are_spread()
     {
         var r = Run([new(1, 0, 10, null, 7, 1, On(7))], w: (_, d) => [new ShiftWindow("C1", new Span(d.AddHours(8), d.AddHours(16)), 60)]);

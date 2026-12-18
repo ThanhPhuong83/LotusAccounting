@@ -25,18 +25,25 @@ public sealed record ShiftWindow(string Code, Span Window, int BreakMinutes, IRe
 /// <summary>
 /// Công đoạn đưa vào xếp giờ, ca: thứ tự xếp của chuỗi (nhỏ trước), công đoạn liền trước trong chuỗi, số làn (máy) dùng, giờ máy từng ngày theo lịch ngày (269).
 /// </summary>
-public sealed record ShiftOp(int Id, int Order, int Seq, int? Prev, int Center, int Lanes, IReadOnlyDictionary<DateTime, decimal> Days);
+/// <param name="RunStart">Đang chạy ở trạm (291): giờ bắt đầu lượt sớm nhất còn mở; null = chưa chạy.</param>
+/// <param name="ElapsedMinutes">Phút máy đã chạy của các lượt còn mở (cộng các trạm, bỏ lúc tạm dừng) — chưa báo số nên chưa trừ vào giờ còn lại của lịch ngày.</param>
+public sealed record ShiftOp(int Id, int Order, int Seq, int? Prev, int Center, int Lanes, IReadOnlyDictionary<DateTime, decimal> Days, DateTime? RunStart = null, double ElapsedMinutes = 0)
+{
+    public bool Running => RunStart is not null;
+}
 
 public sealed record ShiftSlot(int OpId, DateTime Start, DateTime End, string Shift, int Lanes);
 
 /// <param name="Spill">Không xếp hết giờ trong các ngày lịch ngày đã định (thiếu ca, chờ công đoạn trước) — phần dư đã dồn sang ngày sau.</param>
 /// <param name="Left">Giờ máy còn lại chưa xếp được trong khoảng xét.</param>
-public sealed record ShiftPlanned(int OpId, DateTime? Start, DateTime? End, List<ShiftSlot> Slots, bool Spill, decimal Left);
+/// <param name="Overrun">Đang chạy ở trạm và đã chạy hết số giờ còn lại dự kiến mà chưa báo xong.</param>
+public sealed record ShiftPlanned(int OpId, DateTime? Start, DateTime? End, List<ShiftSlot> Slots, bool Spill, decimal Left, bool Overrun = false);
 
 /// <summary>
 /// Xếp giờ, ca (289): lấy giờ máy từng ngày của lịch ngày, đặt vào các ca của trung tâm theo thứ tự xếp lệnh; mỗi trung tâm có số làn bằng số máy, công đoạn dùng
 /// m máy chiếm m làn cùng lúc, thời gian chạy = giờ máy / (m × hiệu suất). Công đoạn sau của chuỗi không bắt đầu trước khi công đoạn trước xong. Hết ca của ngày thì
 /// phần còn lại dồn sang ngày làm việc sau (đánh dấu). Trung tâm không khai ca không xếp giờ.
+/// Việc đang chạy ở trạm (291) giữ máy trước các việc khác của trung tâm, không chờ công đoạn trước, giờ còn lại trừ phần đã chạy; giờ bắt đầu là giờ bắt đầu thực tế.
 /// </summary>
 public static class ShiftPlan
 {
@@ -47,6 +54,8 @@ public static class ShiftPlan
     /// <param name="now">Giờ hiện tại (giờ Việt Nam): không xếp trước lúc này.</param>
     public static List<ShiftPlanned> Run(IReadOnlyList<ShiftOp> ops, Func<int, DateTime, IReadOnlyList<ShiftWindow>> windows, Func<int, int> units, Func<int, decimal> efficiency, DateTime now)
     {
+        // Việc đang chạy: trừ giờ máy đã chạy (phút máy × hiệu suất) vào các ngày sớm nhất của lịch ngày.
+        ops = [.. ops.Select(o => o.Running && o.ElapsedMinutes > 0 ? o with { Days = Consume(o.Days, (decimal)(o.ElapsedMinutes / 60 * (double)efficiency(o.Center) / 100)) } : o)];
         var slots = ops.ToDictionary(o => o.Id, _ => new List<ShiftSlot>());
         var end = new Dictionary<int, DateTime>();
         var carry = new Dictionary<int, double>();                                   // phút làm còn lại (theo một làn) dồn sang ngày sau
@@ -71,12 +80,12 @@ public static class ShiftPlan
             }
             carry.Clear();
             var free = new Dictionary<int, DateTime[]>();
-            foreach (var id in want.Keys.OrderBy(k => byId[k].Order).ThenBy(k => byId[k].Seq).ThenBy(k => k))
+            foreach (var id in want.Keys.OrderBy(k => byId[k].Running ? 0 : 1).ThenBy(k => byId[k].Order).ThenBy(k => byId[k].Seq).ThenBy(k => k))
             {
                 var o = byId[id];
                 var ws = windows(o.Center, day);
-                // Công đoạn trước chưa xong hết (còn giờ ở ngày sau, ví dụ dời tay): chờ, không chạy trước.
-                if (ws.Count == 0 || o.Prev is int pw && done.TryGetValue(pw, out var pd) && !pd)
+                // Công đoạn trước chưa xong hết (còn giờ ở ngày sau, ví dụ dời tay): chờ, không chạy trước. Việc đã chạy ở trạm thì theo thực tế, không chờ.
+                if (ws.Count == 0 || !o.Running && o.Prev is int pw && done.TryGetValue(pw, out var pd) && !pd)
                 {
                     carry[id] = want[id];
                     if (day >= lastPlanned[id]) spill.Add(id);
@@ -88,7 +97,7 @@ public static class ShiftPlan
                 var order = Enumerable.Range(0, lanesTotal).OrderBy(k => fr[k]).Take(lanes).ToArray();
                 var start = fr[order[^1]];
                 if (start < now) start = now;
-                if (o.Prev is int p && end.TryGetValue(p, out var pe) && pe > start) start = pe;
+                if (!o.Running && o.Prev is int p && end.TryGetValue(p, out var pe) && pe > start) start = pe;
                 var left = want[id];
                 var t = start;
                 var before = slots[id].Count;
@@ -117,8 +126,24 @@ public static class ShiftPlan
             var s = Merge(slots[o.Id]);
             var leftMin = carry.GetValueOrDefault(o.Id);
             var leftHours = decimal.Round((decimal)(leftMin / 60 * Math.Max(1, Math.Min(o.Lanes, units(o.Center))) * (double)efficiency(o.Center) / 100), 3);
-            return new ShiftPlanned(o.Id, s.FirstOrDefault()?.Start, s.LastOrDefault()?.End, s, spill.Contains(o.Id) || leftHours > 0, leftHours);
+            var overrun = o.Running && !o.Days.Any(d => d.Value > 0);
+            var startAt = o.RunStart is DateTime rs && (s.Count == 0 || rs < s[0].Start) ? rs : s.FirstOrDefault()?.Start;
+            var endAt = s.LastOrDefault()?.End ?? (overrun ? now : null);
+            return new ShiftPlanned(o.Id, startAt, endAt, s, spill.Contains(o.Id) || leftHours > 0, leftHours, overrun);
         })];
+    }
+
+    /// <summary>Trừ <paramref name="hours"/> vào các ngày theo thứ tự thời gian.</summary>
+    public static Dictionary<DateTime, decimal> Consume(IReadOnlyDictionary<DateTime, decimal> days, decimal hours)
+    {
+        var r = new Dictionary<DateTime, decimal>();
+        foreach (var (d, h) in days.OrderBy(x => x.Key))
+        {
+            var take = Math.Min(Math.Max(0, h), Math.Max(0, hours));
+            hours -= take;
+            if (h - take > 0) r[d] = h - take;
+        }
+        return r;
     }
 
     /// <summary>Gộp các đoạn liền nhau cùng ca.</summary>

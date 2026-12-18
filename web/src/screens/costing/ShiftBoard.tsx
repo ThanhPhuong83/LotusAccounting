@@ -10,8 +10,9 @@ import { can } from '../../lib/session';
 
 type Window = { code: string; start: string; end: string; breaks: { start: string; end: string }[] };
 type Slot = { operation_id: number; start: string; end: string; shift_code: string; lanes: number; work_center_id: number; seq: number; operation_name: string; order_id: number; order_code: string;
-  priority: number; item_code: string; spill: boolean; planned_start: string | null; planned_end: string | null };
-type Data = { from: string; to: string; now: string; plan_at: string | null; centers: { id: number; code: string; name: string; units: number; windows: Window[] }[]; slots: Slot[]; no_shift_centers: number };
+  priority: number; item_code: string; spill: boolean; running?: boolean; planned_start: string | null; planned_end: string | null };
+type Overrun = { order_code: string; seq: number; operation_name: string; center_code: string; started_at: string | null };
+type Data = { from: string; to: string; now: string; plan_at: string | null; replan?: 'auto' | 'manual'; pending?: { count: number; first: string | null }; overrun?: Overrun[]; centers: { id: number; code: string; name: string; units: number; windows: Window[] }[]; slots: Slot[]; no_shift_centers: number };
 
 const t = (s: string) => new Date(s).getTime();
 const hm = (s: string) => new Date(s).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -64,12 +65,14 @@ export function ShiftBoard({ plant }: { plant: number | null }) {
         <label className="tb-field">Ngày <DateInput value={from} onChange={(v) => v && setFrom(v)} /></label>
         <button className="icon-btn" title="Tới" aria-label="Tới" onClick={() => setFrom(addDays(from, days))}><ChevronRight size={16} /></button>
         <div className="seg">{[1, 3, 7].map((n) => <button key={n} className={days === n ? 'on' : ''} onClick={() => setDays(n)}>{n} ngày</button>)}</div>
-        <span className="muted small">{d?.plan_at ? `Xếp giờ, ca lúc ${fmtDateTime(d.plan_at)} (tự xếp lại khi lưu lịch, dời công đoạn).` : 'Chưa xếp giờ, ca.'}</span>
+        <span className="muted small" data-testid="sf-plan-at">{d?.plan_at ? `Xếp giờ, ca lúc ${fmtDateTime(d.plan_at)} (tự xếp lại khi lưu lịch, dời công đoạn${d.replan === 'manual' ? '' : ', khi xưởng báo tiến độ'}).` : 'Chưa xếp giờ, ca.'}</span>
         <span className="grow" />
         {canEdit && <button className="btn btn-primary" disabled={busy} onClick={() => void rebuild()} data-testid="sf-rebuild"><Clock size={14} /> Xếp giờ, ca</button>}
         <button className="icon-btn" onClick={() => void load()} title="Làm tươi"><RefreshCw size={16} /></button>
       </div>
       {d && d.no_shift_centers > 0 && <div className="sb-legend"><span className="text-warn"><AlertTriangle size={12} /> {d.no_shift_centers} trung tâm có lịch nhưng chưa gán ca (Điều hành xưởng, thẻ Ca làm việc) — công đoạn ở đó chỉ có lịch ngày.</span></div>}
+      {d?.pending && d.pending.count > 0 && <div className="sb-legend" data-testid="sf-pending"><span className="text-warn"><AlertTriangle size={12} /> {d.pending.count} thay đổi từ xưởng (trạm, báo cáo công đoạn) từ {d.pending.first ? fmtDateTime(d.pending.first) : ''} chưa xếp lại{d.replan === 'manual' ? ' — bấm Xếp giờ, ca.' : ' — phần mềm sẽ tự xếp lại trong ít phút.'}</span></div>}
+      {d?.overrun && d.overrun.length > 0 && <div className="sb-legend" data-testid="sf-overrun"><span className="text-warn"><AlertTriangle size={12} /> Đang chạy quá giờ dự kiến (trạm chưa báo xong): {d.overrun.map((o) => `${o.order_code} CĐ ${o.seq} ${o.operation_name} (${o.center_code})`).join(', ')}</span></div>}
       {spilled.length > 0 && <div className="sb-legend" data-testid="sf-spill"><span className="text-warn"><AlertTriangle size={12} /> Không vừa ca của ngày đã định (dồn sang ngày sau): {[...new Set(spilled.map((s) => `${s.order_code} CĐ ${s.seq}`))].join(', ')}</span></div>}
       {!d ? null : d.centers.length === 0 ? <div className="chart-empty">Chưa trung tâm nào được gán ca. Khai ca ở Điều hành xưởng, thẻ Ca làm việc, chọn trung tâm áp dụng.</div> : !range ? <div className="chart-empty">Các trung tâm không làm việc trong {days === 1 ? 'ngày này' : 'những ngày này'}.</div> : (
         <div className="shb">
@@ -86,10 +89,10 @@ export function ShiftBoard({ plant }: { plant: number | null }) {
                   {c.windows.map((w, i) => <div key={i} className="shb-win" style={{ left: `${pct(t(w.start))}%`, width: `${pct(t(w.end)) - pct(t(w.start))}%` }} title={`Ca ${w.code}: ${hm(w.start)}–${hm(w.end)}`}><span>{w.code}</span>
                     {w.breaks.map((b, j) => <div key={j} className="shb-break" style={{ left: `${((t(b.start) - t(w.start)) / (t(w.end) - t(w.start))) * 100}%`, width: `${((t(b.end) - t(b.start)) / (t(w.end) - t(w.start))) * 100}%` }} title={`Nghỉ ${hm(b.start)}–${hm(b.end)}`} />)}</div>)}
                   {placed.map(({ s, lane, span }) => (
-                    <div key={`${s.operation_id}-${s.start}`} className={'shb-bar' + (s.spill ? ' shb-spill' : '') + (s.priority <= 2 ? ' shb-hot' : '')} data-testid={`shb-bar-${s.order_code}-${s.seq}`}
+                    <div key={`${s.operation_id}-${s.start}`} className={'shb-bar' + (s.spill ? ' shb-spill' : '') + (s.priority <= 2 ? ' shb-hot' : '') + (s.running ? ' shb-run' : '')} data-testid={`shb-bar-${s.order_code}-${s.seq}`}
                       style={{ left: `${pct(t(s.start))}%`, width: `${Math.max(0.3, pct(t(s.end)) - pct(t(s.start)))}%`, top: lane * 30 + 3, height: span * 30 - 4 }}
-                      title={`${s.order_code} · ${s.item_code} · CĐ ${s.seq} ${s.operation_name}\nCa ${s.shift_code}: ${hm(s.start)}–${hm(s.end)}${s.lanes > 1 ? ` · ${s.lanes} máy` : ''}\nCả công đoạn: ${s.planned_start ? fmtDateTime(s.planned_start) : ''} – ${s.planned_end ? fmtDateTime(s.planned_end) : ''}${s.spill ? '\nKhông vừa ca của ngày đã định' : ''}`}>
-                      <b>{s.item_code}</b> {s.order_code} · {s.seq}
+                      title={`${s.order_code} · ${s.item_code} · CĐ ${s.seq} ${s.operation_name}\nCa ${s.shift_code}: ${hm(s.start)}–${hm(s.end)}${s.lanes > 1 ? ` · ${s.lanes} máy` : ''}\nCả công đoạn: ${s.planned_start ? fmtDateTime(s.planned_start) : ''} – ${s.planned_end ? fmtDateTime(s.planned_end) : ''}${s.spill ? '\nKhông vừa ca của ngày đã định' : ''}${s.running ? '\nĐang chạy ở trạm' : ''}`}>
+                      {s.running && <span className="shb-run-dot" aria-label="Đang chạy" />}<b>{s.item_code}</b> {s.order_code} · {s.seq}
                     </div>))}
                   {t(d.now) >= range.a && t(d.now) <= range.b && <div className="shb-now" style={{ left: `${pct(t(d.now))}%` }} />}
                 </div>

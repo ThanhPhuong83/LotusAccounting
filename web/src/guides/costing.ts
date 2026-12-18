@@ -252,7 +252,9 @@ Biểu tượng hộp hàng có dấu x trên công đoạn đầu của lệnh:
 Khi đơn vị dùng [[costing/shopfloor|điều hành xưởng]] và đã gán ca cho trung tâm (thẻ Ca làm việc: giờ bắt đầu, kết thúc, giờ nghỉ), lịch theo ngày được chia tiếp thành giờ trong ca.
 1. Bảng lịch, bấm Theo giờ, ca. Mỗi hàng là một trung tâm, nền xám là ca, gạch chéo là giờ nghỉ; mỗi thanh là một đoạn giờ của công đoạn (rê chuột xem lệnh, ca, giờ cả công đoạn). Vạch đỏ là bây giờ.
 2. Phần mềm tự xếp lại giờ, ca mỗi khi lưu Xếp lịch hoặc dời công đoạn; bấm Xếp giờ, ca để xếp lại theo giờ hiện tại (ví dụ đầu ca).
+   Khi xưởng báo tiến độ (trạm bắt đầu, tạm dừng, kết thúc việc; báo cáo công đoạn; kết thúc công đoạn; lệnh đổi tình trạng), phần mềm tự xếp lại trong khoảng 1 phút: việc xong sớm thì việc sau lên sớm, việc trễ thì việc sau lùi. Muốn tự quyết thì ở Tuỳ chọn chọn Chỉ nhắc: bảng giờ, ca ghi số thay đổi chưa xếp, bấm Xếp giờ, ca khi muốn.
 3. Cách xếp: giờ máy từng ngày của lịch ngày được đặt vào ca của ngày đó; lệnh đứng trước (theo Thứ tự xếp lịch) lấy máy trước; trung tâm có mấy máy thì chạy song song mấy công đoạn, công đoạn dùng 2 máy chạy nhanh gấp đôi; thời gian chạy tính theo hiệu suất của trung tâm; công đoạn sau không bắt đầu trước khi công đoạn trước xong; không xếp trước giờ hiện tại. Ca chỉ khai số phút nghỉ thì số phút đó chia đều cả ca.
+   Việc đang chạy ở trạm (thanh có viền xanh, chấm xanh) giữ máy trước các việc khác, kể cả lệnh gấp hơn; giờ bắt đầu là giờ trạm bấm bắt đầu; phần đã chạy (không tính lúc tạm dừng) trừ vào giờ còn lại. Chạy hết giờ dự kiến mà trạm chưa báo xong thì dòng cảnh báo Đang chạy quá giờ dự kiến nêu tên; việc sau được xếp từ bây giờ, nên hỏi xưởng còn bao lâu.
 4. Công đoạn không vừa ca của ngày đã định (thiếu ca, chờ công đoạn trước) tô màu cam và được nêu ở dòng cảnh báo; phần dư dồn sang ngày làm việc sau. Nên xếp lịch lại hoặc thêm ca.
 5. Trạm ở xưởng xếp danh sách việc theo giờ dự kiến và ghi Dự kiến ngày giờ trên từng việc.
 - Trung tâm chưa gán ca thì công đoạn ở đó chỉ có lịch ngày (dòng nhắc trên bảng).
@@ -269,7 +271,7 @@ Khi đơn vị dùng [[costing/shopfloor|điều hành xưởng]] và đã gán 
 
 # Lưu ý
 ! Sửa quy trình chỉ áp dụng cho lệnh lập sau đó. Lệnh đã lập sửa ở [[costing/production-orders]], thẻ Công đoạn, nút Sửa công đoạn.
-- Quyền: lập / sửa chứng từ để báo cáo; sửa danh mục để khai trung tâm, quy trình; quản trị hệ thống để đặt số ngày xét quá tải, thứ tự xếp lệnh ở nút Tuỳ chọn.
+- Quyền: lập / sửa chứng từ để báo cáo; sửa danh mục để khai trung tâm, quy trình; quản trị hệ thống để đặt số ngày xét quá tải, thứ tự xếp lệnh, cách xếp lại giờ, ca (tự động / chỉ nhắc) ở nút Tuỳ chọn.
 - Xếp lịch không sửa ngày Hoàn thành dự kiến trên lệnh. [[costing/mrp]] và khả năng đáp ứng đơn bán lấy ngày theo lịch đã xếp.
 
 # Liên quan
@@ -398,7 +400,7 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 
 # Ở xưởng
 1. Công nhân bấm Đăng nhập, nhập mã và PIN (hoặc quét thẻ nếu đơn vị chọn quét thẻ). Nhiều người cùng làm một máy thì cùng đăng nhập.
-2. Danh sách việc xếp theo giờ dự kiến của Xếp giờ, ca ([[costing/operations]], Bảng lịch); mỗi việc ghi Dự kiến ngày giờ (màu cam nếu không vừa ca). Chọn việc trong danh sách hoặc bấm Quét phiếu (phiếu in ở [[costing/production-orders]], nút In phiếu công đoạn), máy bắt đầu tính giờ.
+2. Danh sách việc xếp theo giờ dự kiến của Xếp giờ, ca ([[costing/operations]], Bảng lịch); mỗi việc ghi Dự kiến ngày giờ (màu cam nếu không vừa ca). Bấm bắt đầu, kết thúc ở trạm thì giờ dự kiến của các việc sau tự cập nhật sau ít phút (trừ khi đơn vị chọn chỉ nhắc). Chọn việc trong danh sách hoặc bấm Quét phiếu (phiếu in ở [[costing/production-orders]], nút In phiếu công đoạn), máy bắt đầu tính giờ.
 3. Công đoạn cần khuôn: bấm Lắp khuôn, quét mã khuôn. Đang làm thì bấm Nạp vật tư, quét số lô trên nhãn để biết lô nào vào máy nào.
 4. Bấm Tạm dừng, Tiếp tục khi cần. Xong bấm Kết thúc, báo số, nhập số Đạt, Hỏng, Cần làm lại và lý do hỏng.
 5. Máy dừng thì bấm Dừng máy, chọn lý do (chưa rõ thì chọn sau); chạy lại phải có lý do. Bấm Gọi hỗ trợ để gọi Vật tư, Chất lượng, Bảo trì hoặc Tổ trưởng.

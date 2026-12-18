@@ -29,7 +29,8 @@ public sealed record OpReportInput(DateTime Date, decimal Good, decimal Scrap, d
     decimal Rework = 0, List<QcCheckDefectInput>? Defects = null, int? AssetId = null, bool IsRework = false, List<ReworkHoursInput>? Hours = null, List<int>? ToolIds = null);
 public sealed record ReworkHoursInput(int OperationId, decimal MachineHours, decimal? LaborHours);
 /// <param name="ScheduleOrder">Thứ tự xếp lệnh (269); trống = giữ nguyên.</param>
-public sealed record CapacitySettingsInput(int HorizonDays, string? ScheduleOrder = null);
+/// <param name="ShiftReplan">auto: tự xếp lại giờ, ca khi xưởng báo tiến độ; manual: chỉ nhắc (291). null = giữ nguyên.</param>
+public sealed record CapacitySettingsInput(int HorizonDays, string? ScheduleOrder = null, string? ShiftReplan = null);
 
 /// <summary>
 /// Công đoạn sản xuất, trung tâm công việc, năng lực máy (162): danh mục trung tâm (năng lực, lịch, ngày ngoại lệ, máy gắn trung tâm, đơn giá giờ), quy
@@ -466,21 +467,24 @@ public static class RoutingEndpoints
         g.MapGet("/settings", async (HttpContext ctx, Db db) =>
         {
             await using var conn = await db.OpenAsync();
-            return Results.Ok(new { horizon_days = await HorizonAsync(conn, null, ctx.CompanyId()),
-                schedule_order = await conn.ExecuteScalarAsync<string?>("select schedule_order from company_settings where company_id = @c", new { c = ctx.CompanyId() }) ?? FiniteSchedule.Orders[0] });
+            var st = await conn.QuerySingleOrDefaultAsync<(string? Order, string? Replan)>("select schedule_order, shift_replan from company_settings where company_id = @c", new { c = ctx.CompanyId() });
+            return Results.Ok(new { horizon_days = await HorizonAsync(conn, null, ctx.CompanyId()), schedule_order = st.Order ?? FiniteSchedule.Orders[0], shift_replan = st.Replan ?? "auto" });
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPut("/settings", async (HttpContext ctx, Db db, CapacitySettingsInput i) =>
         {
             if (i.HorizonDays is < 1 or > 366) throw new ErpException("Số ngày xét quá tải từ 1 đến 366.");
             if (i.ScheduleOrder is not null && !FiniteSchedule.Orders.Contains(i.ScheduleOrder)) throw new ErpException("Thứ tự xếp lệnh không hợp lệ.");
+            if (i.ShiftReplan is not (null or "auto" or "manual")) throw new ErpException("Cách xếp lại giờ, ca không hợp lệ.");
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("""
-                insert into company_settings(company_id, capacity_horizon_days, schedule_order, updated_by, updated_at) values (@companyId, @h, coalesce(@o, 'priority,due,order'), @u, now())
-                on conflict (company_id) do update set capacity_horizon_days = excluded.capacity_horizon_days, schedule_order = coalesce(@o, company_settings.schedule_order), updated_by = excluded.updated_by, updated_at = now()
-                """, new { companyId, h = i.HorizonDays, o = i.ScheduleOrder, u = ctx.UserId() });
-            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "settings", companyId, $"Năng lực sản xuất: xét quá tải {i.HorizonDays} ngày tới{(i.ScheduleOrder is null ? "" : $", thứ tự xếp {i.ScheduleOrder}")}");
+                insert into company_settings(company_id, capacity_horizon_days, schedule_order, shift_replan, updated_by, updated_at) values (@companyId, @h, coalesce(@o, 'priority,due,order'), coalesce(@r, 'auto'), @u, now())
+                on conflict (company_id) do update set capacity_horizon_days = excluded.capacity_horizon_days, schedule_order = coalesce(@o, company_settings.schedule_order),
+                    shift_replan = coalesce(@r, company_settings.shift_replan), updated_by = excluded.updated_by, updated_at = now()
+                """, new { companyId, h = i.HorizonDays, o = i.ScheduleOrder, r = i.ShiftReplan, u = ctx.UserId() });
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "settings", companyId, $"Năng lực sản xuất: xét quá tải {i.HorizonDays} ngày tới{(i.ScheduleOrder is null ? "" : $", thứ tự xếp {i.ScheduleOrder}")}"
+                + (i.ShiftReplan is null ? "" : i.ShiftReplan == "auto" ? ", tự xếp lại giờ, ca theo tiến độ xưởng" : ", xếp lại giờ, ca bấm tay"));
             return Results.Ok();
         }).RequirePerm(Perm.SysAdmin);
 

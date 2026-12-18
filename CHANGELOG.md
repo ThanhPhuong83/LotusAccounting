@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 18/12/2026 — Giờ, ca tự xếp lại theo tiến độ xưởng
+- Trạm bắt đầu, tạm dừng, kết thúc việc, báo cáo công đoạn, kết thúc công đoạn hay lệnh đổi tình trạng thì **giờ, ca tự xếp lại trong khoảng 1 phút**: việc xong sớm thì việc sau lên sớm, việc trễ thì việc sau lùi; danh sách việc ở trạm cập nhật theo.
+- Việc đang chạy ở trạm **giữ máy** (kể cả khi có lệnh gấp hơn), tính từ giờ bắt đầu thực tế, trừ phần đã chạy; chạy quá giờ dự kiến thì bảng giờ, ca báo.
+- Không muốn tự động thì chọn **Chỉ nhắc** ở Tuỳ chọn năng lực sản xuất: bảng giờ, ca ghi số thay đổi chưa xếp, bấm Xếp giờ, ca khi muốn.
+- Tác vụ nền mới "Xếp lại giờ, ca theo tiến độ xưởng" (cấu hình máy chủ `ShiftReplan:IntervalSeconds`, mặc định 60 giây; `ShiftReplan:Enabled=false` để tắt).
+
 ## 18/12/2026 — Định mức hải quan tính cả vật tư khách giao
 - Bảng định mức thực tế nộp hải quan nay tính cả các lệnh của **đơn nhận gia công** có mã loại hình E21 / E23: vật tư khách giao lấy theo phiếu đưa vào sản xuất trừ nhập lại từ xưởng, ghi là nhập khẩu.
 - Cùng một vật tư vừa khách giao vừa tự mua thì tách hai dòng; sản phẩm đã giao cho khách được đánh dấu sẵn; phần mềm nhắc lệnh gia công đã hoàn thành mà chưa ghi phiếu đưa vật tư.
