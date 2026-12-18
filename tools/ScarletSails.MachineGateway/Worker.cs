@@ -139,7 +139,7 @@ public sealed class Worker(IOptions<GatewayOptions> options, ILogger<Worker> log
         using var res = await http.PostAsJsonAsync("api/gateway/data", new
         {
             version = Version, buffered = items.Count, dropped = queue.Dropped, quarantined = queue.QuarantineCount,
-            own_cert = OpcUaLink.Own(_o.DataDir), rejected_certs = OpcUaLink.Rejected(_o.DataDir), links,
+            own_cert = OpcUaLink.Own(_o.DataDir), rejected_certs = OpcUaLink.Rejected(_o.DataDir), user_cert = OpcUaLink.UserCert(_o.DataDir), links,
         }, ct);
         if (res.IsSuccessStatusCode) { queue.Remove(items.Count); return; }
         var body = await res.Content.ReadAsStringAsync(ct);

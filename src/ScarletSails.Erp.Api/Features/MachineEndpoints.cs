@@ -15,7 +15,7 @@ public sealed record GatewayState(DateTime At, string? State);
 public sealed record GatewaySample(DateTime At, decimal Odometer);
 public sealed record GatewayLinkData(int StationId, List<GatewayMinute>? Minutes, List<GatewayState>? States, string? Error, List<GatewaySample>? Samples = null);
 public sealed record GatewayCert(string? Thumbprint, string? Subject, DateTime? NotAfter);
-public sealed record GatewayDataInput(string? Version, int? Buffered, List<GatewayLinkData>? Links, int? Dropped = null, int? Quarantined = null, GatewayCert? OwnCert = null, List<GatewayCert>? RejectedCerts = null);
+public sealed record GatewayDataInput(string? Version, int? Buffered, List<GatewayLinkData>? Links, int? Dropped = null, int? Quarantined = null, GatewayCert? OwnCert = null, List<GatewayCert>? RejectedCerts = null, GatewayCert? UserCert = null);
 public sealed record MachineSettingsInput(int? RetentionDays);
 public sealed record DowntimeOrderInput(int MaintenanceOrderId);
 
@@ -63,9 +63,9 @@ public static class MachineEndpoints
             if (data.Count > 200 || data.Sum(x => (x.Minutes?.Count ?? 0) + (x.States?.Count ?? 0)) > 20000) throw new ErpException("Gửi tối đa 200 máy, 20.000 dòng một lần.");
             static object? Cert(GatewayCert? c) => c?.Thumbprint is { Length: > 0 and <= 64 } t ? new { thumbprint = t.ToUpperInvariant(), subject = c.Subject is { Length: > 300 } s ? s[..300] : c.Subject, not_after = c.NotAfter } : null;
             await conn.ExecuteAsync("""
-                update machine_gateways set version = @v, buffered = @b, dropped = @Dropped, quarantined = @Quarantined, own_cert = @own::jsonb,
+                update machine_gateways set version = @v, buffered = @b, dropped = @Dropped, quarantined = @Quarantined, own_cert = @own::jsonb, user_cert = @usr::jsonb,
                     rejected_certs = (select jsonb_agg(x) from jsonb_array_elements(@rej::jsonb) x where not (x->>'thumbprint' = any(trusted_certs))) where id = @Id
-                """, new { v = i.Version is { Length: > 30 } v0 ? v0[..30] : i.Version, b = i.Buffered, i.Dropped, i.Quarantined, own = JsonSerializer.Serialize(Cert(i.OwnCert)),
+                """, new { v = i.Version is { Length: > 30 } v0 ? v0[..30] : i.Version, b = i.Buffered, i.Dropped, i.Quarantined, own = JsonSerializer.Serialize(Cert(i.OwnCert)), usr = JsonSerializer.Serialize(Cert(i.UserCert)),
                     rej = JsonSerializer.Serialize((i.RejectedCerts ?? []).Take(50).Select(Cert).Where(x => x is not null)), g.Id });
             await PruneAsync(conn, g.CompanyId);
             var now = DateTime.UtcNow;
@@ -86,8 +86,12 @@ public static class MachineEndpoints
         {
             await using var conn = await db.OpenAsync();
             var c = ctx.CompanyId();
-            var gateways = (await conn.QueryAsync("select id, code, name, token_hint, is_active, last_seen, last_ip, version, buffered, dropped, quarantined, own_cert::text as own_cert, rejected_certs::text as rejected_certs, trusted_certs from machine_gateways where company_id = @c order by code", new { c })).ToList();
-            foreach (var gwr in gateways) { var d = (IDictionary<string, object?>)gwr; d["own_cert"] = gwr.own_cert is string oc ? JsonNode.Parse(oc) : null; d["rejected_certs"] = gwr.rejected_certs is string rc ? JsonNode.Parse(rc) : null; }
+            var gateways = (await conn.QueryAsync("select id, code, name, token_hint, is_active, last_seen, last_ip, version, buffered, dropped, quarantined, own_cert::text as own_cert, rejected_certs::text as rejected_certs, trusted_certs, user_cert::text as user_cert from machine_gateways where company_id = @c order by code", new { c })).ToList();
+            foreach (var gwr in gateways)
+            {
+                var d = (IDictionary<string, object?>)gwr;
+                d["own_cert"] = gwr.own_cert is string oc ? JsonNode.Parse(oc) : null; d["rejected_certs"] = gwr.rejected_certs is string rc ? JsonNode.Parse(rc) : null; d["user_cert"] = gwr.user_cert is string uc ? JsonNode.Parse(uc) : null;
+            }
             var settings = await conn.QuerySingleOrDefaultAsync("select machine_retention_days as retention_days, machine_pruned_at as pruned_at from company_settings where company_id = @c", new { c });
             var links = (await conn.QueryAsync("""
                 select l.station_id, s.code as station_code, s.name as station_name, l.gateway_id, gw.code as gateway_code, l.protocol, l.config::text as config, l.units_per_count, l.auto_downtime,
@@ -320,13 +324,36 @@ public static class MachineEndpoints
                 var env = S(cfg, "password_env");
                 if (env is not null && !System.Text.RegularExpressions.Regex.IsMatch(env, "^[A-Za-z_][A-Za-z0-9_]{0,60}$")) throw new ErpException("Tên biến môi trường chứa mật khẩu chỉ gồm chữ, số, gạch dưới.");
                 if (cfg.TryGetProperty("password", out _)) throw new ErpException("Không lưu mật khẩu OPC UA ở ERP: đặt vào biến môi trường trên máy chạy bộ thu.");
+                // Đăng nhập máy chủ (297): ẩn danh, tên + mật khẩu, hoặc chứng thư người dùng X.509 — bộ thu tự tạo, hoặc tệp PFX đơn vị cấp đặt trên máy bộ thu.
+                var auth = S(cfg, "user_auth") ?? (S(cfg, "username") is null ? "anonymous" : "username");
+                if (auth is not ("anonymous" or "username" or "certificate")) throw new ErpException("Đăng nhập máy chủ OPC UA: anonymous (ẩn danh), username (tên, mật khẩu) hoặc certificate (chứng thư người dùng).");
+                if (auth == "username" && S(cfg, "username") is null) throw new ErpException("Nhập tên đăng nhập máy chủ OPC UA.");
+                foreach (var k in new[] { "user_cert_password", "private_key", "user_cert_pfx" })
+                    if (cfg.TryGetProperty(k, out _)) throw new ErpException("Không lưu khoá riêng, mật khẩu chứng thư ở ERP: đặt tệp PFX trên máy bộ thu, mật khẩu vào biến môi trường.");
+                string? certSource = null, certFile = null, certEnv = null;
+                if (auth == "certificate")
+                {
+                    certSource = S(cfg, "user_cert_source") ?? "auto";
+                    if (certSource is not ("auto" or "file")) throw new ErpException("Chứng thư người dùng: auto (bộ thu tự tạo) hoặc file (tệp PFX trên máy bộ thu).");
+                    if (certSource == "file")
+                    {
+                        certFile = S(cfg, "user_cert_file") ?? throw new ErpException("Nhập đường dẫn tệp chứng thư người dùng (.pfx, .p12) trên máy chạy bộ thu.");
+                        if (certFile.Length > 260 || certFile.Any(char.IsControl) || !(certFile.EndsWith(".pfx", StringComparison.OrdinalIgnoreCase) || certFile.EndsWith(".p12", StringComparison.OrdinalIgnoreCase))
+                            || !System.Text.RegularExpressions.Regex.IsMatch(certFile, @"^([A-Za-z]:[\\/]|\\\\|/)"))
+                            throw new ErpException("Tệp chứng thư người dùng: đường dẫn đầy đủ trên máy bộ thu, đuôi .pfx hoặc .p12 (ví dụ C:\\Gateway\\opcua-user.pfx, /etc/gateway/opcua-user.pfx).");
+                        certEnv = S(cfg, "user_cert_password_env");
+                        if (certEnv is not null && !System.Text.RegularExpressions.Regex.IsMatch(certEnv, "^[A-Za-z_][A-Za-z0-9_]{0,60}$")) throw new ErpException("Tên biến môi trường chứa mật khẩu tệp chứng thư chỉ gồm chữ, số, gạch dưới.");
+                    }
+                }
                 var values = cfg.TryGetProperty("run_values", out var rv) && rv.ValueKind == JsonValueKind.Array ? rv.EnumerateArray().Select(x => x.ToString()).Where(x => x.Length > 0).Take(10).ToArray() : ["true", "1"];
                 var (reset, max) = Reset(cfg, "counter_reset", "counter_max", "positive", null);
                 var sampling = cfg.TryGetProperty("sampling_ms", out var sm) && sm.ValueKind == JsonValueKind.Number && sm.GetInt32() == -1 ? -1 : I(cfg, "sampling_ms", -1, 50, 60000, "Chu kỳ lấy mẫu (ms; -1 = bằng chu kỳ gửi)");
                 return new JsonObject
                 {
                     ["endpoint_url"] = opc!.ToString().TrimEnd('/'), ["host"] = host, ["port"] = opc.Port, ["security_mode"] = mode, ["security_policy"] = policy, ["counter_reset"] = reset, ["counter_max"] = max,
-                    ["username"] = S(cfg, "username"), ["password_env"] = env, ["counter_node"] = cn, ["counter_mode"] = cmode, ["run_node"] = rn,
+                    ["user_auth"] = auth, ["username"] = auth == "username" ? S(cfg, "username") : null, ["password_env"] = auth == "username" ? env : null,
+                    ["user_cert_source"] = certSource, ["user_cert_file"] = certFile, ["user_cert_password_env"] = certEnv,
+                    ["counter_node"] = cn, ["counter_mode"] = cmode, ["run_node"] = rn,
                     ["run_values"] = new JsonArray([.. values.Select(v => (JsonNode)v)]), ["sampling_ms"] = sampling,
                     ["publishing_ms"] = I(cfg, "publishing_ms", 1000, 100, 60000, "Chu kỳ gửi (ms)"), ["idle_seconds"] = idle,
                 };

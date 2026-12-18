@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 18/12/2026 — Máy OPC UA đăng nhập bằng chứng thư người dùng
+- Khi gắn máy OPC UA (Điều hành xưởng, thẻ Kết nối máy), ô mới **Đăng nhập máy chủ**: Ẩn danh, Tên + mật khẩu, hoặc **Chứng thư người dùng (X.509)** — cho máy chủ OPC UA chỉ cho phép đăng nhập bằng chứng thư.
+- Chứng thư lấy từ **Bộ thu tự tạo** (ERP hiện dấu vân tay, hạn để người quản trị máy chủ gán quyền) hoặc **Tệp PFX trên máy bộ thu** do đơn vị cấp (mật khẩu tệp đặt trong biến môi trường). ERP không lưu khoá riêng hay mật khẩu.
+- Máy chủ không nhận chứng thư, sai mật khẩu tệp, thiếu tệp, máy chủ không mở cách đăng nhập đã chọn: cột Lỗi bộ thu báo nói rõ nguyên nhân và dấu vân tay cần gán quyền.
+- Sửa: hạn chứng thư của bộ thu nay hiện ở ERP.
+
 ## 18/12/2026 — Tổ trưởng duyệt sản lượng ngay tại trạm
 - Ở thẻ **Công nhân** (Điều hành xưởng) đánh dấu **Tổ trưởng** cho người duyệt sản lượng của tổ; nhập Excel có thêm cột Tổ trưởng.
 - Máy tính bảng ở trạm có nút **Tổ trưởng duyệt**: tổ trưởng nhập mã (hoặc quét thẻ) và PIN, xem sản lượng từng người cùng tổ trong 7 ngày gần nhất, xác nhận tất cả hoặc từng dòng, bỏ xác nhận, sửa số có lý do — không phải lên văn phòng.

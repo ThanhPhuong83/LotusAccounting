@@ -53,7 +53,7 @@
 - [ ] MES đợt 2, còn: kéo hơn 1.000 công nhân từ HRM (cần HRM phân trang API danh sách nhân viên). Tổ trưởng duyệt tại trạm: xong (296, 18/12).
 - [x] MES đợt 3: kết nối máy qua bộ thu số liệu, Modbus TCP, MQTT (277).
 - [x] Kết nối máy theo thực tế: OPC UA (278), số cộng dồn, chế độ bộ đếm, mất tín hiệu, cách ly, giữ số liệu, lệnh bảo trì từ lần dừng, chỉ tiêu ca (279).
-- [ ] Kết nối máy, còn: thử với máy, PLC thật ở một chuyền (mới thử máy giả Modbus, máy chủ MQTT giả, máy chủ OPC UA asyncua); OPC UA đăng nhập bằng chứng thư người dùng.
+- [ ] Kết nối máy, còn: thử với máy, PLC thật ở một chuyền (mới thử máy giả Modbus, máy chủ MQTT giả, máy chủ OPC UA asyncua). OPC UA đăng nhập bằng chứng thư người dùng: xong (297); còn có thể: tự gia hạn chứng thư người dùng bộ thu tự tạo (nay xoá tệp để tạo mới), nhắc khi chứng thư sắp hết hạn.
 
 ## Agent tự động (người dùng 16/12: làm 5 agent)
 - [x] Khung agent + agent 1 Lấy hoá đơn từ hộp thư (252). Còn: thử với Gmail, Microsoft 365 thật (cần tài khoản của người dùng); công cụ lấy hoá đơn từ cổng cơ quan thuế do người dùng bấm chạy.

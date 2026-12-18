@@ -132,4 +132,12 @@ public class MachineTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void Chung_thu_gui_ERP_dung_ten_truong_not_after()
+    {
+        // ERP đọc thumbprint, subject, not_after (297): trước đây bộ thu gửi notAfter nên hạn chứng thư không về ERP.
+        var json = System.Text.Json.JsonSerializer.Serialize(new OpcUaLink.CertInfo("AB12", "CN=x", new DateTime(2031, 12, 18, 0, 0, 0, DateTimeKind.Utc)), System.Text.Json.JsonSerializerOptions.Web);
+        Assert.Equal("""{"thumbprint":"AB12","subject":"CN=x","not_after":"2031-12-18T00:00:00Z"}""", json);
+    }
 }

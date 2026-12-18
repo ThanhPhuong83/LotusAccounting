@@ -5,7 +5,7 @@ Chương trình chạy trên một máy tính nhỏ đặt ở xưởng (máy t�
 Hỗ trợ:
 
 - **Modbus TCP**: đọc bộ đếm ở thanh ghi holding hoặc input (16 hoặc 32 bit), tín hiệu chạy ở coil, discrete input hoặc một bit của thanh ghi.
-- **OPC UA**: theo dõi (subscription) điểm bộ đếm và điểm trạng thái chạy; chế độ bảo mật mặc định SignAndEncrypt, Basic256Sha256; đăng nhập ẩn danh hoặc tên, mật khẩu.
+- **OPC UA**: theo dõi (subscription) điểm bộ đếm và điểm trạng thái chạy; chế độ bảo mật mặc định SignAndEncrypt, Basic256Sha256; đăng nhập ẩn danh, tên + mật khẩu, hoặc chứng thư người dùng X.509 (bộ thu tự tạo, hoặc tệp PFX đơn vị cấp).
 - **MQTT 3.1.1**: nhận số đếm (cộng dồn hoặc tăng thêm) và trạng thái chạy qua chủ đề (topic), số có thể nằm trong một trường JSON. Có thể dùng TLS và đăng nhập.
 
 Máy không có tín hiệu chạy thì bộ thu coi máy đang chạy khi bộ đếm còn tăng.
@@ -72,6 +72,13 @@ Tệp `/etc/erp-gateway.env` chứa `Gateway__ErpUrl=...` và `Gateway__Token=..
 
 - Lần đầu chạy, bộ thu tự tạo chứng thư của mình ở `data/pki/own`. Dấu vân tay hiện ở ERP (Kết nối máy, chọn bộ thu); đưa người quản trị máy để máy chủ OPC UA tin cậy chứng thư này.
 - Chứng thư máy chủ OPC UA chưa tin cậy được đưa vào `data/pki/rejected` và báo về ERP. Đối chiếu dấu vân tay với người quản trị máy rồi bấm **Tin cậy** ở ERP. Bộ thu chuyển chứng thư sang `data/pki/trusted` ở lần lấy cấu hình sau. Bộ thu không tự chấp nhận chứng thư lạ.
+
+### Đăng nhập máy chủ bằng chứng thư người dùng (X.509)
+
+- Ở ERP, ô **Đăng nhập máy chủ** chọn **Chứng thư người dùng (X.509)**. Máy chủ OPC UA phải mở cách đăng nhập này ở điểm cuối đã chọn; không thì bộ thu báo những cách máy chủ nhận.
+- **Bộ thu tự tạo**: lần đầu kết nối, bộ thu tạo chứng thư người dùng RSA 2048, SHA-256, hạn 5 năm: khoá riêng `data/pki/user/private/user.pfx` (chỉ nằm trên máy bộ thu), phần công khai `data/pki/user/certs/user.der`. Dấu vân tay hiện ở ERP (chọn bộ thu). Đưa tệp `user.der` cho người quản trị máy chủ OPC UA để gán vào người dùng được phép đọc. Muốn tạo chứng thư mới (gần hết hạn, lộ khoá): dừng bộ thu, xoá hai tệp trên, chạy lại, gửi lại tệp mới.
+- **Tệp PFX trên máy bộ thu**: chứng thư do tổ chức chứng thực của đơn vị cấp. Chép tệp `.pfx` / `.p12` vào máy bộ thu, khai đường dẫn đầy đủ ở ERP; mật khẩu tệp đặt vào biến môi trường (tên biến khai ở ERP, ví dụ `OPCUA_CERT_PASS`). ERP không lưu khoá riêng hay mật khẩu.
+- Máy chủ không nhận chứng thư thì ERP báo lỗi kèm dấu vân tay chứng thư bộ thu đã dùng.
 
 ## Kiểm tra
 

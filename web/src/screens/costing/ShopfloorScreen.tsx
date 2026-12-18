@@ -584,7 +584,7 @@ function TraceTab() {
 // ---------------- Kết nối máy (277)
 type Cert = { thumbprint: string; subject: string | null; not_after: string | null };
 type Gw = { id: number; code: string; name: string; token_hint: string; is_active: boolean; last_seen: string | null; last_ip: string | null; version: string | null; buffered: number | null;
-  dropped: number | null; quarantined: number | null; own_cert: Cert | null; rejected_certs: Cert[] | null; trusted_certs: string[] };
+  dropped: number | null; quarantined: number | null; own_cert: Cert | null; rejected_certs: Cert[] | null; trusted_certs: string[]; user_cert?: Cert | null };
 type MLink = { station_id: number; station_code: string; station_name: string; gateway_id: number; gateway_code: string; protocol: 'modbus' | 'mqtt' | 'opcua'; config: Record<string, unknown>; units_per_count: number;
   auto_downtime: boolean; min_stop_seconds: number; offline_seconds: number; offline: boolean; is_active: boolean; last_data_at: string | null; last_state: string | null; last_state_at: string | null; last_error: string | null; qty_today: number; run_seconds_today: number };
 
@@ -648,6 +648,7 @@ function MachinesTab() {
       {selGw && (() => { const g = d?.gateways.find((x) => x.id === selGw.id) ?? selGw; return (
         <div className="pad small" data-testid="sf-gw-certs">
           <div>Chứng thư của bộ thu: {g.own_cert ? <><b>{g.own_cert.subject}</b> · dấu vân tay <code>{g.own_cert.thumbprint}</code> (đưa người quản trị máy OPC UA để máy tin cậy)</> : 'chưa có (bộ thu chưa kết nối OPC UA)'}</div>
+          {g.user_cert && <div data-testid="sf-gw-usercert">Chứng thư người dùng OPC UA (bộ thu tự tạo): <b>{g.user_cert.subject}</b> · dấu vân tay <code>{g.user_cert.thumbprint}</code>{g.user_cert.not_after ? ` · hạn ${fmtDate(g.user_cert.not_after)}` : ''} (tệp pki/user/certs/user.der trên máy bộ thu: đưa người quản trị máy chủ OPC UA gán quyền)</div>}
           {(g.rejected_certs ?? []).map((c) => <div key={c.thumbprint}>Chứng thư máy chủ chờ tin cậy: <b>{c.subject}</b> · <code>{c.thumbprint}</code> {admin && <button className="btn btn-sm" onClick={() => void trust(c)} data-testid="sf-gw-trust">Tin cậy</button>}</div>)}
           {(g.quarantined ?? 0) > 0 && <div className="sf-alert">{g.quarantined} dòng bị ERP từ chối nằm trong tệp quarantine.jsonl của bộ thu: báo bộ phận tin học xem.</div>}
           {(g.dropped ?? 0) > 0 && <div className="sf-alert">{g.dropped} dòng bị bỏ vì hàng đợi của bộ thu đầy (mất mạng quá lâu).</div>}
@@ -710,6 +711,7 @@ function LinkDialog({ row, gateways, taken, onClose, onDone }: { row: MLink | nu
     counter_topic: c.counter_topic ?? '', counter_mode: c.counter_mode ?? 'total', counter_field: c.counter_field ?? '', run_topic: c.run_topic ?? '', run_field: c.run_field ?? '',
     run_values: (c.run_values as string[] | undefined)?.join(', ') ?? (row?.protocol === 'opcua' ? 'true, 1' : 'RUN, 1, on'), username: c.username ?? '', password_env: c.password_env ?? '', tls: !!c.tls,
     endpoint_url: c.endpoint_url ?? '', security_mode: c.security_mode ?? 'SignAndEncrypt', security_policy: c.security_policy ?? 'Basic256Sha256',
+    user_auth: (c.user_auth ?? (c.username ? 'username' : 'anonymous')) as string, user_cert_source: (c.user_cert_source ?? 'auto') as string, user_cert_file: c.user_cert_file ?? '', user_cert_password_env: c.user_cert_password_env ?? '',
     counter_node: c.counter_node ?? '', run_node: c.run_node ?? '', sampling: String(c.sampling_ms ?? -1), publishing: String(c.publishing_ms ?? 1000),
   });
   const [err, setErr] = useState('');
@@ -719,7 +721,10 @@ function LinkDialog({ row, gateways, taken, onClose, onDone }: { row: MLink | nu
   async function save() {
     const config = f.protocol === 'opcua'
       ? { endpoint_url: f.endpoint_url, security_mode: f.security_mode, security_policy: f.security_mode === 'None' ? 'None' : f.security_policy, counter_reset: f.c_reset, counter_max: n(f.c_max),
-        username: f.username || null, password_env: f.password_env || null, counter_node: f.counter_node, counter_mode: f.counter_mode, run_node: f.run_node || null,
+        user_auth: f.user_auth, username: f.user_auth === 'username' ? f.username || null : null, password_env: f.user_auth === 'username' ? f.password_env || null : null,
+        user_cert_source: f.user_auth === 'certificate' ? f.user_cert_source : null, user_cert_file: f.user_auth === 'certificate' && f.user_cert_source === 'file' ? f.user_cert_file || null : null,
+        user_cert_password_env: f.user_auth === 'certificate' && f.user_cert_source === 'file' ? f.user_cert_password_env || null : null,
+        counter_node: f.counter_node, counter_mode: f.counter_mode, run_node: f.run_node || null,
         run_values: f.run_values.split(',').map((x) => x.trim()).filter(Boolean), sampling_ms: n(f.sampling), publishing_ms: n(f.publishing), idle_seconds: n(f.idle) }
       : f.protocol === 'modbus'
       ? { host: f.host, port: n(f.port), unit_id: n(f.unit_id), poll_ms: n(f.poll), idle_seconds: n(f.idle), counter: { area: f.c_area, address: n(f.c_addr), words: n(f.c_words), word_order: f.c_order, reset: f.c_reset, max: n(f.c_max) },
@@ -754,7 +759,15 @@ function LinkDialog({ row, gateways, taken, onClose, onDone }: { row: MLink | nu
           <label className="fld"><span>Bộ đếm là</span><select className="inp" value={f.counter_mode} onChange={(e) => setF({ ...f, counter_mode: e.target.value })}><option value="total">Số cộng dồn</option><option value="delta">Số tăng thêm</option></select></label>
           {fld('Mã điểm trạng thái chạy', 'run_node', { w: 'span2', ph: 'ns=2;s=Machine1.Running' })}{fld('Giá trị nghĩa là đang chạy', 'run_values')}
           {fld('Chu kỳ lấy mẫu (ms, -1 = bằng chu kỳ gửi)', 'sampling')}{fld('Chu kỳ gửi của máy chủ (ms)', 'publishing')}
-          {fld('Tên đăng nhập', 'username')}{fld('Biến môi trường chứa mật khẩu', 'password_env', { ph: 'OPCUA_PASS' })}
+          <label className="fld"><span>Đăng nhập máy chủ</span><select className="inp" value={f.user_auth} onChange={(e) => setF({ ...f, user_auth: e.target.value })} data-testid="sf-ml-auth">
+            <option value="anonymous">Ẩn danh</option><option value="username">Tên, mật khẩu</option><option value="certificate">Chứng thư người dùng (X.509)</option></select></label>
+          {f.user_auth === 'username' && <>{fld('Tên đăng nhập', 'username')}{fld('Biến môi trường chứa mật khẩu', 'password_env', { ph: 'OPCUA_PASS' })}</>}
+          {f.user_auth === 'certificate' && <>
+            <label className="fld"><span>Chứng thư lấy từ</span><select className="inp" value={f.user_cert_source} onChange={(e) => setF({ ...f, user_cert_source: e.target.value })} data-testid="sf-ml-certsrc">
+              <option value="auto">Bộ thu tự tạo</option><option value="file">Tệp PFX trên máy bộ thu</option></select></label>
+            {f.user_cert_source === 'file' && <>{fld('Đường dẫn tệp .pfx / .p12 trên máy bộ thu*', 'user_cert_file', { w: 'span2', ph: 'C:\\Gateway\\opcua-user.pfx', testid: 'sf-ml-certfile' })}
+              {fld('Biến môi trường chứa mật khẩu tệp', 'user_cert_password_env', { ph: 'OPCUA_CERT_PASS' })}</>}
+          </>}
         </div>) : f.protocol === 'modbus' ? (<>
         <div className="form-grid">
           {fld('Unit ID', 'unit_id')}{fld('Đọc mỗi (ms)', 'poll')}
