@@ -11,6 +11,8 @@ public sealed record SetupGroupInput(string? Code, string? Name, string? Note, b
 /// <param name="FromGroupId">Trống = từ bất kỳ nhóm nào.</param>
 public sealed record SetupRuleInput(int? WorkCenterId, int? FromGroupId, int ToGroupId, decimal Hours, string? Note);
 public sealed record SetupMatrixInput(List<SetupRuleInput>? Rules);
+/// <param name="CenterIds">Các trung tâm tự gom việc cùng nhóm chuẩn bị (302); trung tâm khác của đơn vị tắt.</param>
+public sealed record SetupSequenceInput(List<int>? CenterIds);
 
 /// <summary>
 /// Thời gian chuẩn bị phụ thuộc thứ tự (301): nhóm chuẩn bị (khuôn, màu, cỡ) gắn vào công đoạn quy trình / công đoạn lệnh, ma trận giờ đổi nhóm.
@@ -24,7 +26,8 @@ public static class SetupMatrixStore
         var rules = (await conn.QueryAsync<(int? Center, int? From, int To, decimal Hours)>(
             "select work_center_id, from_group_id, to_group_id, hours from setup_matrix where company_id = @companyId", new { companyId }, tx)).ToList();
         if (rules.Count == 0 && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from setup_groups where company_id = @companyId)", new { companyId }, tx)) return null;
-        return new SetupMatrix(rules.Select(r => new SetupRule(r.Center, r.From, r.To, r.Hours)));
+        var sequenced = await conn.QueryAsync<int>("select id from work_centers where company_id = @companyId and setup_sequence", new { companyId }, tx);
+        return new SetupMatrix(rules.Select(r => new SetupRule(r.Center, r.From, r.To, r.Hours)), sequenced);
     }
 
     /// <summary>Nhóm chuẩn bị chọn cho công đoạn phải thuộc đơn vị (quy trình: đang dùng).</summary>
@@ -72,7 +75,12 @@ public static class SetupMatrixStore
                 from setup_matrix m left join work_centers w on w.id = m.work_center_id left join setup_groups f on f.id = m.from_group_id join setup_groups t on t.id = m.to_group_id
                 where m.company_id = @companyId order by w.code nulls first, f.code nulls first, t.code
                 """, new { companyId });
-            return Results.Ok(new { groups, rules });
+            // Trung tâm (kèm cờ tự gom theo nhóm chuẩn bị 302, có khai ca — bảng giờ, ca chỉ xếp trung tâm có ca).
+            var centers = await conn.QueryAsync("""
+                select w.id, w.code, w.name, w.is_active, w.setup_sequence, exists(select 1 from shopfloor_shift_centers c where c.work_center_id = w.id) as has_shifts
+                from work_centers w where w.company_id = @companyId and (w.is_active or w.setup_sequence) order by w.code
+                """, new { companyId });
+            return Results.Ok(new { groups, rules, centers });
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPost("/groups", async (HttpContext ctx, Db db, SetupGroupInput i) =>
@@ -126,6 +134,32 @@ public static class SetupMatrixStore
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "delete", "setup_groups", id, $"Xoá nhóm chuẩn bị {code}");
             await tx.CommitAsync();
             return Results.Ok();
+        }).RequirePerm(Perm.VoucherEdit);
+
+        // Trung tâm tự gom việc cùng nhóm chuẩn bị trong ngày (302): lưu danh sách bật, xếp lại giờ, ca.
+        g.MapPut("/sequence", async (HttpContext ctx, Db db, SetupSequenceInput i) =>
+        {
+            var companyId = ctx.CompanyId();
+            var ids = (i.CenterIds ?? []).Distinct().ToArray();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            await LockAsync(conn, tx, companyId);
+            var found = (await conn.QueryAsync<(int Id, string Code, bool Active, bool On)>("select id, code, is_active, setup_sequence from work_centers where company_id = @companyId and id = any(@ids)",
+                new { companyId, ids }, tx)).ToList();
+            if (found.Count != ids.Length) throw new ErpException("Trung tâm không thuộc đơn vị.");
+            if (found.FirstOrDefault(c => !c.Active && !c.On) is { Code: { } off }) throw new ErpException($"Trung tâm {off} ngừng dùng — không bật gom được.");
+            var changed = (await conn.QueryAsync<(string Code, bool On)>("""
+                update work_centers set setup_sequence = (id = any(@ids)) where company_id = @companyId and setup_sequence <> (id = any(@ids)) returning code, setup_sequence
+                """, new { companyId, ids }, tx)).ToList();
+            var placed = 0;
+            if (changed.Count > 0)
+            {
+                (placed, _) = await ShiftPlanStore.RebuildAsync(conn, tx, companyId);
+                await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "work_centers", null,
+                    "Gom theo nhóm chuẩn bị: " + string.Join(", ", changed.OrderBy(c => c.Code).Select(c => $"{c.Code} {(c.On ? "bật" : "tắt")}")) + $"; xếp lại giờ, ca {placed} công đoạn");
+            }
+            await tx.CommitAsync();
+            return Results.Ok(new { changed = changed.Count, placed });
         }).RequirePerm(Perm.VoucherEdit);
 
         // Lưu cả ma trận (thay toàn bộ dòng), xếp lại giờ, ca.

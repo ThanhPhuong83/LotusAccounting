@@ -91,4 +91,63 @@ public class SetupMatrixTests
         Assert.Equal((H(14), H(15)), (p[1].Start, p[1].End));
         Assert.Equal((0m, (int?)Den), (p[1].SetupHours, p[1].SetupFrom));
     }
+
+    // ---------------------------------------------------------------- tự gom theo nhóm chuẩn bị trong ngày (302)
+
+    private static readonly SetupRule[] Rules = [new(null, Trang, Den, 0.5m), new(null, Den, Trang, 2)];
+    // Mỗi lệnh 1,5 giờ (0,5 chuẩn bị quy trình + 1 chạy).
+    private static ShiftOp Job(int id, int order, int g, int day = 0, int center = 7) => new(id, order, 10, null, center, 1, On(1.5m, day), Group: g, Setup: 0.5m);
+
+    [Fact]
+    public void Sequenced_center_runs_same_group_together_within_the_day()
+    {
+        var ops = new List<ShiftOp> { Job(1, 0, Trang), Job(2, 1, Den), Job(3, 2, Trang), Job(4, 3, Den) };
+        var g = Run(ops, new SetupMatrix(Rules, [7]));
+        Assert.Equal((H(8), H(9.5)), (g[0].Start, g[0].End));                     // lệnh ưu tiên nhất chạy trước (máy chưa biết nhóm: giờ quy trình)
+        Assert.Equal((H(9.5), H(10.5)), (g[2].Start, g[2].End));                  // Trắng kế Trắng: không chuẩn bị
+        Assert.Equal((0m, (int?)Trang), (g[2].SetupHours, g[2].SetupFrom));
+        Assert.Equal((H(10.5), H(12)), (g[1].Start, g[1].End));                   // Trắng → Đen 0,5
+        Assert.Equal((H(13), H(14)), (g[3].Start, g[3].End));                     // Đen kế Đen
+        Assert.Equal((0m, (int?)Den), (g[3].SetupHours, g[3].SetupFrom));
+        // Trung tâm không bật gom: theo thứ tự xếp lệnh, đổi màu mỗi lần (Đen → Trắng 2 giờ).
+        var n = Run(ops, new SetupMatrix(Rules, [8]));
+        Assert.Equal((H(9.5), H(11)), (n[1].Start, n[1].End));
+        Assert.Equal((H(11), H(15)), (n[2].Start, n[2].End));
+        Assert.Equal(2m, n[2].SetupHours);
+        Assert.Equal(H(16.5), n[3].End);
+    }
+
+    [Fact]
+    public void Next_group_is_the_cheapest_changeover_and_days_are_kept()
+    {
+        var m = new SetupMatrix([new(null, Trang, Den, 1.5m), new(null, Trang, Do, 0.25m)], [7]);
+        var r = Run([Job(1, 0, Trang), Job(2, 1, Den), Job(3, 2, Do), Job(4, 3, Trang, day: 1)], m);
+        Assert.Equal((H(9.5), H(10.75)), (r[2].Start, r[2].End));                 // Trắng → Đỏ 0,25 trước Trắng → Đen 1,5 dù lệnh Đen ưu tiên hơn
+        Assert.Equal((0.25m, (int?)Trang), (r[2].SetupHours, r[2].SetupFrom));
+        Assert.Equal((H(10.75), H(12.25 + 1)), (r[1].Start, r[1].End));          // Đỏ → Đen: không có dòng, giờ quy trình 0,5 (qua nghỉ trưa)
+        Assert.Equal(H(8, 1), r[3].Start);                                         // lệnh Trắng của ngày sau không kéo lên hôm nay
+    }
+
+    [Fact]
+    public void Waiting_for_the_previous_operation_counts_as_lost_time()
+    {
+        // Lệnh Trắng ưu tiên nhất nhưng còn chờ công đoạn trước (trung tâm 8) xong lúc 11:00: máy 7 không đứng chờ, chạy việc sẵn sàng trước.
+        var m = new SetupMatrix(Rules, [7]);
+        var r = Run([new(5, 0, 10, null, 8, 1, On(3)), new(6, 0, 20, 5, 7, 1, On(1.5m), Group: Trang, Setup: 0.5m), Job(1, 1, Trang), Job(2, 2, Den)], m);
+        Assert.Equal((H(8), H(11)), (r[0].Start, r[0].End));
+        Assert.Equal((H(8), H(9.5)), (r[2].Start, r[2].End));
+        Assert.Equal((H(9.5), H(11)), (r[3].Start, r[3].End));                    // chờ 1,5 giờ + 0 > đổi Trắng → Đen 0,5
+        Assert.Equal((H(11), H(15)), (r[1].Start, r[1].End));                     // Đen → Trắng 2 giờ + 1 giờ chạy
+        Assert.Equal((2m, (int?)Den), (r[1].SetupHours, r[1].SetupFrom));
+    }
+
+    [Fact]
+    public void First_job_of_a_later_day_follows_the_last_job_of_the_day_before()
+    {
+        // Máy chưa có việc trong ngày: tìm việc liền trước theo giờ vào ca (8:00 hôm sau), không theo giờ hiện tại.
+        var r = Run([Job(1, 0, Den), Job(2, 1, Trang, day: 1)], new SetupMatrix(Rules));
+        Assert.Equal(H(8, 1), r[1].Start);
+        Assert.Equal((2m, (int?)Den), (r[1].SetupHours, r[1].SetupFrom));
+        Assert.Equal(H(11, 1), r[1].End);                                          // Đen → Trắng 2 + 1 giờ chạy
+    }
 }

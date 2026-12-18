@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 18/12/2026 — Tự gom việc cùng nhóm chuẩn bị
+- Thẻ **Chuẩn bị theo thứ tự** (Công đoạn & năng lực) có mục **Tự gom việc cùng nhóm trong ngày**: tích trung tâm (máy in, tổ sơn...) rồi Lưu.
+- Ở trung tâm được tích, bảng giờ, ca chạy liền các việc cùng nhóm chuẩn bị trong mỗi ngày, hết nhóm thì sang nhóm đổi ít giờ nhất — bớt giờ chuẩn bị. Việc không chạy sớm hay muộn hơn ngày của lịch ngày; việc đang chạy và việc ghim giữ nguyên. Bảng giờ, ca ghi "gom nhóm" dưới tên trung tâm.
+- Sửa: việc đầu tiên trên máy của ngày sau nay tính giờ chuẩn bị theo việc cuối ngày trước (trước đây coi như chưa biết máy đang ở nhóm nào).
+
 ## 18/12/2026 — Thời gian chuẩn bị theo thứ tự (đổi khuôn, màu, cỡ)
 - Công đoạn & năng lực có thẻ mới **Chuẩn bị theo thứ tự**: khai nhóm chuẩn bị (một màu, một khuôn, một cỡ…) và ma trận giờ chuẩn bị khi máy đổi từ nhóm này sang nhóm khác — dạng bảng chéo (từ nhóm × sang nhóm) cho mọi trung tâm hoặc từng trung tâm, hàng **Bất kỳ** cho mọi lần đổi sang một nhóm.
 - Quy trình công nghệ và **Sửa công đoạn** của lệnh có cột **Nhóm chuẩn bị**.

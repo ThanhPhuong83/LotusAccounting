@@ -153,8 +153,8 @@ public static class ShiftPlanStore
             await using var conn = await db.OpenAsync();
             var cals = await RoutingStore.CalendarsAsync(conn, null, companyId);
             var sc = await ShiftCalendar.LoadAsync(conn, null, companyId, from: f, to: t);
-            var centers = (await conn.QueryAsync<(int Id, string Code, string Name, int Units)>("""
-                select id, code, name, units from work_centers where company_id = @companyId and is_active and (@plantId::int is null or plant_id = @plantId) order by code
+            var centers = (await conn.QueryAsync<(int Id, string Code, string Name, int Units, bool Seq)>("""
+                select id, code, name, units, setup_sequence from work_centers where company_id = @companyId and is_active and (@plantId::int is null or plant_id = @plantId) order by code
                 """, new { companyId, plantId })).Where(c => sc.HasShifts(c.Id)).ToList();
             var slots = await conn.QueryAsync("""
                 select s.operation_id, s.start_at, s.end_at, s.shift_code, s.lanes, p.work_center_id, p.seq, p.name as operation_name, o.id as order_id, o.code as order_code, o.priority,
@@ -182,7 +182,7 @@ public static class ShiftPlanStore
                     """, new { companyId, plantId }),
                 centers = centers.Select(c => new
                 {
-                    id = c.Id, code = c.Code, name = c.Name, units = c.Units,
+                    id = c.Id, code = c.Code, name = c.Name, units = c.Units, setup_sequence = c.Seq,
                     // Ca của ngày làm việc + khung làm thêm giờ (292, overtime = true).
                     windows = sc.Windows(c.Id, f, t.AddDays(-1), d => cals.TryGetValue(c.Id, out var cal) && cal.PlannedCapacity(d) > 0)
                         .Select(w => new { code = w.Code, start = w.Shift.Window.Start, end = w.Shift.Window.End, breaks = (w.Shift.Breaks ?? []).Select(b => new { start = b.Start, end = b.End }),

@@ -12,13 +12,22 @@ public sealed record SetupRule(int? Center, int? From, int To, decimal Hours);
 public sealed class SetupMatrix
 {
     private readonly Dictionary<(int Center, int From, int To), decimal> rules = [];
+    private readonly HashSet<int> sequenced;
 
-    public SetupMatrix(IEnumerable<SetupRule> rows)
+    /// <param name="sequenced">Trung tâm tự gom việc cùng nhóm chuẩn bị trong ngày (302).</param>
+    public SetupMatrix(IEnumerable<SetupRule> rows, IEnumerable<int>? sequenced = null)
     {
         foreach (var r in rows) rules[(r.Center ?? 0, r.From ?? 0, r.To)] = r.Hours;
+        this.sequenced = [.. sequenced ?? []];
     }
 
     public int Count => rules.Count;
+
+    /// <summary>Có trung tâm nào tự gom theo nhóm chuẩn bị.</summary>
+    public bool AnySequenced => sequenced.Count > 0;
+
+    /// <summary>Trung tâm tự gom việc cùng nhóm chuẩn bị (302).</summary>
+    public bool Sequenced(int center) => sequenced.Contains(center);
 
     /// <param name="from">Nhóm của việc chạy liền trước trên máy; null = chưa biết (máy chưa có việc trong khoảng xếp, hoặc việc trước không gắn nhóm).</param>
     /// <returns>Giờ chuẩn bị; null = dùng giờ chuẩn bị của quy trình.</returns>

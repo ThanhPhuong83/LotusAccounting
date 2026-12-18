@@ -294,7 +294,9 @@ Dùng khi giờ chuẩn bị máy tuỳ việc chạy trước: in, sơn, nhựa
 4. Bảng giờ, ca: công đoạn có nhóm lấy giờ chuẩn bị theo việc kết thúc gần nhất trước nó trên cùng máy, thay cho giờ chuẩn bị của quy trình; thanh ghi mã nhóm, di chuột (hoặc bấm vào thanh) xem "Chuẩn bị … giờ (đổi A → B; quy trình … giờ)". Dùng nhiều máy cùng lúc thì lấy máy đổi lâu nhất.
 - Thứ tự tìm dòng: trung tâm này, đúng cặp → trung tâm này, từ Bất kỳ → mọi trung tâm, đúng cặp → mọi trung tâm, từ Bất kỳ. Hàng Bất kỳ chỉ áp khi đổi sang nhóm khác hoặc chưa biết máy đang ở nhóm nào; cùng nhóm chạy liền là 0 giờ, trừ khi nhập ô cùng hàng cùng cột (vệ sinh nhẹ). Không có dòng nào: khác nhóm, hoặc chưa biết, dùng giờ chuẩn bị của quy trình.
 - Công đoạn đã báo số hoặc đang chạy ở trạm đã chuẩn bị xong, không tính lại; công đoạn không gắn nhóm giữ giờ của quy trình. Lịch theo ngày (Bảng lịch, Tải năng lực) vẫn tính giờ chuẩn bị của quy trình; công đoạn ghim thì lịch ngày theo giờ đã xếp.
-- Phần mềm không tự đổi thứ tự lệnh để gom nhóm: muốn chạy liền các lệnh cùng màu thì kéo thả trên bảng giờ, ca, hoặc đặt ưu tiên lệnh.
+5. Tự gom việc cùng nhóm trong ngày: tích trung tâm muốn gom (máy in, tổ sơn...; lắp ráp thì thường không), bấm Lưu — giờ, ca xếp lại ngay; bảng giờ, ca ghi "gom nhóm" dưới tên trung tâm.
+- Trung tâm gom: trong mỗi ngày của lịch ngày, phần mềm không xếp theo thứ tự lệnh mà chọn lần lượt việc mất ít giờ máy nhất — giờ chờ (máy trống, công đoạn trước của lệnh xong) cộng giờ chuẩn bị theo ma trận. Vì vậy việc cùng nhóm chạy liền nhau; hết nhóm thì sang nhóm đổi ít giờ nhất (ví dụ trắng → vàng → đen); bằng nhau thì theo thứ tự xếp lệnh. Việc dở từ hôm trước làm tiếp trước.
+- Gom chỉ đổi thứ tự trong ngày: việc không chạy sớm hay muộn hơn ngày của lịch ngày (vật tư, hạn giao không đổi). Ngày quá tải thì việc xếp cuối dồn sang ngày sau như khi không gom. Việc đang chạy ở trạm và việc ghim giữ nguyên; trung tâm không tích vẫn theo thứ tự lệnh — muốn gom tay thì kéo thả trên bảng giờ, ca, hoặc đặt ưu tiên lệnh.
 - Nhóm đang dùng ở quy trình hay lệnh đang mở thì không xoá được: bỏ tích Đang dùng.
 
 # Tính thử trong quy trình

@@ -64,6 +64,8 @@ public sealed record ShiftPlanned(int OpId, DateTime? Start, DateTime? End, List
 /// Thời gian chuẩn bị phụ thuộc thứ tự (301): công đoạn gắn nhóm chuẩn bị, lúc đặt lần đầu lấy nhóm của việc kết thúc gần nhất trước đó trên các máy được chọn,
 /// thay giờ chuẩn bị của quy trình bằng giờ của <see cref="SetupMatrix"/> (máy đổi lâu nhất khi dùng nhiều máy). Việc xếp theo thứ tự lệnh nên việc đặt sau
 /// mà chen vào trước trên cùng máy không làm tính lại việc đã đặt.
+/// Trung tâm tự gom theo nhóm chuẩn bị (302): trong mỗi ngày, việc của trung tâm không theo thứ tự xếp lệnh mà chọn lần lượt việc mất ít giờ máy nhất
+/// (chờ + chuẩn bị) — việc cùng nhóm chạy liền, hết nhóm thì sang nhóm đổi ít giờ nhất; không kéo việc sang ngày khác của lịch ngày.
 /// </summary>
 public static class ShiftPlan
 {
@@ -225,6 +227,10 @@ public static class ShiftPlan
             return null;
         }
 
+        /// <summary>Lúc làm được đầu tiên từ <paramref name="from"/> trong các ca (máy chưa có việc trong ngày thì là giờ vào ca, không phải bây giờ) — để tìm việc liền trước trên máy.</summary>
+        private static DateTime Begin(IEnumerable<(DateTime Day, ShiftWindow W)> ws, DateTime from, int[] lanes)
+            => Walk(ws, from, 0.001, lanes, out _) is { Count: > 0 } r ? r[0].Start : from;
+
         private static List<Seg> Walk(IEnumerable<(DateTime Day, ShiftWindow W)> ws, DateTime from, double need, int[] lanes, out double left)
         {
             var r = new List<Seg>();
@@ -274,7 +280,7 @@ public static class ShiftPlan
             {
                 (order, var start) = Pick(o.Center, lanes, fr, t, honor);
                 var from = start;
-                co = Changeover(o, order, start);
+                co = Changeover(o, order, Begin(Ahead(o.Center, from), from, order));
                 var need = Math.Max(0, need0 + (co is { } c ? Need(o, c.Hours - o.Setup) : 0));
                 segs = Walk(Ahead(o.Center, from), from, need, order, out left);
                 if (!honor || Hit(o.Center, order, segs) is not Span b || guard > 500) break;
@@ -312,8 +318,11 @@ public static class ShiftPlan
                 }
                 foreach (var id in mine) carry.Remove(id);
                 var free = new Dictionary<int, DateTime[]>();
-                foreach (var id in want.Keys.OrderBy(k => byId[k].Running ? 0 : 1).ThenBy(k => byId[k].Order).ThenBy(k => byId[k].Seq).ThenBy(k => k))
+                var queue = want.Keys.OrderBy(k => byId[k].Running ? 0 : 1).ThenBy(k => byId[k].Order).ThenBy(k => byId[k].Seq).ThenBy(k => k).ToList();
+                while (queue.Count > 0)
                 {
+                    var id = Next(queue, free, day);
+                    queue.Remove(id);
                     var o = byId[id];
                     var ws = windows(o.Center, day);
                     // Công đoạn trước chưa xong hết (còn giờ ở ngày sau, ví dụ dời tay): chờ, không chạy trước. Việc đã chạy ở trạm thì theo thực tế, không chờ.
@@ -324,9 +333,8 @@ public static class ShiftPlan
                         continue;
                     }
                     var lanes = Lanes(o);
-                    if (!free.TryGetValue(o.Center, out var fr)) free[o.Center] = fr = Enumerable.Repeat(DateTime.MinValue, Math.Max(1, units(o.Center))).ToArray();
-                    var t = now;
-                    if (!o.Running && o.Prev is int p && end.TryGetValue(p, out var pe) && pe > t) t = pe;
+                    var fr = Free(free, o.Center);
+                    var t = Ready(o);
                     // Việc xếp tự động không chen giữa khung bận (việc đang chạy, công đoạn ghim): phần của ngày không vừa trước khung thì bắt đầu sau khung.
                     var honor = !o.Running;
                     // Chuẩn bị theo thứ tự (301): tính một lần, lúc công đoạn đặt được phần đầu tiên.
@@ -339,7 +347,7 @@ public static class ShiftPlan
                     for (var guard = 0; ; guard++)
                     {
                         (order, var start) = Pick(o.Center, lanes, fr, t, honor);
-                        co = adjust ? Changeover(o, order, start) : null;
+                        co = adjust ? Changeover(o, order, Begin(ws.Select(w => (day, w)), start, order)) : null;
                         need = want[id] + (co is { } c ? Need(o, c.Hours - o.Setup) : 0);
                         segs = Walk(ws.Select(w => (day, w)), start, Math.Max(0, need), order, out left);
                         if (!honor || Hit(o.Center, order, segs) is not Span b || guard > 500) break;
@@ -363,6 +371,41 @@ public static class ShiftPlan
                     done[id] = left <= 0.0001 && day >= lastPlanned[id];
                 }
             }
+        }
+
+        private DateTime[] Free(Dictionary<int, DateTime[]> free, int center)
+            => free.TryGetValue(center, out var fr) ? fr : free[center] = Enumerable.Repeat(DateTime.MinValue, Math.Max(1, units(center))).ToArray();
+
+        /// <summary>Giờ sớm nhất công đoạn được bắt đầu: bây giờ, hoặc lúc công đoạn trước của chuỗi xong (việc đang chạy ở trạm không chờ).</summary>
+        private DateTime Ready(ShiftOp o)
+            => !o.Running && o.Prev is int p && end.TryGetValue(p, out var pe) && pe > now ? pe : now;
+
+        /// <summary>
+        /// Việc xếp kế tiếp trong ngày: theo thứ tự xếp lệnh; trung tâm tự gom theo nhóm chuẩn bị (302) thì trong các việc của trung tâm còn lại trong ngày
+        /// (công đoạn trước của chuỗi đã xếp) chọn việc mất ít giờ máy nhất — giờ chờ máy trống / công đoạn trước + giờ chuẩn bị theo việc liền trước trên máy;
+        /// bằng nhau thì theo thứ tự xếp lệnh. Việc đã bắt đầu ở ngày trước làm tiếp trước (chuẩn bị đã tính).
+        /// </summary>
+        private int Next(List<int> queue, Dictionary<int, DateTime[]> free, DateTime day)
+        {
+            if (Matrix is not { AnySequenced: true }) return queue[0];
+            var rest = queue.ToHashSet();
+            bool Waits(ShiftOp o) => !o.Running && o.Prev is int p && rest.Contains(p);
+            var head = queue.Select(k => byId[k]).First(o => !Waits(o));
+            if (head.Running || !Matrix.Sequenced(head.Center)) return head.Id;
+            var cands = queue.Select(k => byId[k]).Where(o => o.Center == head.Center && !o.Running && !Waits(o)).ToList();
+            if (cands.FirstOrDefault(o => slots[o.Id].Count > 0) is { } started) return started.Id;
+            if (cands.Count == 1) return head.Id;
+            var fr = Free(free, head.Center);
+            var ws = windows(head.Center, day).Select(w => (day, w)).ToList();
+            var cost = cands.Select(o =>
+            {
+                var (order, at) = Pick(o.Center, Lanes(o), fr, Ready(o), true);
+                var start = Begin(ws, at, order);
+                var co = Changeover(o, order, start);
+                return (o.Id, start, setup: (double)(co?.Hours ?? o.Setup));
+            }).ToList();
+            var first = cost.Min(c => c.start);
+            return cost.MinBy(c => (c.start - first).TotalHours + c.setup).Id;
         }
 
         public ShiftPlanned Result(ShiftOp o)

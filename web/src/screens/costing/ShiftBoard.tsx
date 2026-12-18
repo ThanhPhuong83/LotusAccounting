@@ -17,7 +17,7 @@ const sh = (v: number) => Number(v).toLocaleString('vi-VN', { maximumFractionDig
 /** Dòng chuẩn bị của công đoạn có nhóm chuẩn bị. */
 const setupText = (s: Slot) => !s.setup_group ? '' : s.setup_hours == null ? `Nhóm chuẩn bị ${s.setup_group}`
   : `Chuẩn bị ${sh(s.setup_hours)} giờ (${s.setup_from ? (s.setup_from === s.setup_group ? `cùng nhóm ${s.setup_group} với việc trước` : `đổi ${s.setup_from} → ${s.setup_group}`) : `nhóm ${s.setup_group}, chưa biết máy đang ở nhóm nào`}; quy trình ${sh(s.routing_setup_hours ?? 0)} giờ)`;
-type Center = { id: number; code: string; name: string; units: number; windows: Window[] };
+type Center = { id: number; code: string; name: string; units: number; setup_sequence?: boolean; windows: Window[] };
 type PinResult = { start: string | null; end: string | null; notes: string[]; chain?: { operation_id: number; seq: number; name: string; start: string | null; end: string | null }[] };
 type Overrun = { order_code: string; seq: number; operation_name: string; center_code: string; started_at: string | null };
 type Data = { from: string; to: string; now: string; plan_at: string | null; replan?: 'auto' | 'manual'; pending?: { count: number; first: string | null }; overrun?: Overrun[]; centers: Center[]; slots: Slot[]; no_shift_centers: number };
@@ -169,7 +169,7 @@ export function ShiftBoard({ plant }: { plant: number | null }) {
             const rows = Math.max(c.units, ...placed.map((p) => p.lane + p.span));
             return (
               <div key={c.id} className={'shb-row' + (drag?.moved && drag.center === c.id ? ' shb-drop' : '')} data-testid={`shb-${c.code}`} data-center={c.id}>
-                <div className="shb-name"><b>{c.code}</b><div className="muted small">{c.name} · {c.units} máy</div></div>
+                <div className="shb-name"><b>{c.code}</b><div className="muted small">{c.name} · {c.units} máy</div>{c.setup_sequence && <span className="tag shb-seq" data-testid={`shb-seq-${c.code}`} title="Tự gom việc cùng nhóm chuẩn bị trong ngày (thẻ Chuẩn bị theo thứ tự)">gom nhóm</span>}</div>
                 <div className="shb-track" style={{ height: rows * 30 + 6 }}>
                   {c.windows.map((w, i) => <div key={i} className={'shb-win' + (w.overtime ? ' shb-ot' : '')} data-testid={w.overtime ? `shb-ot-${c.code}` : undefined} style={{ left: `${pct(t(w.start))}%`, width: `${pct(t(w.end)) - pct(t(w.start))}%`, ...(w.lanes && w.lanes < rows ? { bottom: 'auto', height: w.lanes * 30 + 3 } : {}) }} title={`${w.overtime ? 'Làm thêm giờ' : `Ca ${w.code}`}: ${hm(w.start)}–${hm(w.end)}${w.lanes ? ` · ${w.lanes} / ${c.units} máy` : ''}`}><span>{w.code}{w.lanes ? ` (${w.lanes} máy)` : ''}</span>
                     {w.breaks.map((b, j) => <div key={j} className="shb-break" style={{ left: `${((t(b.start) - t(w.start)) / (t(w.end) - t(w.start))) * 100}%`, width: `${((t(b.end) - t(b.start)) / (t(w.end) - t(w.start))) * 100}%` }} title={`Nghỉ ${hm(b.start)}–${hm(b.end)}`} />)}</div>)}

@@ -130,3 +130,5 @@
 .shb-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--err); }
 .shb-sg { opacity: .8; font-weight: 600; }
 .su-same .inp { background: #f3f4f6; }
+.su-seq { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; padding: 4px 2px; }
+.shb-seq { margin-top: 2px; }

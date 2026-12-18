@@ -12,7 +12,8 @@ import '../../styles/plan.css';
 
 export type SetupGroup = { id: number; code: string; name: string; note: string | null; is_active: boolean; routing_ops: number; open_ops: number };
 type Rule = { work_center_id: number | null; from_group_id: number | null; to_group_id: number | null; hours: number | null; note: string };
-type Data = { groups: SetupGroup[]; rules: (Rule & { id: number })[] };
+type SeqCenter = { id: number; code: string; name: string; is_active: boolean; setup_sequence: boolean; has_shifts: boolean };
+type Data = { groups: SetupGroup[]; rules: (Rule & { id: number })[]; centers: SeqCenter[] };
 type Center = { id: number; code: string; name: string; is_active: boolean };
 
 const hrs = (v: number) => fmtMoney(Number(v), Number.isInteger(Number(v)) ? 0 : 3);
@@ -37,9 +38,10 @@ export function SetupMatrixTab() {
   const [view, setView] = useState<'list' | 'cross'>('cross');
   const [scope, setScope] = useState<number | null>(null);             // trung tâm của bảng chéo; null = mọi trung tâm
   const [busy, setBusy] = useState(false);
+  const [seq, setSeq] = useState<number[]>([]);                         // trung tâm tự gom theo nhóm chuẩn bị (302)
   const canEdit = can('voucher.edit');
   function load() {
-    get<Data>('/production-ops/setup').then((x) => { setD(x); setRules(x.rules.map((r) => ({ ...r, hours: Number(r.hours), note: r.note ?? '' }))); setDirty(false); }, (e) => toast(errorText(e), 'error'));
+    get<Data>('/production-ops/setup').then((x) => { setD(x); setRules(x.rules.map((r) => ({ ...r, hours: Number(r.hours), note: r.note ?? '' }))); setDirty(false); setSeq(x.centers.filter((c) => c.setup_sequence).map((c) => c.id)); }, (e) => toast(errorText(e), 'error'));
   }
   useEffect(() => { load(); get<Center[]>('/work-centers').then(setCenters, () => undefined); }, []);
   const groups = d?.groups ?? [];
@@ -58,6 +60,16 @@ export function SetupMatrixTab() {
       const r = await put<{ rules: number; placed: number }>('/production-ops/setup/matrix', { rules: rules.map((x) => ({ work_center_id: x.work_center_id, from_group_id: x.from_group_id,
         to_group_id: x.to_group_id, hours: x.hours, note: x.note || null })) });
       toast(`Đã lưu ${r.rules} dòng ma trận. Giờ, ca đã xếp lại (${r.placed} công đoạn).`);
+      load();
+    } catch (e) { toast(errorText(e), 'error'); } finally { setBusy(false); }
+  }
+  const seqSaved = (d?.centers ?? []).filter((c) => c.setup_sequence).map((c) => c.id);
+  const seqDirty = seq.length !== seqSaved.length || seq.some((x) => !seqSaved.includes(x));
+  async function saveSeq() {
+    setBusy(true);
+    try {
+      const r = await put<{ changed: number; placed: number }>('/production-ops/setup/sequence', { center_ids: seq });
+      toast(r.changed ? `Đã lưu gom theo nhóm. Giờ, ca đã xếp lại (${r.placed} công đoạn).` : 'Không có gì thay đổi.');
       load();
     } catch (e) { toast(errorText(e), 'error'); } finally { setBusy(false); }
   }
@@ -84,6 +96,20 @@ export function SetupMatrixTab() {
           <div data-testid="su-groups"><DataGrid columns={gcols} rows={groups} rowKey={(r) => r.id} storageKey="setup-groups" onOpen={canEdit ? (r) => setEdit(r) : undefined}
             emptyText="Chưa có nhóm chuẩn bị. Thêm nhóm, ví dụ TRANG — Màu trắng, KH01 — Khuôn 01." /></div>
           {canEdit && groups.length > 0 && <div className="muted small" style={{ marginTop: 4 }}>Nhấp đúp để sửa; nhóm đang dùng ở quy trình / lệnh mở thì đánh dấu ngừng dùng thay vì xoá.</div>}
+          <div className="toolbar" style={{ marginTop: 12 }}><b>Tự gom việc cùng nhóm trong ngày</b><span className="grow" />
+            {canEdit && <button className="btn btn-sm btn-primary" disabled={!seqDirty || busy} onClick={() => void saveSeq()} data-testid="su-seq-save"><Save size={13} /> Lưu</button>}</div>
+          <div className="su-seq" data-testid="su-seq">
+            {(d?.centers ?? []).map((c) => (
+              <label key={c.id} className="fld-check" title={c.has_shifts ? undefined : 'Trung tâm chưa khai ca — bảng giờ, ca chưa xếp'}>
+                <input type="checkbox" checked={seq.includes(c.id)} disabled={!canEdit || (!c.is_active && !seq.includes(c.id))}
+                  onChange={(e) => setSeq(e.target.checked ? [...seq, c.id] : seq.filter((x) => x !== c.id))} data-testid={`su-seq-${c.code}`} />
+                {' '}<b>{c.code}</b> {c.name}{!c.has_shifts && <span className="muted small"> (chưa khai ca)</span>}{!c.is_active && <span className="muted small"> (ngừng dùng)</span>}
+              </label>))}
+            {(d?.centers ?? []).length === 0 && <span className="muted">Chưa có trung tâm công việc.</span>}
+          </div>
+          {seqDirty && <div className="form-error" style={{ marginTop: 4 }} data-testid="su-seq-dirty">Đã đổi trung tâm gom, chưa lưu.</div>}
+          <div className="muted small" style={{ marginTop: 4 }}>Trung tâm được chọn: trong mỗi ngày của lịch ngày, bảng giờ, ca chạy liền các việc cùng nhóm chuẩn bị, hết nhóm thì chọn việc mất ít giờ máy nhất
+            (chờ máy / công đoạn trước + giờ chuẩn bị theo ma trận), bằng nhau thì theo thứ tự xếp lệnh. Việc không đổi sang ngày khác; việc đang chạy, việc ghim giữ nguyên.</div>
         </section>
         <section style={{ minWidth: 0 }}>
           <div className="toolbar" style={{ flexWrap: 'wrap' }}><b>Ma trận giờ chuẩn bị</b>

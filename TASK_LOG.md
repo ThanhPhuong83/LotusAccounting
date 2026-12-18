@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 18/12/2026 — Tự gom việc cùng nhóm chuẩn bị (302)
+- Người dùng chọn: gom trong ngày (không đổi ngày của lịch ngày), bật theo trung tâm, hết nhóm thì sang nhóm đổi ít giờ nhất. Cách quen của phần lập lịch chi tiết: tối ưu thứ tự trên một nguồn lực theo ma trận chuẩn bị, gom thành đợt cùng nhóm.
+- CSDL 302: `work_centers.setup_sequence`.
+- Miền: `SetupMatrix` nhận các trung tâm gom (`AnySequenced`, `Sequenced`). `ShiftPlan.DayLoop` lấy việc kế bằng `Next`: trung tâm gom thì trong các việc của trung tâm còn trong ngày (công đoạn trước của chuỗi đã xếp) chọn việc có giờ chờ (máy trống / công đoạn trước) + giờ chuẩn bị theo việc liền trước nhỏ nhất, bằng nhau theo thứ tự lệnh, việc dở từ hôm trước làm tiếp trước. Không có trung tâm gom: giữ nguyên thứ tự cũ.
+- Sửa lỗi của 301: việc đầu tiên trên máy ở các ngày sau tìm việc liền trước theo giờ hiện tại nên không thấy việc cuối ngày trước (tính như chưa biết nhóm) — nay tìm theo giờ vào ca (`Begin`), cả công đoạn ghim.
+- Máy chủ: `GET /production-ops/setup` trả thêm `centers` (cờ gom, có khai ca); `PUT /production-ops/setup/sequence` (trung tâm thuộc đơn vị, không bật trung tâm ngừng dùng; có đổi thì xếp lại giờ, ca, nhật ký "SON bật / tắt"); bảng giờ, ca trả `setup_sequence` của trung tâm.
+- Web: thẻ Chuẩn bị theo thứ tự có mục "Tự gom việc cùng nhóm trong ngày" (tích trung tâm, báo chưa lưu, Lưu); bảng giờ, ca ghi "gom nhóm" dưới tên trung tâm. Hướng dẫn costing/operations (bước 5 và hai ghi chú, bỏ câu "không tự gom").
+- Kiểm thử: .NET 2.000 (SetupMatrixTests thêm 4: gom cùng màu trong ngày / trung tâm không bật giữ thứ tự; nhóm kế đổi ít giờ nhất, ngày sau không kéo lên; chờ công đoạn trước tính là giờ mất; việc đầu ngày sau theo việc cuối ngày trước); `tsc -b`, guides-check 380 / 380; t358 (chưa gom trắng–đen–trắng; kiểm đầu vào 400; bật gom: trắng 8–10, trắng 10–11 (0), đen 11–13:30 (0,5); lệnh ngày kia không kéo lên, đổi đen → trắng 1,5; máy in không bật giữ thứ tự; lưu lại không đổi; danh sách, bảng giờ, ca ghi gom; tắt gom về như cũ; nhật ký) — TẤT CẢ OK; UI erp-369 9/9 (ảnh đã xem); hồi quy t351, t353, t354, t355, t357 OK.
+
 ## 18/12/2026 — Thời gian chuẩn bị phụ thuộc thứ tự (301)
 - MES còn lại, việc 4c (theo ngành nghề). In, sơn, nhựa, dệt nhuộm, thực phẩm: giờ chuẩn bị máy tuỳ việc chạy trước (đổi màu đậm → nhạt lâu hơn, cùng khuôn chạy liền không lắp lại). Cách quen của phần lập lịch chi tiết: khoá / nhóm chuẩn bị trên công đoạn, ma trận đổi từ nhóm → nhóm theo nguồn lực (hoặc chung), dòng tổng quát "từ bất kỳ"; không có dòng thì dùng giờ chuẩn bị của công đoạn.
 - CSDL 301: `setup_groups` (mã duy nhất theo đơn vị), `setup_matrix` (trung tâm trống = mọi trung tâm, từ nhóm trống = bất kỳ, sang nhóm, giờ 0–1.000, ghi chú; duy nhất theo bộ ba); `routing_operations.setup_group_id`, `production_order_operations.setup_group_id` (chụp từ quy trình, cả lệnh làm lại), `shift_setup_hours`, `shift_setup_from`.
