@@ -26,6 +26,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Tài sản: ghi tăng → khấu hao, phân bổ → điều chuyển, tách CCDC → thanh lý, ghi giảm một phần | t367 | đã chạy, không sai số liệu |
 | Ngoại tệ: góp vốn USD → nhập khẩu → trả NCC → xuất khẩu → khách trả → đánh giá lại cuối tháng | t368 | đã chạy, không sai số liệu |
 | Cuối năm: thuế TNDN tạm tính quý → nộp → quyết toán 03/TNDN → kết chuyển → khoá sổ năm → chuyển 4212 sang 4211 | t369 | đã chạy, không sai số liệu |
+| Khởi tạo số dư đầu kỳ: số dư TK, hoá đơn công nợ, tồn kho, tài sản đang khấu hao → phát sinh tháng đầu | t370 | đã chạy, không sai số liệu |
 
 ## Mua hàng
 
@@ -115,6 +116,14 @@ Bài thử `tests/live/t369.py` (đơn vị T369, năm 2026 → 01/2027): quý 1
 Đạt: thuế suất mặc định 20%; gợi ý tiền phạt 811 là chi phí không được trừ; quý 1 (55 + 5) × 20% = 12tr Nợ 8211 / Có 3334 ngày 31/03, không lập lần hai; kết chuyển 4212 = lãi sau thuế; quý 4 luỹ kế 75tr, thuế 16tr, đã ghi 12tr → thêm 4tr; 03/TNDN A1 75tr, B1 15tr, D 18tr, E 16tr (tính cả tiền nộp quý 4 ngày 20/01/2027, trước hạn 30/01), G 2tr, tạm nộp đủ 80%; bút toán chênh lệch 2tr ngày 31/12, không lập lần hai; B02 [50] 75tr, [51] 18tr, [60] 57tr; khoá sổ chặn ghi chứng từ năm cũ; 01/2027 Nợ 4212 / Có 4211 57tr, số dư đầu năm 2027 = cuối 2026, B01 cân, [421] 57tr.
 
 Không có phát hiện. 03/TNDN nhắc ghi kỳ tính thuế cho chứng từ nộp 3334 ở màn Nộp thuế (đúng: bài thử không ghi kỳ).
+
+## Khởi tạo số dư đầu kỳ
+
+Bài thử `tests/live/t370.py` (đơn vị T370 bắt đầu dùng phần mềm 01/07/2026): số dư TK (tiền, 131 / 331 / 141 theo đối tượng, kho, 211 / 214 / 242, 3334, vốn, lợi nhuận 6 tháng) → tồn kho đầu kỳ → TSCĐ đang khấu hao 12 / 60 tháng, CCDC đã phân bổ 6 / 12 tháng → hoá đơn công nợ đầu kỳ → tháng 7: thu nợ, trả nợ, nộp thuế, bán hàng tồn đầu kỳ, hoàn ứng khoản đầu kỳ, khấu hao tiếp → khoá kỳ đầu → bảng cân đối, B01.
+
+Đạt: chặn nhập TK tổng hợp, TK theo dõi đối tượng thiếu đối tượng, dòng vừa Nợ vừa Có; kiểm tra số dư báo chưa cân và tồn kho lệch TK 1561, sửa thì khớp; tài sản khớp 2112 / 2141 / 242; hoá đơn đầu kỳ trùng số bị chặn, tổng hoá đơn lệch số dư đối tượng được báo; tuổi nợ theo hạn của hoá đơn đầu kỳ, thu tiền trừ hoá đơn cũ nhất; giá vốn lấy giá tồn đầu kỳ; tạm ứng đầu kỳ hiện ở Tạm ứng và hoàn ứng được; khấu hao tiếp (240 − 48) / 48 = 4tr, phân bổ CCDC 1tr; khoá kỳ đầu chặn sửa số dư, tồn kho đầu kỳ; số dư đầu của bảng cân đối = số đã nhập, B01 cân.
+
+Không có phát hiện.
 
 ## Kết luận đợt chạy 18/12/2026
 

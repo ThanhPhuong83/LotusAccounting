@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông khởi tạo số dư đầu kỳ (không đổi mã nguồn)
+- Người dùng: "làm tiếp quy trình cần thiết khác" → đợt ba: số dư đầu kỳ (t370), công nợ (t371), nhập khẩu đủ chi phí (t372), vay (t373), chi phí trả trước / dự phòng (t374).
+- t370: đơn vị bắt đầu 01/07/2026 — số dư TK, tồn kho, tài sản đang khấu hao, hoá đơn công nợ đầu kỳ, kiểm tra số dư; phát sinh tháng 7 trên nền số dư; khoá kỳ đầu. Số liệu khớp, không có phát hiện.
+- Kiểm thử: t370 0 không đạt. Đã dọn T370.
+
 ## 18/12/2026 — Chạy thông cuối năm (không đổi mã nguồn)
 - t369: thuế TNDN tạm tính quý 1 (gợi ý tiền phạt không được trừ) → kết chuyển → nộp → quý 4 luỹ kế → nộp trước hạn 30/01 → quyết toán 03/TNDN, bút toán chênh lệch → kết chuyển tháng 12, B02 năm → khoá sổ năm → 01/2027 chuyển 4212 sang 4211, số dư đầu năm, B01. Số liệu khớp, không có phát hiện.
 - Hồi quy: chạy lại t360–t369 — cả mười bài 0 không đạt, đã dọn T360–T369 (tỷ giá USD tháng 11/2026 do t368 thêm đã xoá).

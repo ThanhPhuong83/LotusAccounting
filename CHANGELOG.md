@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 18/12/2026 — Chạy thử khởi tạo số dư đầu kỳ
+- Đã chạy thử trọn việc khởi tạo khi bắt đầu dùng phần mềm giữa năm: số dư tài khoản, hoá đơn công nợ, tồn kho, tài sản đang khấu hao và các nghiệp vụ tháng đầu trên nền số dư đó — các bước kiểm tra báo đúng chỗ lệch, số liệu khớp sổ cái.
+
 ## 18/12/2026 — Chạy thử quy trình cuối năm
 - Đã chạy thử trọn quy trình cuối năm: thuế TNDN tạm tính theo quý, nộp thuế, quyết toán năm (03/TNDN) và bút toán chênh lệch, kết chuyển, khoá sổ, chuyển lợi nhuận năm trước sang 4211 — báo cáo tài chính năm và số dư đầu năm mới khớp sổ cái.
 
