@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông nhập khẩu đủ chi phí (không đổi mã nguồn)
+- t372: hoá đơn nhập khẩu USD theo tờ khai (thuế NK, GTGT khâu nhập khẩu) → nộp thuế hải quan → chi phí vận chuyển phân bổ vào lô → trả USD (tỷ giá giao dịch) → đánh giá tỷ giá cuối tháng → bán → bảng kê đầu vào, 01/GTGT. Số liệu khớp, không có phát hiện. Tỷ giá USD thêm khi chạy, xoá khi dọn.
+- Kiểm thử: t372 0 không đạt. Đã dọn T372.
+
 ## 18/12/2026 — Chạy thông công nợ (không đổi mã nguồn)
 - t371: bù trừ 131 / 331 → biên bản đối chiếu → dự phòng nợ khó đòi theo thời gian quá hạn (TT 48/2019) → xoá nợ (Nợ 2293 / Có 131) → thu khoản đã trích, đối trừ đích danh → hoàn nhập → tuổi nợ, B01 [137]. Số liệu khớp, không có phát hiện.
 - Kiểm thử: t371 0 không đạt. Đã dọn T371.

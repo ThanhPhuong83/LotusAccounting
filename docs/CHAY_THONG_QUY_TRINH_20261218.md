@@ -28,6 +28,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Cuối năm: thuế TNDN tạm tính quý → nộp → quyết toán 03/TNDN → kết chuyển → khoá sổ năm → chuyển 4212 sang 4211 | t369 | đã chạy, không sai số liệu |
 | Khởi tạo số dư đầu kỳ: số dư TK, hoá đơn công nợ, tồn kho, tài sản đang khấu hao → phát sinh tháng đầu | t370 | đã chạy, không sai số liệu |
 | Công nợ: bù trừ 131 / 331, đối chiếu, dự phòng nợ khó đòi, xoá nợ, hoàn nhập | t371 | đã chạy, không sai số liệu |
+| Nhập khẩu đủ chi phí: tờ khai, thuế NK, GTGT hàng nhập khẩu, chi phí vận chuyển, trả USD, bán | t372 | đã chạy, không sai số liệu |
 
 ## Mua hàng
 
@@ -133,6 +134,14 @@ Bài thử `tests/live/t371.py` (đơn vị T371, năm 2026): đối tượng AB
 Đạt: bù trừ chặn quá số tối đa, Nợ 331 / Có 131 30tr và tự đối trừ hoá đơn hai bên, hết đối tượng bù trừ; mức trích theo TT 48/2019 (100% / 50% / 30%, cả khoản 131 của AB quá hạn hơn 6 tháng), Nợ 6426 / Có 2293 35tr, không trích lần hai; 31/12 cần 26tr, đang có 29tr → hoàn nhập Nợ 2293 / Có 6426 3tr; tuổi nợ, B01 [137] (26tr), bảng cân đối cân. Khoản thu / xoá nợ chưa đối trừ đích danh thì tuổi nợ và dự phòng trừ vào hoá đơn cũ nhất; màn Đối trừ hiện còn mở cho đến khi đối trừ.
 
 Không có phát hiện. Xoá nợ không thu hồi được ghi bằng phiếu kế toán Nợ 2293 (phần đã trích) / 6426 (phần chưa trích) — Có 131; phần mềm chưa có màn riêng cho nghiệp vụ này (chưa đề xuất, chờ người dùng).
+
+## Nhập khẩu đủ chi phí
+
+Bài thử `tests/live/t372.py` (đơn vị T372, tháng 11/2026, tỷ giá giao dịch; tỷ giá USD 05/11 25.300, 25/11 25.450): hoá đơn nhập khẩu 1.000 cái × 10 USD theo tờ khai, thuế NK 5% → nộp thuế hải quan → chứng từ chi phí mua (cước 5tr + GTGT 8%) gắn dòng nhập khẩu → trả người bán USD, trả nhà vận tải → đánh giá tỷ giá cuối tháng → bán 400 cái → bảng kê đầu vào, 01/GTGT.
+
+Đạt: trị giá tính thuế 253tr, thuế NK 12,65tr vào giá kho, GTGT khâu nhập khẩu 10% × 265,65tr = 26.565.000 Nợ 1331 / Có 33312, 331 người bán 10.000 USD; nộp 3333, 33312 về 0; chi phí mua Nợ 1561 / 1331 Có 331 nhà vận tải, giá trị lô 270,65tr; trả USD theo tỷ giá giao dịch để lại 331 +1,5tr / 1122 −1,5tr (nguyên tệ 0), đánh giá cuối tháng đưa về 0 (515 / 635); giá vốn 400 × 270.650; bảng kê đầu vào có dòng tờ khai (giá tính thuế 265,65tr) và hoá đơn cước, tổng = 1331; 01/GTGT [23] 270,65tr, [25] 26.965.000.
+
+Không có phát hiện.
 
 ## Kết luận đợt chạy 18/12/2026
 

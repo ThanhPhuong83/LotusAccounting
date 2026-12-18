@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 18/12/2026 — Chạy thử nhập khẩu đủ chi phí
+- Đã chạy thử nhập khẩu theo tờ khai hải quan: thuế nhập khẩu, thuế GTGT khâu nhập khẩu, chi phí vận chuyển phân bổ vào giá kho, trả tiền bằng USD, bán hàng — giá vốn, bảng kê thuế đầu vào và tờ khai GTGT khớp sổ cái.
+
 ## 18/12/2026 — Chạy thử quy trình công nợ
 - Đã chạy thử bù trừ công nợ, đối chiếu công nợ, trích lập / hoàn nhập dự phòng nợ phải thu khó đòi, xoá nợ — tuổi nợ, báo cáo tình hình tài chính khớp sổ cái.
 
