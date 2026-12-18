@@ -25,6 +25,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Kho: mua nhập → chuyển kho → xuất dùng → kiểm kê thừa / thiếu → tính giá xuất → nhập xuất tồn | t366 | đã chạy, không sai số liệu |
 | Tài sản: ghi tăng → khấu hao, phân bổ → điều chuyển, tách CCDC → thanh lý, ghi giảm một phần | t367 | đã chạy, không sai số liệu |
 | Ngoại tệ: góp vốn USD → nhập khẩu → trả NCC → xuất khẩu → khách trả → đánh giá lại cuối tháng | t368 | đã chạy, không sai số liệu |
+| Cuối năm: thuế TNDN tạm tính quý → nộp → quyết toán 03/TNDN → kết chuyển → khoá sổ năm → chuyển 4212 sang 4211 | t369 | đã chạy, không sai số liệu |
 
 ## Mua hàng
 
@@ -107,6 +108,16 @@ Bài thử `tests/live/t368.py` (đơn vị T368, tháng 11/2026, đơn vị ghi
 
 Không có phát hiện.
 
+## Cuối năm
+
+Bài thử `tests/live/t369.py` (đơn vị T369, năm 2026 → 01/2027): quý 1 doanh thu 100tr, chi phí 40tr, phạt chậm nộp thuế 5tr → gợi ý điều chỉnh → tạm tính quý 1 → kết chuyển tháng 3 → nộp thuế → quý 4 doanh thu 50tr, chi phí 30tr → tạm tính luỹ kế → nộp 20/01/2027 → thêm điều chỉnh khi soát quyết toán → 03/TNDN → bút toán chênh lệch → kết chuyển tháng 12 → B02 năm → khoá 12 tháng → 01/2027 chuyển lợi nhuận → bảng cân đối, B01 đầu năm mới.
+
+Đạt: thuế suất mặc định 20%; gợi ý tiền phạt 811 là chi phí không được trừ; quý 1 (55 + 5) × 20% = 12tr Nợ 8211 / Có 3334 ngày 31/03, không lập lần hai; kết chuyển 4212 = lãi sau thuế; quý 4 luỹ kế 75tr, thuế 16tr, đã ghi 12tr → thêm 4tr; 03/TNDN A1 75tr, B1 15tr, D 18tr, E 16tr (tính cả tiền nộp quý 4 ngày 20/01/2027, trước hạn 30/01), G 2tr, tạm nộp đủ 80%; bút toán chênh lệch 2tr ngày 31/12, không lập lần hai; B02 [50] 75tr, [51] 18tr, [60] 57tr; khoá sổ chặn ghi chứng từ năm cũ; 01/2027 Nợ 4212 / Có 4211 57tr, số dư đầu năm 2027 = cuối 2026, B01 cân, [421] 57tr.
+
+Không có phát hiện. 03/TNDN nhắc ghi kỳ tính thuế cho chứng từ nộp 3334 ở màn Nộp thuế (đúng: bài thử không ghi kỳ).
+
 ## Kết luận đợt chạy 18/12/2026
 
 Bốn quy trình chính chạy thông, số liệu khớp giữa chứng từ – sổ cái – kho – công nợ – báo cáo – tờ khai. Nhóm quy tắc trạng thái người dùng đã chọn và đã sửa: đơn mua / đơn bán tự hoàn thành (M1, B1 — 303), trả lại hàng mua có ô giao bù (M2 — 304), lệnh sản xuất kết thúc tay có nhắc (S1).
+
+Đợt hai ("làm tiếp quy trình cần thiết khác"): tiền lương (t364, sửa L1 — trừ tạm ứng theo từng nhân viên), tiền (t365), kho (t366), tài sản (t367), ngoại tệ (t368), cuối năm (t369) chạy thông; chạy lại cả mười bài t360–t369 cùng lúc: 0 phép kiểm không đạt.

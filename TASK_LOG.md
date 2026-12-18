@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông cuối năm (không đổi mã nguồn)
+- t369: thuế TNDN tạm tính quý 1 (gợi ý tiền phạt không được trừ) → kết chuyển → nộp → quý 4 luỹ kế → nộp trước hạn 30/01 → quyết toán 03/TNDN, bút toán chênh lệch → kết chuyển tháng 12, B02 năm → khoá sổ năm → 01/2027 chuyển 4212 sang 4211, số dư đầu năm, B01. Số liệu khớp, không có phát hiện.
+- Hồi quy: chạy lại t360–t369 — cả mười bài 0 không đạt, đã dọn T360–T369 (tỷ giá USD tháng 11/2026 do t368 thêm đã xoá).
+
 ## 18/12/2026 — Chạy thông ngoại tệ (không đổi mã nguồn)
 - t368 (tỷ giá ghi sổ): góp vốn USD → nhập khẩu chịu → trả NCC (515 ngay) → xuất khẩu → khách trả (515 ngay) → đánh giá lại 1122 / 131 / 331 cuối tháng, chạy lại không trùng → số dư tiền. Số liệu khớp, không có phát hiện. Tỷ giá USD tháng 11/2026 thêm khi chạy, xoá khi dọn.
 - Kiểm thử: t368 0 không đạt. Đã dọn T368.

@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 18/12/2026 — Chạy thử quy trình cuối năm
+- Đã chạy thử trọn quy trình cuối năm: thuế TNDN tạm tính theo quý, nộp thuế, quyết toán năm (03/TNDN) và bút toán chênh lệch, kết chuyển, khoá sổ, chuyển lợi nhuận năm trước sang 4211 — báo cáo tài chính năm và số dư đầu năm mới khớp sổ cái.
+
 ## 18/12/2026 — Chạy thử quy trình ngoại tệ
 - Đã chạy thử trọn quy trình ngoại tệ: góp vốn, nhập khẩu, xuất khẩu, trả và thu tiền bằng USD với chênh lệch tỷ giá ghi ngay, đánh giá lại số dư cuối tháng — số dư nguyên tệ và tiền Việt khớp sổ cái.
 
