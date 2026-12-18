@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 18/12/2026 — Đo tại trạm theo số sản phẩm, sau thay dao
+- Quy trình công nghệ, hộp **Đo tại trạm** có thêm **Đo mỗi … sản phẩm** (theo số máy đếm trong lượt — trạm phải gắn máy) và **Đo sau thay dao**.
+- Màn hình tại trạm có nút **Thay dao**: ghi dao đã thay, lý do (mòn, gãy / mẻ, định kỳ, khác), người thay. Công đoạn có đo sau thay dao thì trạm mở luôn hộp đo, và chưa đo đạt sau lần thay thì chưa kết thúc được. Dải đo kiểm báo đến hạn đo theo số đếm.
+- Điều hành xưởng, thẻ **Đo tại trạm**: cột Số đếm, Sau thay dao; nút **Thay dao** xem các lần thay dao và phiếu đo kiểm từng lần (Chưa đo nếu chưa có).
+
 ## 18/12/2026 — Bảng giờ, ca: kéo cả các công đoạn sau
 - Đánh dấu **Kéo cả công đoạn sau** trên bảng giờ, ca: kéo thả một công đoạn thì các công đoạn sau của lệnh tự ghim nối tiếp, mỗi công đoạn bắt đầu lúc công đoạn trước xong (cùng cách thả đã chọn). Thông báo ghi giờ từng công đoạn.
 - Hộp ghim có ô **Cả các công đoạn sau của lệnh** và nút **Bỏ ghim cả chuỗi**. Ghim một công đoạn mà công đoạn sau đã ghim sớm hơn thì phần mềm nhắc.

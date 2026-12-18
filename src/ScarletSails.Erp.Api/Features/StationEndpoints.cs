@@ -15,6 +15,8 @@ public sealed record StationDownInput(Guid ClientId, DateTimeOffset? At, int? Re
 public sealed record StationAndonInput(Guid ClientId, string? Kind, string? Note);
 public sealed record StationScanInput(string? Code);
 public sealed record StationMountInput(Guid ClientId, string? Code, DateTimeOffset? At);
+/// <summary>Thay dao / dụng cụ cắt tại trạm (300). Reason: wear / break / planned / other.</summary>
+public sealed record StationToolChangeInput(Guid ClientId, DateTimeOffset? At, string? Tool, string? Reason, int? WorkerId, string? Note);
 public sealed record StationLoadInput(Guid ClientId, string? Code, int? ItemId, decimal? Quantity, DateTimeOffset? At);
 
 /// <summary>
@@ -227,10 +229,8 @@ public static partial class StationEndpoints
             if (r.Status == "done") return Results.Ok();
             var end = At(i.At);
             if (end < r.StartedAt) throw new ErpException("Giờ kết thúc trước giờ bắt đầu.");
-            // Đo kiểm tại trạm (285): sản phẩm đầu phải đạt, phải đo khi kết thúc nếu công đoạn đặt như vậy.
-            var sc = await StationSamples.ConfigAsync(conn, tx, r.OperationId);
-            if (sc.PlanId is not null && StationSampling.FinishBlock(sc.First, sc.AtFinish, await StationSamples.MarksAsync(conn, tx, r.Id),
-                    await StationSamples.LastMountAsync(conn, tx, s.Id, r.StartedAt)) is { } block)
+            // Đo kiểm tại trạm (285): sản phẩm đầu phải đạt, phải đo khi kết thúc nếu công đoạn đặt như vậy; sau thay dao phải đo đạt (300).
+            if (await StationSamples.FinishBlockAsync(conn, tx, s.Id, r.Id, r.OperationId, r.StartedAt) is { } block)
                 throw new ErpException(block, 409);
             var events = (await conn.QueryAsync<(string Kind, DateTime At)>("select kind, at from shopfloor_run_events where run_id = @Id", new { r.Id }, tx)).ToList();
             var running = Oee.Running(r.StartedAt, end, events);
@@ -369,6 +369,35 @@ public static partial class StationEndpoints
                 new { s.CompanyId, i.ClientId, aid = t.Id, s.Id, at, worker }, tx);
             await tx.CommitAsync();
             return Results.Ok(new { code = t.Code, over_life = t.Life is decimal l && t.Shots >= l });
+        });
+
+        // Thay dao (300): dao / dụng cụ cắt không quản lý như khuôn — ghi lần thay vào lượt đang làm; công đoạn đặt đo sau thay dao thì phải đo đạt trước khi kết thúc.
+        g.MapPost("/tools/change", async (HttpContext ctx, Db db, StationToolChangeInput i) =>
+        {
+            await using var conn = await db.OpenAsync();
+            var s = await AuthAsync(ctx, conn);
+            if (s.Kind != "station") throw new ErpException("Màn hình tổng xưởng không ghi thay dao.");
+            await using var tx = await conn.BeginTransactionAsync();
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_tool_changes where client_id = @ClientId)", new { i.ClientId }, tx)) return Results.Ok(new { duplicate = true });
+            var tool = (i.Tool ?? "").Trim();
+            if (tool.Length == 0) throw new ErpException("Ghi dao / dụng cụ đã thay (ví dụ Dao phay D10).");
+            if (tool.Length > 100) throw new ErpException("Tên dao tối đa 100 ký tự.");
+            var reason = (i.Reason ?? "").Trim().ToLowerInvariant();
+            if (reason is not ("wear" or "break" or "planned" or "other")) throw new ErpException("Chọn lý do thay: mòn, gãy / mẻ, định kỳ hoặc khác.");
+            if (i.Note is { Length: > 300 }) throw new ErpException("Ghi chú tối đa 300 ký tự.");
+            var at = At(i.At);
+            var workers = await WorkersAsync(conn, tx, s.Id);
+            if (workers.Count == 0) throw new ErpException("Chưa có công nhân đăng nhập ở trạm.");
+            var worker = i.WorkerId ?? workers[0];
+            if (!workers.Contains(worker)) throw new ErpException("Người thay dao phải đang đăng nhập ở trạm.");
+            var run = await conn.ExecuteScalarAsync<int?>("select id from shopfloor_runs where station_id = @Id and status <> 'done' and started_at <= @at", new { s.Id, at }, tx);
+            await conn.ExecuteAsync("""
+                insert into shopfloor_tool_changes(company_id, client_id, station_id, run_id, at, tool, reason, worker_id, note) values (@CompanyId, @ClientId, @Id, @run, @at, @tool, @reason, @worker, @note)
+                """, new { s.CompanyId, i.ClientId, s.Id, run, at, tool, reason, worker, note = Clean(i.Note) }, tx);
+            var must = run is int rid && (await StationSamples.ConfigAsync(conn, tx,
+                await conn.ExecuteScalarAsync<int>("select operation_id from shopfloor_runs where id = @rid", new { rid }, tx))).ToolChange;
+            await tx.CommitAsync();
+            return Results.Ok(new { measure = must });
         });
 
         g.MapPost("/tools/{code}/remove", async (HttpContext ctx, Db db, string code, StationEventInput i) =>

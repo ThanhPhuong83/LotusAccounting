@@ -16,8 +16,15 @@ type Me = { id: number; code: string; name: string; kind: 'station' | 'board'; l
 /** Đo kiểm tại trạm (285): lúc đo của công đoạn, chỉ tiêu, đến hạn, còn chặn kết thúc không. */
 type Sampling = { plan_code: string; plan_name: string; first: boolean; minutes: number | null; at_finish: boolean; first_ok: boolean; finish_done: boolean; next_due: string | null; finish_block: string | null;
   criteria: { seq: number; name: string; kind: 'check' | 'measure'; unit: string | null; min_value: number | null; max_value: number | null; method: string | null; subgroup_size: number }[];
-  samples: { sample_no: string; kind: string; at: string; passed: boolean }[] };
-const SKIND: Record<string, string> = { first: 'Sản phẩm đầu', periodic: 'Định kỳ', finish: 'Khi kết thúc', adhoc: 'Đo thêm' };
+  samples: { sample_no: string; kind: string; at: string; passed: boolean }[];
+  /** Theo số sản phẩm (300): mỗi N cái; số máy đếm trong lượt (null = trạm chưa nối máy); đếm đến bao nhiêu thì đến hạn. Sau thay dao: lần thay gần nhất, đã đo đạt chưa. */
+  every_qty?: number | null; run_count?: number | null; next_qty?: number | null; tool_change?: boolean; last_tool_change?: { at: string; tool: string; reason: string } | null; tool_ok?: boolean };
+const SKIND: Record<string, string> = { first: 'Sản phẩm đầu', periodic: 'Định kỳ', finish: 'Khi kết thúc', adhoc: 'Đo thêm', count: 'Theo số sản phẩm', tool: 'Sau thay dao' };
+const qtyDue = (s: Sampling) => s.run_count != null && s.next_qty != null && Number(s.run_count) >= Number(s.next_qty);
+/** Lúc đo nên chọn sẵn: sản phẩm đầu chưa đạt → sau thay dao chưa đo → đến hạn theo số → đến hạn định kỳ → khi kết thúc. */
+const pickKind = (s: Sampling, now: number) => s.first && !s.first_ok ? 'first' : s.tool_change && s.tool_ok === false ? 'tool' : s.every_qty != null && qtyDue(s) ? 'count'
+  : s.next_due != null && now >= new Date(s.next_due).getTime() ? 'periodic' : s.at_finish && !s.finish_done ? 'finish' : 'adhoc';
+const TC_REASON: [string, string][] = [['wear', 'Mòn'], ['break', 'Gãy, mẻ'], ['planned', 'Định kỳ'], ['other', 'Khác']];
 type Job = { operation_id: number; order_code: string; priority: number; due_date: string | null; seq: number; operation_name: string; item_code: string; item_name: string; unit: string; planned: number; good: number; scrap: number;
   pending_rework: number; available: number | null; qc_required: boolean; issued: boolean; planned_start?: string | null; planned_end?: string | null; shift_spill?: boolean };
 type Floor = { now: string; stations: { id: number; code: string; name: string; work_center_code: string; state: string; workers: Worker[]; order_code: string | null; seq: number | null; operation_name: string | null; item_code: string | null;
@@ -66,7 +73,7 @@ function Station({ onReset }: { onReset: () => void }) {
   const [pending, setPending] = useState(queueSize());
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [now, setNow] = useState(Date.now());
-  const [dlg, setDlg] = useState<'login' | 'finish' | 'down' | 'andon' | 'scan' | 'mount' | 'load' | 'explain' | 'sample' | 'leader' | null>(null);
+  const [dlg, setDlg] = useState<'login' | 'finish' | 'down' | 'andon' | 'scan' | 'mount' | 'load' | 'explain' | 'sample' | 'leader' | 'toolchange' | null>(null);
   const [sampleKind, setSampleKind] = useState<string | null>(null);
   const busy = useRef(false);
   const [lotPick, setLotPick] = useState<{ code: string; items: { item_id: number; item_code: string; item_name: string; issued: boolean }[] } | null>(null);
@@ -137,6 +144,7 @@ function Station({ onReset }: { onReset: () => void }) {
           onClick={() => act(`/tools/${encodeURIComponent(t.code)}/remove`, { client_id: uuid(), at: iso() }, `Tháo khuôn ${t.code}`, (m) => ({ ...m, tools: m.tools.filter((x) => x.id !== t.id) }))}>{t.code} ✕</button>)}
         {(me.tools ?? []).length === 0 && <span className="xg-muted">chưa lắp</span>}
         <button className="xg-btn xg-sm" onClick={() => setDlg('mount')} data-testid="xg-mount">+ Lắp khuôn</button>
+        <button className="xg-btn xg-sm" onClick={() => setDlg('toolchange')} data-testid="xg-toolchange">Thay dao</button>
         {me.machine && <span className="grow" style={{ flex: 1 }} />}
         {me.machine && <span className={'xg-mstate ' + (!me.machine.online ? 'xg-m-off' : me.machine.state === 'run' ? 'xg-m-run' : 'xg-m-stop')} data-testid="xg-machine" title={me.machine.error ?? ''}>
           Máy: {!me.machine.online ? 'mất tín hiệu' : me.machine.state === 'run' ? 'đang chạy' : 'đang dừng'}{run && me.machine.qty_run != null ? ` · đếm ${n(me.machine.qty_run)}` : ''}</span>}
@@ -164,7 +172,7 @@ function Station({ onReset }: { onReset: () => void }) {
                 : <button className="xg-btn xg-big" data-testid="xg-pause" onClick={() => act(`/runs/${run.run_key}/pause`, { client_id: uuid(), at: iso() }, 'Tạm dừng', (m) => ({ ...m, run: m.run && { ...m.run, paused: true, status: 'paused' } }))}>Tạm dừng</button>}
               <button className="xg-btn xg-primary xg-big" data-testid="xg-finish" onClick={() => {
                 const b = me.sampling?.finish_block;
-                if (b) { say(b, true); setSampleKind(me.sampling!.first && !me.sampling!.first_ok ? 'first' : 'finish'); setDlg('sample'); } else setDlg('finish');
+                if (b) { const sm = me.sampling!; say(b, true); setSampleKind(sm.first && !sm.first_ok ? 'first' : sm.tool_change && sm.tool_ok === false ? 'tool' : 'finish'); setDlg('sample'); } else setDlg('finish');
               }}>Kết thúc, báo số</button>
               {me.sampling && <button className="xg-btn xg-big" onClick={() => { setSampleKind(null); setDlg('sample'); }} data-testid="xg-sample">Đo kiểm</button>}
               <button className="xg-btn xg-big" onClick={() => setDlg('load')} data-testid="xg-load">Nạp vật tư</button>
@@ -192,6 +200,10 @@ function Station({ onReset }: { onReset: () => void }) {
         {me.has_leaders && <><span className="grow" style={{ flex: 1 }} /><button className="xg-btn xg-big" disabled={!online} onClick={() => setDlg('leader')} data-testid="xg-leader">Tổ trưởng duyệt</button></>}
       </footer>
       {dlg === 'leader' && <LeaderDialog onClose={() => setDlg(null)} />}
+      {dlg === 'toolchange' && <ToolChangeDialog me={me} onClose={() => setDlg(null)} onDone={(text, bad, measure) => {
+        setDlg(null); say(text, bad);
+        if (measure && run && me.sampling) { setSampleKind('tool'); setDlg('sample'); }
+        void refresh(); }} />}
       {dlg === 'login' && me.login_mode === 'badge' && <ScanDialog title="Quét thẻ nhân viên" hint="Đưa thẻ vào máy đọc, hoặc quét mã trên thẻ" ok="Vào" onClose={() => setDlg(null)} onCode={async (code) => {
         try { const r = await call<{ name: string }>('/login', { code: null, pin: null, badge: code }); setDlg(null); say(`Chào ${r.name}.`); void refresh(); } catch (e) { say((e as Error).message, true); } }} />}
       {dlg === 'login' && me.login_mode !== 'badge' && <LoginDialog onClose={() => setDlg(null)} onDone={(name) => { setDlg(null); say(`Chào ${name}.`); void refresh(); }} />}
@@ -235,6 +247,10 @@ function SampleStrip({ s, now }: { s: Sampling; now: number }) {
       <b>Đo kiểm ({s.plan_code}):</b>
       {s.first && <span className={'xg-tag' + (s.first_ok ? '' : ' xg-warn')}>Sản phẩm đầu: {s.first_ok ? 'đạt' : s.samples.some((x) => x.kind === 'first') ? 'chưa đạt — đo lại' : 'chưa đo'}</span>}
       {s.minutes != null && due != null && <span className={'xg-tag' + (late ? ' xg-warn' : '')} data-testid="xg-due">{late ? `Đến hạn đo định kỳ (quá ${since(s.next_due!, now)})` : `Đo định kỳ lúc ${hm(s.next_due!)}`}</span>}
+      {s.every_qty != null && (s.run_count == null
+        ? <span className="xg-tag" data-testid="xg-due-qty">Đo mỗi {n(s.every_qty)} SP: trạm chưa nối máy đếm</span>
+        : <span className={'xg-tag' + (qtyDue(s) ? ' xg-warn' : '')} data-testid="xg-due-qty">{qtyDue(s) ? `Đến hạn đo theo số sản phẩm (đếm ${n(s.run_count)} / ${n(s.next_qty!)})` : `Đo khi đếm đến ${n(s.next_qty!)} (đang ${n(s.run_count)})`}</span>)}
+      {s.tool_change && s.last_tool_change && <span className={'xg-tag' + (s.tool_ok ? '' : ' xg-warn')} data-testid="xg-tool-state">Thay dao {hm(s.last_tool_change.at)} ({s.last_tool_change.tool}): {s.tool_ok ? 'đã đo đạt' : 'chưa đo đạt'}</span>}
       {s.at_finish && <span className={'xg-tag' + (s.finish_done ? '' : ' xg-warn')}>Đo khi kết thúc: {s.finish_done ? 'đã đo' : 'chưa đo'}</span>}
       {s.samples.slice(0, 3).map((x) => <span key={x.sample_no} className="xg-muted">{hm(x.at)} {SKIND[x.kind]} {x.passed ? '✓' : '✗'}</span>)}
     </div>
@@ -243,9 +259,8 @@ function SampleStrip({ s, now }: { s: Sampling; now: number }) {
 
 /** Nhập số đo: chọn lúc đo, người đo (khi trạm có nhiều người), từng giá trị của chỉ tiêu định lượng, đạt / không cho chỉ tiêu định tính. */
 function SampleDialog({ run, me, s, initial, now, onClose, onDone }: { run: Run; me: Me; s: Sampling; initial: string | null; now: number; onClose: () => void; onDone: (text: string, bad: boolean) => void }) {
-  const kinds = [...(s.first ? ['first'] : []), ...(s.minutes != null ? ['periodic'] : []), ...(s.at_finish ? ['finish'] : []), 'adhoc'];
-  const late = s.next_due != null && now >= new Date(s.next_due).getTime();
-  const [kind, setKind] = useState(initial ?? (s.first && !s.first_ok ? 'first' : late ? 'periodic' : s.at_finish && !s.finish_done ? 'finish' : 'adhoc'));
+  const kinds = [...(s.first ? ['first'] : []), ...(s.minutes != null ? ['periodic'] : []), ...(s.every_qty != null ? ['count'] : []), ...(s.tool_change ? ['tool'] : []), ...(s.at_finish ? ['finish'] : []), 'adhoc'];
+  const [kind, setKind] = useState(initial ?? pickKind(s, now));
   const [worker, setWorker] = useState<number | null>(me.workers.length === 1 ? me.workers[0].id : null);
   const [vals, setVals] = useState<Record<number, string[]>>(() => Object.fromEntries(s.criteria.filter((c) => c.kind === 'measure').map((c) => [c.seq, Array.from({ length: c.subgroup_size }, () => '')])));
   const [checks, setChecks] = useState<Record<number, boolean | null>>({});
@@ -288,6 +303,43 @@ function SampleDialog({ run, me, s, initial, now, onClose, onDone }: { run: Run;
       ))}
       {err && <div className="xg-err" data-testid="xg-sample-err">{err}</div>}
       <button className="xg-btn xg-primary xg-big" disabled={!ready || busy} onClick={() => void save()} data-testid="xg-sample-ok">Ghi phiếu đo</button>
+    </Modal>
+  );
+}
+
+/** Thay dao (300): dao / dụng cụ đã thay (gợi ý các tên đã dùng trên máy này), lý do, người thay; công đoạn đặt đo sau thay dao thì mở luôn phiếu đo. */
+function ToolChangeDialog({ me, onClose, onDone }: { me: Me; onClose: () => void; onDone: (text: string, bad: boolean, measure: boolean) => void }) {
+  const KEY = 'xg.tools';
+  const recent: string[] = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { return []; } })();
+  const [tool, setTool] = useState(recent[0] ?? '');
+  const [reason, setReason] = useState<string | null>(null);
+  const [worker, setWorker] = useState<number | null>(me.workers.length === 1 ? me.workers[0].id : null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true); setErr('');
+    const t = tool.trim();
+    const body = { client_id: uuid(), at: new Date().toISOString(), tool: t, reason, worker_id: worker, note: null };
+    localStorage.setItem(KEY, JSON.stringify([t, ...recent.filter((x) => x !== t)].slice(0, 8)));
+    try {
+      const r = await call<{ measure?: boolean }>('/tools/change', body);
+      onDone(r.measure ? `Đã ghi thay dao ${t}. Đo sau thay dao trước khi làm tiếp.` : `Đã ghi thay dao ${t}.`, false, !!r.measure);
+    } catch (e) {
+      const x = e as StationError;
+      if (x.status === 0) { enqueue('/tools/change', body, `Thay dao ${t}`); onDone('Mất mạng: đã giữ lần thay dao, sẽ gửi khi có mạng. Đo sau thay dao khi có mạng.', true, false); }
+      else setErr(x.message);
+    } finally { setBusy(false); }
+  }
+  return (
+    <Modal title="Thay dao" onClose={onClose}>
+      <div className="xg-muted">Dao / dụng cụ đã thay</div>
+      <input className="xg-input" list="xg-tool-list" value={tool} maxLength={100} onChange={(e) => setTool(e.target.value)} placeholder="Ví dụ Dao phay D10" data-testid="xg-tc-tool" />
+      <datalist id="xg-tool-list">{recent.map((x) => <option key={x} value={x} />)}</datalist>
+      <div className="xg-muted">Lý do</div>
+      <div className="xg-grid">{TC_REASON.map(([k, v]) => <button key={k} className={'xg-btn' + (reason === k ? ' xg-primary' : '')} onClick={() => setReason(k)} data-testid={`xg-tc-${k}`}>{v}</button>)}</div>
+      {me.workers.length > 1 && <><div className="xg-muted">Người thay</div><div className="xg-grid">{me.workers.map((w) => <button key={w.id} className={'xg-btn' + (worker === w.id ? ' xg-primary' : '')} onClick={() => setWorker(w.id)}>{w.name}</button>)}</div></>}
+      {err && <div className="xg-err" data-testid="xg-tc-err">{err}</div>}
+      <button className="xg-btn xg-primary xg-big" disabled={busy || !tool.trim() || !reason || (me.workers.length > 1 && worker == null)} onClick={() => void save()} data-testid="xg-tc-ok">Ghi thay dao</button>
     </Modal>
   );
 }
