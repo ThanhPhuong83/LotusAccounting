@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông công nợ (không đổi mã nguồn)
+- t371: bù trừ 131 / 331 → biên bản đối chiếu → dự phòng nợ khó đòi theo thời gian quá hạn (TT 48/2019) → xoá nợ (Nợ 2293 / Có 131) → thu khoản đã trích, đối trừ đích danh → hoàn nhập → tuổi nợ, B01 [137]. Số liệu khớp, không có phát hiện.
+- Kiểm thử: t371 0 không đạt. Đã dọn T371.
+
 ## 18/12/2026 — Chạy thông khởi tạo số dư đầu kỳ (không đổi mã nguồn)
 - Người dùng: "làm tiếp quy trình cần thiết khác" → đợt ba: số dư đầu kỳ (t370), công nợ (t371), nhập khẩu đủ chi phí (t372), vay (t373), chi phí trả trước / dự phòng (t374).
 - t370: đơn vị bắt đầu 01/07/2026 — số dư TK, tồn kho, tài sản đang khấu hao, hoá đơn công nợ đầu kỳ, kiểm tra số dư; phát sinh tháng 7 trên nền số dư; khoá kỳ đầu. Số liệu khớp, không có phát hiện.

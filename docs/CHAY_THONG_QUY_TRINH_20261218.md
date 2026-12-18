@@ -27,6 +27,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Ngoại tệ: góp vốn USD → nhập khẩu → trả NCC → xuất khẩu → khách trả → đánh giá lại cuối tháng | t368 | đã chạy, không sai số liệu |
 | Cuối năm: thuế TNDN tạm tính quý → nộp → quyết toán 03/TNDN → kết chuyển → khoá sổ năm → chuyển 4212 sang 4211 | t369 | đã chạy, không sai số liệu |
 | Khởi tạo số dư đầu kỳ: số dư TK, hoá đơn công nợ, tồn kho, tài sản đang khấu hao → phát sinh tháng đầu | t370 | đã chạy, không sai số liệu |
+| Công nợ: bù trừ 131 / 331, đối chiếu, dự phòng nợ khó đòi, xoá nợ, hoàn nhập | t371 | đã chạy, không sai số liệu |
 
 ## Mua hàng
 
@@ -124,6 +125,14 @@ Bài thử `tests/live/t370.py` (đơn vị T370 bắt đầu dùng phần mềm
 Đạt: chặn nhập TK tổng hợp, TK theo dõi đối tượng thiếu đối tượng, dòng vừa Nợ vừa Có; kiểm tra số dư báo chưa cân và tồn kho lệch TK 1561, sửa thì khớp; tài sản khớp 2112 / 2141 / 242; hoá đơn đầu kỳ trùng số bị chặn, tổng hoá đơn lệch số dư đối tượng được báo; tuổi nợ theo hạn của hoá đơn đầu kỳ, thu tiền trừ hoá đơn cũ nhất; giá vốn lấy giá tồn đầu kỳ; tạm ứng đầu kỳ hiện ở Tạm ứng và hoàn ứng được; khấu hao tiếp (240 − 48) / 48 = 4tr, phân bổ CCDC 1tr; khoá kỳ đầu chặn sửa số dư, tồn kho đầu kỳ; số dư đầu của bảng cân đối = số đã nhập, B01 cân.
 
 Không có phát hiện.
+
+## Công nợ
+
+Bài thử `tests/live/t371.py` (đơn vị T371, năm 2026): đối tượng AB vừa mua vừa bán → bù trừ → biên bản đối chiếu (PDF) → KH2 nợ 3 hoá đơn đầu kỳ quá hạn 3 năm / 1 năm / 6 tháng, KH3 nợ chưa đủ 6 tháng → trích dự phòng 30/11 → xoá nợ hoá đơn quá hạn 3 năm (Nợ 2293 / Có 131) → thu hoá đơn 30% → đối trừ đích danh → hoàn nhập 31/12 → tuổi nợ, B01.
+
+Đạt: bù trừ chặn quá số tối đa, Nợ 331 / Có 131 30tr và tự đối trừ hoá đơn hai bên, hết đối tượng bù trừ; mức trích theo TT 48/2019 (100% / 50% / 30%, cả khoản 131 của AB quá hạn hơn 6 tháng), Nợ 6426 / Có 2293 35tr, không trích lần hai; 31/12 cần 26tr, đang có 29tr → hoàn nhập Nợ 2293 / Có 6426 3tr; tuổi nợ, B01 [137] (26tr), bảng cân đối cân. Khoản thu / xoá nợ chưa đối trừ đích danh thì tuổi nợ và dự phòng trừ vào hoá đơn cũ nhất; màn Đối trừ hiện còn mở cho đến khi đối trừ.
+
+Không có phát hiện. Xoá nợ không thu hồi được ghi bằng phiếu kế toán Nợ 2293 (phần đã trích) / 6426 (phần chưa trích) — Có 131; phần mềm chưa có màn riêng cho nghiệp vụ này (chưa đề xuất, chờ người dùng).
 
 ## Kết luận đợt chạy 18/12/2026
 

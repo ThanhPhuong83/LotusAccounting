@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 18/12/2026 — Chạy thử quy trình công nợ
+- Đã chạy thử bù trừ công nợ, đối chiếu công nợ, trích lập / hoàn nhập dự phòng nợ phải thu khó đòi, xoá nợ — tuổi nợ, báo cáo tình hình tài chính khớp sổ cái.
+
 ## 18/12/2026 — Chạy thử khởi tạo số dư đầu kỳ
 - Đã chạy thử trọn việc khởi tạo khi bắt đầu dùng phần mềm giữa năm: số dư tài khoản, hoá đơn công nợ, tồn kho, tài sản đang khấu hao và các nghiệp vụ tháng đầu trên nền số dư đó — các bước kiểm tra báo đúng chỗ lệch, số liệu khớp sổ cái.
 
