@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 18/12/2026 — Màn Xoá nợ phải thu khó đòi, màn Dự phòng giảm giá hàng tồn kho (305)
+- Người dùng chọn làm màn riêng cho hai nghiệp vụ đang làm bằng phiếu kế toán (phát hiện ở t371, t374).
+- Xoá nợ (ar/write-offs): chọn hoá đơn còn nợ → PK Nợ 2293 (gợi ý = dự phòng theo tuổi nợ, không quá số dư) + Nợ 6426 / Có 131, đối trừ đích danh; quyết định, lý do; sổ theo dõi nợ đã xoá 10 năm; thu hồi PT / BC Nợ 111/112 / Có 711; huỷ thu hồi, huỷ xoá nợ.
+- Dự phòng hàng tồn kho (inventory/provision): bảng từng mặt hàng tồn (giá gốc sổ kho, giá bán gần nhất, giá trị thuần nhập tay), mức = giá gốc − SL × giá trị thuần; so số dư 2294 → PK 632 / 2294 hoặc hoàn nhập; lưu bảng tổng hợp; chỉ huỷ lần sau cùng; cảnh báo chưa tính giá xuất kho.
+- Phiếu của hai màn bị chặn sửa / xoá / bỏ ghi sổ ở màn chứng từ (VoucherService).
+- Tệp: Sql/305_bad_debt_writeoff_inventory_provision.sql, Domain/BadDebt.cs, Features/BadDebtEndpoints.cs, Features/InventoryProvisionEndpoints.cs, Features/VoucherService.cs, Program.cs; web: screens/ar/WriteOffScreen.tsx, screens/inventory/InventoryProvisionScreen.tsx, registry.tsx, screenIcons.tsx, ProcessFlow.tsx, guides ar.ts / inventory.ts; tests BadDebtTests.cs, tests/live/t375.py, tests/live/ui/erp-375-shot.js; tài liệu.
+- Kiểm thử: dotnet test 2010 đạt; tsc; guides-check 382/382; t375 0 không đạt; ảnh giao diện erp-375 đạt, không lỗi trang; chạy lại t371, t374 0 không đạt. Đã dọn T375.
+
 ## 18/12/2026 — Chạy thông chi phí trả trước, dự phòng giảm giá hàng tồn kho; sửa P1 (B01 [261])
 - t374: trả trước thuê văn phòng 12 tháng + thuê kho 36 tháng → danh mục chi phí trả trước → phân bổ → dự phòng giảm giá hàng tồn kho bằng phiếu kế toán 632 / 2294 → B01 [149], B02 → năm sau bán, hoàn nhập.
 - P1: B01 chưa có [261] "Chi phí trả trước dài hạn" (TT200) — toàn bộ TK 242 vào [151]. Sửa: tách dư Nợ TK 242 theo lịch phân bổ từng khoản (phần sau 12 tháng → [261]); TK 242 không thuộc khoản nào → [151] + cảnh báo. [151] đổi tên "Chi phí trả trước ngắn hạn", [262] thành mục 2, hợp nhất "Lợi thế thương mại" thành mục 3.

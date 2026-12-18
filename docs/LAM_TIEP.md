@@ -16,7 +16,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 303**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 306**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -122,6 +122,7 @@ Lưu ý:
 - t358 (gom theo nhóm chuẩn bị 302 — đơn vị T358; `run ui` in `UI cid=<cid>|<ngày mai>|<lệnh ghế trắng>|<lệnh ghế đen>|<lệnh bàn trắng>` rồi đợi Enter) → ui/erp-369-shot.js "<...>" <thư mục ảnh>
 - t360–t363 (chạy thông quy trình chính, docs/CHAY_THONG_QUY_TRINH_20261218.md — mua hàng T360 / bán hàng T361 tháng 12, sản xuất T362 / cuối kỳ T363 tháng 11/2026;
   chỉ API, các phép kiểm không dừng ở lỗi đầu, in TỔNG KẾT; `run` rồi `clean`). Sau mỗi sửa ở luồng chính chạy lại cả bốn bài.
+- t375 (xoá nợ phải thu khó đòi, thu hồi, huỷ; dự phòng giảm giá hàng tồn kho trích / hoàn nhập / huỷ — 305, đơn vị T375) → ui/erp-375-shot.js <cid T375> trước clean.
 - t364–t374 (chạy thông tiền lương, tiền, kho, tài sản, ngoại tệ, cuối năm, số dư đầu kỳ, công nợ, nhập khẩu, vay, chi phí trả trước / dự phòng hàng tồn kho — đơn vị T364–T374; t372 cũng thêm / xoá tỷ giá USD; t368 thêm / xoá tỷ giá USD tháng 11/2026; cùng kiểu t360–t363).
 - t359 (lịch ngày, tải năng lực theo giờ chuẩn bị của bảng giờ, ca — đơn vị T359; `run ui` in `UI cid=<cid>|<ngày lịch>|<lệnh ghế trắng>|<lệnh ghế đen>|<lệnh bàn trắng>` rồi đợi Enter) → ui/erp-370-shot.js "<...>" <thư mục ảnh>
 - t347 (làm thêm giờ ngoài ca 292 — đơn vị T347; ngày +2 là ngày nghỉ; `run ui` in `UI cid=<cid>|<ngày mai>` rồi đợi Enter) → ui/erp-357-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
@@ -224,8 +225,8 @@ Lưu ý:
      **ưu tiên nghiệp vụ chung** (người dùng 18/12): SPC còn xét lại phiếu khi chốt giới hạn mới, giá trị chuẩn cho trước (TODO_AI.md). Phần theo ngành nghề (chuẩn bị theo thứ tự đổi khuôn / màu, đo theo số
      sản phẩm, đọc thước điện tử) để sau, khi có nhà máy cụ thể — mục riêng trong TODO_AI.md.
    - 18/12 chiều: người dùng "quy trình cần thiết trước" → chạy thông mua / bán / sản xuất / cuối kỳ (t360–t363, docs/CHAY_THONG_QUY_TRINH_20261218.md):
-     số liệu khớp; người dùng đã chọn, đã sửa M1, B1 (303), M2 (304), S1 (nhắc). "làm tiếp quy trình cần thiết khác" → tiền lương t364 (sửa L1), tiền t365, kho t366, tài sản t367, ngoại tệ t368, cuối năm t369 — đã xong cả đợt, chạy lại t360–t369 đều 0 không đạt. Đợt ba: số dư đầu kỳ t370, công nợ t371, nhập khẩu t372, vay t373, chi phí trả trước / dự phòng t374 (sửa P1 — B01 [261]); còn hỏi người dùng về màn xoá nợ khó đòi, dự phòng giảm giá hàng tồn kho (TODO_AI.md).
-   - Migration kế tiếp: **305** (303 = `orders.auto_done`, đơn mua / đơn bán tự hoàn thành; 304 = `vouchers.redeliver` + hàm `trade_order_qty`, trả lại hàng mua giao bù). API (5190) và web (5180) có thể còn chạy từ phiên trước; không thì xem mục 2.
+     số liệu khớp; người dùng đã chọn, đã sửa M1, B1 (303), M2 (304), S1 (nhắc). "làm tiếp quy trình cần thiết khác" → tiền lương t364 (sửa L1), tiền t365, kho t366, tài sản t367, ngoại tệ t368, cuối năm t369 — đã xong cả đợt, chạy lại t360–t369 đều 0 không đạt. Đợt ba: số dư đầu kỳ t370, công nợ t371, nhập khẩu t372, vay t373, chi phí trả trước / dự phòng t374 (sửa P1 — B01 [261]). Người dùng chọn làm màn riêng: Xoá nợ phải thu khó đòi + Dự phòng giảm giá hàng tồn kho (305, t375, ui/erp-375-shot.js <cid T375> sau run, trước clean); rồi chạy thông tiếp quy trình khác.
+   - Migration kế tiếp: **306** (303 = `orders.auto_done`, đơn mua / đơn bán tự hoàn thành; 304 = `vouchers.redeliver` + hàm `trade_order_qty`, trả lại hàng mua giao bù; 305 = `bad_debt_writeoffs` / `bad_debt_recoveries` (màn Xoá nợ phải thu khó đòi) + `inventory_provisions` / `inventory_provision_lines` (màn Dự phòng giảm giá hàng tồn kho)). API (5190) và web (5180) có thể còn chạy từ phiên trước; không thì xem mục 2.
    - Chạy kịch bản giao diện: `scratchpad/ui3.sh <t> <ui>` (chờ dòng `UI cid=`); t317 in `CID <id>` — dùng biến thể chờ `^CID `.
 000. **Làm tiếp từ 12/12/2026** (người dùng: "lưu lại mai làm tiếp"). Ngày 11/12 đã xong theo đề xuất đối chiếu SAP (TODO_AI.md ERP-SAP-GAPS):
    đơn vị quy đổi 140, phiếu giao hàng 141, đề nghị mua → báo giá NCC → đơn mua 142, doanh thu chưa thực hiện 143, lãi lỗ theo mã thống kê (báo cáo),

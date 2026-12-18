@@ -146,6 +146,8 @@ import { DebtSettlementScreen, InvoicePaymentScreen } from './reports/DebtSettle
 import { CreditScreen } from './reports/CreditScreen';
 import { CashForecastScreen } from './reports/CashForecastScreen';
 import { ConfirmationScreen, OffsetScreen, ProvisionScreen, ReminderLogScreen } from './ar/ReceivableScreens';
+import { WriteOffScreen } from './ar/WriteOffScreen';
+import { InventoryProvisionScreen } from './inventory/InventoryProvisionScreen';
 import { PaymentProposalScreen } from './ap/PayableScreens';
 import { AccountSummaryScreen, ContraSummaryScreen, CtgsScreen, PlByJobScreen, PostBatchScreen, RenumberScreen, ReversalScreen } from './gl/GeneralScreens';
 import { RatioScreen } from './analysis/RatioScreen';
@@ -323,6 +325,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ar/credit', title: 'Hạn mức nợ khách hàng', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: '131 han muc no vuot no xau qua han', render: () => <CreditScreen /> },
   { key: 'ar/offset', title: 'Bù trừ công nợ', module: 'ar', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'bu tru 131 331 cong no hai chieu', render: () => <OffsetScreen /> },
   { key: 'ar/provision', title: 'Trích lập dự phòng nợ phải thu khó đòi', module: 'ar', group: 'Nghiệp vụ', perm: 'report.view', keywords: '2293 6426 no xau du phong tt48', render: () => <ProvisionScreen /> },
+  { key: 'ar/write-offs', title: 'Xoá nợ phải thu khó đòi', module: 'ar', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'xoa no xau khong co kha nang thu hoi 2293 6426 711 tt48 thu hoi no da xoa ngoai bang', render: () => <WriteOffScreen /> },
   { key: 'ar/confirmations', title: 'Biên bản đối chiếu công nợ', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: 'doi chieu xac nhan cong no gui email', render: () => <ConfirmationScreen account="131" /> },
   { key: 'ar/reminders', title: 'Thư nhắc nợ đã gửi', module: 'ar', group: 'Báo cáo công nợ', perm: 'report.view', keywords: 'nhac no email qua han', render: () => <ReminderLogScreen /> },
   { key: 'ar/partner-groups', title: 'Nhóm khách hàng, nhà cung cấp', module: 'ar', group: 'Danh mục', perm: 'cat.view', keywords: 'phan nhom khach hang', render: () => <CatalogScreen spec={partnerGroupCatalog} /> },
@@ -448,6 +451,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/by-warehouse', title: 'Tồn kho theo kho', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'ton tung kho nhieu kho', render: () => <StockByWarehouseScreen /> },
   { key: 'inventory/slow-moving', title: 'Hàng chậm luân chuyển', module: 'inventory', group: 'Báo cáo', perm: 'report.view', keywords: 'ton lau khong xuat ton dong', render: () => <SlowMovingScreen /> },
   { key: 'inventory/recalc-cost', title: 'Tính giá xuất kho', module: 'inventory', group: 'Cuối kỳ', perm: 'voucher.view', keywords: 'binh quan gia von', render: () => <RecalcCostScreen /> },
+  { key: 'inventory/provision', title: 'Dự phòng giảm giá hàng tồn kho', module: 'inventory', group: 'Cuối kỳ', perm: 'report.view', keywords: 'du phong giam gia hang ton kho 2294 632 gia tri thuan co the thuc hien duoc tt48 hoan nhap', render: () => <InventoryProvisionScreen /> },
   { key: 'inventory/items', title: 'Mặt hàng, vật tư', module: 'inventory', group: 'Danh mục', perm: 'cat.view', keywords: 'vat tu hang hoa', render: () => <CatalogScreen spec={itemCatalog} /> },
   { key: 'inventory/item-groups', title: 'Nhóm hàng', module: 'inventory', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={itemGroupCatalog} /> },
   { key: 'inventory/warehouses', title: 'Kho', module: 'inventory', group: 'Danh mục', perm: 'cat.view', render: () => <CatalogScreen spec={warehouseCatalog} /> },

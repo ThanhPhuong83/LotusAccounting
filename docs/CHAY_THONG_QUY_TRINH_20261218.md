@@ -161,7 +161,7 @@ Bài thử `tests/live/t374.py` (đơn vị T374, tháng 10/2026 – 01/2027): t
 
 **P1 — đã sửa:** B01 đưa toàn bộ dư Nợ TK 242 vào [151] "Chi phí trả trước", không có chỉ tiêu [261] "Chi phí trả trước dài hạn" của mẫu B01-DN (Thông tư 200, Điều 112: [261] là phần TK 242 còn thời hạn trên 12 tháng kể từ ngày báo cáo). Sửa: lập B01 tách dư Nợ TK 242 theo lịch phân bổ của từng khoản ở danh mục chi phí trả trước — phần còn phân bổ sau 12 tháng vào [261] (dưới [260]), còn lại ở [151] "Chi phí trả trước ngắn hạn"; tháng đã chạy lấy số thực tế, tháng chưa chạy lấy theo kế hoạch; khoản ghi giảm trong 12 tháng tính ngắn hạn; dư Nợ TK 242 không thuộc khoản nào xếp ngắn hạn kèm cảnh báo (cùng cách tách vay dài hạn [338]). Kiểm lại: 31/12/2026 [151] 220tr (100tr + 120tr), [261] 220tr; 31/01/2027 [151] 210tr, [261] 210tr, cột đầu năm 220tr / 220tr; khoản 5tr chưa khai có cảnh báo.
 
-Chưa có màn riêng (ghi để người dùng quyết, chưa làm): trích lập / hoàn nhập dự phòng giảm giá hàng tồn kho (TK 2294) đang làm bằng phiếu kế toán; B01 [149] lấy đúng số dư 2294.
+Lúc chạy chưa có màn riêng (người dùng đã chọn làm — xong ở 305, xem cuối tài liệu): trích lập / hoàn nhập dự phòng giảm giá hàng tồn kho (TK 2294) đang làm bằng phiếu kế toán; B01 [149] lấy đúng số dư 2294.
 
 ## Kết luận đợt chạy 18/12/2026
 
@@ -170,3 +170,8 @@ Bốn quy trình chính chạy thông, số liệu khớp giữa chứng từ �
 Đợt hai ("làm tiếp quy trình cần thiết khác"): tiền lương (t364, sửa L1 — trừ tạm ứng theo từng nhân viên), tiền (t365), kho (t366), tài sản (t367), ngoại tệ (t368), cuối năm (t369) chạy thông; chạy lại cả mười bài t360–t369 cùng lúc: 0 phép kiểm không đạt.
 
 Đợt ba: số dư đầu kỳ (t370), công nợ (t371), nhập khẩu đủ chi phí (t372), vay ngân hàng (t373), chi phí trả trước / dự phòng giảm giá hàng tồn kho (t374, sửa P1) chạy thông. Việc cần người dùng quyết: có làm màn riêng cho xoá nợ phải thu khó đòi (đang dùng phiếu kế toán Nợ 2293 / Có 131) và trích lập dự phòng giảm giá hàng tồn kho (phiếu kế toán Nợ 632 / Có 2294) hay không.
+
+Người dùng chọn làm màn riêng cho cả hai (305, bài thử `tests/live/t375.py`, ảnh `tests/live/ui/erp-375-shot.js`):
+- Xoá nợ phải thu khó đòi (TT 48/2019 Điều 8): chọn hoá đơn còn nợ của một đối tượng → phiếu kế toán Nợ 2293 (bù bằng dự phòng, gợi ý theo tuổi nợ, không quá số dư) + Nợ 6426 (phần thiếu) / Có 131, đối trừ đích danh vào hoá đơn; số, ngày quyết định, lý do; sổ theo dõi nợ đã xoá (theo dõi 10 năm); thu hồi Nợ 111/112 / Có 711; huỷ thu hồi, huỷ xoá nợ.
+- Dự phòng giảm giá hàng tồn kho (TT 48/2019 Điều 4): bảng tính từng mặt hàng tồn tại ngày (giá gốc sổ kho, giá bán gần nhất tham khảo, giá trị thuần nhập tay — gợi ý theo lần trước) → mức cần có so số dư 2294 → phiếu Nợ 632 / Có 2294 hoặc hoàn nhập; lưu bảng tổng hợp mỗi lần; huỷ lần lập sau cùng.
+- Phiếu do hai màn lập không sửa / xoá / bỏ ghi sổ ở màn chứng từ. t375 0 không đạt; chạy lại t371, t374 0 không đạt.

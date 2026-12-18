@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 18/12/2026 — Xoá nợ phải thu khó đòi, dự phòng giảm giá hàng tồn kho
+- Màn mới "Xoá nợ phải thu khó đòi" (Phải thu): chọn hoá đơn không thu hồi được, phần mềm lập phiếu dùng dự phòng đã trích để bù, phần thiếu vào chi phí quản lý; ghi số, ngày quyết định và lý do; sổ theo dõi nợ đã xoá trong 10 năm; thu hồi nợ đã xoá ghi thu nhập khác; huỷ được khi lập nhầm.
+- Màn mới "Dự phòng giảm giá hàng tồn kho" (Tồn kho, cuối kỳ): bảng tính từng mặt hàng tồn với giá gốc, giá bán gần nhất, giá trị thuần có thể thực hiện được; tự trích thêm hoặc hoàn nhập phần chênh lệch với số dư dự phòng; lưu bảng tổng hợp từng lần lập.
+
 ## 18/12/2026 — Báo cáo tình hình tài chính: chi phí trả trước dài hạn [261]
 - B01 tách số dư TK 242 theo lịch phân bổ ở danh mục chi phí trả trước: phần còn phân bổ sau 12 tháng kể từ ngày báo cáo vào "Chi phí trả trước dài hạn" [261], phần còn lại vào "Chi phí trả trước ngắn hạn" [151]. Số dư TK 242 chưa khai ở danh mục được xếp ngắn hạn và có cảnh báo.
 - Đã chạy thử chi phí trả trước và dự phòng giảm giá hàng tồn kho (trích lập, hoàn nhập) — báo cáo tình hình tài chính, kết quả kinh doanh khớp sổ cái.

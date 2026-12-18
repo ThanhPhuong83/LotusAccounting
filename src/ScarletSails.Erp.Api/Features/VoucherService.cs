@@ -524,6 +524,12 @@ public sealed class VoucherService(Db db)
             throw new ErpException($"Phiếu này lập từ tờ khai thuế tài nguyên tháng {rp:MM'/'yyyy} — sửa / xoá ở màn Thuế tài nguyên.");
         if (await conn.ExecuteScalarAsync<DateTime?>("select period_start::timestamp from excise_deductions where voucher_id = @id limit 1", new { id }, tx) is DateTime ep)
             throw new ErpException($"Phiếu này là bút toán khấu trừ thuế TTĐB nguyên liệu tháng {ep:MM'/'yyyy} — lập lại / xoá ở màn Thuế tiêu thụ đặc biệt.");
+        if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from bad_debt_writeoffs where voucher_id = @id)", new { id }, tx))
+            throw new ErpException("Phiếu này xoá nợ phải thu khó đòi — huỷ ở màn Xoá nợ phải thu khó đòi.");
+        if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from bad_debt_recoveries where voucher_id = @id)", new { id }, tx))
+            throw new ErpException("Phiếu này thu hồi khoản nợ đã xoá — huỷ ở màn Xoá nợ phải thu khó đòi.");
+        if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from inventory_provisions where voucher_id = @id)", new { id }, tx))
+            throw new ErpException("Phiếu này trích lập / hoàn nhập dự phòng giảm giá hàng tồn kho — huỷ ở màn Dự phòng giảm giá hàng tồn kho.");
         await MaintenanceStore.EnsureVoucherFreeAsync(conn, tx, id);
         await SubcontractEndpoints.EnsureVoucherFreeAsync(conn, tx, id);
         await PlantTransferEndpoints.EnsureVoucherFreeAsync(conn, tx, id);

@@ -8,7 +8,7 @@ Sơ đồ quy trình của phân hệ Phải thu: hoá đơn bán ghi nhận cô
 1. Phát sinh công nợ: [[sales/invoices]] (Nợ 131 khi bán chịu), [[sales/returns]] (hàng bán trả lại làm giảm nợ).
 2. Thu tiền, đối trừ: [[cash/receipt-from-invoices]] (thu tiền theo từng hoá đơn), [[ar/settlements]] (chỉ ra phiếu thu đã lập trả cho hoá đơn nào), [[ar/offset]] (bù trừ 131 với 331 của cùng một đối tượng).
 3. Kiểm soát, nhắc nợ: [[ar/credit]] (hạn mức nợ, khách vượt mức), [[ar/aging]] (nợ trong hạn, quá hạn), [[ar/reminders]] (thư nhắc nợ đã gửi).
-4. Cuối kỳ: [[ar/confirmations]] (in, gửi biên bản đối chiếu hàng loạt), [[ar/provision]] (trích lập, hoàn nhập dự phòng nợ phải thu khó đòi).
+4. Cuối kỳ: [[ar/confirmations]] (in, gửi biên bản đối chiếu hàng loạt), [[ar/provision]] (trích lập, hoàn nhập dự phòng nợ phải thu khó đòi), [[ar/write-offs]] (xoá nợ không có khả năng thu hồi, thu hồi nợ đã xoá).
 
 # Báo cáo, sổ sách
 - [[ar/balances]], [[ar/ledger]], [[ar/fx-ledger]] (công nợ ngoại tệ), [[ar/invoice-payments]] (từng hoá đơn đã thu, còn nợ), [[ar/aging-other]] (phải thu khác, phải thu nội bộ).
@@ -454,7 +454,47 @@ Tính dự phòng nợ phải thu khó đòi theo thời gian quá hạn của t
 - Chạy lại cùng ngày chỉ lập phần chênh lệch mới. Muốn làm lại từ đầu thì xoá phiếu đã lập ở [[gl/journal-vouchers]].
 
 # Liên quan
-- [[ar/aging]], [[ar/invoice-payments]], [[gl/account-ledger]], [[gl/close-checklist]].`;
+- [[ar/aging]], [[ar/invoice-payments]], [[ar/write-offs]], [[gl/account-ledger]], [[gl/close-checklist]].`;
+
+g['ar/write-offs'] = `# Màn này dùng để làm gì
+Xoá các khoản nợ phải thu không có khả năng thu hồi theo quyết định xử lý của đơn vị (Thông tư 48/2019/TT-BTC): chọn hoá đơn còn nợ của một đối tượng, phần mềm lập phiếu kế toán dùng dự phòng đã trích để bù, phần thiếu ghi vào chi phí quản lý. Khoản đã xoá được ghi vào sổ theo dõi ngoài bảng; thu hồi được về sau thì lập phiếu thu / giấy báo có ghi thu nhập khác.
+
+# Trước khi bắt đầu
+- Có quyết định xử lý nợ, biên bản và hồ sơ chứng minh (doanh nghiệp phá sản, giải thể; cá nhân chết, mất tích…) — phần mềm không kiểm hồ sơ, chỉ ghi số, ngày quyết định và lý do.
+- Tiền thu đã đối trừ đúng hoá đơn ở [[ar/settlements]]. Nợ từ trước khi dùng phần mềm phải nhập từng hoá đơn ở [[ar/opening-invoices]] mới chọn được.
+- Dự phòng đã trích ở [[ar/provision]] (số dư TK 2293).
+- Quyền: xem chứng từ để mở màn; ghi sổ chứng từ để xoá nợ, thu hồi, huỷ.
+
+# Lập xoá nợ
+1. Chọn Ngày xoá nợ, Tài khoản (131 hoặc 1388), bấm Tính.
+2. Chọn Đối tượng: danh sách các hoá đơn còn nợ của đối tượng hiện ra.
+3. Tích các hoá đơn cần xoá. Số xoá mặc định bằng số còn nợ; Bù bằng dự phòng mặc định bằng dự phòng tính theo tuổi nợ của hoá đơn, không quá số dư dự phòng còn lại. Sửa hai số này nếu cần.
+4. Nhập Số quyết định, Ngày quyết định, Lý do (bắt buộc), bấm Xoá nợ, xác nhận.
+
+# Sổ theo dõi nợ đã xoá
+- Liệt kê mọi khoản đã xoá: số đã xoá, phần bù bằng dự phòng, phần vào chi phí, đã thu hồi, còn theo dõi, Theo dõi đến (ngày xoá + 10 năm). Dòng đã thu hồi hết hoặc quá hạn theo dõi hiện mờ.
+- Thu hồi nợ: chọn dòng, bấm Thu hồi nợ, nhập số thu, ngày thu, TK tiền (tài khoản ngân hàng nếu 112), bấm Lập và ghi sổ.
+- Huỷ xoá nợ: chọn dòng, bấm Huỷ xoá nợ — xoá cả phiếu (mọi hoá đơn cùng phiếu), nợ trở lại hoá đơn. Chọn dòng có thu hồi để xem và huỷ từng lần thu hồi ở bảng bên dưới.
+- Xuất Excel để lưu sổ theo dõi.
+
+# Hạch toán phần mềm tự sinh
+- Xoá nợ: Nợ 2293 (phần bù bằng dự phòng), Nợ 6426 (phần còn lại) / Có 131 (hoặc 1388), gắn đối tượng; một phiếu kế toán cho mỗi lần xoá, ghi sổ ngay. Phiếu được đối trừ đích danh vào từng hoá đơn đã chọn nên hoá đơn không còn trong tuổi nợ, nhắc nợ.
+- Thu hồi: Nợ 111 / 112 / Có 711 — phiếu thu hoặc giấy báo có, ghi sổ ngay.
+
+# Phần mềm tự kiểm tra
+- Bắt buộc Lý do; Ngày quyết định không sau Ngày xoá nợ.
+- Số xoá không quá số còn nợ của hoá đơn tại ngày xoá; số bù bằng dự phòng không quá số xoá; tổng bù không quá số dư TK 2293 tại ngày xoá. Không có số lẻ.
+- Số thu hồi không quá số còn theo dõi; ngày thu không trước ngày xoá.
+- Khoản đã có thu hồi thì không huỷ xoá nợ được — huỷ các lần thu hồi trước.
+- Phiếu xoá nợ, phiếu thu hồi không sửa / xoá / bỏ ghi sổ ở màn chứng từ; huỷ ở màn này. Tháng đã khoá sổ thì không lập, không huỷ được ([[gl/periods]]).
+
+# Lưu ý
+! Thông tư 48/2019 yêu cầu tiếp tục theo dõi khoản nợ đã xoá tối thiểu 10 năm, tối đa 15 năm kể từ ngày xử lý và tiếp tục đòi nợ. Số tiền thu hồi sau khi trừ chi phí đòi nợ ghi thu nhập khác; chi phí đòi nợ lập chứng từ riêng.
+! Sau khi xoá, chạy lại [[ar/provision]] cuối kỳ: số dư 2293 đã giảm theo phần bù bằng dự phòng.
+- Khoản "Số dư đầu kỳ chưa chi tiết" không chọn được: nhập hoá đơn đầu kỳ trước.
+
+# Liên quan
+- [[ar/aging]], [[ar/provision]], [[ar/settlements]], [[gl/account-ledger]].`;
 
 g['ar/reminders'] = `# Màn này dùng để làm gì
 Xem nhật ký các thư điện tử nhắc công nợ đã gửi: gửi lúc nào, cho ai, số khoản và số tiền quá hạn, thành công hay lỗi. Từ đây soạn mẫu thư nhắc và (với quản trị) chạy ngay lượt nhắc tự động. Màn không ghi sổ.

@@ -1500,4 +1500,44 @@ Báo cáo phân tích nhập – xuất kho: số lượng, giá trị nhập, x
 # Liên quan
 - [[inventory/stock-summary]], [[inventory/item-ledger]], [[inventory/stock-by-account]], [[inventory/recalc-cost]], [[gl/post-batch]].`;
 
+g['inventory/provision'] = `# Màn này dùng để làm gì
+Lập dự phòng giảm giá hàng tồn kho (Thông tư 48/2019/TT-BTC) khi giá trị thuần có thể thực hiện được của mặt hàng thấp hơn giá gốc: bảng tổng hợp từng mặt hàng tồn tại ngày lập, so mức dự phòng cần có với số dư TK 2294, rồi lập một phiếu kế toán trích thêm hoặc hoàn nhập phần chênh lệch. Số dư 2294 lên báo cáo tình hình tài chính ở chỉ tiêu [149].
+
+# Trước khi bắt đầu
+- Phiếu nhập, xuất kho đến ngày lập đã ghi sổ và đã chạy [[inventory/recalc-cost]] — giá gốc lấy theo sổ kho.
+- Có căn cứ ước tính giá bán và chi phí để bán của từng mặt hàng (báo giá, hợp đồng, giá bán sau ngày lập…).
+- Dự phòng đã trích trước khi dùng phần mềm có trong số dư đầu kỳ TK 2294: [[gl/opening]].
+- Quyền: xem sổ sách, báo cáo để xem; ghi sổ chứng từ để lập, huỷ.
+
+# Các bước thực hiện
+1. Chọn Ngày lập (thường ngày cuối năm tài chính), bấm Tính.
+2. Với từng mặt hàng giảm giá, nhập Giá trị thuần / đơn vị = giá bán ước tính − chi phí ước tính để hoàn thành và để bán, ghi Căn cứ ước tính. Để trống = không trích mặt hàng đó.
+3. Đọc dải tổng hợp: Dự phòng cần có, Số dư TK 2294, Cần trích thêm hoặc Cần hoàn nhập. Tích Chỉ mặt hàng có dự phòng để xem gọn; xuất Excel làm hồ sơ.
+4. Bấm Lập bút toán trích lập (Hoàn nhập dự phòng, hoặc Lưu bảng tổng hợp khi không chênh lệch), xác nhận.
+5. Tab Các lần đã lập: xem bảng tổng hợp của từng lần, mở phiếu; Huỷ lần lập sau cùng nếu lập sai.
+
+# Các ô / cột chính
+- Số lượng tồn, Giá gốc tồn: tồn đầu kỳ + nhập − xuất đến hết ngày lập, cộng mọi kho. Đơn giá gốc = Giá gốc tồn / Số lượng tồn.
+- Giá bán gần nhất: đơn giá hoá đơn bán đã ghi sổ gần nhất đến ngày lập (đã trừ chiết khấu, quy VND, theo đơn vị tính cơ bản) — chỉ để tham khảo.
+- Giá trị thuần / đơn vị: mở màn mặc định lấy số của lần lập gần nhất trước ngày lập.
+- Mức dự phòng = Giá gốc tồn − Số lượng tồn × Giá trị thuần, làm tròn đồng; giá trị thuần cao hơn giá gốc thì bằng 0.
+
+# Hạch toán phần mềm tự sinh
+- Cần trích thêm: Nợ 632 / Có 2294. Cần hoàn nhập: Nợ 2294 / Có 632.
+- Một phiếu kế toán, một dòng tổng số chênh lệch, ngày bằng ngày lập, ghi sổ ngay.
+
+# Phần mềm tự kiểm tra
+- Giá xuất kho chưa tính lại từ một ngày trước ngày lập: dải cảnh báo nhắc chạy Tính giá xuất kho trước.
+- Mặt hàng không còn tồn tại ngày lập thì không lập được; giá trị thuần không âm.
+- Đã có lần lập sau ngày đang chọn thì không lập được; chỉ huỷ được lần lập sau cùng.
+- Phiếu trích / hoàn nhập không sửa / xoá / bỏ ghi sổ ở màn chứng từ; huỷ ở màn này. Tháng đã khoá sổ thì không lập, không huỷ được ([[gl/periods]]).
+
+# Lưu ý
+! Số dư 2294 lấy cả tài khoản: mức cần có so với toàn bộ số dư, chênh lệch trích thêm hoặc hoàn nhập một lần.
+! Nguyên liệu, vật liệu dùng để sản xuất không lập dự phòng nếu thành phẩm làm ra vẫn bán được bằng hoặc cao hơn giá thành — để trống giá trị thuần các mặt hàng này.
+- Hàng hư hỏng, hết hạn đem huỷ: lập phiếu xuất kho như thường; phần dự phòng đã trích của mặt hàng đó được hoàn nhập ở lần lập sau (hết tồn thì mức cần có bằng 0). Muốn ghi giảm dự phòng ngay khi huỷ thì lập phiếu kế toán Nợ 2294 / Có 632 ở [[gl/journal-vouchers]].
+
+# Liên quan
+- [[inventory/stock-summary]], [[inventory/slow-moving]], [[inventory/recalc-cost]], [[gl/fs-b01]], [[gl/account-ledger]].`;
+
 export default g;

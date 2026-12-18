@@ -284,6 +284,8 @@ AdvanceEndpoints.Map(api);
 FxBookEndpoints.Map(api);
 GeneralExtraEndpoints.Map(api);
 ReceivableEndpoints.Map(api);
+BadDebtEndpoints.Map(api);
+InventoryProvisionEndpoints.Map(api);
 PayableEndpoints.Map(api);
 SupplierEvaluationEndpoints.Map(api);
 AvailabilityEndpoints.Map(api);
