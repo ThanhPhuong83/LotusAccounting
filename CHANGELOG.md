@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 18/12/2026 — Quản lý kho theo việc: soạn hàng, đóng gói, giao hàng (đợt 2)
+- Màn mới "Soạn hàng, giao hàng" (Tồn kho): xem việc cần soạn từ đơn bán (theo ngày giao), lệnh điều chuyển giữa nhà máy, lệnh sản xuất (vật tư theo định mức) và lời gọi vật tư của trạm xưởng; lập phiếu soạn, ghi lô khách yêu cầu; gom nhiều phiếu thành đợt soạn; giao người; theo dõi, xác nhận giao, in phiếu đóng gói và nhãn thùng.
+- Phần mềm gợi ý lấy hàng: lô hạn dùng sớm trước, nhập trước (đơn bán không lấy lô hết hạn, lô đang thu hồi không bán), khu soạn lẻ trước khu cất trữ, theo thứ tự đi trong kho.
+- Máy cầm tay: nhân viên đi lấy theo thứ tự vị trí, quét vị trí, mặt hàng, lô, serial; báo thiếu thì phần mềm tìm ô khác hoặc ghi giao thiếu; hàng lấy về vị trí chờ giao; đóng thùng bằng cách quét hàng vào thùng; xác nhận giao.
+- Xác nhận giao lập chứng từ theo số thực lấy: hoá đơn bán (nháp, văn phòng ghi sổ và phát hành hoá đơn điện tử như hiện nay) hoặc phiếu giao hàng tuỳ thiết lập kho; phiếu xuất vật tư cho lệnh sản xuất; phiếu chuyển kho của lệnh điều chuyển. Giao thiếu thì đơn còn phần chưa giao. Vật tư cấp cho sản xuất về vị trí cạnh chuyền; lời gọi vật tư của trạm tự xong khi giao.
+- Thiết lập kho theo việc: thêm vị trí chờ giao, vị trí cấp ra chuyền và loại chứng từ khi giao đơn bán.
+
 ## 18/12/2026 — Quản lý kho theo việc bằng máy cầm tay (đợt 1)
 - Phân hệ mới "Quản lý kho theo việc (WMS)", bật cho từng kho. Màn "Thiết lập kho theo việc": vị trí nhận hàng, thứ tự gợi ý vị trí cất, khu trong kho (nhận hàng, cất trữ, soạn lẻ, chờ kiểm, giao hàng, hàng hỏng) và thứ tự đi, ô cố định của mặt hàng, máy cầm tay, nhân viên kho, in nhãn vị trí / mặt hàng (PDF, A4 hoặc cuộn nhãn).
 - Màn hình máy cầm tay (điện thoại hoặc máy quét Android, mở /#/kho): nhân viên đăng nhập bằng mã và PIN; nhận hàng theo đơn mua bằng cách quét mã vạch, mã thùng, nhãn GS1 của nhà cung cấp (tự điền lô, hạn dùng, serial); chặn hàng ngoài đơn, nhận vượt đơn; mất mạng vẫn quét được.

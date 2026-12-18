@@ -11,12 +11,13 @@ import { openTradeVoucher } from '../trade/tradeTypes';
 
 // ================================================================ Quản lý kho theo việc (307): thiết lập (kho, khu, vị trí, ô cố định, máy cầm tay, nhân viên, nhãn) và việc kho
 
-type Wh = { id: number; code: string; name: string; wms: boolean; receiving_bin_id: number | null; receiving_bin_code: string | null; putaway_rules: string; bins: number; zones: number; open_receipts: number; open_tasks: number };
+export type Wh = { id: number; code: string; name: string; wms: boolean; receiving_bin_id: number | null; receiving_bin_code: string | null; putaway_rules: string; bins: number; zones: number; open_receipts: number; open_tasks: number;
+  shipping_bin_id: number | null; shipping_bin_code: string | null; line_bin_id: number | null; line_bin_code: string | null; ship_doc: 'invoice' | 'delivery'; open_picks: number };
 type Zone = { id: number; code: string; name: string; kind: string; bins: number };
 type Bin = { id: number; code: string; name: string | null; is_active: boolean; zone_id: number | null; walk_seq: number | null; capacity: number | null; stock: number; items: number };
 type FixedBin = { id: number; item_id: number; item_code: string; item_name: string; unit: string; bin_id: number; bin_code: string; min_qty: number | null; max_qty: number | null };
 type Device = { id: number; code: string; name: string; warehouse_id: number; warehouse_code: string; token_hint: string; is_active: boolean; last_seen: string | null; worker_name: string | null };
-type Worker = { id: number; code: string; name: string; team: string | null; is_active: boolean; is_leader: boolean; badge_no: string | null; has_pin: boolean; locked: boolean; device_code: string | null };
+export type Worker = { id: number; code: string; name: string; team: string | null; is_active: boolean; is_leader: boolean; badge_no: string | null; has_pin: boolean; locked: boolean; device_code: string | null };
 type Receipt = { id: number; receipt_no: string; status: string; started_at: string; done_at: string | null; warehouse_code: string; order_id: number; order_no: string; partner_name: string; worker_name: string | null;
   device_code: string | null; voucher_id: number | null; voucher_no: string | null; voucher_status: string | null; post_error: string | null; lines: number; putaway_open: number; waiting_qc: number };
 type Task = { id: number; status: string; item_code: string; item_name: string; unit: string; quantity: number; from_bin_code: string | null; suggested_bin_code: string | null; bin_code?: string | null;
@@ -31,7 +32,7 @@ const qty = (v: number | null | undefined) => (v == null ? '' : fmtMoney(Number(
 const RSTATUS: Record<string, string> = { open: 'Đang nhận', done: 'Xong', cancelled: 'Đã huỷ' };
 const TSTATUS: Record<string, string> = { open: 'Chờ cất', waiting_qc: 'Chờ kiểm', done: 'Đã cất', cancelled: 'Đã bỏ' };
 
-function useLoad<T>(path: string | null, query?: Record<string, string>) {
+export function useLoad<T>(path: string | null, query?: Record<string, string>) {
   const [rows, setRows] = useState<T | null>(null);
   const key = JSON.stringify(query ?? {});
   const load = useCallback(() => { if (path) return get<T>(path, query).then(setRows, (e) => toast(errorText(e), 'error')); setRows(null); return Promise.resolve(); }, [path, key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -39,7 +40,7 @@ function useLoad<T>(path: string | null, query?: Record<string, string>) {
   return [rows, load] as const;
 }
 
-function WhPicker({ value, onChange, onlyWms }: { value: number | null; onChange: (v: number | null) => void; onlyWms?: boolean }) {
+export function WhPicker({ value, onChange, onlyWms }: { value: number | null; onChange: (v: number | null) => void; onlyWms?: boolean }) {
   const [rows] = useLoad<Wh[]>('/wms/warehouses');
   const opts = useMemo<ComboOption[]>(() => (rows ?? []).filter((w) => !onlyWms || w.wms).map((w) => ({ value: String(w.id), code: w.code, label: w.name })), [rows, onlyWms]);
   useEffect(() => { if (value == null && opts.length) onChange(Number(opts[0].value)); }, [opts]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,10 +78,12 @@ function WarehousesTab() {
   const [editing, setEditing] = useState<Wh | null>(null);
   const cols = useMemo<Column<Wh>[]>(() => [
     { key: 'code', title: 'Mã kho', width: 90 }, { key: 'name', title: 'Tên kho', width: 220 }, { key: 'wms', title: 'Quản lý theo việc', width: 120, value: (r) => (r.wms ? '✓' : '') },
-    { key: 'receiving_bin_code', title: 'Vị trí nhận hàng', width: 120 },
+    { key: 'receiving_bin_code', title: 'Vị trí nhận hàng', width: 120 }, { key: 'shipping_bin_code', title: 'Vị trí chờ giao', width: 110 },
+    { key: 'line_bin_code', title: 'Cấp ra chuyền', width: 100 }, { key: 'ship_doc', title: 'Giao đơn bán lập', width: 130, value: (r) => (r.wms ? (r.ship_doc === 'delivery' ? 'Phiếu giao hàng' : 'Hoá đơn bán') : '') },
     { key: 'putaway_rules', title: 'Thứ tự gợi ý cất', width: 300, value: (r) => r.putaway_rules.split(',').map((x) => RK[x]).join(' → ') },
     { key: 'bins', title: 'Số vị trí', width: 80, type: 'number' }, { key: 'zones', title: 'Số khu', width: 70, type: 'number' },
     { key: 'open_receipts', title: 'Phiếu nhận đang mở', width: 120, type: 'number' }, { key: 'open_tasks', title: 'Việc chưa xong', width: 100, type: 'number' },
+    { key: 'open_picks', title: 'Phiếu soạn chưa giao', width: 120, type: 'number' },
   ], []);
   return (
     <>
@@ -96,13 +99,18 @@ function WarehousesTab() {
 function WhDialog({ row, onClose, onDone }: { row: Wh; onClose: () => void; onDone: () => void }) {
   const [bins] = useLoad<Bin[]>('/wms/bins', { warehouseId: String(row.id) });
   const [zones] = useLoad<Zone[]>('/wms/zones', { warehouseId: String(row.id) });
-  const [f, setF] = useState({ wms: row.wms, receiving_bin_id: row.receiving_bin_id, rules: row.putaway_rules.split(',') });
+  const [f, setF] = useState({ wms: row.wms, receiving_bin_id: row.receiving_bin_id, rules: row.putaway_rules.split(','), shipping_bin_id: row.shipping_bin_id, line_bin_id: row.line_bin_id,
+    ship_doc: row.ship_doc });
   const [err, setErr] = useState('');
   const zoneKind = (b: Bin) => zones?.find((z) => z.id === b.zone_id)?.kind ?? null;
   const binOpts = (bins ?? []).filter((b) => b.is_active && (zoneKind(b) == null || zoneKind(b) === 'receiving')).map((b) => ({ value: String(b.id), code: b.code, label: b.name ?? '' }));
+  const shipOpts = (bins ?? []).filter((b) => b.is_active && (zoneKind(b) == null || zoneKind(b) === 'shipping')).map((b) => ({ value: String(b.id), code: b.code, label: b.name ?? '' }));
   const move = (i: number, d: number) => { const r = [...f.rules]; [r[i], r[i + d]] = [r[i + d], r[i]]; setF({ ...f, rules: r }); };
   async function save() {
-    try { await put(`/wms/warehouses/${row.id}`, { wms: f.wms, receiving_bin_id: f.receiving_bin_id, putaway_rules: f.rules.join(',') }); toast('Đã lưu.'); onDone(); } catch (e) { setErr(errorText(e)); }
+    try {
+      await put(`/wms/warehouses/${row.id}`, { wms: f.wms, receiving_bin_id: f.receiving_bin_id, putaway_rules: f.rules.join(','), shipping_bin_id: f.shipping_bin_id, line_bin_id: f.line_bin_id, ship_doc: f.ship_doc });
+      toast('Đã lưu.'); onDone();
+    } catch (e) { setErr(errorText(e)); }
   }
   return (
     <Dialog title={`Kho ${row.code} — quản lý theo việc`} onClose={onClose} width={620}
@@ -118,6 +126,14 @@ function WhDialog({ row, onClose, onDone }: { row: Wh; onClose: () => void; onDo
           <button className="btn btn-sm" disabled={i === 0} onClick={() => move(i, -1)}>↑</button><button className="btn btn-sm" disabled={i === f.rules.length - 1} onClick={() => move(i, 1)}>↓</button></div>)}
       </div>
       <p className="muted small">Gợi ý chỉ chọn vị trí ở khu Cất trữ, Soạn lẻ hoặc chưa gắn khu, còn đủ sức chứa (vị trí không khai sức chứa coi như không giới hạn). Người cất được cất chỗ khác bằng cách quét mã vị trí đó.</p>
+      <h4>Soạn hàng, giao hàng</h4>
+      <div className="form-grid">
+        <label className="fld"><span>Vị trí chờ giao</span><Combo value={f.shipping_bin_id ? String(f.shipping_bin_id) : null} options={shipOpts} allowClear onChange={(v) => setF({ ...f, shipping_bin_id: v ? Number(v) : null })} id="wms-wh-ship" /></label>
+        <label className="fld"><span>Vị trí cấp ra chuyền</span><Combo value={f.line_bin_id ? String(f.line_bin_id) : null} options={shipOpts} allowClear onChange={(v) => setF({ ...f, line_bin_id: v ? Number(v) : null })} id="wms-wh-line" /></label>
+        <label className="fld"><span>Giao đơn bán thì lập</span><select className="inp" value={f.ship_doc} onChange={(e) => setF({ ...f, ship_doc: e.target.value as 'invoice' | 'delivery' })} data-testid="wms-wh-shipdoc">
+          <option value="invoice">Hoá đơn bán (nháp)</option><option value="delivery">Phiếu giao hàng</option></select></label>
+      </div>
+      <p className="muted small">Hàng soạn xong chuyển về vị trí chờ giao (vật tư cho lệnh sản xuất về vị trí cấp ra chuyền, trống thì về vị trí chờ giao); chọn vị trí ở khu Giao hàng (hoặc chưa gắn khu). Xác nhận giao đơn bán: <b>Hoá đơn bán</b> — lập hoá đơn nháp theo số thực soạn, văn phòng kiểm tra, ghi sổ và phát hành hoá đơn điện tử như hiện nay; <b>Phiếu giao hàng</b> — lập phiếu xuất giao hàng (Nợ 157) ghi sổ ngay, hoá đơn lập sau từ phiếu giao.</p>
     </Dialog>
   );
 }

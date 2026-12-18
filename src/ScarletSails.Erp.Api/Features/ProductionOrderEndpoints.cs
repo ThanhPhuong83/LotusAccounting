@@ -567,6 +567,13 @@ public static class ProductionOrderEndpoints
         });
     }
 
+    /// <summary>Vật tư theo định mức của một lệnh: đã xuất, còn phải xuất (soạn hàng cấp vật tư của kho theo việc — 308).</summary>
+    internal static async Task<List<OrderMaterial>> MaterialsAsync(IDbConnection conn, IDbTransaction? tx, int orderId)
+    {
+        var qty = (await conn.QueryAsync<LineRow>(LinesSql, new { ids = new[] { orderId } }, tx)).Select(l => new OrderLineQty(l.Id, l.ItemId, l.Quantity, l.Completed)).ToList();
+        return (await LoadMaterialsAsync(conn, tx, new Dictionary<int, List<OrderLineQty>> { [orderId] = qty }))[orderId].Materials;
+    }
+
     private static async Task<object> DetailAsync(IDbConnection conn, int companyId, int id)
     {
         var h = await conn.QuerySingleOrDefaultAsync<Header>(HeaderSql + " where o.id = @id and o.company_id = @companyId", new { id, companyId })

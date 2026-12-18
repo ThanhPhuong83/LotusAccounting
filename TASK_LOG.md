@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 18/12/2026 — Kho theo việc (WMS) đợt 2: soạn hàng, đóng gói, giao hàng (308)
+- Người dùng: "làm tiếp đợt 2 WMS"; ghi sổ xuất khi xác nhận giao theo số thực soạn (đã duyệt ở đề xuất).
+- CSDL 308: `warehouses.wms_shipping_bin_id / wms_line_bin_id / wms_ship_doc`, `wms_waves`, `wms_picks` (một nguồn: đơn bán / lệnh điều chuyển / lệnh sản xuất, lời gọi vật tư, chứng từ, `ship_client_id`), `wms_pick_lines`, `wms_pick_tasks` (`from_short_id` để huỷ báo thiếu đúng phần tìm lại), `wms_packages`, `wms_package_lines`.
+- Máy chủ: Domain/Wms.cs (`WmsPicking`: chọn ô, chọn lô theo hạn dùng / nhập trước, đường đi), Features/WmsPickStore.cs (nguồn soạn, giữ số, lập phiếu, chia việc, lấy, báo thiếu, huỷ việc, đóng thùng, giao → chứng từ), WmsPickEndpoints.cs (/wms), WmsDeviceEndpoints.cs (soạn / đóng thùng / giao trên máy), WmsEndpoints.cs (vị trí chờ giao, cấp ra chuyền, chứng từ giao), WmsLabelPrint.cs (phiếu đóng gói), ProductionOrderEndpoints.MaterialsAsync, BinEndpoints (khoá phiếu điều chuyển vị trí của việc soạn), AppModules.
+- Web: screens/inventory/WmsPickScreen.tsx (inventory/wms-pick), WmsScreens.tsx (thiết lập kho thêm mục Soạn hàng, giao hàng), kho/KhoApp.tsx (Soạn hàng, đi lấy, đóng thùng, giao), kho.css, registry, screenIcons, ProcessFlow; hướng dẫn màn mới + cập nhật inventory/wms-setup, inventory/wms-work.
+- Sửa trong lúc làm: ghi `plant_transfer_moves` sau khi ghi sổ phiếu chuyển (trước đó ghi sổ bị chặn "do lệnh điều chuyển lập").
+- Kiểm thử: dotnet test 2023 đạt (WmsTests 12); tsc; guides-check 385/385; t379 0 không đạt; ảnh ui/erp-379 đạt, không lỗi trang; hồi quy t378, t328, t304, t290 0 không đạt. Đã dọn T378, T379.
+- Khác đề xuất (ghi ở docs/DE_XUAT_WMS.md): tồn theo vị trí chưa theo lô, hoá đơn bán để nháp, chưa cân thùng, chưa gom tuyến tự động.
+
 ## 18/12/2026 — Kho theo việc (WMS) đợt 1 (307)
 - Người dùng duyệt đề xuất theo các đề nghị, làm đợt 1.
 - CSDL 307: bật theo kho (`warehouses.wms`, vị trí nhận, thứ tự quy tắc gợi ý), khu, thứ tự đi, ô cố định, máy cầm tay, đăng nhập máy, phiếu nhận + dòng quét, việc cất.

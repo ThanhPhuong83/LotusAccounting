@@ -362,6 +362,7 @@ TollEndpoints.Map(api);
 ProductionPlanEndpoints.Map(api);
 BinEndpoints.Map(api);
 WmsEndpoints.Map(api);
+WmsPickEndpoints.Map(api);
 WmsDeviceEndpoints.Map(api);
 FxLedgerEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);

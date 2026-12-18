@@ -1,6 +1,6 @@
 # Đề xuất: Quản lý kho theo việc (WMS)
 
-Ngày 18/12/2026. **Đã duyệt 18/12/2026** theo các đề nghị ở mục Cần quyết. **Đợt 1 đã làm** (migration 307) — xem mục Kết quả đợt 1.
+Ngày 18/12/2026. **Đã duyệt 18/12/2026** theo các đề nghị ở mục Cần quyết. **Đợt 1 đã làm** (migration 307), **đợt 2 đã làm** (migration 308) — xem mục Kết quả từng đợt.
 
 **Hướng làm:** như Điều hành xưởng — chung hệ thống với ERP (một máy chủ, một cơ sở dữ liệu), thêm giao diện cho máy cầm tay của nhân viên kho tại địa chỉ `/#/kho`. Không dựng hệ thống kho thứ hai có tồn kho riêng: tồn theo kho, vị trí, lô, serial, giá vốn, sổ cái đã nằm trong ERP; tách ra phải đồng bộ hai chiều và dễ lệch số.
 
@@ -68,6 +68,22 @@ Khác đề xuất, cần biết:
 5. **Đóng gói:** chia hàng đã soạn vào thùng, in nhãn thùng và phiếu đóng gói.
 6. **Giao hàng:** xác nhận giao thì phần mềm lập chứng từ xuất theo số thực soạn (hoá đơn bán, phiếu xuất cho sản xuất, phiếu chuyển kho). Hoá đơn điện tử vẫn phát hành theo quy trình hiện có; giao thiếu so với đơn thì đơn bán còn lại phần chưa giao.
 7. **Cấp vật tư ra chuyền:** vật tư soạn cho lệnh sản xuất chuyển đến khu cạnh chuyền; trạm xưởng thấy vật tư đã đến.
+
+### Kết quả đợt 2 (18/12/2026)
+
+- Thiết lập kho thêm **vị trí chờ giao** (khu giao hàng), **vị trí cấp ra chuyền** (để trống thì dùng vị trí chờ giao) và **chứng từ khi giao đơn bán**: hoá đơn bán (nháp) hoặc phiếu giao hàng (phiếu xuất Nợ 157, ghi sổ ngay). Đổi vị trí khi còn phiếu soạn mở bị chặn; tắt kho theo việc khi còn phiếu soạn mở bị chặn.
+- Màn **Soạn hàng, giao hàng** (`inventory/wms-pick`): thẻ Cần soạn (đơn bán theo ngày giao — đơn cần duyệt chưa duyệt thì chưa soạn được; lệnh điều chuyển giữa nhà máy; lệnh sản xuất theo định mức; lời gọi vật tư của trạm xưởng), lập phiếu soạn (số soạn từng dòng, lô khách yêu cầu); thẻ Phiếu soạn (chi tiết, giao người, xác nhận giao, mở chứng từ, phiếu đóng gói, nhãn thùng, huỷ, mở lại khi chứng từ đã bị xoá, huỷ từng việc đã lấy / báo thiếu); thẻ Đợt soạn (gom nhiều phiếu, giao người).
+- Gợi ý lấy: chia theo lô trước (hạn dùng sớm trước, rồi nhập trước; đơn bán bỏ lô hết hạn; lô đang thu hồi không bán, không cấp sản xuất), rồi theo ô (khu soạn lẻ trước khu cất trữ, ô một mình đủ số trước, theo thứ tự đi), trừ phần đã giữ cho việc khác. Không tìm được ô thì thành việc "chưa rõ vị trí".
+- Máy cầm tay: Soạn hàng (đợt, phiếu), đi theo thứ tự vị trí: quét vị trí → quét hàng → số lượng / lô / serial → Lấy (lấy một phần thì phần còn lại thành việc mới); Báo thiếu → tìm ô khác, không có thì ghi giao thiếu; Để sau. Mỗi lần lấy lập phiếu điều chuyển vị trí về vị trí chờ giao (khoá ở màn Điều chuyển vị trí). Đóng thùng: thùng mới, quét hàng vào thùng (không quá số đã lấy), bỏ thùng; xác nhận giao.
+- **Xác nhận giao** (máy hoặc văn phòng) lập chứng từ theo số thực lấy, xuất từ vị trí chờ giao, lô theo dòng đơn: đơn bán — hoá đơn bán nháp (giá, chiết khấu, thuế suất, vụ việc, ngoại tệ theo đơn) hoặc phiếu giao hàng ghi sổ; lệnh sản xuất — phiếu xuất kho Nợ 621 gắn lệnh, ghi sổ; điều chuyển — phiếu chuyển sang kho hàng đi đường, ghi sổ và ghi vào lệnh điều chuyển. Người không có quyền ghi sổ hoặc chứng từ thuộc quy trình duyệt thì để nháp kèm lý do. Giao thiếu: đơn / lệnh còn phần chưa giao để soạn tiếp. Lời gọi vật tư của trạm: nhận khi lập phiếu, xong khi giao. Đợt soạn xong khi mọi phiếu đã giao hoặc huỷ.
+- In: phiếu đóng gói (PDF, theo thùng), nhãn thùng có mã QR (A4 hoặc cuộn nhãn).
+- Kiểm thử: WmsTests (chọn ô, chọn lô theo hạn dùng), t379 0 không đạt, ảnh giao diện erp-379 (văn phòng + máy cầm tay).
+
+Khác đề xuất, cần biết:
+- Tồn theo vị trí chưa theo lô: lô gợi ý tính theo tồn lô của cả kho, ô gợi ý theo mặt hàng; nhân viên quét lô thực lấy, phần mềm kiểm lô còn đủ trong kho.
+- Đơn bán chế độ hoá đơn: hoá đơn để **nháp** cho văn phòng kiểm và ghi sổ / phát hành hoá đơn điện tử như hiện nay; số lượng giữ cho đơn tính cả hoá đơn nháp này.
+- Chứng từ giao từ máy cầm tay lập dưới tên người tạo máy (như nhận hàng đợt 1) và được ghi sổ nếu không vướng quy trình duyệt.
+- Chưa ghi cân nặng thùng; chưa gom tuyến xe tự động (đợt soạn do văn phòng chọn phiếu); trạm xưởng thấy lời gọi đã xong, chưa thấy chi tiết vật tư đã đến.
 
 ## Đợt 3. Bổ sung ô soạn, đếm trên máy cầm tay, năng suất
 

@@ -6,7 +6,7 @@ import { KhoError, call, enqueue, flush, getToken, loadCache, queueSize, saveCac
 // ================================================================ Máy cầm tay của kho (307): điện thoại / máy quét Android, chữ to, ô quét luôn sẵn sàng
 
 type Me = { id: number; code: string; name: string; company_name: string; warehouse: { id: number; code: string; name: string }; receiving_bin: string | null; login_mode: 'pin' | 'badge';
-  worker: { id: number; code: string; name: string } | null; open_receipts: number; open_tasks: number };
+  worker: { id: number; code: string; name: string } | null; open_receipts: number; open_tasks: number; open_picks: number };
 type Order = { id: number; order_no: string; delivery_date: string | null; partner_name: string; remaining: number; lines: number; blocked: string | null };
 type OpenReceipt = { id: number; receipt_no: string; order_no: string; partner_name: string; started_at: string; worker_name: string | null; lines: number };
 type RItem = { item_id: number; item_code: string; item_name: string; unit: string; track_lot: boolean; track_expiry: boolean; track_serial: boolean; ordered: number; received: number; here: number };
@@ -16,10 +16,22 @@ type Scan = { kind: 'item'; item_id: number; item_code: string; item_name: strin
   | { kind: 'bin'; bin_id: number; bin_code: string; zone_kind: string | null };
 type Task = { id: number; status: 'open' | 'waiting_qc'; item_id: number; item_code: string; item_name: string; unit: string; quantity: number; from_bin_code: string | null; receipt_no: string | null; order_no: string | null;
   partner_name: string | null; assigned_worker_name: string | null; lots: string | null; suggested_bin_id: number | null; suggested_bin_code: string | null };
-type View = { kind: 'home' } | { kind: 'orders' } | { kind: 'receipt'; id: number } | { kind: 'tasks' } | { kind: 'task'; task: Task } | { kind: 'lookup' };
+type PickRow = { id: number; pick_no: string; kind: 'sale' | 'transfer' | 'production'; status: 'open' | 'picked' | 'shipped' | 'cancelled'; due_date: string | null; partner_name: string | null;
+  order_no: string | null; transfer_no: string | null; to_warehouse_code: string | null; production_order_code: string | null; station_code: string | null; wave_id: number | null; wave_no: string | null;
+  open_tasks: number; planned: number; picked: number; short_qty: number; packages: number; staging_bin_code: string; voucher_no: string | null; post_error: string | null };
+type Wave = { id: number; wave_no: string; note: string | null; picks: number; open_tasks: number };
+type RouteTask = { id: number; pick_id: number; pick_no: string; destination: string; item_id: number; item_code: string; item_name: string; unit: string; track_lot: boolean; track_serial: boolean;
+  quantity: number; from_bin_code: string | null; suggested_lot: string | null; suggested_expiry: string | null; required_lot: string | null; staging_bin_code: string };
+type PLine = { id: number; item_code: string; item_name: string; unit: string; quantity: number; picked: number; short_qty: number; open_qty: number; lot_no: string | null; track_lot: boolean };
+type PackLine = { id: number; item_code: string; item_name: string; unit: string; lot_no: string | null; quantity: number };
+type PickDetail = { pick: PickRow; lines: PLine[]; packages: { id: number; package_no: number; lines: PackLine[] }[] };
+type View = { kind: 'home' } | { kind: 'orders' } | { kind: 'receipt'; id: number } | { kind: 'tasks' } | { kind: 'task'; task: Task } | { kind: 'lookup' }
+  | { kind: 'picks' } | { kind: 'route'; waveId?: number; pickId?: number; title: string } | { kind: 'pick'; id: number };
 
 const n = (v: number | null | undefined) => Number(v ?? 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
 const dmy = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
+const dest = (p: PickRow) => p.partner_name && p.kind === 'sale' ? p.partner_name
+  : p.kind === 'transfer' ? `Điều chuyển ${p.transfer_no} → kho ${p.to_warehouse_code}` : `Lệnh ${p.production_order_code}${p.station_code ? ` · trạm ${p.station_code}` : ''}`;
 const ZONE: Record<string, string> = { receiving: 'Nhận hàng', storage: 'Cất trữ', picking: 'Soạn lẻ', qc: 'Chờ kiểm', shipping: 'Giao hàng', damaged: 'Hàng hỏng' };
 
 export function KhoApp() {
@@ -106,6 +118,7 @@ function Device({ onReset }: { onReset: () => void }) {
             <div className="kh-home">
               <button className="xg-btn xg-big xg-primary" onClick={() => setView({ kind: 'orders' })} data-testid="kh-go-receive">Nhận hàng{me.open_receipts ? ` (${me.open_receipts} phiếu đang mở)` : ''}</button>
               <button className="xg-btn xg-big xg-go" onClick={() => setView({ kind: 'tasks' })} data-testid="kh-go-putaway">Cất hàng{me.open_tasks ? ` (${me.open_tasks} việc)` : ''}</button>
+              <button className="xg-btn xg-big xg-primary" onClick={() => setView({ kind: 'picks' })} data-testid="kh-go-pick">Soạn hàng{me.open_picks ? ` (${me.open_picks} phiếu)` : ''}</button>
               <button className="xg-btn xg-big" onClick={() => setView({ kind: 'lookup' })} data-testid="kh-go-lookup">Tra mã</button>
               <div className="xg-muted">{me.company_name} · {me.warehouse.name}{me.receiving_bin ? ` · vị trí nhận hàng ${me.receiving_bin}` : ''}</div>
             </div>
@@ -113,6 +126,11 @@ function Device({ onReset }: { onReset: () => void }) {
           : view.kind === 'receipt' ? <ReceiptView id={view.id} tick={tick} pending={pending} onBack={() => setView({ kind: 'orders' })} act={act} say={say} onDone={() => { back(); void refresh(); }} />
           : view.kind === 'tasks' ? <Tasks tick={tick} onBack={back} onOpen={(task) => setView({ kind: 'task', task })} say={say} />
           : view.kind === 'task' ? <TaskView task={view.task} onBack={() => setView({ kind: 'tasks' })} act={act} />
+          : view.kind === 'picks' ? <Picks tick={tick} onBack={back} onRoute={(v) => setView({ kind: 'route', ...v })} onOpen={(id) => setView({ kind: 'pick', id })} say={say} />
+          : view.kind === 'route' ? <RouteView key={`${view.waveId}-${view.pickId}`} waveId={view.waveId} pickId={view.pickId} title={view.title} tick={tick} onBack={() => setView({ kind: 'picks' })}
+              onOpen={(id) => setView({ kind: 'pick', id })} act={act} say={say} />
+          : view.kind === 'pick' ? <PickView id={view.id} tick={tick} pending={pending} onBack={() => setView({ kind: 'picks' })}
+              onRoute={(id, title) => setView({ kind: 'route', pickId: id, title })} say={say} />
           : <Lookup onBack={back} say={say} />}
       </main>
     </div>
@@ -362,6 +380,229 @@ function TaskView({ task, onBack, act }: { task: Task; onBack: () => void; act: 
         <label className="kh-fld">Số lượng cất ({task.unit}, tối đa {n(task.quantity)})<input className="xg-input" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} data-testid="kh-put-qty" /></label>
         {!bin && <ScanBox placeholder="Quét mã vị trí đã cất" onCode={confirm} testid="kh-bin" keep={false} />}
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Soạn hàng (308)
+
+function Picks({ tick, onBack, onRoute, onOpen, say }: { tick: number; onBack: () => void; onRoute: (v: { waveId?: number; pickId?: number; title: string }) => void; onOpen: (id: number) => void;
+  say: (t: string, bad?: boolean) => void }) {
+  const [data, setData] = useState<{ waves: Wave[]; picks: PickRow[] } | null>(() => loadCache('picks'));
+  useEffect(() => { call<{ waves: Wave[]; picks: PickRow[] }>('/picks').then((x) => { setData(x); saveCache('picks', x); }, (e) => say((e as Error).message, true)); }, [tick, say]);
+  const alone = data?.picks.filter((p) => !p.wave_id || !data.waves.some((w) => w.id === p.wave_id)) ?? [];
+  return (
+    <div className="kh-col">
+      <Top title="Soạn hàng" onBack={onBack} />
+      {data && data.waves.length === 0 && data.picks.length === 0 && <p className="xg-muted">Không có phiếu soạn. Văn phòng lập phiếu ở màn Soạn hàng, giao hàng.</p>}
+      {data?.waves.map((w) => (
+        <button key={w.id} className="xg-job" onClick={() => onRoute({ waveId: w.id, title: `Đợt ${w.wave_no}` })} data-testid={`kh-wave-${w.wave_no}`}>
+          <div className="xg-job-top"><b>Đợt {w.wave_no}</b><span className="xg-tag">{w.picks} phiếu</span>{w.open_tasks > 0 && <span className="xg-tag">{w.open_tasks} việc</span>}</div>
+          {w.note && <div className="xg-muted">{w.note}</div>}
+        </button>
+      ))}
+      {data?.picks.filter((p) => p.wave_id && data.waves.some((w) => w.id === p.wave_id)).map((p) => (
+        <button key={p.id} className="xg-job kh-sub" onClick={() => onOpen(p.id)} data-testid={`kh-pick-${p.pick_no}`}>
+          <div className="xg-job-top"><b>{p.pick_no}</b> · đợt {p.wave_no}<span className={'xg-tag' + (p.status === 'picked' ? ' xg-ok' : '')}>{p.status === 'picked' ? 'Soạn xong' : `${p.open_tasks} việc`}</span></div>
+          <div className="xg-muted">{dest(p)}</div>
+        </button>
+      ))}
+      {alone.map((p) => (
+        <button key={p.id} className="xg-job" onClick={() => (p.status === 'open' ? onRoute({ pickId: p.id, title: p.pick_no }) : onOpen(p.id))} data-testid={`kh-pick-${p.pick_no}`}>
+          <div className="xg-job-top"><b>{p.pick_no}</b>{p.due_date && <span className="xg-tag">giao {dmy(p.due_date)}</span>}
+            <span className={'xg-tag' + (p.status === 'picked' ? ' xg-ok' : '')}>{p.status === 'picked' ? 'Soạn xong — đóng gói, giao' : `${p.open_tasks} việc`}</span></div>
+          <div>{dest(p)}</div>
+          <div className="xg-muted">{p.order_no ? `Đơn ${p.order_no} · ` : ''}đã lấy {n(p.picked)}/{n(p.planned)} → {p.staging_bin_code}</div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const binOf = (code: string) => code.replace(/^LOC:/i, '').trim().toUpperCase();
+
+/** Đi lấy theo thứ tự: quét vị trí → quét hàng → (lô, serial) số lượng → Lấy. Báo thiếu khi ô không đủ hàng. */
+function RouteView({ waveId, pickId, title, tick, onBack, onOpen, act, say }: { waveId?: number; pickId?: number; title: string; tick: number; onBack: () => void; onOpen: (id: number) => void;
+  act: (p: string, b: unknown, l: string) => void; say: (t: string, bad?: boolean) => void }) {
+  const key = `route.${waveId ?? ''}.${pickId ?? ''}`;
+  const [rows, setRows] = useState<RouteTask[] | null>(() => loadCache<RouteTask[]>(key));
+  const [later, setLater] = useState<number[]>([]);
+  const [done, setDone] = useState<number[]>([]);
+  const [bin, setBin] = useState<string | null | undefined>(undefined);   // undefined: chưa quét; null: hàng chưa xếp vị trí
+  const [item, setItem] = useState(false);
+  const [qty, setQty] = useState('');
+  const [lot, setLot] = useState('');
+  const [serials, setSerials] = useState<string[]>([]);
+  useEffect(() => {
+    call<RouteTask[]>(`/pick-route?${waveId ? `waveId=${waveId}` : `pickId=${pickId}`}`).then((x) => { setRows(x); saveCache(key, x); setDone([]); }, (e) => say((e as Error).message, true));
+  }, [tick, waveId, pickId, key, say]);
+  const list = (rows ?? []).filter((t) => !done.includes(t.id));
+  const ordered = [...list.filter((t) => !later.includes(t.id)), ...later.map((id) => list.find((t) => t.id === id)).filter((t): t is RouteTask => !!t)];
+  const t = ordered[0];
+  const reset = () => { setBin(undefined); setItem(false); setQty(''); setLot(''); setSerials([]); };
+  useEffect(reset, [t?.id]);
+
+  if (!rows) return <Top title="Đang tải…" onBack={onBack} />;
+  if (!t) {
+    const picks = [...new Map((rows ?? []).map((r) => [r.pick_id, r.pick_no])).entries()];
+    return (
+      <div className="kh-col">
+        <Top title={title} onBack={onBack} />
+        <div className="xg-panel kh-col" data-testid="kh-route-done"><h3>Đã lấy hết việc</h3><div>Mở phiếu để đóng gói và xác nhận giao.</div>
+          {pickId && <button className="xg-btn xg-go xg-big" onClick={() => onOpen(pickId)}>Mở phiếu</button>}
+          {!pickId && picks.map(([id, no]) => <button key={id} className="xg-btn" onClick={() => onOpen(id)}>{no}</button>)}
+          {!pickId && picks.length === 0 && <button className="xg-btn" onClick={onBack}>Về danh sách phiếu</button>}
+        </div>
+      </div>
+    );
+  }
+  async function scanItem(code: string) {
+    if (item && t.track_serial) {
+      if (serials.some((s) => s.toUpperCase() === code.toUpperCase())) return say(`Serial ${code} đã quét.`, true);
+      setSerials([...serials, code]); return;
+    }
+    try {
+      const s = await call<Scan>('/scan', { code });
+      if (s.kind !== 'item') return say(`Đây là mã vị trí ${s.bin_code} — quét mã hàng.`, true);
+      if (s.item_id !== t.item_id) return say(`Sai hàng: quét ${s.item_code}, việc này lấy ${t.item_code}.`, true);
+      setItem(true);
+      setQty(String(s.count != null ? s.count * s.factor : t.quantity));
+      setLot(s.lot_no ?? t.required_lot ?? t.suggested_lot ?? '');
+      if (s.serial) setSerials([s.serial]);
+    } catch (e) { say((e as Error).message, true); }
+  }
+  function take() {
+    const q = t.track_serial ? serials.length : Number(qty.replace(',', '.'));
+    if (!(q > 0) || q > Number(t.quantity)) return say(`Số lượng từ 0 đến ${n(t.quantity)}.`, true);
+    if (t.track_lot && !lot.trim()) return say('Nhập số lô đang lấy.', true);
+    act(`/pick-tasks/${t.id}/confirm`, { client_id: uuid(), bin: bin ?? null, code: t.item_code, lot_no: t.track_lot ? lot.trim() : null, quantity: q, serials: serials.length ? serials : null },
+      `Lấy ${t.item_code} ở ${bin ?? 'chưa xếp'}`);
+    say(`Lấy ${n(q)} ${t.unit} ${t.item_code} → ${t.staging_bin_code}`);
+    if (q >= Number(t.quantity)) setDone([...done, t.id]); else { setRows((rows ?? []).map((r) => (r.id === t.id ? { ...r, quantity: Number(t.quantity) - q } : r))); reset(); }
+  }
+  function short() {
+    const note = window.prompt(`Báo thiếu ${t.item_code} ở ${t.from_bin_code ?? 'kho'} (${n(t.quantity)} ${t.unit})? Lấy được một phần thì lấy phần đó trước.\nGhi chú (không bắt buộc):`, '');
+    if (note === null) return;
+    act(`/pick-tasks/${t.id}/short`, { client_id: uuid(), note: note || null }, `Báo thiếu ${t.item_code}`);
+    setDone([...done, t.id]);
+  }
+  const off = bin && t.from_bin_code && binOf(bin) !== t.from_bin_code.toUpperCase();
+  return (
+    <div className="kh-col">
+      <Top title={title} onBack={onBack}><div className="xg-muted">Còn {ordered.length} việc</div></Top>
+      <div className="xg-panel kh-col" data-testid="kh-pick-task">
+        <div className="xg-muted">{t.pick_no} · {t.destination}</div>
+        <div className="kh-target" data-testid="kh-pick-bin">{t.from_bin_code ?? 'Chưa rõ vị trí'}</div>
+        <h3>{t.item_code} {t.item_name}</h3>
+        <div className="kh-big-qty">{n(t.quantity)} {t.unit}</div>
+        {(t.required_lot || t.suggested_lot) && <div>{t.required_lot ? <b>Khách yêu cầu lô {t.required_lot}</b> : <>Lô gợi ý <b>{t.suggested_lot}</b>{t.suggested_expiry ? ` · HSD ${dmy(t.suggested_expiry)}` : ''}</>}</div>}
+        {bin === undefined ? (
+          <>
+            <ScanBox placeholder={`Quét vị trí ${t.from_bin_code ?? 'đang lấy'}`} onCode={(c) => setBin(binOf(c))} testid="kh-pick-scanbin" />
+            {!t.from_bin_code && <button className="xg-btn" onClick={() => setBin(null)}>Hàng chưa xếp vị trí</button>}
+          </>
+        ) : !item ? (
+          <>
+            <div>Vị trí <b>{bin ?? 'chưa xếp'}</b>{off && <span className="xg-tag xg-warn">khác gợi ý</span>} <button className="xg-btn xg-sm" onClick={() => setBin(undefined)}>Đổi</button></div>
+            <ScanBox placeholder={`Quét mã hàng ${t.item_code}`} onCode={(c) => void scanItem(c)} testid="kh-pick-scanitem" />
+          </>
+        ) : (
+          <>
+            <div>Vị trí <b>{bin ?? 'chưa xếp'}</b> · hàng đúng ✓</div>
+            {t.track_serial ? (
+              <>
+                <ScanBox placeholder="Quét serial từng cái" onCode={(c) => void scanItem(c)} testid="kh-pick-serial" />
+                <div className="kh-serials">{serials.map((s) => <button key={s} className="xg-chip xg-chip-light" onClick={() => setSerials(serials.filter((x) => x !== s))}>{s} ✕</button>)}</div>
+                <div>Đã quét {serials.length}/{n(t.quantity)} serial</div>
+              </>
+            ) : <label className="kh-fld">Số lấy ({t.unit}, tối đa {n(t.quantity)})<input className="xg-input" inputMode="decimal" value={qty} autoFocus onChange={(e) => setQty(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && take()} data-testid="kh-pick-qty" /></label>}
+            {t.track_lot && <label className="kh-fld">Số lô đang lấy<input className="xg-input" value={lot} onChange={(e) => setLot(e.target.value)} data-testid="kh-pick-lot" /></label>}
+            <button className="xg-btn xg-go xg-big" onClick={take} data-testid="kh-pick-take">Lấy → {t.staging_bin_code}</button>
+          </>
+        )}
+        <div className="xg-row">
+          <button className="xg-btn" onClick={short} data-testid="kh-pick-short">Báo thiếu</button>
+          {ordered.length > 1 && <button className="xg-btn" onClick={() => { setLater([...later.filter((x) => x !== t.id), t.id]); }}>Để sau</button>}
+        </div>
+      </div>
+      <div className="kh-col">{ordered.slice(1, 6).map((x) => <div key={x.id} className="kh-line"><b>{x.from_bin_code ?? '—'}</b> · {x.item_code} {n(x.quantity)} {x.unit}<span className="xg-muted"> · {x.pick_no}</span></div>)}</div>
+    </div>
+  );
+}
+
+/** Phiếu soạn: đã lấy theo dòng, đóng thùng, xác nhận giao. */
+function PickView({ id, tick, pending, onBack, onRoute, say }: { id: number; tick: number; pending: number; onBack: () => void; onRoute: (id: number, title: string) => void;
+  say: (t: string, bad?: boolean) => void }) {
+  const [d, setD] = useState<PickDetail | null>(null);
+  const [box, setBox] = useState<number | null>(null);
+  const [draft, setDraft] = useState<{ code: string; name: string; unit: string; qty: string; lot: string; track: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => call<PickDetail>(`/picks/${id}`).then((x) => { setD(x); if (box && !x.packages.some((k) => k.id === box)) setBox(null); }, (e) => say((e as Error).message, true)), [id, box, say]);
+  useEffect(() => { void load(); }, [load, tick]);
+  if (!d) return <Top title="Đang tải…" onBack={onBack} />;
+  const p = d.pick;
+  const editable = p.status === 'open' || p.status === 'picked';
+  async function newBox() {
+    try { const r = await call<{ id: number }>(`/picks/${id}/packages`, { client_id: uuid() }); setBox(r.id); await load(); } catch (e) { say((e as Error).message, true); }
+  }
+  async function scan(code: string) {
+    try {
+      const s = await call<Scan>('/scan', { code });
+      if (s.kind !== 'item') return say('Quét mã hàng để cho vào thùng.', true);
+      const line = d!.lines.find((l) => l.item_code === s.item_code);
+      if (!line) return say(`${s.item_code} không có trên phiếu soạn này.`, true);
+      setDraft({ code: s.item_code, name: s.item_name, unit: s.unit, qty: String(s.count != null ? s.count * s.factor : 1), lot: s.lot_no ?? '', track: line.track_lot });
+    } catch (e) { say((e as Error).message, true); }
+  }
+  async function pack() {
+    if (!draft || !box) return;
+    const q = Number(draft.qty.replace(',', '.'));
+    if (!(q > 0)) return say('Nhập số lượng lớn hơn 0.', true);
+    try { await call(`/packages/${box}/lines`, { client_id: uuid(), code: draft.code, lot_no: draft.lot.trim() || null, quantity: q }); setDraft(null); say(`+ ${n(q)} ${draft.unit} ${draft.code}`); await load(); }
+    catch (e) { say((e as Error).message, true); }
+  }
+  async function ship() {
+    if (pending > 0) return say('Còn thao tác chờ gửi. Đợi có mạng rồi bấm lại.', true);
+    const short = d!.lines.filter((l) => l.short_qty > 0);
+    if (!window.confirm(`Xác nhận giao phiếu ${p.pick_no}?${short.length ? `\nGiao thiếu ${short.length} mặt hàng — phần thiếu còn trên ${p.kind === 'sale' ? 'đơn' : 'lệnh'}.` : ''}\nHệ thống lập chứng từ xuất theo số đã lấy.`)) return;
+    setBusy(true);
+    try {
+      const r = await call<{ voucher_no: string; posted: boolean; post_error: string | null }>(`/picks/${id}/ship`, { client_id: uuid() });
+      say(r.posted ? `Đã giao, chứng từ ${r.voucher_no} đã ghi sổ.` : `Đã giao, chứng từ ${r.voucher_no}: ${r.post_error ?? 'nháp'}.`, !r.posted && !(r.post_error ?? '').includes('nháp'));
+      onBack();
+    } catch (e) { say((e as Error).message, true); } finally { setBusy(false); }
+  }
+  return (
+    <div className="kh-col">
+      <Top title={p.pick_no} onBack={onBack}><div className="xg-muted">{dest(p)}{p.order_no ? ` · đơn ${p.order_no}` : ''} · chờ giao {p.staging_bin_code}</div></Top>
+      {p.status === 'open' && <button className="xg-btn xg-primary xg-big" onClick={() => onRoute(id, p.pick_no)} data-testid="kh-pick-continue">Soạn tiếp ({p.open_tasks} việc)</button>}
+      <div className="kh-items" data-testid="kh-pick-lines">{d.lines.map((l) => (
+        <div key={l.id} className={'kh-item' + (l.picked >= l.quantity ? ' kh-done' : l.picked > 0 ? ' kh-part' : '')}>
+          <div><b>{l.item_code}</b> {l.item_name}{l.lot_no ? ` · lô ${l.lot_no}` : ''}</div>
+          <div className="xg-muted">Cần {n(l.quantity)} · đã lấy <b>{n(l.picked)}</b>{l.short_qty > 0 ? ` · thiếu ${n(l.short_qty)}` : ''}{l.open_qty > 0 ? ` · còn ${n(l.open_qty)}` : ''} {l.unit}</div>
+        </div>))}
+      </div>
+      <div className="xg-panel kh-col" data-testid="kh-boxes">
+        <div className="xg-row"><b className="grow">Thùng ({d.packages.length})</b>{editable && <button className="xg-btn xg-sm" onClick={() => void newBox()} data-testid="kh-box-new">Thùng mới</button>}</div>
+        {d.packages.map((k) => (
+          <div key={k.id} className={'kh-line' + (k.id === box ? ' kh-part' : '')}>
+            <button className="xg-btn xg-sm" onClick={() => setBox(k.id)} disabled={!editable}>Thùng {k.package_no}</button>
+            <div className="grow">{k.lines.map((l) => `${l.item_code} ${n(l.quantity)}${l.lot_no ? ` (${l.lot_no})` : ''}`).join(', ') || <span className="xg-muted">trống</span>}</div>
+            {editable && <button className="xg-btn xg-sm" onClick={() => void call(`/packages/${k.id}/remove`, {}).then(load, (e) => say((e as Error).message, true))}>Bỏ</button>}
+          </div>))}
+        {box && editable && (draft ? (
+          <div className="kh-col" data-testid="kh-pack-draft">
+            <div><b>{draft.code}</b> {draft.name}</div>
+            <label className="kh-fld">Số lượng ({draft.unit})<input className="xg-input" inputMode="decimal" value={draft.qty} onChange={(e) => setDraft({ ...draft, qty: e.target.value })} data-testid="kh-pack-qty" /></label>
+            {draft.track && <label className="kh-fld">Số lô<input className="xg-input" value={draft.lot} onChange={(e) => setDraft({ ...draft, lot: e.target.value })} data-testid="kh-pack-lot" /></label>}
+            <div className="xg-row"><button className="xg-btn" onClick={() => setDraft(null)}>Bỏ</button><button className="xg-btn xg-primary grow" onClick={() => void pack()} data-testid="kh-pack-ok">Cho vào thùng {d.packages.find((k) => k.id === box)?.package_no}</button></div>
+          </div>
+        ) : <ScanBox placeholder={`Quét hàng cho vào thùng ${d.packages.find((k) => k.id === box)?.package_no}`} onCode={(c) => void scan(c)} testid="kh-pack-scan" />)}
+      </div>
+      {editable && <button className="xg-btn xg-go xg-big" disabled={busy || p.status !== 'picked'} onClick={() => void ship()} data-testid="kh-ship">
+        {p.status === 'picked' ? 'Xác nhận giao' : 'Lấy hết hoặc báo thiếu rồi mới giao'}</button>}
+      {p.status === 'shipped' && <div className="xg-panel">Đã giao — chứng từ {p.voucher_no ?? '(đã xoá)'}{p.post_error ? `: ${p.post_error}` : ''}</div>}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
-import { MonitorSmartphone, ScanText, Tablet,
+import { MonitorSmartphone, PackageCheck, ScanText, Tablet,
   Network, Plug, Contact, UserPlus, Workflow, UsersRound, LifeBuoy, ScanFace, HeartHandshake, Goal, Megaphone,
   MapPin,
   FileSignature,
@@ -214,6 +214,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'inventory/bins': (s) => <MapPin size={s} />,
   'inventory/bin-moves': (s) => <Repeat size={s} />,
   'inventory/wms-work': (s) => <MonitorSmartphone size={s} />,
+  'inventory/wms-pick': (s) => <PackageCheck size={s} />,
   'inventory/wms-setup': (s) => <Warehouse size={s} />,
   'inventory/bin-stock': (s) => <MapPin size={s} />,
   'inventory/bin-import': (s) => <FileSpreadsheet size={s} />,

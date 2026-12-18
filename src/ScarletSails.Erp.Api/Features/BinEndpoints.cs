@@ -250,6 +250,8 @@ public static class BinEndpoints
     {
         if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from wms_tasks where bin_move_id = @moveId)", new { moveId }, tx))
             throw new ErpException("Phiếu này do xác nhận cất hàng trên máy cầm tay lập — hãy Huỷ cất ở màn Nhận hàng, việc kho.", 409);
+        if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from wms_pick_tasks where bin_move_id = @moveId)", new { moveId }, tx))
+            throw new ErpException("Phiếu này do xác nhận soạn hàng trên máy cầm tay lập — hãy Huỷ việc đã lấy ở màn Soạn hàng, giao hàng.", 409);
     }
 
     /// <summary>Lưu phiếu điều chuyển vị trí trong giao dịch của bên gọi (không commit) — cất hàng trên máy cầm tay (307).</summary>

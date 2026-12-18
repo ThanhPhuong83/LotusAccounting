@@ -142,4 +142,40 @@ public class WmsTests
         Assert.Null(WmsCodes.Parse("SP01"));
         Assert.Null(WmsCodes.Parse("LOT:SP01"));
     }
+
+    [Fact]
+    public void Pick_bins_prefer_picking_zone_then_single_stop_then_walk_order()
+    {
+        var bins = new List<WmsBin>
+        {
+            Bin(1, "NHAN", "receiving", 0, null, (7, 500)),     // khu nhận: không lấy
+            Bin(2, "A-01", "storage", 1, null, (7, 40)),
+            Bin(3, "A-02", "storage", 2, null, (7, 100)),
+            Bin(4, "S-01", "picking", 9, null, (7, 15)),
+            Bin(5, "G-01", "shipping", 3, null, (7, 300)),       // khu giao: không lấy
+        };
+        var none = new Dictionary<int, decimal>();
+        var r = WmsPicking.Bins(7, 10, bins, none);
+        Assert.Equal([(4, 10m)], r.Select(x => (x.Bin.Id, x.Qty)));                    // khu soạn lẻ đủ
+        r = WmsPicking.Bins(7, 60, bins, none);
+        Assert.Equal([(4, 15m), (3, 45m)], r.Select(x => (x.Bin.Id, x.Qty)));          // soạn lẻ hết rồi ô đủ một mình
+        r = WmsPicking.Bins(7, 60, bins, new Dictionary<int, decimal> { [4] = 15, [3] = 70 });
+        Assert.Equal([(2, 40m), (3, 20m)], r.Select(x => (x.Bin.Id, x.Qty)));          // trừ phần đã giữ; không ô nào đủ → theo thứ tự đi
+        Assert.Equal(140m, WmsPicking.Bins(7, 999, bins, none, new HashSet<int> { 4 }).Sum(x => x.Qty));   // bỏ ô báo thiếu, trả phần có
+    }
+
+    [Fact]
+    public void Pick_lots_first_expiry_first_in_and_block_expired()
+    {
+        var lots = new[]
+        {
+            new WmsLot("L3", null, new DateTime(2026, 1, 1), 100),
+            new WmsLot("L2", new DateTime(2027, 6, 30), new DateTime(2026, 5, 1), 10),
+            new WmsLot("L1", new DateTime(2027, 6, 30), new DateTime(2026, 3, 1), 5),
+            new WmsLot("L0", new DateTime(2026, 12, 1), new DateTime(2026, 2, 1), 50),   // đã hết hạn ngày 18/12/2026
+        };
+        var asOf = new DateTime(2026, 12, 18);
+        Assert.Equal([("L1", 5m), ("L2", 10m), ("L3", 5m)], WmsPicking.Lots(lots, 20, asOf, true).Select(x => (x.Lot.LotNo, x.Qty)));
+        Assert.Equal("L0", WmsPicking.Lots(lots, 20, asOf, false)[0].Lot.LotNo);
+    }
 }

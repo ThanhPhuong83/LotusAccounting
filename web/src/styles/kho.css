@@ -20,3 +20,6 @@
 .kh-target { font-size: 44px; font-weight: 800; text-align: center; padding: 10px; border: 4px dashed #15803d; border-radius: 12px; color: #14532d; }
 .kh .xg-job { font-size: 17px; padding: 10px; }
 .kh .xg-warn { background: #fef3c7; color: #92400e; }
+/* Soạn hàng (308) */
+.kh-big-qty { font-size: 32px; font-weight: 800; text-align: center; }
+.kh-sub { margin-left: 18px; }

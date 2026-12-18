@@ -108,6 +108,61 @@ public static class WmsRules
     }
 }
 
+/// <summary>Lô còn trong kho để gợi ý khi soạn: số còn (đã trừ phần đang giữ cho phiếu soạn khác), hạn dùng, ngày nhập đầu tiên.</summary>
+public sealed record WmsLot(string LotNo, DateTime? Expiry, DateTime? FirstIn, decimal Available);
+
+/// <summary>Soạn hàng (đợt 2): chọn vị trí lấy, gợi ý lô, thứ tự đi.</summary>
+public static class WmsPicking
+{
+    /// <summary>Khu được lấy hàng để soạn: soạn lẻ, cất trữ, vị trí chưa gắn khu (không lấy ở nhận hàng, chờ kiểm, giao hàng, hàng hỏng).</summary>
+    public static bool PickZone(string? kind) => kind is null or "storage" or "picking";
+
+    /// <summary>
+    /// Chọn vị trí lấy <paramref name="qty"/> mặt hàng: chỉ ô ở khu được lấy, còn hàng sau khi trừ phần đã giữ cho việc soạn khác (<paramref name="reserved"/>).
+    /// Thứ tự: khu soạn lẻ trước khu cất trữ; ô một mình đủ số trước (ít ô phải đi); rồi theo thứ tự đi. Lấy lần lượt tới đủ; thiếu thì trả phần lấy được.
+    /// </summary>
+    public static List<(WmsBin Bin, decimal Qty)> Bins(int itemId, decimal qty, IReadOnlyList<WmsBin> bins, IReadOnlyDictionary<int, decimal> reserved, ISet<int>? exclude = null)
+    {
+        decimal Avail(WmsBin b) => b.Items.GetValueOrDefault(itemId) - reserved.GetValueOrDefault(b.Id);
+        var cand = bins.Where(b => PickZone(b.ZoneKind) && (exclude is null || !exclude.Contains(b.Id)) && Avail(b) > 0)
+            .OrderBy(b => b.ZoneKind == "picking" ? 0 : 1).ThenBy(b => Avail(b) >= qty ? 0 : 1).ThenBy(b => b.WalkSeq ?? int.MaxValue)
+            .ThenBy(b => b.Code, StringComparer.Ordinal).ToList();
+        var result = new List<(WmsBin, decimal)>();
+        var left = qty;
+        foreach (var b in cand)
+        {
+            if (left <= 0) break;
+            var take = Math.Min(Avail(b), left);
+            result.Add((b, take));
+            left -= take;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Gợi ý lô: hạn dùng sớm trước (lô không có hạn dùng sau cùng), cùng hạn thì nhập trước xuất trước. <paramref name="blockExpired"/>: bỏ lô đã hết hạn
+    /// tính đến <paramref name="asOf"/> (hàng bán). Trả lần lượt (lô, số) tới đủ <paramref name="qty"/>; thiếu thì trả phần có.
+    /// </summary>
+    public static List<(WmsLot Lot, decimal Qty)> Lots(IEnumerable<WmsLot> lots, decimal qty, DateTime asOf, bool blockExpired)
+    {
+        var result = new List<(WmsLot, decimal)>();
+        var left = qty;
+        foreach (var l in lots.Where(l => l.Available > 0 && !(blockExpired && l.Expiry is DateTime e && e.Date < asOf.Date))
+                     .OrderBy(l => l.Expiry ?? DateTime.MaxValue).ThenBy(l => l.FirstIn ?? DateTime.MaxValue).ThenBy(l => l.LotNo, StringComparer.Ordinal))
+        {
+            if (left <= 0) break;
+            var take = Math.Min(l.Available, left);
+            result.Add((l, take));
+            left -= take;
+        }
+        return result;
+    }
+
+    /// <summary>Thứ tự đi khi soạn một lượt: theo thứ tự đi của vị trí lấy, rồi mã vị trí; cùng vị trí thì theo phiếu soạn.</summary>
+    public static IEnumerable<T> Route<T>(IEnumerable<T> tasks, Func<T, int?> walkSeq, Func<T, string?> binCode, Func<T, int> pickId)
+        => tasks.OrderBy(t => walkSeq(t) ?? int.MaxValue).ThenBy(t => binCode(t) ?? "", StringComparer.Ordinal).ThenBy(pickId);
+}
+
 /// <summary>Kết quả đọc chuỗi GS1 (mã GS1-128, GS1 DataMatrix / QR): mã sản phẩm GTIN-14, số lô, hạn dùng, serial, số lượng, mã thùng SSCC.</summary>
 public sealed record Gs1Data(string? Gtin, string? Lot, DateTime? Expiry, string? Serial, decimal? Count, string? Sscc);
 

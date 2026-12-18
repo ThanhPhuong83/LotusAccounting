@@ -6,7 +6,10 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Features;
 
-public sealed record WmsWarehouseInput(bool Wms, int? ReceivingBinId, string? PutawayRules);
+/// <param name="ShippingBinId">Vị trí chờ giao (308): hàng soạn xong chuyển vào đây, chứng từ xuất lấy từ đây.</param>
+/// <param name="LineBinId">Vị trí cấp ra chuyền (vật tư soạn cho lệnh sản xuất); trống = vị trí chờ giao.</param>
+/// <param name="ShipDoc">Chứng từ khi giao đơn bán: invoice hoá đơn bán nháp, delivery phiếu xuất giao hàng.</param>
+public sealed record WmsWarehouseInput(bool Wms, int? ReceivingBinId, string? PutawayRules, int? ShippingBinId = null, int? LineBinId = null, string? ShipDoc = null);
 public sealed record WmsZoneInput(int WarehouseId, string? Code, string? Name, string? Kind);
 public sealed record WmsBinLayoutRow(int Id, int? ZoneId, int? WalkSeq);
 public sealed record WmsBinLayoutInput(int WarehouseId, List<WmsBinLayoutRow>? Bins);
@@ -43,11 +46,14 @@ public static class WmsEndpoints
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
                 select w.id, w.code, w.name, w.wms, w.wms_receiving_bin_id as receiving_bin_id, b.code as receiving_bin_code, w.wms_putaway_rules as putaway_rules,
+                       w.wms_shipping_bin_id as shipping_bin_id, sb.code as shipping_bin_code, w.wms_line_bin_id as line_bin_id, lb.code as line_bin_code, w.wms_ship_doc as ship_doc,
+                       (select count(*) from wms_picks p where p.warehouse_id = w.id and p.status in ('open', 'picked'))::int as open_picks,
                        (select count(*) from warehouse_bins x where x.warehouse_id = w.id and x.is_active)::int as bins,
                        (select count(*) from wms_zones z where z.warehouse_id = w.id)::int as zones,
                        (select count(*) from wms_receipts r where r.warehouse_id = w.id and r.status = 'open')::int as open_receipts,
                        (select count(*) from wms_tasks t where t.warehouse_id = w.id and t.status in ('open', 'waiting_qc'))::int as open_tasks
-                from warehouses w left join warehouse_bins b on b.id = w.wms_receiving_bin_id where w.company_id = @c order by w.code
+                from warehouses w left join warehouse_bins b on b.id = w.wms_receiving_bin_id left join warehouse_bins sb on sb.id = w.wms_shipping_bin_id
+                left join warehouse_bins lb on lb.id = w.wms_line_bin_id where w.company_id = @c order by w.code
                 """, new { c = ctx.CompanyId() }));
         }).RequirePerm(Perm.VoucherView);
 
@@ -58,6 +64,7 @@ public static class WmsEndpoints
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             var wh = await WmsStore.WarehouseAsync(conn, tx, companyId, id);
+            var pw = await WmsPickStore.WarehouseAsync(conn, tx, companyId, id);
             if (i.Wms)
             {
                 if (i.ReceivingBinId is not int rb) throw new ErpException("Chọn vị trí nhận hàng của kho (hàng nhận bằng máy cầm tay để ở đây chờ cất).");
@@ -66,13 +73,30 @@ public static class WmsEndpoints
                 if (bin.Wh != id) throw new ErpException("Vị trí nhận hàng phải thuộc kho này.");
                 if (!bin.Active) throw new ErpException($"Vị trí {bin.Code} đã ngừng dùng.");
                 if (bin.Kind is not (null or "receiving")) throw new ErpException($"Vị trí {bin.Code} thuộc khu {WmsRules.ZoneKinds[bin.Kind].ToLowerInvariant()} — vị trí nhận hàng phải ở khu nhận hàng (hoặc chưa gắn khu).");
+                foreach (var (sid, label) in new[] { (i.ShippingBinId, "Vị trí chờ giao"), (i.LineBinId, "Vị trí cấp ra chuyền") })
+                {
+                    if (sid is not int x) continue;
+                    if (x == rb) throw new ErpException($"{label} phải khác vị trí nhận hàng.");
+                    var sb = await conn.QuerySingleOrDefaultAsync<(int Wh, bool Active, string? Kind, string Code)>(
+                        "select b.warehouse_id, b.is_active, z.kind, b.code from warehouse_bins b left join wms_zones z on z.id = b.zone_id where b.id = @x and b.company_id = @companyId", new { x, companyId }, tx);
+                    if (sb.Wh != id) throw new ErpException($"{label} phải thuộc kho này.");
+                    if (!sb.Active) throw new ErpException($"Vị trí {sb.Code} đã ngừng dùng.");
+                    if (sb.Kind is not (null or "shipping")) throw new ErpException($"{label} {sb.Code} thuộc khu {WmsRules.ZoneKinds[sb.Kind].ToLowerInvariant()} — chọn vị trí ở khu giao hàng (hoặc chưa gắn khu).");
+                }
             }
+            if (i.ShipDoc is not (null or "invoice" or "delivery")) throw new ErpException("Chứng từ khi giao đơn bán: hoá đơn bán hoặc phiếu giao hàng.");
             else if (wh.Wms && await conn.ExecuteScalarAsync<bool>("""
                     select exists(select 1 from wms_receipts where warehouse_id = @id and status = 'open') or exists(select 1 from wms_tasks where warehouse_id = @id and status in ('open', 'waiting_qc'))
+                        or exists(select 1 from wms_picks where warehouse_id = @id and status in ('open', 'picked'))
                     """, new { id }, tx))
-                throw new ErpException("Kho còn phiếu nhận đang mở hoặc việc cất chưa xong. Xử lý xong rồi mới tắt.", 409);
-            await conn.ExecuteAsync("update warehouses set wms = @Wms, wms_receiving_bin_id = @ReceivingBinId, wms_putaway_rules = @rules where id = @id",
-                new { i.Wms, i.ReceivingBinId, rules, id }, tx);
+                throw new ErpException("Kho còn phiếu nhận đang mở, việc cất chưa xong hoặc phiếu soạn chưa giao. Xử lý xong rồi mới tắt.", 409);
+            if (i.Wms && (i.ShippingBinId != pw.ShippingBinId || i.LineBinId != pw.LineBinId)
+                && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from wms_picks where warehouse_id = @id and status in ('open', 'picked'))", new { id }, tx))
+                throw new ErpException("Kho còn phiếu soạn chưa giao — giao hoặc huỷ xong rồi mới đổi vị trí chờ giao / cấp ra chuyền.", 409);
+            await conn.ExecuteAsync("""
+                update warehouses set wms = @Wms, wms_receiving_bin_id = @ReceivingBinId, wms_putaway_rules = @rules, wms_shipping_bin_id = @ShippingBinId, wms_line_bin_id = @LineBinId,
+                       wms_ship_doc = coalesce(@ShipDoc, wms_ship_doc) where id = @id
+                """, new { i.Wms, i.ReceivingBinId, rules, i.ShippingBinId, i.LineBinId, i.ShipDoc, id }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "warehouses", id,
                 $"Quản lý kho theo việc {wh.Code}: {(i.Wms ? "bật" : "tắt")}; gợi ý cất: {string.Join(" → ", rules.Split(',').Select(r => WmsRules.RuleNames[r]))}");
             await tx.CommitAsync();
