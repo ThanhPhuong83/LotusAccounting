@@ -55,7 +55,7 @@ public static class FinancialReports
         new("141", "1. Hàng tồn kho", "D(151,152,153,154,155,156,157,158)", 2),
         new("149", "2. Dự phòng giảm giá hàng tồn kho (*)", "D(2294)", 2),
         new("150", "V. Tài sản ngắn hạn khác", "[151]+[152]+[153]", 1, true),
-        new("151", "1. Chi phí trả trước", "D(242)", 2),
+        new("151", "1. Chi phí trả trước ngắn hạn", "D(242)", 2),
         new("152", "2. Thuế GTGT được khấu trừ", "D(133)", 2),
         new("153", "3. Thuế và các khoản khác phải thu Nhà nước", "DP(333)", 2),
         new("200", "B. TÀI SẢN DÀI HẠN", "[220]+[230]+[240]+[250]+[260]", 0, true),
@@ -79,8 +79,10 @@ public static class FinancialReports
         new("252", "2. Đầu tư vào công ty liên doanh, liên kết", "D(222)", 2),
         new("253", "3. Đầu tư góp vốn vào đơn vị khác", "D(228)", 2),
         new("254", "4. Dự phòng đầu tư tài chính dài hạn (*)", "D(2292)", 2),
-        new("260", "V. Tài sản dài hạn khác", "[262]", 1, true),
-        new("262", "1. Tài sản thuế thu nhập hoãn lại", "D(243)", 2),
+        new("260", "V. Tài sản dài hạn khác", "[261]+[262]", 1, true),
+        new("261", "1. Chi phí trả trước dài hạn", "D(" + LongTermLoanPrefix + "242)", 2,
+            Note: "Phần chi phí trả trước còn phân bổ sau 12 tháng kể từ ngày báo cáo, theo lịch phân bổ ở danh mục chi phí trả trước"),
+        new("262", "2. Tài sản thuế thu nhập hoãn lại", "D(243)", 2),
         new("270", "TỔNG CỘNG TÀI SẢN", "[100]+[200]", 0, true),
         new("", "NGUỒN VỐN", null, 0, true),
         new("300", "C. NỢ PHẢI TRẢ", "[310]+[330]", 0, true),
@@ -210,7 +212,7 @@ public static class FinancialReports
         .. CashFlow.SkipWhile(l => l.Code != "20").Skip(1),
     ];
 
-    /// <summary>Tiền tố TK tạm nhận phần dài hạn của số dư TK vay khi lập B01 (vd "L3411").</summary>
+    /// <summary>Tiền tố TK tạm nhận phần dài hạn của số dư TK vay / chi phí trả trước khi lập B01 (vd "L3411", "L242").</summary>
     public const string LongTermLoanPrefix = "L";
 
     /// <summary>
@@ -229,6 +231,27 @@ public static class FinancialReports
             if (amount <= 0) continue;
             list.Add(new FsBalance(acc, null, amount));
             list.Add(new FsBalance(LongTermLoanPrefix + acc, null, -amount));
+            moved[acc] = amount;
+        }
+        return (list, moved);
+    }
+
+    /// <summary>
+    /// Tách số dư Nợ TK 242 thành ngắn hạn (giữ TK gốc, B01 [151]) và dài hạn (TK tạm L + TK gốc, B01 [261]) theo phần còn phân bổ sau 12 tháng
+    /// của từng TK; không tách quá số dư Nợ của TK. Trả số dư mới và phần đã tách theo TK.
+    /// </summary>
+    public static (List<FsBalance> Balances, Dictionary<string, decimal> Moved) SplitLongTermPrepaid(IReadOnlyList<FsBalance> balances,
+        IReadOnlyDictionary<string, decimal> longTermByAccount)
+    {
+        var list = balances.ToList();
+        var moved = new Dictionary<string, decimal>();
+        foreach (var (acc, lt) in longTermByAccount)
+        {
+            var debit = list.Where(b => b.Account == acc).Sum(b => b.NetDebit);
+            var amount = Math.Min(lt, Math.Max(0, debit));
+            if (amount <= 0) continue;
+            list.Add(new FsBalance(acc, null, -amount));
+            list.Add(new FsBalance(LongTermLoanPrefix + acc, null, amount));
             moved[acc] = amount;
         }
         return (list, moved);

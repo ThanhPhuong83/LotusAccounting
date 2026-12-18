@@ -253,6 +253,9 @@ public static class FinancialEndpoints
             // Vay dài hạn [338]: phần gốc đến hạn sau 12 tháng theo khế ước vay; phần còn lại ở vay ngắn hạn [320].
             cur = await SplitLoansAsync(conn, companyId, to, cur, warnings);
             prev = await SplitLoansAsync(conn, companyId, yearStart.AddDays(-1), prev, null);
+            // Chi phí trả trước dài hạn [261]: phần TK 242 còn phân bổ sau 12 tháng theo lịch phân bổ; phần còn lại ở [151].
+            cur = await SplitPrepaidAsync(conn, companyId, startDate, to, cur, warnings);
+            prev = await SplitPrepaidAsync(conn, companyId, startDate, yearStart.AddDays(-1), prev, null);
             current = FinancialReports.Evaluate(lines, new FsData(cur, []));
             previous = FinancialReports.Evaluate(lines, new FsData(prev, []));
             curLabel = $"Số cuối kỳ ({to:dd'/'MM'/'yyyy})";
@@ -468,6 +471,47 @@ public static class FinancialEndpoints
             if (book - linked >= 1 && (book - linked) >= book * 0.005m)
                 warnings.Add($"{FinancialReports.Fmt(book - linked)} dư nợ TK 341 không thuộc khế ước vay nào: xếp vào vay ngắn hạn [320] (khai khế ước để tách dài hạn).");
         }
+        return split;
+    }
+
+    /// <summary>
+    /// Tách số dư Nợ TK 242 thành ngắn hạn [151] / dài hạn [261] theo chi phí trả trước đang theo dõi phân bổ (danh mục công cụ dụng cụ,
+    /// chi phí trả trước có TK 242): phần còn phân bổ sau 12 tháng kể từ ngày báo cáo là dài hạn. Số dư TK 242 không thuộc khoản nào → ngắn hạn,
+    /// kèm cảnh báo (warnings null = không ghi cảnh báo).
+    /// </summary>
+    private static async Task<List<FsBalance>> SplitPrepaidAsync(IDbConnection conn, int companyId, DateTime companyStart, DateTime date,
+        List<FsBalance> balances, List<string>? warnings)
+    {
+        var book = balances.Where(b => b.Account.StartsWith("242", StringComparison.Ordinal)).Sum(b => b.NetDebit);
+        if (book <= 0) return balances;
+        var assets = (await conn.QueryAsync<(int Id, string Account, decimal Cost, int Months, decimal AccumulatedOpening, DateTime StartDate,
+                DateTime? DisposalDate, bool ByDay)>("""
+            select id, asset_account, original_cost, months, accumulated_opening, start_date::timestamp, disposal_date::timestamp, prorate_by_day
+            from fixed_assets where company_id = @companyId and kind = 'tool' and asset_account like '242%'
+                and (disposal_date is null or disposal_date > @date::date)
+            """, new { companyId, date = date.Date })).ToList();
+        if (assets.Count == 0)
+        {
+            warnings?.Add($"{FinancialReports.Fmt(book)} dư Nợ TK 242 không thuộc chi phí trả trước nào đang theo dõi phân bổ: xếp vào chi phí trả trước ngắn hạn [151].");
+            return balances;
+        }
+        var ids = assets.Select(a => a.Id).ToArray();
+        var actual = (await conn.QueryAsync<(int AssetId, int Year, int Month, decimal Amount)>(
+                "select asset_id, year, month, amount from depreciation_lines where asset_id = any(@ids)", new { ids }))
+            .ToLookup(x => x.AssetId);
+        var revs = await AssetService.Revaluations(conn, null, ids);
+        var longTerm = new Dictionary<string, decimal>();
+        decimal linked = 0;
+        foreach (var a in assets)
+        {
+            var (bookAt, lt) = PrepaidTerms.Position(a.Cost, a.Months, a.AccumulatedOpening, a.StartDate, a.DisposalDate, a.ByDay, revs[a.Id].ToList(),
+                actual[a.Id].ToDictionary(x => (x.Year, x.Month), x => x.Amount), companyStart, date);
+            linked += bookAt;
+            if (lt > 0) longTerm[a.Account] = longTerm.GetValueOrDefault(a.Account) + lt;
+        }
+        var (split, _) = FinancialReports.SplitLongTermPrepaid(balances, longTerm);
+        if (warnings is not null && book - linked >= 1 && book - linked >= book * 0.005m)
+            warnings.Add($"{FinancialReports.Fmt(book - linked)} dư Nợ TK 242 không thuộc chi phí trả trước nào đang theo dõi phân bổ: xếp vào chi phí trả trước ngắn hạn [151] (khai ở danh mục chi phí trả trước để tách dài hạn).");
         return split;
     }
 

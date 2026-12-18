@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 18/12/2026 — Báo cáo tình hình tài chính: chi phí trả trước dài hạn [261]
+- B01 tách số dư TK 242 theo lịch phân bổ ở danh mục chi phí trả trước: phần còn phân bổ sau 12 tháng kể từ ngày báo cáo vào "Chi phí trả trước dài hạn" [261], phần còn lại vào "Chi phí trả trước ngắn hạn" [151]. Số dư TK 242 chưa khai ở danh mục được xếp ngắn hạn và có cảnh báo.
+- Đã chạy thử chi phí trả trước và dự phòng giảm giá hàng tồn kho (trích lập, hoàn nhập) — báo cáo tình hình tài chính, kết quả kinh doanh khớp sổ cái.
+
 ## 18/12/2026 — Chạy thử quy trình vay ngân hàng
 - Đã chạy thử trọn khế ước vay: giải ngân, lịch trả nợ, trích lãi cuối tháng, trả gốc và lãi — báo cáo tiền vay và báo cáo tình hình tài chính khớp sổ cái.
 

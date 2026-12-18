@@ -1148,6 +1148,7 @@ Lập Báo cáo tình hình tài chính (mẫu B01-DN) của đơn vị đang l�
 - Mã số, Thuyết minh: mã chỉ tiêu và số mục thuyết minh tương ứng ở [[gl/fs-b09]].
 - Số cuối kỳ / Số đầu năm: số âm in trong ngoặc, số 0 để trống.
 - Vay và nợ thuê tài chính: dư Có TK 341 chia ngắn hạn [320] / dài hạn [338] theo lịch trả nợ của từng khế ước vay ở [[cash/loan-contracts]].
+- Chi phí trả trước: dư Nợ TK 242 chia ngắn hạn [151] / dài hạn [261]. Dài hạn là phần còn phân bổ sau 12 tháng kể từ ngày báo cáo, theo lịch phân bổ của từng khoản ở [[assets/tools]] (tháng đã chạy lấy số thực tế, tháng chưa chạy lấy theo kế hoạch); khoản ghi giảm trong 12 tháng tới tính ngắn hạn.
 - LNST chưa phân phối kỳ này [421b]: dư Có 4212 cộng cả lãi / lỗ còn nằm trên TK loại 5–9 chưa kết chuyển.
 
 # Phần mềm tự kiểm tra
@@ -1155,6 +1156,7 @@ Lập Báo cáo tình hình tài chính (mẫu B01-DN) của đơn vị đang l�
 - "TK 621/622/627 còn số dư …: chưa tính giá thành" — tính giá thành ở [[costing/run]].
 - "TK … còn số dư: chưa kết chuyển lãi lỗ cuối kỳ" — chạy Kết chuyển lãi lỗ ở [[gl/period-end]]; số này đang được cộng tạm vào lợi nhuận chưa phân phối.
 - Khế ước vay chưa có lịch trả nợ / ngày đáo hạn, hoặc dư nợ 341 không thuộc khế ước nào: dư nợ xếp vào vay ngắn hạn [320].
+- "… dư Nợ TK 242 không thuộc chi phí trả trước nào đang theo dõi phân bổ" — số này xếp vào ngắn hạn [151]; khai khoản đó ở [[assets/tools]] để tách phần dài hạn.
 - Đến ngày phải sau Từ ngày; khoảng tối đa 10 năm.
 
 # Lưu ý

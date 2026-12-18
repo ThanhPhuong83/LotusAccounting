@@ -30,6 +30,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Công nợ: bù trừ 131 / 331, đối chiếu, dự phòng nợ khó đòi, xoá nợ, hoàn nhập | t371 | đã chạy, không sai số liệu |
 | Nhập khẩu đủ chi phí: tờ khai, thuế NK, GTGT hàng nhập khẩu, chi phí vận chuyển, trả USD, bán | t372 | đã chạy, không sai số liệu |
 | Vay ngân hàng: khế ước, giải ngân, lịch trả nợ, trích lãi cuối tháng, trả gốc + lãi | t373 | đã chạy, không sai số liệu |
+| Chi phí trả trước, dự phòng giảm giá hàng tồn kho | t374 | đã chạy, sửa P1 (B01 tách chi phí trả trước dài hạn [261]) |
 
 ## Mua hàng
 
@@ -152,8 +153,20 @@ Bài thử `tests/live/t373.py` (đơn vị T373, tháng 9–11/2026): khế ư�
 
 Không có phát hiện. Phiếu chi làm quỹ tiền mặt âm không bị chặn khi lưu (đúng như hướng dẫn màn phiếu chi; quỹ âm được báo ở màn Bất thường).
 
+## Chi phí trả trước, dự phòng giảm giá hàng tồn kho
+
+Bài thử `tests/live/t374.py` (đơn vị T374, tháng 10/2026 – 01/2027): trả trước tiền thuê văn phòng 12 tháng 120tr (có GTGT) và tiền thuê kho 36 tháng 360tr → khai ở danh mục chi phí trả trước (TK 242 → 6427) → phân bổ tháng 11, 12 → mua 100 hàng × 1tr, cuối năm giá trị thuần 850.000 → phiếu kế toán Nợ 632 / Có 2294 15tr → B01, B02 → 2027 bán hàng, hoàn nhập dự phòng, phân bổ tháng 01 → B01 tháng 01/2027.
+
+Đạt: phân bổ mỗi khoản 10tr / tháng vào 6427; B01 hàng tồn kho [141] 100tr, dự phòng [149] (15tr), [140] 85tr, cân; B02 giá vốn [11] gồm dự phòng; năm sau giá vốn 100tr − hoàn nhập 15tr, doanh thu 88tr; bảng cân đối tài khoản cân.
+
+**P1 — đã sửa:** B01 đưa toàn bộ dư Nợ TK 242 vào [151] "Chi phí trả trước", không có chỉ tiêu [261] "Chi phí trả trước dài hạn" của mẫu B01-DN (Thông tư 200, Điều 112: [261] là phần TK 242 còn thời hạn trên 12 tháng kể từ ngày báo cáo). Sửa: lập B01 tách dư Nợ TK 242 theo lịch phân bổ của từng khoản ở danh mục chi phí trả trước — phần còn phân bổ sau 12 tháng vào [261] (dưới [260]), còn lại ở [151] "Chi phí trả trước ngắn hạn"; tháng đã chạy lấy số thực tế, tháng chưa chạy lấy theo kế hoạch; khoản ghi giảm trong 12 tháng tính ngắn hạn; dư Nợ TK 242 không thuộc khoản nào xếp ngắn hạn kèm cảnh báo (cùng cách tách vay dài hạn [338]). Kiểm lại: 31/12/2026 [151] 220tr (100tr + 120tr), [261] 220tr; 31/01/2027 [151] 210tr, [261] 210tr, cột đầu năm 220tr / 220tr; khoản 5tr chưa khai có cảnh báo.
+
+Chưa có màn riêng (ghi để người dùng quyết, chưa làm): trích lập / hoàn nhập dự phòng giảm giá hàng tồn kho (TK 2294) đang làm bằng phiếu kế toán; B01 [149] lấy đúng số dư 2294.
+
 ## Kết luận đợt chạy 18/12/2026
 
 Bốn quy trình chính chạy thông, số liệu khớp giữa chứng từ – sổ cái – kho – công nợ – báo cáo – tờ khai. Nhóm quy tắc trạng thái người dùng đã chọn và đã sửa: đơn mua / đơn bán tự hoàn thành (M1, B1 — 303), trả lại hàng mua có ô giao bù (M2 — 304), lệnh sản xuất kết thúc tay có nhắc (S1).
 
 Đợt hai ("làm tiếp quy trình cần thiết khác"): tiền lương (t364, sửa L1 — trừ tạm ứng theo từng nhân viên), tiền (t365), kho (t366), tài sản (t367), ngoại tệ (t368), cuối năm (t369) chạy thông; chạy lại cả mười bài t360–t369 cùng lúc: 0 phép kiểm không đạt.
+
+Đợt ba: số dư đầu kỳ (t370), công nợ (t371), nhập khẩu đủ chi phí (t372), vay ngân hàng (t373), chi phí trả trước / dự phòng giảm giá hàng tồn kho (t374, sửa P1) chạy thông. Việc cần người dùng quyết: có làm màn riêng cho xoá nợ phải thu khó đòi (đang dùng phiếu kế toán Nợ 2293 / Có 131) và trích lập dự phòng giảm giá hàng tồn kho (phiếu kế toán Nợ 632 / Có 2294) hay không.

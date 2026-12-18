@@ -780,7 +780,7 @@ public static partial class Consolidation
             else if (l.Code == "410" && l.Formula is string f410 && !f410.Contains("[429]")) r.Add(l with { Formula = f410 + "+[429]" });
             else if (l.Code == "30" && l.Formula is string f30 && f30.Contains("[25]") && !f30.Contains("[24]")) r.Add(l with { Formula = f30 + "+[24]" });
             else r.Add(l);
-            if (l.Code == "262") r.Add(new("269", "2. Lợi thế thương mại", null, 2));
+            if (l.Code == "262") r.Add(new("269", "3. Lợi thế thương mại", null, 2));
             if (l.Code == "422") r.Add(new("429", "11. Lợi ích cổ đông không kiểm soát", null, 2));
             if (l.Code == "23" && lines.Any(x => x.Code == "30" && x.Formula?.Contains("[25]") == true))
                 r.Add(new("24", "8a. Phần lãi hoặc lỗ trong công ty liên doanh, liên kết", null, 0));

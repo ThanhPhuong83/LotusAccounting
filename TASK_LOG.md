@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông chi phí trả trước, dự phòng giảm giá hàng tồn kho; sửa P1 (B01 [261])
+- t374: trả trước thuê văn phòng 12 tháng + thuê kho 36 tháng → danh mục chi phí trả trước → phân bổ → dự phòng giảm giá hàng tồn kho bằng phiếu kế toán 632 / 2294 → B01 [149], B02 → năm sau bán, hoàn nhập.
+- P1: B01 chưa có [261] "Chi phí trả trước dài hạn" (TT200) — toàn bộ TK 242 vào [151]. Sửa: tách dư Nợ TK 242 theo lịch phân bổ từng khoản (phần sau 12 tháng → [261]); TK 242 không thuộc khoản nào → [151] + cảnh báo. [151] đổi tên "Chi phí trả trước ngắn hạn", [262] thành mục 2, hợp nhất "Lợi thế thương mại" thành mục 3.
+- Tệp: Domain/PrepaidTerms.cs (mới), Domain/FinancialReports.cs, Domain/Consolidation.cs, Features/FinancialEndpoints.cs, tests LongTermPrepaidTests.cs (mới), tests/live/t374.py (mới), web/src/guides/gl.ts (fs-b01), tài liệu.
+- Kiểm thử: dotnet test 2006 đạt; tsc; guides-check 380/380; t374 0 không đạt; chạy lại t363, t367, t369, t370, t373 đều 0 không đạt. Đã dọn.
+
 ## 18/12/2026 — Chạy thông vay ngân hàng (không đổi mã nguồn)
 - t373: khế ước vay trả gốc đều → giải ngân → lịch trả nợ → trích lãi cuối tháng theo dư nợ từng ngày → trả gốc + lãi đã trích → trích tháng sau, chạy lại không trùng → báo cáo tiền vay, B01 [320]. Số liệu khớp, không có phát hiện.
 - Kiểm thử: t373 0 không đạt. Đã dọn T373.
