@@ -36,7 +36,7 @@ public sealed class ShiftCalendar
     /// <summary>Các lần làm thêm của đơn vị (theo trung tâm, khoảng ngày nếu có).</summary>
     public static async Task<List<OvertimeRow>> OvertimeAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int[]? centers = null, DateTime? from = null, DateTime? to = null)
         => (await conn.QueryAsync<OvertimeRow>("""
-            select id as "Id", work_center_id as "Center", day::timestamp as "Day", start_time::interval as "Start", end_time::interval as "End", break_minutes as "BreakMinutes", note as "Note"
+            select id as "Id", work_center_id as "Center", day::timestamp as "Day", start_time::interval as "Start", end_time::interval as "End", break_minutes as "BreakMinutes", note as "Note", units as "Units"
             from work_center_overtime where company_id = @companyId and (@centers::int[] is null or work_center_id = any(@centers))
               and (@from::date is null or day >= @from::date) and (@to::date is null or day <= @to::date)
             order by day, start_time

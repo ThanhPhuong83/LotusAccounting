@@ -46,7 +46,7 @@ public static class ShiftPlanStore
                 pins.TryGetValue(o.Id, out var pin) ? ShopfloorStore.Vn(pin.At) : null, pin.Set)).ToList();
             // Ca của ngày làm việc (lịch trung tâm) cộng khung làm thêm giờ ngoài ca (292) — làm thêm cả ngày nghỉ.
             IReadOnlyList<ShiftWindow> Windows(int center, DateTime day)
-                => [.. sc.Windows(center, day, day, d => cals[center].PlannedCapacity(d) > 0).Select(w => new ShiftWindow(w.Code, w.Shift.Window, w.Shift.BreakMinutes, w.Shift.Breaks))];
+                => [.. sc.Windows(center, day, day, d => cals[center].PlannedCapacity(d) > 0).Select(w => new ShiftWindow(w.Code, w.Shift.Window, w.Shift.BreakMinutes, w.Shift.Breaks, w.Shift.Lanes))];
             var result = ShiftPlan.Run(input, Windows, c => cals[c].Spec.Units, c => cals[c].Spec.Efficiency, nowVn);
             foreach (var r in result)
             {
@@ -175,7 +175,7 @@ public static class ShiftPlanStore
                     // Ca của ngày làm việc + khung làm thêm giờ (292, overtime = true).
                     windows = sc.Windows(c.Id, f, t.AddDays(-1), d => cals.TryGetValue(c.Id, out var cal) && cal.PlannedCapacity(d) > 0)
                         .Select(w => new { code = w.Code, start = w.Shift.Window.Start, end = w.Shift.Window.End, breaks = (w.Shift.Breaks ?? []).Select(b => new { start = b.Start, end = b.End }),
-                            overtime = w.Code == Overtime.Code }),
+                            overtime = w.Code == Overtime.Code, lanes = w.Shift.Lanes }),
                 }),
                 slots = slots.Select(s => new
                 {

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 18/12/2026 — Làm thêm giờ chỉ một số máy
+- Khi thêm / sửa làm thêm giờ (Công đoạn & năng lực, thẻ **Làm thêm giờ**) có ô mới **Số máy làm thêm**: để trống là mọi máy của trung tâm, nhập số khi chỉ một số máy tăng ca.
+- Năng lực ngày chỉ cộng giờ máy của chừng đó máy; bảng **giờ, ca** ghi "(N máy)" và chỉ xếp việc của các máy đầu vào khung làm thêm. Danh sách có cột Số máy, Giờ máy.
+- **Việc cần làm** nhắc khi lần làm thêm trong 31 ngày tới vượt giới hạn luật lao động (ngày, ngày nghỉ, tháng, năm).
+
 ## 18/12/2026 — Máy OPC UA đăng nhập bằng chứng thư người dùng
 - Khi gắn máy OPC UA (Điều hành xưởng, thẻ Kết nối máy), ô mới **Đăng nhập máy chủ**: Ẩn danh, Tên + mật khẩu, hoặc **Chứng thư người dùng (X.509)** — cho máy chủ OPC UA chỉ cho phép đăng nhập bằng chứng thư.
 - Chứng thư lấy từ **Bộ thu tự tạo** (ERP hiện dấu vân tay, hạn để người quản trị máy chủ gán quyền) hoặc **Tệp PFX trên máy bộ thu** do đơn vị cấp (mật khẩu tệp đặt trong biến môi trường). ERP không lưu khoá riêng hay mật khẩu.

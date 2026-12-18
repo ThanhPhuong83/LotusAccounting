@@ -8,7 +8,7 @@ import { can } from '../../lib/session';
 
 // ================================================================ Bảng giờ, ca (289): trung tâm × giờ trong ca, các đoạn giờ của công đoạn
 
-type Window = { code: string; start: string; end: string; breaks: { start: string; end: string }[]; overtime?: boolean };
+type Window = { code: string; start: string; end: string; breaks: { start: string; end: string }[]; overtime?: boolean; lanes?: number | null };
 type Slot = { operation_id: number; start: string; end: string; shift_code: string; lanes: number; work_center_id: number; seq: number; operation_name: string; order_id: number; order_code: string;
   priority: number; item_code: string; spill: boolean; running?: boolean; planned_start: string | null; planned_end: string | null; pin_at?: string | null };
 type Center = { id: number; code: string; name: string; units: number; windows: Window[] };
@@ -141,7 +141,7 @@ export function ShiftBoard({ plant }: { plant: number | null }) {
               <div key={c.id} className={'shb-row' + (drag?.moved && drag.center === c.id ? ' shb-drop' : '')} data-testid={`shb-${c.code}`} data-center={c.id}>
                 <div className="shb-name"><b>{c.code}</b><div className="muted small">{c.name} · {c.units} máy</div></div>
                 <div className="shb-track" style={{ height: rows * 30 + 6 }}>
-                  {c.windows.map((w, i) => <div key={i} className={'shb-win' + (w.overtime ? ' shb-ot' : '')} data-testid={w.overtime ? `shb-ot-${c.code}` : undefined} style={{ left: `${pct(t(w.start))}%`, width: `${pct(t(w.end)) - pct(t(w.start))}%` }} title={`${w.overtime ? 'Làm thêm giờ' : `Ca ${w.code}`}: ${hm(w.start)}–${hm(w.end)}`}><span>{w.code}</span>
+                  {c.windows.map((w, i) => <div key={i} className={'shb-win' + (w.overtime ? ' shb-ot' : '')} data-testid={w.overtime ? `shb-ot-${c.code}` : undefined} style={{ left: `${pct(t(w.start))}%`, width: `${pct(t(w.end)) - pct(t(w.start))}%`, ...(w.lanes && w.lanes < rows ? { bottom: 'auto', height: w.lanes * 30 + 3 } : {}) }} title={`${w.overtime ? 'Làm thêm giờ' : `Ca ${w.code}`}: ${hm(w.start)}–${hm(w.end)}${w.lanes ? ` · ${w.lanes} / ${c.units} máy` : ''}`}><span>{w.code}{w.lanes ? ` (${w.lanes} máy)` : ''}</span>
                     {w.breaks.map((b, j) => <div key={j} className="shb-break" style={{ left: `${((t(b.start) - t(w.start)) / (t(w.end) - t(w.start))) * 100}%`, width: `${((t(b.end) - t(b.start)) / (t(w.end) - t(w.start))) * 100}%` }} title={`Nghỉ ${hm(b.start)}–${hm(b.end)}`} />)}</div>)}
                   {placed.map(({ s, lane, span }) => {
                     const dragging = drag?.moved && drag.s.operation_id === s.operation_id;

@@ -10,8 +10,9 @@ namespace ScarletSails.Erp.Api.Features;
 /// <param name="To">Đến ngày (trống = chỉ ngày <paramref name="From"/>); tối đa 62 ngày.</param>
 /// <param name="Weekdays">7 ký tự 0/1 từ thứ 2 đến chủ nhật: chỉ các thứ này trong khoảng ngày (trống = mọi ngày).</param>
 /// <param name="Start">Giờ bắt đầu dạng 17:00; <paramref name="End"/> nhỏ hơn hoặc bằng là qua nửa đêm.</param>
-public sealed record OvertimeInput(int[]? WorkCenterIds, DateTime From, DateTime? To, string? Start, string? End, int BreakMinutes = 0, string? Note = null, string? Weekdays = null);
-public sealed record OvertimeEditInput(DateTime Day, string? Start, string? End, int BreakMinutes = 0, string? Note = null);
+/// <param name="Units">Số máy chạy trong khung làm thêm (298); trống = mọi máy của trung tâm.</param>
+public sealed record OvertimeInput(int[]? WorkCenterIds, DateTime From, DateTime? To, string? Start, string? End, int BreakMinutes = 0, string? Note = null, string? Weekdays = null, int? Units = null);
+public sealed record OvertimeEditInput(DateTime Day, string? Start, string? End, int BreakMinutes = 0, string? Note = null, int? Units = null);
 
 /// <summary>
 /// Làm thêm giờ ngoài ca (292): lên kế hoạch khung làm thêm cho trung tâm (giờ ngoài các ca đã khai, cả ngày nghỉ). Năng lực ngày, xếp giờ, ca, OEE, trạm dùng
@@ -33,7 +34,7 @@ public static class OvertimeEndpoints
             if (t < f || (t - f).TotalDays > 366) throw new ErpException("Khoảng ngày không hợp lệ (tối đa 366 ngày).");
             await using var conn = await db.OpenAsync();
             var rows = await ShiftCalendar.OvertimeAsync(conn, null, companyId, workCenterId is int w ? [w] : null, f, t);
-            var centers = (await conn.QueryAsync<(int Id, string Code, string Name)>("select id, code, name from work_centers where company_id = @companyId", new { companyId }))
+            var centers = (await conn.QueryAsync<(int Id, string Code, string Name, int Units)>("select id, code, name, units from work_centers where company_id = @companyId", new { companyId }))
                 .ToDictionary(x => x.Id);
             var users = (await conn.QueryAsync<(int Id, string? By, DateTime At)>("""
                 select o.id, u.full_name, o.created_at from work_center_overtime o left join users u on u.id = o.created_by where o.id = any(@ids)
@@ -46,6 +47,9 @@ public static class OvertimeEndpoints
                 {
                     id = r.Id, work_center_id = r.Center, work_center_code = centers.GetValueOrDefault(r.Center).Code, work_center_name = centers.GetValueOrDefault(r.Center).Name,
                     day = r.Day, start = Overtime.Fmt(r.Start), end = Overtime.Fmt(r.End), break_minutes = r.BreakMinutes, hours = r.Hours, overnight = r.End <= r.Start, note = r.Note,
+                    // Số máy làm thêm (298): trống = mọi máy; giờ máy = giờ làm thêm × số máy.
+                    units = r.Units, center_units = centers.GetValueOrDefault(r.Center).Units,
+                    machine_hours = r.Hours * Math.Min(r.Units ?? centers.GetValueOrDefault(r.Center).Units, Math.Max(1, centers.GetValueOrDefault(r.Center).Units)),
                     created_by = users.GetValueOrDefault(r.Id).By, created_at = users.GetValueOrDefault(r.Id).At,
                 }),
                 // Tổng giờ làm thêm theo trung tâm: trong khoảng xem, trong năm của ngày cuối.
@@ -72,16 +76,16 @@ public static class OvertimeEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             await LockAsync(conn, tx, companyId);
             var codes = await CentersAsync(conn, tx, companyId, centers);
-            var rows = centers.SelectMany(c => days.Select(d => new OvertimeRow(0, c, d, start, end, i.BreakMinutes, note))).ToList();
+            var rows = centers.SelectMany(c => days.Select(d => new OvertimeRow(0, c, d, start, end, i.BreakMinutes, note, i.Units))).ToList();
             await ValidateAsync(conn, tx, companyId, rows, codes, null);
             foreach (var r in rows)
                 await conn.ExecuteAsync("""
-                    insert into work_center_overtime(company_id, work_center_id, day, start_time, end_time, break_minutes, note, created_by)
-                    values (@companyId, @Center, @Day::date, @Start, @End, @BreakMinutes, @Note, @u)
-                    """, new { companyId, r.Center, r.Day, r.Start, r.End, r.BreakMinutes, r.Note, u = ctx.UserId() }, tx);
+                    insert into work_center_overtime(company_id, work_center_id, day, start_time, end_time, break_minutes, note, units, created_by)
+                    values (@companyId, @Center, @Day::date, @Start, @End, @BreakMinutes, @Note, @Units, @u)
+                    """, new { companyId, r.Center, r.Day, r.Start, r.End, r.BreakMinutes, r.Note, r.Units, u = ctx.UserId() }, tx);
             await ShiftPlanStore.RebuildAsync(conn, tx, companyId);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "work_center_overtime", null,
-                $"Làm thêm giờ {Overtime.Fmt(start)}–{Overtime.Fmt(end)} ({rows[0].Hours:0.##} giờ) {string.Join(", ", centers.Select(c => codes[c]))}: {days.Count} ngày {from:dd'/'MM'/'yyyy}"
+                $"Làm thêm giờ {Overtime.Fmt(start)}–{Overtime.Fmt(end)} ({rows[0].Hours:0.##} giờ{(i.Units is int u0 ? $", {u0} máy" : "")}) {string.Join(", ", centers.Select(c => codes[c]))}: {days.Count} ngày {from:dd'/'MM'/'yyyy}"
                 + (days.Count > 1 ? $"–{days[^1]:dd'/'MM'/'yyyy}" : ""));
             var (_, warnings) = await WarningsAsync(conn, tx, companyId, centers, from, to);
             await tx.CommitAsync();
@@ -98,14 +102,14 @@ public static class OvertimeEndpoints
             var center = await conn.ExecuteScalarAsync<int?>("select work_center_id from work_center_overtime where id = @id and company_id = @companyId", new { id, companyId }, tx)
                 ?? throw new ErpException("Không tìm thấy lần làm thêm.", 404);
             var codes = await CentersAsync(conn, tx, companyId, [center], editing: true);
-            var row = new OvertimeRow(id, center, i.Day.Date, start, end, i.BreakMinutes, Note(i.Note));
+            var row = new OvertimeRow(id, center, i.Day.Date, start, end, i.BreakMinutes, Note(i.Note), i.Units);
             await ValidateAsync(conn, tx, companyId, [row], codes, id);
             await conn.ExecuteAsync("""
-                update work_center_overtime set day = @Day::date, start_time = @Start, end_time = @End, break_minutes = @BreakMinutes, note = @Note where id = @Id
+                update work_center_overtime set day = @Day::date, start_time = @Start, end_time = @End, break_minutes = @BreakMinutes, note = @Note, units = @Units where id = @Id
                 """, row, tx);
             await ShiftPlanStore.RebuildAsync(conn, tx, companyId);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "work_center_overtime", id,
-                $"Làm thêm giờ {codes[center]} ngày {row.Day:dd'/'MM'/'yyyy} {Overtime.Fmt(start)}–{Overtime.Fmt(end)}");
+                $"Làm thêm giờ {codes[center]} ngày {row.Day:dd'/'MM'/'yyyy} {Overtime.Fmt(start)}–{Overtime.Fmt(end)}{(row.Units is int u1 ? $", {u1} máy" : "")}");
             var (_, warnings) = await WarningsAsync(conn, tx, companyId, [center], row.Day, row.Day);
             await tx.CommitAsync();
             return Results.Ok(new { warnings });
@@ -161,6 +165,10 @@ public static class OvertimeEndpoints
         var from = rows.Min(r => r.Day).AddDays(-1);
         var to = rows.Max(r => r.Day).AddDays(1);
         var cals = await RoutingStore.CalendarsAsync(conn, tx, companyId, codes.Keys);
+        // Số máy làm thêm (298): từ 1 đến số máy của trung tâm.
+        foreach (var r in rows.Where(r => r.Units is not null).DistinctBy(r => r.Center))
+            if (r.Units < 1 || r.Units > cals[r.Center].Spec.Units)
+                throw new ErpException($"{codes[r.Center]}: số máy làm thêm từ 1 đến {cals[r.Center].Spec.Units} (số máy của trung tâm); để trống là mọi máy.");
         var existing = (await ShiftCalendar.OvertimeAsync(conn, tx, companyId, [.. codes.Keys], from, to)).Where(x => x.Id != self).ToList();
         foreach (var g in rows.GroupBy(r => r.Center))
         {

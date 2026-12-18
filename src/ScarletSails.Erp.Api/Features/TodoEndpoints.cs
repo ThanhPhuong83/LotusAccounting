@@ -605,6 +605,18 @@ public static class TodoEndpoints
                 items.Add(new("work-center-overload", "warn", $"{over.Count} trung tâm công việc quá tải trong {horizon} ngày tới",
                     string.Join(", ", over.Select(x => $"{cals[x.Wc].Spec.Code} ({x.Days} ngày)")) + " — dời lịch công đoạn, thêm ca / ngày làm việc ở Công đoạn & năng lực.",
                     over.Count, null, "costing/operations"));
+            // Làm thêm giờ (298): lần làm thêm từ hôm nay tới 31 ngày tới vượt giới hạn luật (ngày, ngày nghỉ, tháng, năm — cộng dồn từ đầu năm).
+            var otCenters = (await conn.QueryAsync<int>(
+                "select distinct work_center_id from work_center_overtime where company_id = @companyId and day between @today::date and @to::date",
+                new { companyId, today, to = today.AddDays(31) })).ToArray();
+            if (otCenters.Length > 0)
+            {
+                var (_, warns) = await OvertimeEndpoints.WarningsAsync(conn, null, companyId, otCenters, today, today.AddDays(31));
+                if (warns.Count > 0)
+                    items.Add(new("overtime-limit", "warn", $"{warns.Count} cảnh báo làm thêm giờ vượt giới hạn trong 31 ngày tới",
+                        string.Join("; ", warns.Take(3).Select(x => x.TrimEnd('.'))) + (warns.Count > 3 ? $"; … (+{warns.Count - 3})" : "") + " — xem ở Công đoạn & năng lực, thẻ Làm thêm giờ.",
+                        warns.Count, null, "costing/operations"));
+            }
         });
 
         // Danh mục khoá sổ (163): tháng chưa sinh danh mục mà việc sớm nhất sắp / đã đến hạn; việc quá hạn, sắp đến hạn, chờ duyệt, chưa phân công

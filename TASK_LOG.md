@@ -1,5 +1,14 @@
 # TASK LOG
 
+## 18/12/2026 — Số máy làm thêm giờ, nhắc vượt giới hạn ở Việc cần làm (298)
+- MES còn lại, việc 3a. Trước đây khung làm thêm coi như mọi máy của trung tâm cùng chạy; thực tế thường chỉ một số máy (một tổ) tăng ca.
+- CSDL: `298_overtime_units.sql` — `work_center_overtime.units` (trống = mọi máy; 1…số máy của trung tâm).
+- Năng lực: `WorkCalendar` nhận các lần làm thêm từng ngày (giờ, số máy) — `OvertimeCapacity` = Σ giờ × số máy làm thêm × hiệu suất; `Rate(d, m)` (lịch theo ngày, xếp lịch hữu hạn) = giờ trong ca × m / số máy + Σ giờ làm thêm × min(m, số máy làm thêm) — công đoạn 1 máy vẫn dùng trọn khung làm thêm 1 máy (trước chia đều theo tỷ lệ máy). Giờ làm thêm theo luật (`OvertimeHours`, cảnh báo) vẫn là giờ đồng hồ.
+- Bảng giờ, ca: khung làm thêm mang `Lanes`; `ShiftPlan.Walk` bỏ khung khi công đoạn chiếm làn ≥ số máy làm thêm (việc ở Máy N+1… dồn sang ca sau). Bảng ghi "(N máy)", sọc làm thêm chỉ phủ N hàng đầu.
+- API: thêm / sửa nhận `units` (kiểm 1…số máy), danh sách trả `units`, `center_units`, `machine_hours`; nhật ký ghi số máy. Việc cần làm: mục `overtime-limit` — cảnh báo giới hạn (ngày, ngày nghỉ, tháng, năm cộng dồn) của các lần làm thêm từ hôm nay tới 31 ngày tới.
+- Web: thẻ Làm thêm giờ có cột Số máy (N / tổng, hoặc "mọi máy"), Giờ máy (có tổng), ô Số máy làm thêm trong hộp thêm / sửa. Hướng dẫn costing/operations (Làm thêm giờ, bảng giờ, ca), costing/oee.
+- Kiểm thử: OvertimeTests thêm 2 bài, .NET 1.986; `tsc -b`, guides-check 380 / 380; t353 (chặn 0, 3 máy; 1 / 2 máy, 3 giờ máy; năng lực 17 = 2 × 7 + 1 × 3; lịch ngày áo 10 + quần 7 giờ cùng ngày; áo ở Máy 1 dùng khung làm thêm, quần chỉ ca C1; bảng ghi lanes 1; bỏ giới hạn → 20, sửa chặn 5, đặt lại 1 → 17; nhật ký; Việc cần làm nhắc khi vượt 50%, không nhắc khi ngoài 31 ngày) TẤT CẢ OK; ui/erp-363 13 / 13 OK (đã xem ảnh); hồi quy t347, t348 TẤT CẢ OK.
+
 ## 18/12/2026 — OPC UA đăng nhập máy chủ bằng chứng thư người dùng X.509 (297)
 - MES còn lại, việc 2. Chuẩn OPC UA (Part 4, X509IdentityToken): máy khách gửi chứng thư người dùng và chữ ký bằng khoá riêng trên chứng thư máy chủ + nonce; máy chủ đối chiếu với danh sách người dùng được phép. Cách quen của các bộ đọc OPC UA công nghiệp: chọn chứng thư + khoá riêng trên máy khách, hoặc dùng chứng thư do tổ chức chứng thực của đơn vị cấp.
 - Thiết kế: ô `user_auth` = anonymous | username | certificate (cấu hình cũ có tên đăng nhập vẫn là username). Chứng thư: `auto` — bộ thu tự tạo RSA 2048 SHA-256 hạn 5 năm (pki/user/private/user.pfx chỉ trên máy bộ thu, pki/user/certs/user.der đưa người quản trị máy chủ), báo dấu vân tay, chủ thể, hạn về ERP; `file` — tệp .pfx / .p12 đơn vị cấp đặt trên máy bộ thu (đường dẫn đầy đủ), mật khẩu trong biến môi trường. ERP không nhận khoá riêng, mật khẩu (từ chối user_cert_password, private_key, user_cert_pfx).

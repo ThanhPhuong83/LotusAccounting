@@ -1,7 +1,8 @@
 namespace ScarletSails.Erp.Api.Domain;
 
 /// <summary>Một ca của trung tâm trong một ngày (giờ Việt Nam): khoảng ca, giờ nghỉ cụ thể, hoặc số phút nghỉ chia đều khi không khai giờ nghỉ.</summary>
-public sealed record ShiftWindow(string Code, Span Window, int BreakMinutes, IReadOnlyList<Span>? Breaks = null)
+/// <param name="Lanes">Số làn (máy) chạy trong ca — khung làm thêm khai số máy (298); null = mọi máy. Làn số k ≥ Lanes không làm trong ca này.</param>
+public sealed record ShiftWindow(string Code, Span Window, int BreakMinutes, IReadOnlyList<Span>? Breaks = null, int? Lanes = null)
 {
     /// <summary>Các khoảng làm được và tỷ lệ phút làm / phút đồng hồ (nghỉ không có giờ cụ thể thì chia đều cả ca).</summary>
     public IEnumerable<(Span Part, double Rate)> Parts()
@@ -118,13 +119,16 @@ public static class ShiftPlan
             foreach (var k in lanes) if (k < bl.Length) bl[k].AddRange(segs.Select(s => new Span(s.Start, s.End)));
         }
 
-        /// <summary>Đặt <paramref name="need"/> phút làm vào các ca từ <paramref name="from"/>; trả các đoạn và phút còn thiếu.</summary>
-        private static List<Seg> Walk(IEnumerable<(DateTime Day, ShiftWindow W)> ws, DateTime from, double need, out double left)
+        /// <summary>Đặt <paramref name="need"/> phút làm vào các ca từ <paramref name="from"/> trên các làn <paramref name="lanes"/>; trả các đoạn và phút còn thiếu.
+        /// Ca giới hạn số làn (khung làm thêm ít máy) mà có làn đã chọn nằm ngoài giới hạn thì bỏ qua ca đó — việc dừng ở khung, làm tiếp ở ca sau.</summary>
+        private static List<Seg> Walk(IEnumerable<(DateTime Day, ShiftWindow W)> ws, DateTime from, double need, int[] lanes, out double left)
         {
             var r = new List<Seg>();
             left = need;
             var t = from;
             foreach (var (day, w) in ws)
+            {
+                if (w.Lanes is int cap && lanes.Any(k => k >= cap)) continue;
                 foreach (var (part, rate) in w.Parts())
                 {
                     if (left <= 0.0001 || part.End <= t) continue;
@@ -136,6 +140,7 @@ public static class ShiftPlan
                     left -= take;
                     t = e;
                 }
+            }
             return r;
         }
 
@@ -163,7 +168,7 @@ public static class ShiftPlan
             {
                 (order, var start) = Pick(o.Center, lanes, fr, t, true);
                 var from = start;
-                segs = Walk(Enumerable.Range(-1, MaxExtraDays + 2).Select(k => from.Date.AddDays(k)).SelectMany(d => windows(o.Center, d).Select(w => (d, w))), from, need, out left);
+                segs = Walk(Enumerable.Range(-1, MaxExtraDays + 2).Select(k => from.Date.AddDays(k)).SelectMany(d => windows(o.Center, d).Select(w => (d, w))), from, need, order, out left);
                 if (Hit(o.Center, order, segs) is not Span b || guard > 500) break;
                 t = b.End;
             }
@@ -219,7 +224,7 @@ public static class ShiftPlan
                     for (var guard = 0; ; guard++)
                     {
                         (order, var start) = Pick(o.Center, lanes, fr, t, honor);
-                        segs = Walk(ws.Select(w => (day, w)), start, want[id], out left);
+                        segs = Walk(ws.Select(w => (day, w)), start, want[id], order, out left);
                         if (!honor || Hit(o.Center, order, segs) is not Span b || guard > 500) break;
                         t = b.End;
                     }

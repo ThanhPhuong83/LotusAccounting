@@ -14,7 +14,8 @@ public sealed record OeeRun(IReadOnlyList<Span> Running, DateTime End, decimal T
 public sealed record OeeDown(Span Span, bool Planned);
 /// <param name="Window">Một ca của một ngày; BreakMinutes trừ khỏi thời gian có kế hoạch.</param>
 /// <param name="Breaks">Giờ nghỉ có giờ cụ thể (đã đổi ra ngày giờ của ca); trống = dùng số phút nghỉ.</param>
-public sealed record OeeShift(Span Window, int BreakMinutes, IReadOnlyList<Span>? Breaks = null);
+/// <param name="Lanes">Khung làm thêm (298): số máy chạy trong khung; null = mọi máy của trung tâm.</param>
+public sealed record OeeShift(Span Window, int BreakMinutes, IReadOnlyList<Span>? Breaks = null, int? Lanes = null);
 
 /// <summary>Cộng dồn: thời gian có kế hoạch (null = chưa khai ca), chạy, chuẩn, số làm, số đạt, dừng ngoài kế hoạch (phút).</summary>
 public sealed record OeeSum(double? Planned, double Run, double Std, decimal Total, decimal Good, double Unplanned)

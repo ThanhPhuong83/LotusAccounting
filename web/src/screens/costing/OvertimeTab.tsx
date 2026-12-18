@@ -10,9 +10,9 @@ import { can } from '../../lib/session';
 // ================================================================ Làm thêm giờ ngoài ca (292)
 
 type Row = { id: number; work_center_id: number; work_center_code: string; work_center_name: string; day: string; start: string; end: string; break_minutes: number; hours: number;
-  overnight: boolean; note: string | null; created_by: string | null; created_at: string };
+  units: number | null; center_units: number; machine_hours: number; overnight: boolean; note: string | null; created_by: string | null; created_at: string };
 type Data = { from: string; to: string; year_limit: number; warnings: string[]; rows: Row[]; totals: { work_center_id: number; code: string; hours: number }[] };
-type Center = { id: number; code: string; name: string; is_active: boolean };
+type Center = { id: number; code: string; name: string; is_active: boolean; units?: number };
 
 const WEEK = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
@@ -53,6 +53,9 @@ export function OvertimeTab() {
     { key: 'end', title: 'Đến', width: 110, render: (r) => <>{r.end}{r.overnight && <span className="muted small"> (hôm sau)</span>}</> },
     { key: 'break_minutes', title: 'Nghỉ (phút)', width: 90, type: 'number', align: 'right' },
     { key: 'hours', title: 'Giờ làm thêm', width: 100, type: 'number', align: 'right', total: true, decimals: 2 },
+    { key: 'units', title: 'Số máy', width: 90, align: 'right', value: (r) => r.units ?? r.center_units,
+      render: (r) => r.units == null ? <span className="muted" title="Mọi máy của trung tâm">{r.center_units} (mọi máy)</span> : <>{r.units} / {r.center_units}</> },
+    { key: 'machine_hours', title: 'Giờ máy', width: 90, type: 'number', align: 'right', total: true, decimals: 2 },
     { key: 'note', title: 'Ghi chú', width: 220 },
     { key: 'created_by', title: 'Người lập', width: 140, render: (r) => <span title={fmtDateTime(r.created_at)}>{r.created_by ?? ''}</span> },
     { key: 'act', title: '', width: 80, value: () => '', render: (r) => canEdit ? <span style={{ display: 'inline-flex', gap: 4 }}>
@@ -73,6 +76,8 @@ export function OvertimeTab() {
         Khung làm thêm ngoài các ca đã khai (cả ngày nghỉ) cộng vào năng lực của trung tâm: bảng giờ, ca xếp việc vào ngay; bảng lịch dùng ở lần Xếp lịch sau; OEE tính là thời gian
         có kế hoạch. Giới hạn theo người lao động (Điều 107 Bộ luật Lao động, Điều 60, 61 Nghị định 145/2020): ngày thường không quá 50% giờ làm việc bình thường, ngày nghỉ không quá 12 giờ,
         tháng không quá 40 giờ, năm không quá {d?.year_limit ?? 200} giờ — phần mềm kiểm theo trung tâm (coi như cùng tổ làm) và chỉ cảnh báo.
+        Số máy làm thêm để trống là mọi máy của trung tâm; nhập số thì năng lực ngày chỉ cộng giờ máy của chừng đó máy và bảng giờ, ca chỉ xếp việc vào các hàng máy đầu tiên
+        (Máy 1…N) trong khung làm thêm. Vượt giới hạn trong 31 ngày tới được nhắc ở Việc cần làm.
       </div>
       {d && d.warnings.length > 0 && <div className="pad" style={{ paddingBottom: 0 }}>
         <div className="notice" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }} data-testid="ot-warn">{d.warnings.map((w, i) => <div key={i}>{w}</div>)}</div>
@@ -96,14 +101,17 @@ function OvertimeDialog({ row, centers, onClose, onDone }: { row: Row | null; ce
   const [end, setEnd] = useState(row?.end ?? '19:00');
   const [brk, setBrk] = useState(row?.break_minutes ?? 0);
   const [note, setNote] = useState(row?.note ?? '');
+  const [units, setUnits] = useState<string>(row?.units != null ? String(row.units) : '');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const maxUnits = Math.min(...(row ? [row.center_units] : centers.filter((c) => ids.includes(c.id)).map((c) => c.units ?? 1)), 999);
   async function save() {
     setBusy(true); setErr('');
+    const u = units.trim() === '' ? null : Number(units);
     try {
       const r: { created?: number; warnings: string[] } = row
-        ? await put<{ warnings: string[] }>(`/production-ops/overtime/${row.id}`, { day: from, start, end, break_minutes: brk, note: note || null })
-        : await post<{ created: number; warnings: string[] }>('/production-ops/overtime', { work_center_ids: ids, from, to, start, end, break_minutes: brk, note: note || null, weekdays: week });
+        ? await put<{ warnings: string[] }>(`/production-ops/overtime/${row.id}`, { day: from, start, end, break_minutes: brk, note: note || null, units: u })
+        : await post<{ created: number; warnings: string[] }>('/production-ops/overtime', { work_center_ids: ids, from, to, start, end, break_minutes: brk, note: note || null, weekdays: week, units: u });
       toast(row ? 'Đã lưu. Giờ, ca đã xếp lại.' : `Đã thêm ${r.created ?? 0} lần làm thêm. Giờ, ca đã xếp lại.`);
       onDone(r.warnings ?? []);
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
@@ -125,6 +133,8 @@ function OvertimeDialog({ row, centers, onClose, onDone }: { row: Row | null; ce
         <label className="fld"><span>Từ giờ</span><input className="inp" type="time" value={start} onChange={(e) => setStart(e.target.value)} data-testid="ot-start" /></label>
         <label className="fld"><span>Đến giờ (nhỏ hơn: sang hôm sau)</span><input className="inp" type="time" value={end} onChange={(e) => setEnd(e.target.value)} data-testid="ot-end" /></label>
         <label className="fld"><span>Nghỉ (phút)</span><input className="inp" type="number" min={0} value={brk} onChange={(e) => setBrk(Math.max(0, Number(e.target.value) || 0))} data-testid="ot-break" /></label>
+        <label className="fld"><span>Số máy làm thêm (trống = mọi máy)</span><input className="inp" type="number" min={1} max={maxUnits < 999 ? maxUnits : undefined} value={units}
+          placeholder={maxUnits < 999 ? `mọi máy (${maxUnits})` : 'mọi máy'} onChange={(e) => setUnits(e.target.value.replace(/[^0-9]/g, ''))} data-testid="ot-units" /></label>
       </div>
       <label className="fld" style={{ marginTop: 8 }}><span>Ghi chú (lý do, tổ làm thêm…)</span><input className="inp" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} data-testid="ot-note" /></label>
       <p className="muted small" style={{ marginTop: 8 }}>Khung làm thêm không được trùng ca của trung tâm hay lần làm thêm khác. Đồng ý của người lao động, phân người và tiền lương làm thêm (ít nhất 150% ngày thường,

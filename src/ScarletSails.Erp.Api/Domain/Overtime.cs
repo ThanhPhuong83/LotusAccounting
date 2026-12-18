@@ -2,8 +2,9 @@ using ScarletSails.Erp.Api.Infrastructure;
 
 namespace ScarletSails.Erp.Api.Domain;
 
-/// <summary>Một lần làm thêm giờ ngoài ca của trung tâm: ngày (ngày bắt đầu), giờ bắt đầu / kết thúc (kết thúc ≤ bắt đầu: qua nửa đêm), số phút nghỉ.</summary>
-public sealed record OvertimeRow(int Id, int Center, DateTime Day, TimeSpan Start, TimeSpan End, int BreakMinutes, string? Note = null)
+/// <summary>Một lần làm thêm giờ ngoài ca của trung tâm: ngày (ngày bắt đầu), giờ bắt đầu / kết thúc (kết thúc ≤ bắt đầu: qua nửa đêm), số phút nghỉ,
+/// số máy chạy trong khung (298; null = mọi máy của trung tâm).</summary>
+public sealed record OvertimeRow(int Id, int Center, DateTime Day, TimeSpan Start, TimeSpan End, int BreakMinutes, string? Note = null, int? Units = null)
 {
     public Span Window => new(Day.Date + Start, Day.Date + End + (End <= Start ? TimeSpan.FromDays(1) : TimeSpan.Zero));
     /// <summary>Giờ làm (đã trừ nghỉ).</summary>
@@ -28,9 +29,17 @@ public static class Overtime
     public static Dictionary<DateTime, decimal> ByDay(IEnumerable<OvertimeRow> rows)
         => rows.GroupBy(r => r.Day.Date).ToDictionary(g => g.Key, g => g.Sum(r => r.Hours));
 
-    /// <summary>Khung làm thêm của các ngày trong khoảng, dạng ca của ngày.</summary>
+    /// <summary>Giờ máy làm thêm từng ngày của trung tâm có <paramref name="units"/> máy: giờ làm thêm × số máy của lần làm thêm (trống = mọi máy, không quá số máy).</summary>
+    public static Dictionary<DateTime, decimal> MachineHoursByDay(IEnumerable<OvertimeRow> rows, int units)
+        => UnitsByDay(rows, units).ToDictionary(kv => kv.Key, kv => kv.Value.Sum(x => x.Hours * x.Units));
+
+    /// <summary>Các lần làm thêm từng ngày dạng (giờ, số máy làm thêm) cho lịch năng lực (298).</summary>
+    public static Dictionary<DateTime, IReadOnlyList<(decimal Hours, int Units)>> UnitsByDay(IEnumerable<OvertimeRow> rows, int units)
+        => rows.GroupBy(r => r.Day.Date).ToDictionary(g => g.Key, g => (IReadOnlyList<(decimal Hours, int Units)>)[.. g.Select(r => (r.Hours, Math.Min(r.Units ?? units, Math.Max(1, units))))]);
+
+    /// <summary>Khung làm thêm của các ngày trong khoảng, dạng ca của ngày (kèm số máy chạy trong khung).</summary>
     public static IEnumerable<(DateTime Day, string Code, OeeShift Shift)> Windows(IEnumerable<OvertimeRow> rows, DateTime from, DateTime to)
-        => rows.Where(r => r.Day.Date >= from.Date && r.Day.Date <= to.Date).OrderBy(r => r.Window.Start).Select(r => (r.Day.Date, Code, new OeeShift(r.Window, r.BreakMinutes)));
+        => rows.Where(r => r.Day.Date >= from.Date && r.Day.Date <= to.Date).OrderBy(r => r.Window.Start).Select(r => (r.Day.Date, Code, new OeeShift(r.Window, r.BreakMinutes, null, r.Units)));
 
     /// <summary>Kiểm một khung làm thêm: độ dài, nghỉ, không trùng ca của trung tâm hay khung làm thêm khác (<paramref name="busy"/>: các khung đã có, kể cả ca qua nửa đêm của ngày trước).</summary>
     public static void Validate(OvertimeRow r, IEnumerable<(string What, Span Span)> busy)

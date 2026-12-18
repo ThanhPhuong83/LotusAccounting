@@ -49,7 +49,7 @@ public static class RoutingStore
         return wcs.ToDictionary(w => w.Id, w => new WorkCalendar(
             new WorkCenterSpec(w.Id, w.Code, w.Units, w.HoursPerShift, w.Shifts, w.Efficiency, w.WorkDays, w.QueueDays), holidays,
             ex[w.Id].ToDictionary(x => x.Day.Date, x => x.Hours),
-            down[w.Id].Select(x => new Downtime(x.Start, x.End ?? (x.Start.Date > today ? x.Start.Date : today).AddDays(1))), Overtime.ByDay(ot[w.Id])));
+            down[w.Id].Select(x => new Downtime(x.Start, x.End ?? (x.Start.Date > today ? x.Start.Date : today).AddDays(1))), Overtime.ByDay(ot[w.Id]), Overtime.UnitsByDay(ot[w.Id], w.Units)));
     }
 
     /// <summary>Chụp quy trình công nghệ hiện hành của thành phẩm vào công đoạn của dòng lệnh.</summary>

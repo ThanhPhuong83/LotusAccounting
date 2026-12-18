@@ -272,12 +272,12 @@ Người lập lịch tự đặt giờ cho một công đoạn (cần quyền l
 
 # Làm thêm giờ ngoài ca
 Lên kế hoạch tăng ca cho trung tâm khi máy kín giờ: khung làm thêm cộng vào năng lực của ngày (kể cả thứ bảy, chủ nhật, ngày lễ).
-1. Thẻ Làm thêm giờ, bấm Thêm làm thêm giờ. Chọn các trung tâm, Từ ngày, Đến ngày (tối đa 62 ngày), các thứ trong tuần (ví dụ chỉ T7), Từ giờ, Đến giờ (nhỏ hơn giờ bắt đầu là sang hôm sau), số phút nghỉ, ghi chú. Bấm Lưu: mỗi trung tâm mỗi ngày thành một dòng.
-2. Năng lực ngày = giờ trong ca + giờ làm thêm (đã trừ nghỉ) × số máy × hiệu suất. Bảng lịch ghi "+… làm thêm" trên ô ngày; lịch năng lực trong hộp trung tâm ghi dấu +.
-3. Bảng giờ, ca xếp lại ngay: khung làm thêm hiện sọc cam ghi "Làm thêm", phần dồn của công đoạn được đặt vào đó. Muốn lịch theo ngày dùng giờ làm thêm (ví dụ thêm thứ bảy) thì bấm Xếp lịch rồi Lưu lịch.
-4. Sửa (nhấp đúp hoặc nút bút) chỉ đổi ngày, giờ, nghỉ, ghi chú của một dòng; nút thùng rác bỏ dòng đó. Mỗi lần thêm / sửa / bỏ đều xếp lại giờ, ca và ghi nhật ký.
+1. Thẻ Làm thêm giờ, bấm Thêm làm thêm giờ. Chọn các trung tâm, Từ ngày, Đến ngày (tối đa 62 ngày), các thứ trong tuần (ví dụ chỉ T7), Từ giờ, Đến giờ (nhỏ hơn giờ bắt đầu là sang hôm sau), số phút nghỉ, Số máy làm thêm (trống = mọi máy của trung tâm), ghi chú. Bấm Lưu: mỗi trung tâm mỗi ngày thành một dòng.
+2. Năng lực ngày = (giờ trong ca × số máy của trung tâm + giờ làm thêm (đã trừ nghỉ) × số máy làm thêm) × hiệu suất. Cột Giờ máy = giờ làm thêm × số máy làm thêm. Bảng lịch ghi "+… làm thêm" trên ô ngày; lịch năng lực trong hộp trung tâm ghi dấu +.
+3. Bảng giờ, ca xếp lại ngay: khung làm thêm hiện sọc cam ghi "Làm thêm" (kèm "(N máy)" khi chỉ một số máy làm thêm), phần dồn của công đoạn được đặt vào đó; chỉ làm thêm N máy thì sọc cam chỉ phủ N hàng máy đầu và chỉ các hàng đó nhận việc trong khung. Muốn lịch theo ngày dùng giờ làm thêm (ví dụ thêm thứ bảy) thì bấm Xếp lịch rồi Lưu lịch.
+4. Sửa (nhấp đúp hoặc nút bút) chỉ đổi ngày, giờ, nghỉ, số máy, ghi chú của một dòng; nút thùng rác bỏ dòng đó. Mỗi lần thêm / sửa / bỏ đều xếp lại giờ, ca và ghi nhật ký.
 - Không cho trùng ca của trung tâm (ca của ngày làm việc, cả ca đêm hôm trước) hay lần làm thêm khác.
-- Cảnh báo theo luật lao động (Điều 107 Bộ luật Lao động 2019, Điều 60, 61 Nghị định 145/2020): ngày làm việc không quá 50% giờ làm việc bình thường (lấy ca dài nhất của trung tâm trừ nghỉ; chưa khai ca thì Giờ mỗi ca), ngày nghỉ không quá 12 giờ, tháng không quá 40 giờ, năm không quá 200 giờ (300 giờ nếu chọn ở Tuỳ chọn cho ngành, nghề được phép). Giới hạn tính theo người lao động; phần mềm cộng theo trung tâm (coi như cùng tổ làm) và chỉ cảnh báo, không chặn.
+- Cảnh báo theo luật lao động (Điều 107 Bộ luật Lao động 2019, Điều 60, 61 Nghị định 145/2020): ngày làm việc không quá 50% giờ làm việc bình thường (lấy ca dài nhất của trung tâm trừ nghỉ; chưa khai ca thì Giờ mỗi ca), ngày nghỉ không quá 12 giờ, tháng không quá 40 giờ, năm không quá 200 giờ (300 giờ nếu chọn ở Tuỳ chọn cho ngành, nghề được phép). Giới hạn tính theo người lao động; phần mềm cộng theo trung tâm (coi như cùng tổ làm) và chỉ cảnh báo, không chặn. Lần làm thêm từ hôm nay đến 31 ngày tới mà vượt giới hạn (cộng dồn cả phần đã làm từ đầu tháng, đầu năm) được nhắc ở Việc cần làm.
 - Đồng ý của người lao động, phân người làm thêm và tiền lương làm thêm (ít nhất 150% ngày thường, 200% ngày nghỉ hằng tuần, 300% ngày lễ, tết) theo dõi ở phần mềm nhân sự. Công suất bình thường để tính chi phí chung cố định trên mức bình thường ([[costing/run]]) không cộng giờ làm thêm.
 
 # Tính thử trong quy trình
@@ -532,7 +532,7 @@ Xem hiệu suất thiết bị tổng thể (OEE) từ số liệu các trạm �
 - Hiệu suất = thời gian chuẩn theo số làm / thời gian chạy. Thời gian chuẩn = thời gian chạy 1 đơn vị × số làm (đạt + hỏng + làm lại).
 - Chất lượng = số đạt / số làm.
 - OEE = Khả dụng × Hiệu suất × Chất lượng. Dòng tổng cộng dồn các thời gian, số lượng rồi mới chia.
-- Làm thêm giờ đã lên kế hoạch ở [[costing/operations]], thẻ Làm thêm giờ: khung làm thêm tính như một ca (gộp theo Ca ghi "Làm thêm giờ"), kể cả ngày nghỉ.
+- Làm thêm giờ đã lên kế hoạch ở [[costing/operations]], thẻ Làm thêm giờ: khung làm thêm tính như một ca (gộp theo Ca ghi "Làm thêm giờ"), kể cả ngày nghỉ. Chỉ làm thêm một số máy thì trạm không ai đăng nhập, không chạy trong khung đó không tính thời gian có kế hoạch (như ca không lên kế hoạch).
 - Chạy ngoài ca mà không có khung làm thêm: thời gian có kế hoạch bằng thời gian chạy.
 
 # Lưu ý

@@ -13,7 +13,7 @@ public sealed record Downtime(DateTime Start, DateTime End);
 /// <summary>
 /// Lịch năng lực của một trung tâm công việc: giờ năng lực từng ngày = số máy × giờ ca × số ca × hiệu suất (ngày làm việc trong tuần, không phải ngày lễ);
 /// ngày ngoại lệ thay hẳn giờ năng lực (đã gồm hiệu suất, 0 = nghỉ); giờ dừng máy bảo trì của TSCĐ gắn trung tâm trừ vào (theo hiệu suất).
-/// Làm thêm giờ ngoài ca (292): giờ làm thêm của ngày (đã trừ nghỉ) × số máy × hiệu suất cộng thêm vào năng lực, cả ngày nghỉ.
+/// Làm thêm giờ ngoài ca (292): giờ làm thêm của ngày (đã trừ nghỉ) × số máy làm thêm (298; mặc định mọi máy) × hiệu suất cộng thêm vào năng lực, cả ngày nghỉ.
 /// </summary>
 public sealed class WorkCalendar
 {
@@ -21,13 +21,15 @@ public sealed class WorkCalendar
     private readonly IReadOnlyDictionary<DateTime, decimal> _exceptions;
     private readonly Dictionary<DateTime, decimal> _downtime;
     private readonly IReadOnlyDictionary<DateTime, decimal> _overtime;
+    private readonly IReadOnlyDictionary<DateTime, IReadOnlyList<(decimal Hours, int Units)>>? _overtimeUnits;
 
     public WorkCenterSpec Spec { get; }
 
     public WorkCalendar(WorkCenterSpec spec, IEnumerable<DateTime> holidays, IReadOnlyDictionary<DateTime, decimal>? exceptions = null,
-        IEnumerable<Downtime>? downtimes = null, IReadOnlyDictionary<DateTime, decimal>? overtime = null)
+        IEnumerable<Downtime>? downtimes = null, IReadOnlyDictionary<DateTime, decimal>? overtime = null, IReadOnlyDictionary<DateTime, IReadOnlyList<(decimal Hours, int Units)>>? overtimeUnits = null)
     {
         _overtime = overtime ?? new Dictionary<DateTime, decimal>();
+        _overtimeUnits = overtimeUnits;
         Spec = spec;
         _holidays = holidays.Select(d => d.Date).ToHashSet();
         _exceptions = exceptions ?? new Dictionary<DateTime, decimal>();
@@ -48,8 +50,12 @@ public sealed class WorkCalendar
     /// <summary>Giờ làm thêm ngoài ca của ngày (một máy, đã trừ nghỉ, chưa nhân hiệu suất).</summary>
     public decimal OvertimeHours(DateTime d) => _overtime.GetValueOrDefault(d.Date);
 
-    /// <summary>Năng lực làm thêm của cả trung tâm trong ngày (đã nhân số máy, hiệu suất).</summary>
-    public decimal OvertimeCapacity(DateTime d) => OvertimeHours(d) * Spec.Units * Spec.Efficiency / 100m;
+    /// <summary>Năng lực làm thêm của cả trung tâm trong ngày: giờ máy làm thêm (số máy của từng lần làm thêm; không khai thì mọi máy) × hiệu suất.</summary>
+    public decimal OvertimeCapacity(DateTime d) => OvertimeCapacity(d, Spec.Units);
+
+    /// <summary>Năng lực làm thêm của <paramref name="machines"/> máy trong ngày: mỗi lần làm thêm giờ × min(số máy dùng, số máy làm thêm) × hiệu suất (298).</summary>
+    private decimal OvertimeCapacity(DateTime d, int machines)
+        => (_overtimeUnits is { } u && u.TryGetValue(d.Date, out var rows) ? rows.Sum(x => x.Hours * Math.Min(machines, x.Units)) : OvertimeHours(d) * machines) * Spec.Efficiency / 100m;
 
     /// <summary>Giờ năng lực trong ca của ngày (không gồm làm thêm): ngoại lệ, ngày làm việc, trừ dừng máy.</summary>
     public decimal NormalCapacity(DateTime d)
@@ -69,8 +75,13 @@ public sealed class WorkCalendar
         return IsWorkDay(d) ? NormalDaily : 0;
     }
 
-    /// <summary>Giờ máy một công đoạn dùng <paramref name="machines"/> máy làm được trong ngày (tỷ lệ năng lực ngày theo số máy).</summary>
-    public decimal Rate(DateTime d, int machines) => Capacity(d) * Math.Min(Math.Max(1, machines), Spec.Units) / Spec.Units;
+    /// <summary>Giờ máy một công đoạn dùng <paramref name="machines"/> máy làm được trong ngày: giờ trong ca theo tỷ lệ số máy, cộng giờ làm thêm của chừng đó máy
+    /// (làm thêm chỉ một số máy thì một công đoạn 1 máy vẫn dùng trọn khung làm thêm).</summary>
+    public decimal Rate(DateTime d, int machines)
+    {
+        var m = Math.Min(Math.Max(1, machines), Spec.Units);
+        return NormalCapacity(d) * m / Spec.Units + OvertimeCapacity(d, m);
+    }
 
     public decimal DowntimeHours(DateTime d) => _downtime.GetValueOrDefault(d.Date);
 }
