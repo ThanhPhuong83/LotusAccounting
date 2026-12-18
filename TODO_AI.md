@@ -2,7 +2,7 @@
 
 - [x] Hoàn thiện trang đăng nhập với logo Cánh Buồm Đỏ, phối cảnh nhà máy chuyển động, cụm chọn phân khu dưới form trên desktop và mục Quên mật khẩu.
 - [x] Xử lý [9 phát hiện về luồng dữ liệu LD01–LD09](docs/REVIEW_LUONG_DU_LIEU_20261216.md).
-- [ ] Chạy thông quy trình chính (docs/CHAY_THONG_QUY_TRINH_20261218.md, t360–t363): số liệu khớp; người dùng đã chọn: đơn mua / đơn bán tự hoàn thành (M1, B1 xong — 303); M2 xong (304, ô Nhà cung cấp giao bù); còn S1 (lệnh sản xuất kết thúc tay, nhắc ở Việc cần làm khi xong công đoạn cuối mà chưa kết thúc).
+- [x] Chạy thông quy trình chính (docs/CHAY_THONG_QUY_TRINH_20261218.md, t360–t363): số liệu khớp; đã sửa M1, B1 (303), M2 (304), S1 (nhắc ở Việc cần làm).
 - [ ] Soát hoá đơn đã nhập từ XML trước bản 256 có đơn vị tính khác đơn vị kho (số lượng nhập kho có thể sai) — kiểm 16/12: dữ liệu máy thử không có hoá đơn nào nhập từ XML; chỉ cần soát ở máy chủ đã dùng thật.
 
 ## Nhà máy lớn (người dùng 16/12: lõi ERP trước; MES, WMS, DMS để sau)

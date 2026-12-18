@@ -584,6 +584,29 @@ public static class TodoEndpoints
             if (miss > 0) items.Add(new("toll-material", "warn", $"{miss} đơn nhận gia công thiếu vật tư khách giao", "Lệnh sản xuất đã lập mà khách chưa giao đủ, đã quá ngày hẹn hoặc chưa hẹn ngày.", miss, null, "costing/toll-orders"));
         });
 
+        // Lệnh sản xuất đã làm xong mà chưa kết thúc (người dùng chọn 18/12/2026: kết thúc tay, có nhắc). Xong = mọi dòng thành phẩm: công đoạn cuối
+        // đã kết thúc hoặc đạt + hỏng đủ số kế hoạch; dòng không có công đoạn: báo hoàn thành đủ. Kết thúc rồi thì không nhận thêm phiếu xuất, hoàn thành.
+        await Try("production-done", async () =>
+        {
+            var done = (await conn.QueryAsync<string>("""
+                select o.code from production_orders o
+                where o.company_id = @companyId and o.status = 'open'
+                  and exists(select 1 from production_order_lines l where l.order_id = o.id)
+                  and not exists(
+                      select 1 from production_order_lines l
+                      left join lateral (select p.id, p.closed from production_order_operations p where p.line_id = l.id order by p.seq desc limit 1) lo on true
+                      where l.order_id = o.id and not (
+                          case when lo.id is not null
+                               then lo.closed or l.quantity <= coalesce((select sum(r.good_qty + r.scrap_qty) from production_operation_reports r where r.operation_id = lo.id), 0)
+                               else l.quantity <= coalesce((select sum(c.quantity) from production_completions c where c.line_id = l.id), 0) end))
+                order by o.order_date, o.code
+                """, new { companyId })).ToList();
+            if (done.Count > 0)
+                items.Add(new("production-order-finished", "info", $"{done.Count} lệnh sản xuất đã làm xong chưa kết thúc",
+                    string.Join(", ", done.Take(5)) + (done.Count > 5 ? $", … (+{done.Count - 5})" : "")
+                    + " — xuất thêm / nhập lại NVL thừa, thu hồi phế liệu nếu còn, rồi Kết thúc lệnh ở Lệnh sản xuất.", done.Count, null, "costing/production-orders"));
+        });
+
         await Try("production-ops", async () =>
         {
             var late = await conn.QuerySingleAsync<(int Count, DateTime? Oldest)>("""

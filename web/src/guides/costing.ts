@@ -166,6 +166,7 @@ Cũng có thể lập lệnh từ đơn bán ([[sales/orders]], nút Lập lện
 
 # Trạng thái lệnh
 - Đang thực hiện: nhận phiếu xuất và báo hoàn thành. Kết thúc lệnh: khoá lệnh, không nhận thêm. Huỷ lệnh: chỉ khi chưa báo hoàn thành, chưa có báo cáo công đoạn. Mở lại: đưa về Đang thực hiện.
+- Lệnh không tự kết thúc khi làm xong (còn nhập lại NVL thừa, thu hồi phế liệu, làm lại). Lệnh đã xong mọi dòng — công đoạn cuối đã kết thúc hoặc đạt + hỏng đủ số kế hoạch, dòng không có công đoạn thì báo hoàn thành đủ — mà chưa kết thúc được nhắc ở Việc cần làm (mục "lệnh sản xuất đã làm xong chưa kết thúc").
 
 # Phần mềm tự kiểm tra
 - Ngày hoàn thành không trước ngày lệnh; tổng hoàn thành không vượt số kế hoạch. Làm thêm thì Sửa lệnh tăng số lượng trước.

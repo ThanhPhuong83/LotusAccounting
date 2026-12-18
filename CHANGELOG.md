@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 18/12/2026 — Nhắc kết thúc lệnh sản xuất
+- Việc cần làm nhắc các lệnh sản xuất đã làm xong (công đoạn cuối đủ số đạt + hỏng hoặc đã kết thúc công đoạn, lệnh không có công đoạn thì báo hoàn thành đủ) mà chưa bấm Kết thúc lệnh.
+
 ## 18/12/2026 — Trả lại hàng mua có nhà cung cấp giao bù
 - Chứng từ trả lại hàng mua có ô **Nhà cung cấp giao bù**: tích thì số trả lại được trừ khỏi số đã nhận của đơn mua, đơn mở lại phần còn phải nhận để lập hoá đơn cho hàng giao bù (đơn đã hoàn thành, kể cả đóng tay, chuyển lại Đang thực hiện). Không tích: đơn mua giữ nguyên như trước.
 

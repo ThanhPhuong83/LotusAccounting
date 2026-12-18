@@ -181,9 +181,12 @@ if step == "run":
     check(float(mat["BULONG"]["issued"]) == 396, f"lệnh: bu lông đã xuất trừ nhập lại 396 ({mat['BULONG']['issued']})")
     st_mo = call("GET", f"/production-orders/{mo}")["status"]
     print(f"    lệnh sau khi xong công đoạn: {st_mo}")
-    if st_mo == "open":
-        call("POST", f"/production-orders/{mo}/status", {"status": "done"})
+    todo = {t["key"]: t for t in call("GET", "/todo")["items"]}
+    fin = todo.get("production-order-finished")
+    check(st_mo == "open" and fin and fin["count"] == 1 and d["code"] in fin["detail"], f"lệnh xong công đoạn cuối chưa kết thúc: giữ Đang thực hiện, Việc cần làm nhắc ({st_mo}, {fin})")
+    call("POST", f"/production-orders/{mo}/status", {"status": "done"})
     check(call("GET", f"/production-orders/{mo}")["status"] == "done", "lệnh kết thúc")
+    check("production-order-finished" not in {t["key"] for t in call("GET", "/todo")["items"]}, "kết thúc lệnh: hết nhắc")
 
     # ---- 8. Chi phí tháng: nhân công 6.000.000 (622 / 334), chi phí chung 1.500.000 (6277 / 1111)
     gv("2026-11-30", "622", "3341", 6000000, "Lương công nhân sản xuất tháng 11")

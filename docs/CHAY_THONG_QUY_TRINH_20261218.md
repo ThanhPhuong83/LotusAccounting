@@ -50,7 +50,7 @@ Bài thử `tests/live/t362.py` (đơn vị T362, tháng 11/2026): định mức
 
 | Mã | Mức | Phát hiện | Tình huống | Kết quả |
 |---|---|---|---|---|
-| S1 | P2 | Lệnh sản xuất xong mọi công đoạn (98 đạt + 2 hỏng / 100) vẫn "Đang thực hiện" đến khi kết thúc tay — giống cách kết thúc kỹ thuật làm tay của các ERP lớn; ghi để quyết định chung với M1 | t362 bước 7 | chờ người dùng chọn (đi cùng M1) |
+| S1 | P2 | Lệnh sản xuất xong mọi công đoạn (98 đạt + 2 hỏng / 100) vẫn "Đang thực hiện" đến khi kết thúc tay — giống cách kết thúc kỹ thuật làm tay của các ERP lớn; ghi để quyết định chung với M1 | t362 bước 7 | Người dùng chọn giữ kết thúc tay + nhắc: Việc cần làm "lệnh sản xuất đã làm xong chưa kết thúc" (không đổi CSDL); t362 kiểm có nhắc, kết thúc thì hết |
 
 ## Cuối kỳ
 
@@ -62,4 +62,4 @@ Không có phát hiện.
 
 ## Kết luận đợt chạy 18/12/2026
 
-Bốn quy trình chính chạy thông, số liệu khớp giữa chứng từ – sổ cái – kho – công nợ – báo cáo – tờ khai. Còn một nhóm cần người dùng chọn quy tắc: trạng thái đơn mua (M1, M2), đơn bán (B1), lệnh sản xuất (S1) có tự chuyển "Hoàn thành" khi đã nhận / giao / lập hoá đơn đủ hay không.
+Bốn quy trình chính chạy thông, số liệu khớp giữa chứng từ – sổ cái – kho – công nợ – báo cáo – tờ khai. Nhóm quy tắc trạng thái người dùng đã chọn và đã sửa: đơn mua / đơn bán tự hoàn thành (M1, B1 — 303), trả lại hàng mua có ô giao bù (M2 — 304), lệnh sản xuất kết thúc tay có nhắc (S1).

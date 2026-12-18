@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 18/12/2026 — Nhắc lệnh sản xuất đã làm xong chưa kết thúc (không đổi CSDL)
+- Từ chạy thông (S1): người dùng chọn giữ kết thúc lệnh bằng tay (còn nhập lại NVL thừa, thu hồi, làm lại — giống kết thúc kỹ thuật làm tay của các ERP lớn) và nhắc.
+- `TodoEndpoints`: mục `production-order-finished` — lệnh Đang thực hiện mà mọi dòng thành phẩm đã xong (công đoạn cuối đã kết thúc hoặc đạt + hỏng đủ số kế hoạch; dòng không có công đoạn thì báo hoàn thành đủ), liệt kê 5 mã lệnh đầu, mở màn Lệnh sản xuất. Hướng dẫn `costing/production-orders` mục Trạng thái lệnh.
+- Kiểm thử: .NET 2.001; `tsc -b`, guides-check 380/380; t362 (98 đạt + 2 hỏng / 100: có nhắc, kết thúc thì hết) 0 không đạt.
+
 ## 18/12/2026 — Trả lại hàng mua, nhà cung cấp giao bù (304)
 - Từ chạy thông (M2): người dùng chọn hỏi khi lập phiếu. Phiếu trả lại hàng mua có ô **Nhà cung cấp giao bù**: tích thì số trả lại trừ vào Đã nhận / Đã lập HĐ của đơn mua, đơn mở lại phần còn phải nhận; không tích thì đơn giữ nguyên. Cách quen của các ERP lớn: trả lại theo đơn giảm số đã nhận để nhận hàng thay thế.
 - CSDL 304: `vouchers.redeliver`; hàm `trade_order_qty(loại chứng từ, số lượng)` (TM âm). `TradeService`: TM giao bù gắn dòng trả lại vào dòng đơn mua của dòng hoá đơn gốc (đơn PO chưa huỷ, không có dòng nào thì báo lỗi); TM không giao bù xoá `order_line_id`; chỉ TM (không phải giảm giá) được đánh dấu. `OrderStatusSync`: tính âm; phiếu giao bù đã ghi sổ mở lại cả đơn đóng tay.
