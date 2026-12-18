@@ -50,7 +50,7 @@
 - [x] MES đợt 1: màn hình tại trạm, dừng máy, andon, ca, OEE (274), theo [đề xuất](docs/DE_XUAT_MES.md) duyệt 17/12.
 - [x] MES đợt 1, việc còn lại: đã xong hoặc đã đối chiếu không làm (280) — sửa giờ: đúng cách các hệ thống làm; chia giờ đều: không hệ thống nào có; TV so ca: có chỉ tiêu ca; lệnh bảo trì từ lần dừng: người dùng bấm; quét thẻ bằng camera: có.
 - [x] MES đợt 2: sản lượng công nhân sang HRM, khuôn, chỉ số máy tự động, truy xuất tại máy (275, 276).
-- [ ] MES đợt 2, còn: kéo hơn 1.000 công nhân từ HRM (cần HRM phân trang API danh sách nhân viên). Tổ trưởng duyệt tại trạm: giữ ở văn phòng như số đông hệ thống (một hệ thống có ký điện tử tại trạm ở gói cao) — làm nếu người dùng yêu cầu.
+- [ ] MES đợt 2, còn: kéo hơn 1.000 công nhân từ HRM (cần HRM phân trang API danh sách nhân viên). Tổ trưởng duyệt tại trạm: xong (296, 18/12).
 - [x] MES đợt 3: kết nối máy qua bộ thu số liệu, Modbus TCP, MQTT (277).
 - [x] Kết nối máy theo thực tế: OPC UA (278), số cộng dồn, chế độ bộ đếm, mất tín hiệu, cách ly, giữ số liệu, lệnh bảo trì từ lần dừng, chỉ tiêu ca (279).
 - [ ] Kết nối máy, còn: thử với máy, PLC thật ở một chuyền (mới thử máy giả Modbus, máy chủ MQTT giả, máy chủ OPC UA asyncua); OPC UA đăng nhập bằng chứng thư người dùng.

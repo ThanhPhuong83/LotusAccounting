@@ -414,7 +414,7 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Báo cho người lao động biết hệ thống ghi giờ bắt đầu, kết thúc và sản lượng của từng người trước khi dùng.
 
 # Khai báo
-1. Thẻ Công nhân: bấm Thêm công nhân, nhập Mã nhân viên (nên trùng mã ở phần mềm nhân sự), Họ tên, Tổ, PIN 4–6 số, Mã thẻ (nếu dùng thẻ). Ô Đăng nhập ở trạm: Mã nhân viên + PIN, hoặc Quét thẻ (chỉ đưa thẻ vào máy đọc hay quét mã trên thẻ bằng camera, không hỏi PIN; mỗi người giữ thẻ của mình).
+1. Thẻ Công nhân: bấm Thêm công nhân, nhập Mã nhân viên (nên trùng mã ở phần mềm nhân sự), Họ tên, Tổ, PIN 4–6 số, Mã thẻ (nếu dùng thẻ). Đánh dấu Tổ trưởng cho người duyệt sản lượng của tổ (phải có Tổ và PIN). Ô Đăng nhập ở trạm: Mã nhân viên + PIN, hoặc Quét thẻ (chỉ đưa thẻ vào máy đọc hay quét mã trên thẻ bằng camera, không hỏi PIN; mỗi người giữ thẻ của mình).
 2. Thẻ Lý do dừng: khai các lý do dừng máy. Đánh dấu Dừng có kế hoạch cho họp đầu ca, bảo trì định kỳ, không có đơn. Đánh dấu Gọi bảo trì cho hỏng máy.
 3. Thẻ Ca làm việc: bấm Thêm ca, nhập giờ bắt đầu, kết thúc, giờ nghỉ cụ thể (ví dụ 10:00-10:15, 12:00-12:30) hoặc chỉ số phút nghỉ, chọn trung tâm áp dụng, bấm Lưu. Tăng ca ngoài các ca này (một số ngày) khai ở [[costing/operations]], thẻ Làm thêm giờ; trạm đang trong khung làm thêm thì ca ghi "Làm thêm". Mã ca không được đặt là "Làm thêm".
 4. Thẻ Trạm (quản trị): bấm Thêm trạm, chọn Loại Trạm tại máy, Trung tâm công việc, Máy. Lưu xong hộp Mã trạm hiện mã và đường dẫn gắn trạm, chỉ một lần. Mở đường dẫn đó trên máy tính bảng. Loại Màn hình tổng xưởng dùng cho TV, chỉ xem.
@@ -429,12 +429,13 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 6. Công đoạn có kế hoạch đo tại trạm ([[costing/operations]], cột Đo tại trạm): màn đang làm hiện dải Đo kiểm — sản phẩm đầu chưa đo / chưa đạt / đạt, giờ đến hạn đo định kỳ (vàng khi quá hạn), đã đo khi kết thúc chưa. Bấm Đo kiểm, chọn lúc đo, người đo (khi có nhiều người), nhập từng giá trị (ô đỏ là ngoài yêu cầu), chọn Đạt / Không đạt cho chỉ tiêu định tính, bấm Ghi phiếu đo. Trạm báo ngay đạt hay không và điểm bất thường nếu số đo vượt giới hạn kiểm soát đã chốt ([[inventory/spc]]). Bấm Kết thúc khi chưa đo đủ thì trạm báo và mở luôn hộp đo.
 7. Máy đã kết nối: góc phải hiện máy đang chạy, đang dừng hay mất tín hiệu, và số máy đếm từ lúc bắt đầu. Máy dừng quá ngưỡng thì phần mềm tự ghi dừng máy và tạm dừng việc; máy chạy lại thì tự tiếp tục. Lần dừng máy tự ghi chưa có lý do hiện thành dòng vàng: bấm vào để chọn lý do. Khi Kết thúc, số đạt điền sẵn = số máy đếm trừ hỏng, làm lại.
 8. Mất mạng vẫn bấm được: màn hiện số thao tác chờ gửi, có mạng lại tự gửi bù, không ghi trùng.
+9. Tổ trưởng duyệt sản lượng ngay tại trạm (khi đơn vị đã đánh dấu tổ trưởng): bấm Tổ trưởng duyệt, nhập mã (hoặc quét thẻ) và PIN, bấm Mở sổ duyệt. Sổ hiện sản lượng từng người cùng tổ 7 ngày gần nhất (tháng chưa chốt), mặc định các dòng Chưa xác nhận; bấm Tất cả để xem cả dòng đã xác nhận. Bấm Xác nhận tất cả, hoặc đánh dấu dòng rồi bấm Xác nhận đã chọn / Bỏ xác nhận. Số sai: đánh dấu một dòng, bấm Sửa số, nhập Số làm, Số lỗi, Giờ, Lý do, bấm Ghi số sửa — dòng về Chưa xác nhận, kiểm lại rồi xác nhận. Để yên 2 phút thì sổ tự đóng.
 
 # Các thẻ ở văn phòng
 - Tình hình xưởng: mỗi trạm một ô màu (đang chạy, tạm dừng, máy dừng, chờ việc), lệnh đang làm, đạt hôm nay, người có mặt. Trung tâm có ca: dòng Ca … đạt / chỉ tiêu. Tự làm tươi 15 giây.
 - Gọi hỗ trợ: chọn lời gọi, bấm Nhận rồi Đã xử lý xong. Lời gọi chờ quá 10 phút hiện ở việc cần làm.
 - Dừng máy: bấm Sửa lý do để sửa, bắt buộc ghi lý do sửa. Cột Ghi bởi cho biết trạm bấm hay máy tự ghi. Chọn lần dừng của trạm có máy, bấm Lập lệnh bảo trì: phần mềm lập lệnh bảo trì thường xuyên cho máy, ghi sẵn thời gian dừng, gắn với lần dừng; ghi chi phí và hoàn thành ở [[assets/maintenance]].
-- Công nhân: bấm Nhập Excel (cột Mã nhân viên, Họ tên, Tổ, PIN) hoặc kéo từ phần mềm nhân sự ở [[costing/worker-output]], thẻ Kết nối HRM.
+- Công nhân: bấm Nhập Excel (cột Mã nhân viên, Họ tên, Tổ, PIN, Mã thẻ, Tổ trưởng — x là tổ trưởng) hoặc kéo từ phần mềm nhân sự ở [[costing/worker-output]], thẻ Kết nối HRM.
 - Khuôn, chỉ số máy: bấm Khai khuôn, chọn tài sản hoặc công cụ, nhập Sản phẩm mỗi lần dập, Tuổi thọ. Bấm In nhãn để in mã QR (KH:mã khuôn) dán lên khuôn, quét khi lắp. Số lần dập = số làm / sản phẩm mỗi lần dập. Phần dưới khai chỉ số máy tự lấy từ xưởng: chọn máy hoặc khuôn, Đơn vị đo (trùng đơn vị ở kế hoạch bảo trì theo chỉ số), Lấy từ giờ chạy, số sản phẩm hoặc số lần dập, Ngày mốc, Chỉ số mốc.
 - Kết nối máy (quản trị): bấm Thêm bộ thu, ghi lại mã bộ thu (chỉ hiện một lần) để bộ phận tin học cài chương trình thu số liệu ở xưởng. Bấm Gắn máy: chọn trạm, bộ thu, giao thức Modbus TCP, OPC UA hoặc MQTT, địa chỉ máy, địa chỉ bộ đếm và tín hiệu chạy (lấy từ tài liệu máy hoặc người lập trình PLC), Bộ đếm tụt xuống (Quay vòng qua giá trị lớn nhất, hoặc Chỉ cộng phần tăng khi máy reset bộ đếm), Sản phẩm mỗi lần đếm, Tự ghi dừng máy khi dừng quá bao nhiêu giây (mặc định 180), Báo mất tín hiệu sau bao nhiêu giây không có số liệu. Bảng dưới nêu trạng thái từng máy, số đếm hôm nay, lỗi bộ thu báo; chọn máy để xem số đếm theo giờ.
 - OPC UA mặc định SignAndEncrypt, Basic256Sha256. Chọn bộ thu để thấy dấu vân tay chứng thư của bộ thu (đưa người quản trị máy để máy tin cậy) và chứng thư máy chủ chờ tin cậy: đối chiếu dấu vân tay rồi bấm Tin cậy. Ô Giữ số liệu máy: số ngày giữ số đếm theo phút; để trống thì giữ hết.
@@ -460,6 +461,7 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Mật khẩu MQTT không lưu ở ERP, chỉ ghi tên biến môi trường trên máy chạy bộ thu. Bộ thu còn máy gắn vào thì không xoá được.
 - Công nhân đã bấm Dừng máy thì phần mềm không tự ghi thêm, cũng không tự kết thúc lần dừng đó.
 - Nạp lô đang bị thu hồi thì bị chặn. Lô chưa xuất kho cho lệnh vẫn ghi, có đánh dấu để thủ kho xem lại.
+- Tổ trưởng duyệt tại trạm luôn hỏi PIN (kể cả khi trạm đăng nhập bằng thẻ); sai PIN 5 lần khoá 5 phút. Chỉ thấy, duyệt được người cùng tổ; dòng của chính tổ trưởng chỉ xem (tổ trưởng khác hoặc văn phòng xác nhận). Duyệt cần mạng: mất mạng thì nút mờ.
 - Đo tại trạm: phải ghi đủ mọi chỉ tiêu (đủ số sản phẩm theo cỡ nhóm con), người đo phải đang đăng nhập ở trạm, giờ đo không trước giờ bắt đầu lượt. Đo sản phẩm đầu: lần đo sản phẩm đầu gần nhất phải đạt và đo sau lần lắp khuôn gần nhất trong lượt mới kết thúc được. Đo khi kết thúc chỉ cần ghi (không đạt vẫn kết thúc, báo số hỏng / làm lại). Phiếu đo không chặn số lượng của công đoạn — việc chặn số là của Phải kiểm.
 
 # Lưu ý
@@ -483,6 +485,7 @@ Xem, sửa, xác nhận sản lượng của từng công nhân báo ở trạm;
 1. Chọn Tháng, Tổ, Trạng thái.
 2. Tổ trưởng kiểm số từng người. Sai thì chọn dòng, bấm Sửa, nhập Số làm, Số lỗi, Giờ và Lý do. Sửa xong dòng về Chưa xác nhận.
 3. Đánh dấu các dòng hoặc không đánh dấu (lấy mọi dòng đang hiện), bấm Xác nhận.
+   Tổ trưởng cũng xác nhận, sửa được ngay tại trạm bằng mã và PIN (nút Tổ trưởng duyệt, xem [[costing/shopfloor]]); cột Người xác nhận ghi tên tổ trưởng và trạm.
 4. Kế toán bấm Chốt tháng khi mọi dòng đã xác nhận và trạm không còn việc dở của tháng.
 5. Bấm Gửi HRM: phần mềm cho HRM kiểm thử trước, báo số dòng thêm, cập nhật, lỗi; đồng ý thì gửi thật.
 6. Thẻ Kết nối HRM, bấm Kéo công nhân từ HRM để lấy danh sách công nhân (thêm người mới, cập nhật họ tên, tổ, người đã nghỉ thì thôi làm).
@@ -491,6 +494,7 @@ Xem, sửa, xác nhận sản lượng của từng công nhân báo ở trạm;
 - Số làm, Số lỗi: phần của người này trong lần báo ở trạm, chia theo giờ có mặt. Số lỗi gồm hỏng và cần làm lại.
 - Mã CĐ lương: lấy theo quy trình hiện hành, gửi rồi thì giữ. Trống thì dòng không gửi được.
 - HRM: Chưa gửi, Đã gửi, Đổi sau khi gửi (sẽ gửi lại), hoặc lỗi HRM trả về.
+- Người xác nhận: người dùng ở văn phòng, hoặc "tên (tổ trưởng, trạm …)" khi tổ trưởng xác nhận tại trạm, kèm lúc xác nhận. Lịch sử của dòng cũng ghi như vậy.
 
 # Phần mềm tự kiểm tra
 - Sửa phải có lý do; số lỗi không lớn hơn số làm. Mọi lần sửa, xác nhận ghi ở Lịch sử.

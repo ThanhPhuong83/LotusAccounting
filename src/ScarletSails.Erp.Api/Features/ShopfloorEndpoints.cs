@@ -7,7 +7,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record ShopfloorSettingsInput(bool Enabled);
-public sealed record WorkerInput(string? Code, string? Name, string? Team, string? Pin, bool IsActive = true, string? BadgeNo = null);
+public sealed record WorkerInput(string? Code, string? Name, string? Team, string? Pin, bool IsActive = true, string? BadgeNo = null, bool IsLeader = false);
 public sealed record LoginModeInput(string? Mode);
 public sealed record StationInput(string? Code, string? Name, string? Kind, int? WorkCenterId, int? AssetId, bool IsActive = true);
 public sealed record DowntimeReasonInput(string? Code, string? Name, bool Planned, bool Maintenance, bool IsActive = true);
@@ -75,7 +75,7 @@ public static class ShopfloorEndpoints
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
-                select k.id, k.code, k.name, k.team, k.is_active, k.badge_no, k.pin_hash is not null as has_pin, k.locked_until > now() as locked,
+                select k.id, k.code, k.name, k.team, k.is_active, k.is_leader, k.badge_no, k.pin_hash is not null as has_pin, k.locked_until > now() as locked,
                        (select s.code from shopfloor_logins l join shopfloor_stations s on s.id = l.station_id where l.worker_id = k.id and l.logout_at is null) as station_code
                 from shopfloor_workers k where k.company_id = @c order by k.code
                 """, new { c = ctx.CompanyId() }));
@@ -85,7 +85,7 @@ public static class ShopfloorEndpoints
         g.MapDelete("/workers/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
-            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_logins where worker_id = @id) or exists(select 1 from production_report_workers where worker_id = @id)", new { id }))
+            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_logins where worker_id = @id) or exists(select 1 from production_report_workers where worker_id = @id or confirmed_worker_id = @id) or exists(select 1 from production_worker_output_history where worker_id = @id)", new { id }))
                 throw new ErpException("Công nhân đã có số liệu ở xưởng. Bỏ chọn Đang làm thay vì xoá.", 409);
             if (await conn.ExecuteAsync("delete from shopfloor_workers where id = @id and company_id = @c", new { id, c = ctx.CompanyId() }) == 0) throw new ErpException("Không tìm thấy công nhân.", 404);
             return Results.Ok();
@@ -387,12 +387,15 @@ public static class ShopfloorEndpoints
         var badge = Clean(i.BadgeNo, 64, "Mã thẻ");
         if (badge is not null && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_workers where company_id = @companyId and badge_no = @badge and id <> coalesce(@id, 0))", new { companyId, badge, id }))
             throw new ErpException($"Mã thẻ {badge} đã gán cho công nhân khác.", 409);
-        var row = new { id, companyId, code, name, team = Clean(i.Team, 100, "Tổ"), hash = pin is null ? null : PasswordHasher.Hash(pin), i.IsActive, badge };
-        if (id is null) id = await conn.ExecuteScalarAsync<int>("insert into shopfloor_workers(company_id, code, name, team, pin_hash, is_active, badge_no) values (@companyId, @code, @name, @team, @hash, @IsActive, @badge) returning id", row);
-        else if (await conn.ExecuteAsync("update shopfloor_workers set code = @code, name = @name, team = @team, badge_no = @badge, pin_hash = coalesce(@hash, pin_hash), failed_count = case when @hash is null then failed_count else 0 end, locked_until = case when @hash is null then locked_until end, is_active = @IsActive where id = @id and company_id = @companyId", row) == 0)
+        var team = Clean(i.Team, 100, "Tổ");
+        // Tổ trưởng (296): duyệt sản lượng của người cùng tổ tại trạm bằng PIN.
+        if (i.IsLeader && team is null) throw new ErpException("Tổ trưởng phải có tổ: ghi tên tổ.");
+        var row = new { id, companyId, code, name, team, hash = pin is null ? null : PasswordHasher.Hash(pin), i.IsActive, badge, i.IsLeader };
+        if (id is null) id = await conn.ExecuteScalarAsync<int>("insert into shopfloor_workers(company_id, code, name, team, pin_hash, is_active, badge_no, is_leader) values (@companyId, @code, @name, @team, @hash, @IsActive, @badge, @IsLeader) returning id", row);
+        else if (await conn.ExecuteAsync("update shopfloor_workers set code = @code, name = @name, team = @team, badge_no = @badge, is_leader = @IsLeader, pin_hash = coalesce(@hash, pin_hash), failed_count = case when @hash is null then failed_count else 0 end, locked_until = case when @hash is null then locked_until end, is_active = @IsActive where id = @id and company_id = @companyId", row) == 0)
             throw new ErpException("Không tìm thấy công nhân.", 404);
         if (!i.IsActive) await conn.ExecuteAsync("update shopfloor_logins set logout_at = now() where worker_id = @id and logout_at is null", new { id });
-        await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "shopfloor_workers", id, $"{code} {name}{(pin is null ? "" : ", đặt PIN")}");
+        await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "shopfloor_workers", id, $"{code} {name}{(i.IsLeader ? ", tổ trưởng" : "")}{(pin is null ? "" : ", đặt PIN")}");
         return Results.Ok(new { id });
     }
 

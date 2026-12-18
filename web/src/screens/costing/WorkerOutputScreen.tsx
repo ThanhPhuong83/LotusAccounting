@@ -12,7 +12,7 @@ import '../../styles/plan.css';
 
 type Line = { id: number; work_date: string; shift_code: string | null; pay_code: string | null; qty: number; defect_qty: number; hours: number; status: 'draft' | 'confirmed'; edited: boolean;
   sent_at: string | null; send_error: string | null; hrm: 'unsent' | 'sent' | 'changed'; worker_code: string; worker_name: string; team: string | null; order_code: string; item_code: string; item_name: string;
-  unit: string; seq: number; operation_name: string; work_center_code: string | null; report_id: number; closed: boolean };
+  unit: string; seq: number; operation_name: string; work_center_code: string | null; report_id: number; closed: boolean; confirmed_name: string | null; confirmed_at: string | null };
 type Data = { rows: Line[]; voids: { id: number; work_date: string; worker_code: string; pay_code: string | null; sent_at: string | null; send_error: string | null }[]; closed_months: string[]; teams: string[] };
 type Conn = { base_url: string; key_hint: string; sync_team: boolean; send_when: 'closed' | 'confirmed'; last_sync_at: string | null; last_sync_note: string | null; updated_at: string };
 
@@ -61,6 +61,7 @@ function OutputTab() {
     { key: 'qty', title: 'Số làm', width: 80, type: 'number', decimals: 3, total: true }, { key: 'defect_qty', title: 'Số lỗi', width: 70, type: 'number', decimals: 3, total: true },
     { key: 'hours', title: 'Giờ', width: 60, type: 'number', decimals: 3, total: true },
     { key: 'status', title: 'Trạng thái', width: 110, value: (r) => (r.status === 'confirmed' ? 'Đã xác nhận' : 'Chưa xác nhận') + (r.edited ? ', đã sửa' : '') },
+    { key: 'confirmed_name', title: 'Người xác nhận', width: 170, value: (r) => (r.confirmed_name ? `${r.confirmed_name}${r.confirmed_at ? ' · ' + fmtDateTime(r.confirmed_at) : ''}` : '') },
     { key: 'hrm', title: 'HRM', width: 120, value: (r) => (r.send_error ? 'Lỗi: ' + r.send_error : HRM[r.hrm]), cellClass: (r) => (r.send_error ? 'sf-err' : undefined) },
   ], [checked]);
   async function confirm(undo: boolean) {

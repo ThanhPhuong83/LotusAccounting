@@ -21,7 +21,7 @@ public sealed record StationLoadInput(Guid ClientId, string? Code, int? ItemId, 
 /// Trạm ở xưởng (274): máy tính bảng xác thực bằng mã trạm (header X-Station-Token), không dùng tài khoản. Công nhân đăng nhập bằng mã nhân viên và PIN. Mọi thao tác có mã client_id
 /// để trạm gửi lại khi mất mạng mà máy chủ không ghi hai lần.
 /// </summary>
-public static class StationEndpoints
+public static partial class StationEndpoints
 {
     private sealed record Station(int Id, int CompanyId, string Code, string Name, string Kind, int? WorkCenterId, int? AssetId, int CreatedBy, string CompanyName);
 
@@ -76,6 +76,8 @@ public static class StationEndpoints
             {
                 id = s.Id, code = s.Code, name = s.Name, kind = s.Kind, company_name = s.CompanyName, server_time = DateTime.UtcNow,
                 login_mode = await conn.ExecuteScalarAsync<string?>("select station_login from company_settings where company_id = @CompanyId", new { s.CompanyId }) ?? "pin",
+                // Tổ trưởng duyệt tại trạm (296): có tổ trưởng thì hiện nút.
+                has_leaders = await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_workers where company_id = @CompanyId and is_leader and is_active)", new { s.CompanyId }),
                 work_center = await conn.QuerySingleOrDefaultAsync("select code, name from work_centers where id = @WorkCenterId", new { s.WorkCenterId }),
                 asset = await conn.QuerySingleOrDefaultAsync("select code, name from fixed_assets where id = @AssetId", new { s.AssetId }),
                 workers = await conn.QueryAsync("select k.id, k.code, k.name, k.team from shopfloor_logins l join shopfloor_workers k on k.id = l.worker_id where l.station_id = @Id and l.logout_at is null order by l.login_at", new { s.Id }),
@@ -428,6 +430,8 @@ public static class StationEndpoints
             var s = await AuthAsync(ctx, conn);
             return Results.Ok(await ShopfloorStore.FloorAsync(conn, s.CompanyId));
         });
+
+        MapLeader(g);
     }
 
     private static async Task<List<(int Id, string Code, string Name, bool Issued)>> LotCandidatesAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int CompanyId, int OperationId, string lot, int? ItemId)

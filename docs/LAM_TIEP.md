@@ -16,7 +16,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 296**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 297**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -112,6 +112,7 @@ Lưu ý:
 - t348 (kéo thả trên bảng giờ, ca 293 — đơn vị T348; `run ui` in `UI cid=<cid>|<ngày mai>|<lệnh A>|<lệnh B>` rồi đợi Enter) → ui/erp-358-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t349 (biểu đồ số khuyết tật c / u 294 — đơn vị T349; `run ui` in `UI cid=<cid>|<mã kế hoạch>|<số phiếu lô 20>` rồi đợi Enter) → ui/erp-359-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t350 (biểu đồ p tỷ lệ hỏng công đoạn 295 — đơn vị T350; ngày theo hôm nay; `run ui` in `UI cid=<cid>|<số lệnh khung xe>` rồi đợi Enter) → ui/erp-360-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
+- t351 (tổ trưởng duyệt sản lượng tại trạm 296 — đơn vị T351; lượt làm từ 08:00 hôm qua giờ VN; `run ui` in `UI cid=<cid>|<mã trạm>` rồi đợi Enter) → ui/erp-361-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t347 (làm thêm giờ ngoài ca 292 — đơn vị T347; ngày +2 là ngày nghỉ; `run ui` in `UI cid=<cid>|<ngày mai>` rồi đợi Enter) → ui/erp-357-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t344 (vật tư khách giao vào định mức hải quan — đơn vị T344; ngày trong năm nay; `run ui` in `UI cid=<cid>|<id bảng định mức>` rồi đợi Enter) → ui/erp-354-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t343 (quyết toán hải quan mẫu 25, 26 — 290; đơn vị T343, gói nhà máy + phân hệ hải quan; kỳ năm nay; `run ui` in `UI cid=<cid>|<id báo cáo>|<số HĐ xuất khẩu>` rồi đợi Enter) → ui/erp-353-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
@@ -211,7 +212,7 @@ Lưu ý:
      xưởng (291), đơn bán lấy hàng từ kho khác — đổi kho xuất / chia dòng theo kho (không đổi CSDL), làm thêm giờ ngoài ca (292), kéo thả trên bảng giờ, ca (293), biểu đồ kiểm soát số khuyết tật c / u (294), biểu đồ p tỷ lệ hỏng từ báo cáo công đoạn (295). Nhóm Nhà máy lớn chỉ còn phần mở rộng nhỏ,
      **ưu tiên nghiệp vụ chung** (người dùng 18/12): SPC còn xét lại phiếu khi chốt giới hạn mới, giá trị chuẩn cho trước (TODO_AI.md). Phần theo ngành nghề (chuẩn bị theo thứ tự đổi khuôn / màu, đo theo số
      sản phẩm, đọc thước điện tử) để sau, khi có nhà máy cụ thể — mục riêng trong TODO_AI.md.
-   - Migration kế tiếp: **296**. API (5190) và web (5180) có thể còn chạy từ phiên trước; không thì xem mục 2.
+   - Migration kế tiếp: **297**. API (5190) và web (5180) có thể còn chạy từ phiên trước; không thì xem mục 2.
    - Chạy kịch bản giao diện: `scratchpad/ui3.sh <t> <ui>` (chờ dòng `UI cid=`); t317 in `CID <id>` — dùng biến thể chờ `^CID `.
 000. **Làm tiếp từ 12/12/2026** (người dùng: "lưu lại mai làm tiếp"). Ngày 11/12 đã xong theo đề xuất đối chiếu SAP (TODO_AI.md ERP-SAP-GAPS):
    đơn vị quy đổi 140, phiếu giao hàng 141, đề nghị mua → báo giá NCC → đơn mua 142, doanh thu chưa thực hiện 143, lãi lỗ theo mã thống kê (báo cáo),

@@ -71,3 +71,12 @@
 /* Giờ dự kiến theo xếp giờ, ca (289) */
 .xg-plan { font-size: 15px; color: #1e3a8a; margin: 2px 0; }
 .xg-plan-late { color: #b45309; }
+/* Tổ trưởng duyệt sản lượng tại trạm (296) */
+.xg-wide { width: min(1040px, 98vw); }
+.xg-lines { display: flex; flex-direction: column; gap: 6px; }
+.xg-line { display: grid; grid-template-columns: 40px 70px 1.2fr 1.6fr 90px 70px 70px 1fr; gap: 8px; align-items: center; padding: 8px 10px; border: 2px solid #d1d5db; border-radius: 10px; font-size: 17px; background: #fff; }
+.xg-line input[type=checkbox] { width: 28px; height: 28px; }
+.xg-line.xg-line-on { border-color: #1d4ed8; background: #eff6ff; }
+.xg-line.xg-line-self { background: #f3f4f6; color: #6b7280; }
+.xg-line-head { font-size: 14px; color: #4b5563; padding: 0 12px; display: grid; grid-template-columns: 40px 70px 1.2fr 1.6fr 90px 70px 70px 1fr; gap: 8px; }
+.xg-ok { color: #15803d; font-weight: 700; }

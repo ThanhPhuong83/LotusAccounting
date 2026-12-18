@@ -19,14 +19,16 @@ public static class ShopfloorOutputEndpoints
     /// <summary>Mã công đoạn lương của dòng: đã gửi thì giữ, chưa thì lấy theo quy trình hiện hành.</summary>
     private const string PayCode = "coalesce(w.pay_code, (select ro.pay_code from routing_operations ro where ro.id = order_op_routing(r.operation_id)))";
 
-    private const string LineSelect = $"""
+    internal const string LineSelect = $"""
         select w.id, w.work_date::timestamp as work_date, w.shift_code, {PayCode} as pay_code, w.qty, w.defect_qty, w.hours, w.status, w.edited, w.sent_at, w.send_error, w.sent_hash,
                k.id as worker_id, k.code as worker_code, k.name as worker_name, k.team, o.code as order_code, i.code as item_code, i.name as item_name, i.unit,
                p.seq, p.name as operation_name, c.code as work_center_code, r.id as report_id, r.good_qty as report_good, r.scrap_qty as report_scrap, r.rework_qty as report_rework,
-               exists(select 1 from shopfloor_output_closes x where x.company_id = o.company_id and x.month = date_trunc('month', w.work_date)::date) as closed
+               exists(select 1 from shopfloor_output_closes x where x.company_id = o.company_id and x.month = date_trunc('month', w.work_date)::date) as closed,
+               w.confirmed_at, coalesce(uc.full_name, kc.name || ' (tổ trưởng' || coalesce(', trạm ' || sc.code, '') || ')') as confirmed_name
         from production_report_workers w join shopfloor_workers k on k.id = w.worker_id join production_operation_reports r on r.id = w.report_id
         join production_order_operations p on p.id = r.operation_id join production_orders o on o.id = r.order_id join production_order_lines l on l.id = p.line_id
         join items i on i.id = l.item_id left join work_centers c on c.id = p.work_center_id
+        left join users uc on uc.id = w.confirmed_by left join shopfloor_workers kc on kc.id = w.confirmed_worker_id left join shopfloor_stations sc on sc.id = w.confirmed_station_id
         """;
 
     private static (DateTime From, DateTime To) Month(DateTime m) { var f = new DateTime(m.Year, m.Month, 1); return (f, f.AddMonths(1).AddDays(-1)); }
@@ -118,7 +120,7 @@ public static class ShopfloorOutputEndpoints
             using var stream = file.OpenReadStream();
             var rows = Excel.ReadTable(stream, new Dictionary<string, string[]>
             {
-                ["code"] = ["Mã nhân viên", "Mã NV", "Mã"], ["name"] = ["Họ tên", "Họ và tên", "Tên"], ["team"] = ["Tổ", "Tổ / bộ phận", "Bộ phận"], ["pin"] = ["PIN", "Mã PIN"], ["badge"] = ["Mã thẻ", "Số thẻ"],
+                ["code"] = ["Mã nhân viên", "Mã NV", "Mã"], ["name"] = ["Họ tên", "Họ và tên", "Tên"], ["team"] = ["Tổ", "Tổ / bộ phận", "Bộ phận"], ["pin"] = ["PIN", "Mã PIN"], ["badge"] = ["Mã thẻ", "Số thẻ"], ["leader"] = ["Tổ trưởng"],
             });
             var result = new List<object>();
             int created = 0, updated = 0, errors = 0, n = 1;
@@ -131,22 +133,25 @@ public static class ShopfloorOutputEndpoints
                 var team = r.GetValueOrDefault("team")?.Trim();
                 var pin = r.GetValueOrDefault("pin")?.Trim();
                 var badge = r.GetValueOrDefault("badge")?.Trim() is { Length: > 0 } bd ? bd : null;
+                // Cột Tổ trưởng (296): trống = giữ như cũ; x / có / 1 = tổ trưởng; không / 0 = không.
+                var lead = r.GetValueOrDefault("leader")?.Trim().ToLowerInvariant() switch { null or "" => (bool?)null, "x" or "có" or "co" or "1" or "true" => true, _ => false };
                 string? err = code.Length == 0 ? "Thiếu mã nhân viên." : code.Length > 50 ? "Mã tối đa 50 ký tự." : name.Length == 0 ? "Thiếu họ tên." : name.Length > 150 ? "Họ tên tối đa 150 ký tự."
                     : pin is { Length: > 0 } && (pin.Length is < 4 or > 6 || !pin.All(char.IsDigit)) ? "PIN gồm 4 đến 6 chữ số." : badge is { Length: > 64 } ? "Mã thẻ tối đa 64 ký tự."
+                    : lead == true && string.IsNullOrEmpty(team) && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_workers where company_id = @companyId and lower(code) = lower(@code) and team is not null)", new { companyId, code }, tx) ? "Tổ trưởng phải có tổ."
                     : badge is not null && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_workers where company_id = @companyId and badge_no = @badge and lower(code) <> lower(@code))", new { companyId, badge, code }, tx) ? $"Mã thẻ {badge} đã gán cho công nhân khác." : null;
                 if (err is not null) { errors++; result.Add(new { row = n, key = code, action = "error", message = err }); continue; }
                 var hash = string.IsNullOrEmpty(pin) ? null : PasswordHasher.Hash(pin);
                 var id = await conn.ExecuteScalarAsync<int?>("select id from shopfloor_workers where company_id = @companyId and lower(code) = lower(@code)", new { companyId, code }, tx);
                 if (id is null)
                 {
-                    await conn.ExecuteAsync("insert into shopfloor_workers(company_id, code, name, team, pin_hash, badge_no) values (@companyId, @code, @name, @team, @hash, @badge)",
-                        new { companyId, code, name, team = string.IsNullOrEmpty(team) ? null : team, hash, badge }, tx);
+                    await conn.ExecuteAsync("insert into shopfloor_workers(company_id, code, name, team, pin_hash, badge_no, is_leader) values (@companyId, @code, @name, @team, @hash, @badge, coalesce(@lead, false))",
+                        new { companyId, code, name, team = string.IsNullOrEmpty(team) ? null : team, hash, badge, lead }, tx);
                     created++; result.Add(new { row = n, key = code, action = "created", message = (string?)null });
                 }
                 else
                 {
-                    await conn.ExecuteAsync("update shopfloor_workers set name = @name, team = coalesce(@team, team), pin_hash = coalesce(@hash, pin_hash), badge_no = coalesce(@badge, badge_no) where id = @id",
-                        new { name, team = string.IsNullOrEmpty(team) ? null : team, hash, badge, id }, tx);
+                    await conn.ExecuteAsync("update shopfloor_workers set name = @name, team = coalesce(@team, team), pin_hash = coalesce(@hash, pin_hash), badge_no = coalesce(@badge, badge_no), is_leader = coalesce(@lead, is_leader) where id = @id",
+                        new { name, team = string.IsNullOrEmpty(team) ? null : team, hash, badge, lead, id }, tx);
                     updated++; result.Add(new { row = n, key = code, action = "updated", message = (string?)null });
                 }
             }
@@ -185,9 +190,11 @@ public static class ShopfloorOutputEndpoints
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
-                select h.kind, h.old_qty, h.new_qty, h.old_defect, h.new_defect, h.old_hours, h.new_hours, h.reason, h.at, u.full_name as user_name
+                select h.kind, h.old_qty, h.new_qty, h.old_defect, h.new_defect, h.old_hours, h.new_hours, h.reason, h.at,
+                       coalesce(u.full_name, hk.name || ' (tổ trưởng' || coalesce(', trạm ' || hs.code, '') || ')') as user_name
                 from production_worker_output_history h join production_report_workers w on w.id = h.line_id join production_operation_reports r on r.id = w.report_id
-                join production_orders o on o.id = r.order_id left join users u on u.id = h.user_id where h.line_id = @id and o.company_id = @c order by h.at
+                join production_orders o on o.id = r.order_id left join users u on u.id = h.user_id left join shopfloor_workers hk on hk.id = h.worker_id
+                left join shopfloor_stations hs on hs.id = h.station_id where h.line_id = @id and o.company_id = @c order by h.at, h.id
                 """, new { id, c = ctx.CompanyId() }));
         }).RequirePerm(Perm.VoucherView);
 
@@ -195,11 +202,7 @@ public static class ShopfloorOutputEndpoints
         g.MapPut("/output/{id:long}", async (HttpContext ctx, Db db, long id, OutputEditInput i) =>
         {
             var companyId = ctx.CompanyId();
-            var reason = (i.Reason ?? "").Trim();
-            if (reason.Length < 3) throw new ErpException("Ghi lý do sửa.");
-            if (reason.Length > 300) throw new ErpException("Lý do tối đa 300 ký tự.");
-            if (new[] { i.Qty, i.DefectQty, i.Hours }.Any(v => v < 0 || decimal.Round(v, 3) != v)) throw new ErpException("Số làm, số lỗi, giờ không âm, tối đa 3 số lẻ.");
-            if (i.DefectQty > i.Qty) throw new ErpException("Số lỗi không lớn hơn số làm.");
+            var reason = EditReason(i);
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             var cur = await conn.QuerySingleOrDefaultAsync<(long Id, decimal Qty, decimal Defect, decimal Hours, string Status, bool Closed)?>("""
@@ -211,7 +214,7 @@ public static class ShopfloorOutputEndpoints
             if (v.Closed && !ctx.User.HasPerm(Perm.VoucherPost)) throw new ErpException("Tháng đã chốt: chỉ kế toán (quyền ghi sổ) lập điều chỉnh.", 403);
             if (v.Qty == i.Qty && v.Defect == i.DefectQty && v.Hours == i.Hours) return Results.Ok();
             // Tháng còn mở: sửa xong phải xác nhận lại. Tháng đã chốt: điều chỉnh giữ trạng thái đã xác nhận.
-            await conn.ExecuteAsync("update production_report_workers set qty = @Qty, defect_qty = @DefectQty, hours = @Hours, edited = true, status = case when @closed then status else 'draft' end, confirmed_by = case when @closed then confirmed_by end, confirmed_at = case when @closed then confirmed_at end where id = @id",
+            await conn.ExecuteAsync("update production_report_workers set qty = @Qty, defect_qty = @DefectQty, hours = @Hours, edited = true, status = case when @closed then status else 'draft' end, confirmed_by = case when @closed then confirmed_by end, confirmed_at = case when @closed then confirmed_at end, confirmed_worker_id = case when @closed then confirmed_worker_id end, confirmed_station_id = case when @closed then confirmed_station_id end where id = @id",
                 new { i.Qty, i.DefectQty, i.Hours, closed = v.Closed, id }, tx);
             await conn.ExecuteAsync("""
                 insert into production_worker_output_history(line_id, kind, old_qty, new_qty, old_defect, new_defect, old_hours, new_hours, reason, user_id) values (@id, @kind, @oq, @Qty, @od, @DefectQty, @oh, @Hours, @reason, @u)
@@ -234,7 +237,7 @@ public static class ShopfloorOutputEndpoints
                 """, new { ids, companyId, from = i.Undo ? "confirmed" : "draft" }, tx)).ToList();
             if (i.Undo && lines.Any(l => l.Closed)) throw new ErpException("Tháng đã chốt: không bỏ xác nhận được.");
             var take = lines.Select(l => l.Id).ToArray();
-            await conn.ExecuteAsync("update production_report_workers set status = @st, confirmed_by = @by, confirmed_at = case when @undo then null else now() end where id = any(@take)",
+            await conn.ExecuteAsync("update production_report_workers set status = @st, confirmed_by = @by, confirmed_at = case when @undo then null else now() end, confirmed_worker_id = null, confirmed_station_id = null where id = any(@take)",
                 new { st = i.Undo ? "draft" : "confirmed", by = i.Undo ? (int?)null : ctx.UserId(), undo = i.Undo, take }, tx);
             await conn.ExecuteAsync("insert into production_worker_output_history(line_id, kind, user_id) select unnest(@take), @kind, @u", new { take, kind = i.Undo ? "unconfirm" : "confirm", u = ctx.UserId() }, tx);
             await tx.CommitAsync();
@@ -318,6 +321,17 @@ public static class ShopfloorOutputEndpoints
             }
             return Results.Ok(new { sent = lines.Count, res.Added, res.Updated, res.Unchanged, errors = res.Errors, no_pay_code = noCode.Length, dry_run = i.DryRun });
         }).RequirePerm(Perm.VoucherPost);
+    }
+
+    /// <summary>Kiểm số sửa (văn phòng và tổ trưởng tại trạm); trả lý do đã cắt khoảng trắng.</summary>
+    internal static string EditReason(OutputEditInput i)
+    {
+        var reason = (i.Reason ?? "").Trim();
+        if (reason.Length < 3) throw new ErpException("Ghi lý do sửa.");
+        if (reason.Length > 300) throw new ErpException("Lý do tối đa 300 ký tự.");
+        if (new[] { i.Qty, i.DefectQty, i.Hours }.Any(v => v < 0 || decimal.Round(v, 3) != v)) throw new ErpException("Số làm, số lỗi, giờ không âm, tối đa 3 số lẻ.");
+        if (i.DefectQty > i.Qty) throw new ErpException("Số lỗi không lớn hơn số làm.");
+        return reason;
     }
 
     private static HrmOutputLine Line(dynamic r, string payCode) =>

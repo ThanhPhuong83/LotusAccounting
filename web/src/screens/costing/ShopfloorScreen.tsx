@@ -12,7 +12,7 @@ import { StationSamplesTab } from '../inventory/StationSamples';
 
 // ================================================================ Điều hành xưởng (274): phần văn phòng
 
-type Worker = { id: number; code: string; name: string; team: string | null; is_active: boolean; badge_no: string | null; has_pin: boolean; locked: boolean; station_code: string | null };
+type Worker = { id: number; code: string; name: string; team: string | null; is_active: boolean; is_leader: boolean; badge_no: string | null; has_pin: boolean; locked: boolean; station_code: string | null };
 type Station = { id: number; code: string; name: string; kind: 'station' | 'board'; work_center_id: number | null; work_center_code: string | null; asset_id: number | null; asset_code: string | null; token_hint: string; is_active: boolean; last_seen: string | null };
 type Reason = { id: number; code: string; name: string; planned: boolean; maintenance: boolean; is_active: boolean; used: boolean };
 type Shift = { code: string; name: string; start: string; end: string; break_minutes: number; work_center_ids: number[]; breaks?: { start: string; end: string }[]; breaksText?: string };
@@ -291,6 +291,7 @@ function WorkersTab() {
   const canEdit = can('cat.edit');
   const cols = useMemo<Column<Worker>[]>(() => [
     { key: 'code', title: 'Mã nhân viên', width: 110 }, { key: 'name', title: 'Họ tên', width: 200 }, { key: 'team', title: 'Tổ', width: 120 },
+    { key: 'is_leader', title: 'Tổ trưởng', width: 80, value: (r) => (r.is_leader ? '✓' : '') },
     { key: 'badge_no', title: 'Mã thẻ', width: 110 }, { key: 'has_pin', title: 'Đã có PIN', width: 80, value: (r) => (r.has_pin ? '✓' : '') }, { key: 'locked', title: 'Đang khoá', width: 80, value: (r) => (r.locked ? 'khoá' : '') },
     { key: 'station_code', title: 'Đang ở trạm', width: 100 }, { key: 'is_active', title: 'Đang làm', width: 80, value: (r) => (r.is_active ? '✓' : '') },
   ], []);
@@ -319,7 +320,7 @@ function WorkersTab() {
         <label className="tb-field">Đăng nhập ở trạm <select className="inp tb-select" value={st?.station_login ?? 'pin'} disabled={!can('sys.admin')} onChange={(e) => void mode(e.target.value)} data-testid="sf-login-mode">
           <option value="pin">Mã nhân viên + PIN</option><option value="badge">Quét thẻ</option></select></label>
       </div>
-      <div className="muted small pad">Tệp Excel có cột Mã nhân viên, Họ tên, Tổ, PIN, Mã thẻ (PIN, mã thẻ tuỳ chọn; xoá tệp sau khi nhập). Quét thẻ: công nhân chỉ đưa thẻ vào máy đọc (hoặc quét mã trên thẻ bằng camera), không nhập PIN — thẻ phải do từng người giữ. Kéo từ phần mềm nhân sự ở Sản lượng công nhân, thẻ Kết nối HRM. Công nhân đăng nhập ở trạm bằng mã nhân viên và PIN 4–6 số. Sai PIN 5 lần thì khoá 5 phút; đặt lại PIN để mở khoá. Báo cho công nhân biết hệ thống ghi giờ bắt đầu, kết thúc và sản lượng của họ.</div>
+      <div className="muted small pad">Tệp Excel có cột Mã nhân viên, Họ tên, Tổ, PIN, Mã thẻ, Tổ trưởng (x = tổ trưởng; PIN, mã thẻ, tổ trưởng tuỳ chọn; xoá tệp sau khi nhập). Tổ trưởng duyệt sản lượng của người cùng tổ ngay tại trạm bằng mã và PIN (cả khi trạm đăng nhập bằng thẻ). Quét thẻ: công nhân chỉ đưa thẻ vào máy đọc (hoặc quét mã trên thẻ bằng camera), không nhập PIN — thẻ phải do từng người giữ. Kéo từ phần mềm nhân sự ở Sản lượng công nhân, thẻ Kết nối HRM. Công nhân đăng nhập ở trạm bằng mã nhân viên và PIN 4–6 số. Sai PIN 5 lần thì khoá 5 phút; đặt lại PIN để mở khoá. Báo cho công nhân biết hệ thống ghi giờ bắt đầu, kết thúc và sản lượng của họ.</div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => canEdit && setEditing(r)}
         storageKey="costing/shopfloor/workers" exportName="Cong nhan" emptyText="Chưa có công nhân" />
       {editing && <WorkerDialog row={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); setSel(null); void load(); }} />}
@@ -328,7 +329,7 @@ function WorkersTab() {
 }
 
 function WorkerDialog({ row, onClose, onDone }: { row: Worker | null; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ code: row?.code ?? '', name: row?.name ?? '', team: row?.team ?? '', pin: '', is_active: row?.is_active ?? true, badge_no: row?.badge_no ?? '' });
+  const [f, setF] = useState({ code: row?.code ?? '', name: row?.name ?? '', team: row?.team ?? '', pin: '', is_active: row?.is_active ?? true, badge_no: row?.badge_no ?? '', is_leader: row?.is_leader ?? false });
   const [err, setErr] = useState('');
   async function save() {
     const body = { ...f, team: f.team || null, pin: f.pin || null, badge_no: f.badge_no.trim() || null };
@@ -345,6 +346,7 @@ function WorkerDialog({ row, onClose, onDone }: { row: Worker | null; onClose: (
           onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, '') })} data-testid="sf-wk-pin" /></label>
         <label className="fld"><span>Mã thẻ</span><input className="inp" value={f.badge_no} maxLength={64} onChange={(e) => setF({ ...f, badge_no: e.target.value })} data-testid="sf-wk-badge" /></label>
         <label className="fld-check"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Đang làm</label>
+        <label className="fld-check" title="Duyệt sản lượng của người cùng tổ tại trạm bằng mã và PIN"><input type="checkbox" checked={f.is_leader} onChange={(e) => setF({ ...f, is_leader: e.target.checked })} data-testid="sf-wk-leader" /> Tổ trưởng</label>
       </div>
       <p className="muted small">Mã nhân viên nên trùng mã ở phần mềm nhân sự để sau này chuyển sản lượng, giờ công tính lương sản phẩm.</p>
     </Dialog>

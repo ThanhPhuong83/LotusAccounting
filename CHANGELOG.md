@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 18/12/2026 — Tổ trưởng duyệt sản lượng ngay tại trạm
+- Ở thẻ **Công nhân** (Điều hành xưởng) đánh dấu **Tổ trưởng** cho người duyệt sản lượng của tổ; nhập Excel có thêm cột Tổ trưởng.
+- Máy tính bảng ở trạm có nút **Tổ trưởng duyệt**: tổ trưởng nhập mã (hoặc quét thẻ) và PIN, xem sản lượng từng người cùng tổ trong 7 ngày gần nhất, xác nhận tất cả hoặc từng dòng, bỏ xác nhận, sửa số có lý do — không phải lên văn phòng.
+- Dòng của chính tổ trưởng do tổ trưởng khác hoặc văn phòng xác nhận. Màn **Sản lượng công nhân** có cột **Người xác nhận** (ghi tổ trưởng và trạm), lịch sử từng dòng ghi đủ ai sửa, ai xác nhận.
+
 ## 18/12/2026 — Biểu đồ kiểm soát tỷ lệ hỏng công đoạn
 - Màn **Biểu đồ kiểm soát (SPC)** có thêm chế độ **Tỷ lệ hỏng công đoạn**: chọn trung tâm công việc, mỗi ngày một điểm, tỷ lệ = (hỏng + cần làm lại) / đã làm lấy thẳng từ báo cáo công đoạn — không cần lập kế hoạch kiểm. Lọc theo sản phẩm, máy; rê chuột xem lệnh và lý do hỏng.
 - Chốt giới hạn kiểm soát cho cả trung tâm hoặc cho từng sản phẩm ở trung tâm. Sau khi chốt, báo cáo công đoạn (ở văn phòng hay trạm xưởng) làm tỷ lệ của ngày vượt giới hạn thì phần mềm cảnh báo ngay và ghi điểm bất thường để ghi nguyên nhân, gắn phiếu không phù hợp.

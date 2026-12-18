@@ -7,7 +7,7 @@ import { StationError, call, enqueue, flush, getToken, loadCache, queueSize, sav
 type Worker = { id: number; code: string; name: string; team: string | null };
 type Reason = { id: number; code: string; name: string; planned: boolean; maintenance: boolean };
 type Run = { run_key: string; status: string; started_at: string; operation_id: number; order_code: string; seq: number; operation_name: string; item_code: string; item_name: string; unit: string; paused: boolean | null };
-type Me = { id: number; code: string; name: string; kind: 'station' | 'board'; login_mode?: 'pin' | 'badge'; company_name: string; work_center: { code: string; name: string } | null; asset: { code: string; name: string } | null; workers: Worker[];
+type Me = { id: number; code: string; name: string; kind: 'station' | 'board'; login_mode?: 'pin' | 'badge'; has_leaders?: boolean; company_name: string; work_center: { code: string; name: string } | null; asset: { code: string; name: string } | null; workers: Worker[];
   run: Run | null; downtime: { down_key: string; started_at: string; reason_id: number | null; reason_name: string | null } | null; reasons: Reason[]; defect_reasons: { id: number; code: string; name: string; repairable: boolean }[];
   andon: { client_id: string; kind: string; called_at: string; accepted_at: string | null }[];
   tools: { id: number; code: string; name: string; mold_life: number | null; shots: number }[]; loads: { client_id: string; item_code: string; item_name: string; lot_no: string; issued: boolean }[];
@@ -66,7 +66,7 @@ function Station({ onReset }: { onReset: () => void }) {
   const [pending, setPending] = useState(queueSize());
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [now, setNow] = useState(Date.now());
-  const [dlg, setDlg] = useState<'login' | 'finish' | 'down' | 'andon' | 'scan' | 'mount' | 'load' | 'explain' | 'sample' | null>(null);
+  const [dlg, setDlg] = useState<'login' | 'finish' | 'down' | 'andon' | 'scan' | 'mount' | 'load' | 'explain' | 'sample' | 'leader' | null>(null);
   const [sampleKind, setSampleKind] = useState<string | null>(null);
   const busy = useRef(false);
   const [lotPick, setLotPick] = useState<{ code: string; items: { item_id: number; item_code: string; item_name: string; issued: boolean }[] } | null>(null);
@@ -189,7 +189,9 @@ function Station({ onReset }: { onReset: () => void }) {
       <footer className="xg-foot">
         <button className="xg-btn xg-stop xg-big" disabled={!!down} onClick={() => setDlg('down')} data-testid="xg-stop">Dừng máy</button>
         <button className="xg-btn xg-big" onClick={() => setDlg('andon')} data-testid="xg-andon">Gọi hỗ trợ{me.andon.length ? ` (${me.andon.length})` : ''}</button>
+        {me.has_leaders && <><span className="grow" style={{ flex: 1 }} /><button className="xg-btn xg-big" disabled={!online} onClick={() => setDlg('leader')} data-testid="xg-leader">Tổ trưởng duyệt</button></>}
       </footer>
+      {dlg === 'leader' && <LeaderDialog onClose={() => setDlg(null)} />}
       {dlg === 'login' && me.login_mode === 'badge' && <ScanDialog title="Quét thẻ nhân viên" hint="Đưa thẻ vào máy đọc, hoặc quét mã trên thẻ" ok="Vào" onClose={() => setDlg(null)} onCode={async (code) => {
         try { const r = await call<{ name: string }>('/login', { code: null, pin: null, badge: code }); setDlg(null); say(`Chào ${r.name}.`); void refresh(); } catch (e) { say((e as Error).message, true); } }} />}
       {dlg === 'login' && me.login_mode !== 'badge' && <LoginDialog onClose={() => setDlg(null)} onDone={(name) => { setDlg(null); say(`Chào ${name}.`); void refresh(); }} />}
@@ -290,8 +292,8 @@ function SampleDialog({ run, me, s, initial, now, onClose, onDone }: { run: Run;
   );
 }
 
-function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
-  return <div className="xg-modal" onClick={onClose}><div className="xg-box" onClick={(e) => e.stopPropagation()}><div className="xg-row"><h2 style={{ margin: 0 }}>{title}</h2><span className="grow" /><button className="xg-btn xg-sm" onClick={onClose}>Đóng</button></div>{children}</div></div>;
+function Modal({ title, children, onClose, wide }: { title: string; children: React.ReactNode; onClose: () => void; wide?: boolean }) {
+  return <div className="xg-modal" onClick={onClose}><div className={'xg-box' + (wide ? ' xg-wide' : '')} onClick={(e) => e.stopPropagation()}><div className="xg-row"><h2 style={{ margin: 0 }}>{title}</h2><span className="grow" /><button className="xg-btn xg-sm" onClick={onClose}>Đóng</button></div>{children}</div></div>;
 }
 
 function Pick({ title, items, extra, onPick, onClose, footer }: { title: string; items: { key: string; label: string }[]; extra?: string; onPick: (k: string) => void; onClose: () => void; footer?: React.ReactNode }) {
@@ -320,6 +322,106 @@ function LoginDialog({ onClose, onDone }: { onClose: () => void; onDone: (name: 
       <Keypad value={pin} onChange={setPin} mask />
       {err && <div className="xg-err" data-testid="xg-login-err">{err}</div>}
       <button className="xg-btn xg-primary xg-big" disabled={!code || pin.length < 4} onClick={() => void go()} data-testid="xg-login-ok">Vào</button>
+    </Modal>
+  );
+}
+
+type LeaderLine = { id: number; work_date: string; shift_code: string | null; qty: number; defect_qty: number; hours: number; status: 'draft' | 'confirmed'; edited: boolean; worker_code: string; worker_name: string;
+  order_code: string; item_code: string; seq: number; operation_name: string; unit: string; confirmed_name: string | null; self: boolean };
+type LeaderData = { leader: { id: number; name: string; team: string }; days: number; rows: LeaderLine[] };
+
+/** Tổ trưởng duyệt sản lượng (296): mã (hoặc quét thẻ) + PIN, xem sản lượng của tổ trong 7 ngày, xác nhận / bỏ xác nhận / sửa có lý do. Không giữ phiên:
+ *  mỗi lần gửi kèm mã, PIN; để yên 2 phút thì tự đóng (máy tính bảng dùng chung). Cần mạng: không đưa vào hàng đợi. */
+function LeaderDialog({ onClose }: { onClose: () => void }) {
+  const [code, setCode] = useState('');
+  const [pin, setPin] = useState('');
+  const [d, setD] = useState<LeaderData | null>(null);
+  const [all, setAll] = useState(false);
+  const [pick, setPick] = useState<number[]>([]);
+  const [edit, setEdit] = useState<{ id: number; qty: string; defect: string; hours: string; reason: string } | null>(null);
+  const [err, setErr] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const idle = useRef<number | undefined>(undefined);
+  const touch = useCallback(() => { window.clearTimeout(idle.current); idle.current = window.setTimeout(onClose, 120000); }, [onClose]);
+  useEffect(() => { touch(); return () => window.clearTimeout(idle.current); }, [touch]);
+  async function load() {
+    const r = await call<LeaderData>('/leader/lines', { code, pin });
+    setD(r); setPick((p) => p.filter((id) => r.rows.some((x) => x.id === id)));
+  }
+  async function run(f: () => Promise<string>) {
+    setBusy(true); setErr(''); setNote('');
+    try { setNote(await f()); await load(); } catch (e) { setErr((e as Error).message); if ((e as StationError).status === 401 || (e as StationError).status === 429) { setD(null); setPin(''); } } finally { setBusy(false); }
+  }
+  async function open() {
+    setBusy(true); setErr('');
+    try { await load(); } catch (e) { setErr((e as Error).message); setPin(''); } finally { setBusy(false); }
+  }
+  const confirm = (ids: number[], undo: boolean) => run(async () => {
+    const r = await call<{ count: number; skipped: number }>('/leader/confirm', { code, pin, ids, undo });
+    setPick([]);
+    return `Đã ${undo ? 'bỏ xác nhận' : 'xác nhận'} ${r.count} dòng.${r.skipped ? ` Bỏ qua ${r.skipped} dòng (đã đổi trạng thái, của chính tổ trưởng, hoặc ngoài phạm vi).` : ''}`;
+  });
+  const num = (t: string) => Number(t.replace(',', '.'));
+  const saveEdit = () => edit && run(async () => {
+    const r = await call<{ changed: boolean }>('/leader/edit', { code, pin, id: edit.id, qty: num(edit.qty), defect_qty: num(edit.defect), hours: num(edit.hours), reason: edit.reason });
+    setEdit(null); setPick([]);
+    return r.changed ? 'Đã sửa. Dòng trở về chưa xác nhận: kiểm lại rồi xác nhận.' : 'Số không đổi.';
+  });
+  if (!d) return (
+    <Modal title="Tổ trưởng duyệt sản lượng" onClose={onClose}>
+      <div onPointerDown={touch} style={{ display: 'contents' }}>
+        <input className="xg-input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Mã tổ trưởng (hoặc quét thẻ)" autoFocus data-testid="xg-ld-code" />
+        <Keypad value={pin} onChange={setPin} mask />
+        {err && <div className="xg-err" data-testid="xg-ld-err">{err}</div>}
+        <button className="xg-btn xg-primary xg-big" disabled={!code.trim() || pin.length < 4 || busy} onClick={() => void open()} data-testid="xg-ld-open">Mở sổ duyệt</button>
+      </div>
+    </Modal>
+  );
+  const rows = d.rows.filter((r) => all || r.status === 'draft');
+  const draftIds = d.rows.filter((r) => r.status === 'draft' && !r.self).map((r) => r.id);
+  const sel = d.rows.filter((r) => pick.includes(r.id));
+  const one = sel.length === 1 ? sel[0] : null;
+  return (
+    <Modal title={`Duyệt sản lượng · tổ ${d.leader.team}`} onClose={onClose} wide>
+      <div onPointerDown={touch} style={{ display: 'contents' }}>
+        <div className="xg-muted" data-testid="xg-ld-who">Tổ trưởng {d.leader.name} · {d.days} ngày gần nhất, tháng chưa chốt · chưa xác nhận {d.rows.filter((r) => r.status === 'draft').length} / {d.rows.length} dòng. Dòng của chính mình do tổ trưởng khác hoặc văn phòng xác nhận.</div>
+        <div className="xg-row xg-wrap">
+          <button className={'xg-btn xg-sm' + (!all ? ' xg-primary' : '')} onClick={() => setAll(false)} data-testid="xg-ld-draft">Chưa xác nhận</button>
+          <button className={'xg-btn xg-sm' + (all ? ' xg-primary' : '')} onClick={() => setAll(true)} data-testid="xg-ld-all">Tất cả</button>
+          <span className="grow" style={{ flex: 1 }} />
+          <button className="xg-btn xg-go" disabled={busy || draftIds.length === 0} onClick={() => void confirm(draftIds, false)} data-testid="xg-ld-confirm-all">Xác nhận tất cả ({draftIds.length})</button>
+          <button className="xg-btn xg-primary" disabled={busy || !sel.some((r) => r.status === 'draft')} onClick={() => void confirm(sel.filter((r) => r.status === 'draft').map((r) => r.id), false)} data-testid="xg-ld-confirm">Xác nhận đã chọn</button>
+          <button className="xg-btn" disabled={busy || !sel.some((r) => r.status === 'confirmed')} onClick={() => void confirm(sel.filter((r) => r.status === 'confirmed').map((r) => r.id), true)} data-testid="xg-ld-undo">Bỏ xác nhận</button>
+          <button className="xg-btn" disabled={busy || !one} onClick={() => one && setEdit({ id: one.id, qty: String(one.qty), defect: String(one.defect_qty), hours: String(one.hours), reason: '' })} data-testid="xg-ld-edit">Sửa số</button>
+        </div>
+        {note && <div className="xg-ok" data-testid="xg-ld-note">{note}</div>}
+        {err && <div className="xg-err" data-testid="xg-ld-err">{err}</div>}
+        {edit && (() => { const r = d.rows.find((x) => x.id === edit.id); return (
+          <div className="xg-panel" data-testid="xg-ld-form">
+            <b>Sửa số của {r?.worker_name} · {r ? `${dmy(r.work_date)} · ${r.order_code} CĐ ${r.seq}` : ''}</b>
+            <div className="xg-row xg-wrap">
+              <label>Số làm <input className="xg-input xg-num" inputMode="decimal" value={edit.qty} onChange={(e) => setEdit({ ...edit, qty: e.target.value })} data-testid="xg-ld-qty" /></label>
+              <label>Số lỗi <input className="xg-input xg-num" inputMode="decimal" value={edit.defect} onChange={(e) => setEdit({ ...edit, defect: e.target.value })} data-testid="xg-ld-defect" /></label>
+              <label>Giờ <input className="xg-input xg-num" inputMode="decimal" value={edit.hours} onChange={(e) => setEdit({ ...edit, hours: e.target.value })} data-testid="xg-ld-hours" /></label>
+            </div>
+            <input className="xg-input" value={edit.reason} maxLength={300} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} placeholder="Lý do sửa (bắt buộc)" data-testid="xg-ld-reason" />
+            <div className="xg-row"><button className="xg-btn xg-primary" disabled={busy || edit.reason.trim().length < 3} onClick={() => void saveEdit()} data-testid="xg-ld-save">Ghi số sửa</button><button className="xg-btn" onClick={() => setEdit(null)}>Thôi</button></div>
+          </div>); })()}
+        <div className="xg-line-head"><span /><span>Ngày</span><span>Công nhân</span><span>Lệnh · công đoạn</span><span>Số làm</span><span>Lỗi</span><span>Giờ</span><span>Trạng thái</span></div>
+        <div className="xg-lines" data-testid="xg-ld-lines">
+          {rows.length === 0 && <div className="xg-muted">{all ? 'Tổ chưa có sản lượng trong mấy ngày này.' : 'Đã xác nhận hết.'}</div>}
+          {rows.map((r) => (
+            <label key={r.id} className={'xg-line' + (r.self ? ' xg-line-self' : pick.includes(r.id) ? ' xg-line-on' : '')} data-testid={`xg-ld-line-${r.id}`}>
+              <input type="checkbox" disabled={r.self} checked={pick.includes(r.id)} onChange={() => setPick((p) => (p.includes(r.id) ? p.filter((x) => x !== r.id) : [...p, r.id]))} />
+              <span>{dmy(r.work_date)}{r.shift_code ? ` ${r.shift_code}` : ''}</span>
+              <span>{r.worker_name}{r.self ? ' (bạn)' : ''}</span>
+              <span>{r.order_code} · CĐ {r.seq} {r.operation_name}</span>
+              <span>{n(r.qty)} {r.unit}</span><span>{n(r.defect_qty)}</span><span>{n(r.hours)}</span>
+              <span>{r.status === 'confirmed' ? <span className="xg-ok">✓ {r.confirmed_name ?? 'đã xác nhận'}</span> : 'Chưa xác nhận'}{r.edited ? ' · đã sửa' : ''}</span>
+            </label>))}
+        </div>
+      </div>
     </Modal>
   );
 }
