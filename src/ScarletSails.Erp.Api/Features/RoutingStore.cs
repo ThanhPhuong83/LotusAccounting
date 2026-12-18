@@ -89,7 +89,7 @@ public static class RoutingStore
             {
                 if (p.ManualDates && !resetManual) continue;
                 await conn.ExecuteAsync("""
-                    update production_order_operations set start_date = @s::date, end_date = @e::date, late = @late, manual_dates = false where id = @id;
+                    update production_order_operations set start_date = @s::date, end_date = @e::date, late = @late, manual_dates = false, shift_pin_at = null, shift_pin_set_at = null where id = @id;
                     delete from production_operation_days where operation_id = @id
                     """, new { s = s.Start, e = s.End, late = r.Late, id = p.Id }, tx);
             }

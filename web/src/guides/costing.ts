@@ -259,6 +259,16 @@ Khi đơn vị dùng [[costing/shopfloor|điều hành xưởng]] và đã gán 
 5. Trạm ở xưởng xếp danh sách việc theo giờ dự kiến và ghi Dự kiến ngày giờ trên từng việc.
 - Trung tâm chưa gán ca thì công đoạn ở đó chỉ có lịch ngày (dòng nhắc trên bảng).
 
+# Kéo thả trên bảng giờ, ca
+Người lập lịch tự đặt giờ cho một công đoạn (cần quyền lập / sửa chứng từ).
+1. Kéo thanh của công đoạn sang trái / phải để đổi giờ bắt đầu (bước 15 phút; nhãn cạnh con trỏ ghi trung tâm, giờ, ngày sẽ thả), kéo lên / xuống sang hàng trung tâm khác để chuyển sang trung tâm làm thay. Thả xong công đoạn được **ghim** (thanh có biểu tượng ghim, viền dưới đậm), giờ, ca xếp lại ngay.
+2. Không kéo được: bấm (hoặc chọn thanh bằng phím Tab rồi Enter) để mở hộp, chọn ngày, giờ bắt đầu, trung tâm rồi bấm Ghim giờ. Hộp này cũng có nút Bỏ ghim.
+3. Cách xếp khi có ghim (chế độ chèn): công đoạn ghim chạy liền từ giờ đã chọn theo ca (qua giờ nghỉ, sang ca / ngày sau nếu cần), toàn bộ giờ còn lại của công đoạn; lịch ngày của công đoạn đổi theo giờ đã xếp. Các việc khác của máy đó không chen giữa khung đã ghim: phần của ngày không vừa trước khung thì bắt đầu sau khung (việc sau dời ra sau).
+   Giờ đã chọn đã có việc đang chạy ở trạm hoặc công đoạn ghim khác (hết máy), hoặc nằm ngoài ca, thì công đoạn bắt đầu ở giờ trống kế tiếp — thông báo sau khi thả ghi rõ.
+4. Phần mềm không chặn mà chỉ báo khi công đoạn ghim bắt đầu trước khi công đoạn trước của chuỗi xong, hay lệnh xong sau ngày phải xong. Công đoạn sau của chuỗi vẫn chờ công đoạn ghim xong.
+5. Ghim được giữ khi xếp giờ, ca lại (lưu Xếp lịch, xưởng báo tiến độ, làm thêm giờ). Ghim bị bỏ khi dời công đoạn sang ngày khác ở bảng lịch theo ngày, lập lại lịch của lệnh, sửa ngày hay sửa các công đoạn của lệnh; bỏ ghim thì giờ xếp tự động lại nhưng vẫn giữ ngày đã dời.
+- Không kéo được việc đang chạy ở trạm (giờ theo thực tế) hay vào giờ đã qua; ghim vào giờ đã qua mà chưa chạy thì xếp từ bây giờ. Sang trung tâm khác phải là trung tâm làm thay đã khai và có ca; công đoạn đã báo cáo không đổi trung tâm.
+
 # Làm thêm giờ ngoài ca
 Lên kế hoạch tăng ca cho trung tâm khi máy kín giờ: khung làm thêm cộng vào năng lực của ngày (kể cả thứ bảy, chủ nhật, ngày lễ).
 1. Thẻ Làm thêm giờ, bấm Thêm làm thêm giờ. Chọn các trung tâm, Từ ngày, Đến ngày (tối đa 62 ngày), các thứ trong tuần (ví dụ chỉ T7), Từ giờ, Đến giờ (nhỏ hơn giờ bắt đầu là sang hôm sau), số phút nghỉ, ghi chú. Bấm Lưu: mỗi trung tâm mỗi ngày thành một dòng.

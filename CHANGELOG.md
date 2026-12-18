@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 18/12/2026 — Kéo thả trên bảng giờ, ca
+- Ở **Bảng lịch → Theo giờ, ca** kéo thanh công đoạn sang giờ khác, hoặc sang hàng trung tâm làm thay; thả xong công đoạn được **ghim** vào giờ đó, giờ, ca xếp lại ngay.
+- Các việc khác trên máy dời ra sau khung đã ghim; giờ thả đã có việc đang chạy hay công đoạn ghim trước thì lấy giờ trống kế tiếp. Ghim giữ khi xếp lại (lưu xếp lịch, xưởng báo tiến độ).
+- Bấm vào thanh (hoặc dùng bàn phím) để nhập giờ bắt đầu chính xác hay bỏ ghim. Công đoạn đang chạy ở trạm không kéo được; bắt đầu trước công đoạn trước hay trễ hạn thì phần mềm báo, không chặn.
+
 ## 18/12/2026 — Làm thêm giờ ngoài ca
 - Thẻ mới **Làm thêm giờ** ở Công đoạn & năng lực: khai khung làm thêm cho một hay nhiều trung tâm, một ngày hay cả khoảng ngày (chọn thứ), kể cả ngày nghỉ và làm qua đêm.
 - Giờ làm thêm cộng vào năng lực của trung tâm: xếp lịch, dời công đoạn, giờ, ca, OEE và ca hiện tại ở xưởng / trạm đều dùng; không tính vào công suất bình thường để phân bổ chi phí chung.

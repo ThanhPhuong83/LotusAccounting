@@ -110,4 +110,79 @@ public class ShiftPlanTests
         Assert.True(r[0].Spill);
         Assert.Equal(2m, r[0].Left);
     }
+
+    // ---------------------------------------------------------------- ghim trên bảng giờ, ca (293)
+
+    [Fact]
+    public void Pinned_operation_takes_its_time_and_others_move_after_it()
+    {
+        // Lệnh 2 (xếp sau) ghim 9:00; lệnh 1 cần 3 giờ không vừa 8:00–9:00 nên bắt đầu sau khung ghim (không chen giữa).
+        var r = Run([new(1, 0, 10, null, 7, 1, On(3)), new(2, 1, 10, null, 7, 1, On(2), PinAt: H(9))]);
+        Assert.Equal((H(9), H(11)), (r[1].Start, r[1].End));
+        Assert.Equal((H(11), H(15)), (r[0].Start, r[0].End));                     // 11–12, nghỉ, 13–15
+        Assert.Equal(2m, r[1].PinDays![D]);
+        Assert.Null(r[0].PinDays);
+    }
+
+    [Fact]
+    public void Short_job_still_fits_before_the_pinned_block()
+    {
+        var r = Run([new(1, 0, 10, null, 7, 1, On(1)), new(2, 1, 10, null, 7, 1, On(2), PinAt: H(10))]);
+        Assert.Equal((H(8), H(9)), (r[0].Start, r[0].End));
+        Assert.Equal(H(10), r[1].Start);
+    }
+
+    [Fact]
+    public void Pinned_operation_runs_continuously_across_days_and_ignores_the_day_plan()
+    {
+        // Lịch ngày rải 2 giờ ngày +0, 4 giờ ngày +1; ghim 15:00 ngày +0: 15–17 rồi 8–12 ngày +1 — giờ từng ngày theo giờ đã xếp.
+        var r = Run([new(1, 0, 10, null, 7, 1, new Dictionary<DateTime, decimal> { [D] = 2, [D.AddDays(1)] = 4 }, PinAt: H(15))]);
+        Assert.Equal((H(15), H(12, 1)), (r[0].Start, r[0].End));
+        Assert.Equal(2m, r[0].PinDays![D]);
+        Assert.Equal(4m, r[0].PinDays![D.AddDays(1)]);
+        Assert.False(r[0].Spill);
+    }
+
+    [Fact]
+    public void Second_pin_on_a_busy_machine_moves_to_the_next_free_time()
+    {
+        var r = Run([new(1, 0, 10, null, 7, 1, On(2), PinAt: H(9)), new(2, 1, 10, null, 7, 1, On(1), PinAt: H(10))]);
+        Assert.Equal(H(9), r[0].Start);
+        Assert.Equal((H(11), H(12)), (r[1].Start, r[1].End));
+        // Hai máy: ghim thứ hai chạy máy kia đúng giờ.
+        var two = Run([new(1, 0, 10, null, 7, 1, On(2), PinAt: H(9)), new(2, 1, 10, null, 7, 1, On(1), PinAt: H(10))], units: 2);
+        Assert.Equal(H(10), two[1].Start);
+    }
+
+    [Fact]
+    public void Earlier_pin_keeps_its_place_when_a_later_pin_is_dropped_before_it()
+    {
+        // Ghim 1 (ghim trước) 9:00–11:00; ghim 2 (ghim sau) thả lúc 8:00 cần 3 giờ: không đẩy ghim 1, lấy giờ trống kế tiếp 11:00.
+        var r = Run([new(1, 0, 10, null, 7, 1, On(2), PinAt: H(9), PinnedAt: H(-20)), new(2, 1, 10, null, 7, 1, On(3), PinAt: H(8), PinnedAt: H(-10))]);
+        Assert.Equal((H(9), H(11)), (r[0].Start, r[0].End));
+        Assert.Equal((H(11), H(15)), (r[1].Start, r[1].End));
+    }
+
+    [Fact]
+    public void Running_job_keeps_the_machine_and_pin_moves_after_it()
+    {
+        // Việc đang chạy từ 8:00 còn 3 giờ; ghim lúc 9:00 → bắt đầu khi máy xong (11:00).
+        var r = Run([new(1, 0, 10, null, 7, 1, On(3), RunStart: H(8)), new(2, 1, 10, null, 7, 1, On(1), PinAt: H(9))], now: H(8));
+        Assert.Equal((H(8), H(11)), (r[0].Start, r[0].End));
+        Assert.Equal((H(11), H(12)), (r[1].Start, r[1].End));
+        // Việc đang chạy có ghim cũ: theo thực tế, bỏ ghim.
+        var run = Run([new(1, 0, 10, null, 7, 1, On(1), RunStart: H(8), PinAt: H(14))], now: H(8));
+        Assert.Equal(H(8), run[0].Start);
+    }
+
+    [Fact]
+    public void Pinned_previous_operation_holds_the_next_and_pin_in_the_past_starts_now()
+    {
+        // Công đoạn 1 ghim 14:00 (2 giờ): công đoạn 2 chờ xong 16:00.
+        var r = Run([new(1, 0, 10, null, 7, 1, On(2), PinAt: H(14)), new(2, 0, 20, 1, 8, 1, On(1))]);
+        Assert.Equal((H(16), H(17)), (r[1].Start, r[1].End));
+        // Ghim trước giờ hiện tại: bắt đầu bây giờ.
+        var past = Run([new(1, 0, 10, null, 7, 1, On(1), PinAt: H(8))], now: H(10));
+        Assert.Equal(H(10), past[0].Start);
+    }
 }
