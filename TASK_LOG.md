@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 18/12/2026 — Cách thả trên bảng giờ, ca: chèn / chỉ giờ trống / cho chồng (299)
+- MES còn lại, việc 3b. Cách quen của bảng lập lịch theo giờ: thả kiểu chèn (đẩy việc sau), lấp khoảng trống (không đẩy ai), hoặc cho chồng (bỏ qua năng lực, người lập lịch tự chịu).
+- Thiết kế: **Chèn** như 293. **Chỉ giờ trống** tính lúc thả — `ShiftPlan.FirstGap` đi theo ca từ giờ thả, `ShiftPlan.Conflict` đếm số máy việc khác đang chiếm (đoạn giờ, ca đang lưu của trung tâm, bỏ chính công đoạn đang dời) + số máy công đoạn > số máy trung tâm thì thử lại từ lúc việc sớm nhất xong; được giờ thì ghim chèn vào đó (không cần cột mới, xếp lại sau vẫn là ghim chèn). **Cho chồng**: cột mới, xếp đúng giờ ghim không tránh việc khác và không thêm khung bận (việc khác không dời, ghim chèn sau không bị chặn bởi nó); ghim cho chồng xếp sau ghim chèn.
+- CSDL: `299_shift_pin_overlap.sql` — `production_order_operations.shift_pin_overlap`; mọi chỗ bỏ ghim (dời ngày, lập lại lịch, sửa công đoạn, bỏ ghim) đặt lại false.
+- API: `PUT /production-ops/{id}/pin` nhận `mode` (insert | gap | overlap; sai → 400); lưu ý: chỉ giờ trống nêu giờ thả và khoảng trống tìm được, cho chồng nêu việc bị chồng khi vượt số máy; nhật ký ghi cách thả. Bảng giờ, ca trả `pin_overlap`. `ShiftPlanStore.Windows` dùng chung cho xếp lại và tìm khoảng trống.
+- Web: thanh công cụ bảng giờ, ca có ô Khi thả (nhớ trên máy), nhãn kéo ghi cách thả, hộp ghim có Cách đặt; thanh ghim cho chồng viền đứt đỏ. Hướng dẫn costing/operations (Kéo thả trên bảng giờ, ca).
+- Kiểm thử: ShiftPlanTests thêm 3 bài, .NET 1.989; `tsc -b`, guides-check 380 / 380; t354 (chèn tạo lỗ 8–9; cách thả sai 400; chỉ giờ trống 13:00 → 15:00 có lưu ý, việc khác giữ; vào lỗ 8–9; B 2 giờ → 13:00; chèn đẩy B; cho chồng B không dời, lưu ý chạy chồng, xếp lại giữ, bảng ghi pin_overlap; ghim chèn A trùng chỗ cho chồng không bị chặn; bỏ ghim / dời ngày xoá cờ; nhật ký) TẤT CẢ OK; ui/erp-364 11 / 11 OK (đã xem ảnh); hồi quy t347, t348, t353 TẤT CẢ OK.
+
 ## 18/12/2026 — Số máy làm thêm giờ, nhắc vượt giới hạn ở Việc cần làm (298)
 - MES còn lại, việc 3a. Trước đây khung làm thêm coi như mọi máy của trung tâm cùng chạy; thực tế thường chỉ một số máy (một tổ) tăng ca.
 - CSDL: `298_overtime_units.sql` — `work_center_overtime.units` (trống = mọi máy; 1…số máy của trung tâm).

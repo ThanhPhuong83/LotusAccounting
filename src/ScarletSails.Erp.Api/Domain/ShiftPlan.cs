@@ -30,8 +30,9 @@ public sealed record ShiftWindow(string Code, Span Window, int BreakMinutes, IRe
 /// <param name="ElapsedMinutes">Phút máy đã chạy của các lượt còn mở (cộng các trạm, bỏ lúc tạm dừng) — chưa báo số nên chưa trừ vào giờ còn lại của lịch ngày.</param>
 /// <param name="PinAt">Giờ bắt đầu người lập lịch đã ghim trên bảng giờ, ca (293); null = xếp tự động.</param>
 /// <param name="PinnedAt">Lúc ghim: ghim trước giữ chỗ, ghim sau trùng giờ thì lấy giờ trống kế tiếp.</param>
+/// <param name="PinOverlap">Ghim cho chồng (299): đặt đúng giờ ghim dù máy đã có việc, không giữ chỗ — việc khác không dời.</param>
 public sealed record ShiftOp(int Id, int Order, int Seq, int? Prev, int Center, int Lanes, IReadOnlyDictionary<DateTime, decimal> Days, DateTime? RunStart = null, double ElapsedMinutes = 0,
-    DateTime? PinAt = null, DateTime? PinnedAt = null)
+    DateTime? PinAt = null, DateTime? PinnedAt = null, bool PinOverlap = false)
 {
     public bool Running => RunStart is not null;
     /// <summary>Ghim còn hiệu lực: việc đã chạy ở trạm theo thực tế, bỏ qua ghim.</summary>
@@ -54,7 +55,8 @@ public sealed record ShiftPlanned(int OpId, DateTime? Start, DateTime? End, List
 /// Việc đang chạy ở trạm (291) giữ máy trước các việc khác của trung tâm, không chờ công đoạn trước, giờ còn lại trừ phần đã chạy; giờ bắt đầu là giờ bắt đầu thực tế.
 /// Công đoạn ghim (293) đặt sau việc đang chạy, trước các việc khác, ghim trước đặt trước: toàn bộ giờ còn lại liền một mạch theo ca từ giờ ghim (hoặc giờ máy trống
 /// kế tiếp nếu giờ ghim đã có việc đang chạy / công đoạn ghim trước), không chờ công đoạn trước (người lập lịch quyết). Việc khác không chen giữa khung đã ghim: phần của ngày không vừa trước khung
-/// thì bắt đầu sau khung (chế độ chèn — việc sau dời ra sau).
+/// thì bắt đầu sau khung (chế độ chèn — việc sau dời ra sau). Ghim cho chồng (299) đặt đúng giờ ghim, không tránh việc khác và không giữ chỗ (việc khác không dời);
+/// chế độ chỉ giờ trống tìm giờ lúc thả (<see cref="FirstGap"/>) rồi ghim chèn vào đó.
 /// </summary>
 public static class ShiftPlan
 {
@@ -71,9 +73,37 @@ public static class ShiftPlan
         var probe = new Planner(ops, windows, units, efficiency, now);
         probe.DayLoop([.. ops.Where(o => o.Running)], record: true);
         var p = new Planner(ops, windows, units, efficiency, now) { Blocks = probe.Blocks };
-        foreach (var o in ops.Where(o => o.Pinned).OrderBy(o => o.PinnedAt ?? DateTime.MinValue).ThenBy(o => o.PinAt).ThenBy(o => o.Order).ThenBy(o => o.Seq).ThenBy(o => o.Id)) p.PlacePinned(o);
+        foreach (var o in ops.Where(o => o.Pinned).OrderBy(o => o.PinOverlap).ThenBy(o => o.PinnedAt ?? DateTime.MinValue).ThenBy(o => o.PinAt).ThenBy(o => o.Order).ThenBy(o => o.Seq).ThenBy(o => o.Id))
+            p.PlacePinned(o);
         p.DayLoop([.. ops.Where(o => !o.Pinned)], record: false);
         return [.. ops.Select(p.Result)];
+    }
+
+    /// <summary>
+    /// Chế độ thả "chỉ giờ trống" (299): giờ bắt đầu đầu tiên từ giờ ghim của <paramref name="op"/> mà cả công đoạn chạy liền theo ca được, không chồng việc đã xếp
+    /// (<paramref name="busy"/>: các đoạn giờ, ca của việc khác ở trung tâm, kèm số máy chiếm). null = không còn ca trong khoảng xét.
+    /// </summary>
+    public static DateTime? FirstGap(ShiftOp op, Func<int, DateTime, IReadOnlyList<ShiftWindow>> windows, Func<int, int> units, Func<int, decimal> efficiency, DateTime now,
+        IReadOnlyList<(DateTime Start, DateTime End, int Lanes)> busy)
+        => new Planner([op], windows, units, efficiency, now).Gap(op, op.PinAt ?? now, busy);
+
+    /// <summary>
+    /// Lúc đầu tiên trong các đoạn <paramref name="mine"/> mà số máy việc khác đang chiếm + <paramref name="lanes"/> vượt <paramref name="units"/>; trả giờ sớm nhất một việc đang chiếm
+    /// lúc đó xong (để thử lại từ đó). null = không vượt.
+    /// </summary>
+    public static DateTime? Conflict(IEnumerable<(DateTime Start, DateTime End)> mine, int lanes, IReadOnlyList<(DateTime Start, DateTime End, int Lanes)> busy, int units)
+    {
+        foreach (var (s, e) in mine.OrderBy(x => x.Start))
+        {
+            var near = busy.Where(b => b.Start < e && s < b.End).ToList();
+            if (near.Count == 0) continue;
+            foreach (var p in near.Select(b => b.Start).Where(x => x > s).Append(s).Distinct().Order())
+            {
+                var on = near.Where(b => b.Start <= p && p < b.End).ToList();
+                if (on.Sum(b => b.Lanes) + lanes > units) return on.Min(b => b.End);
+            }
+        }
+        return null;
     }
 
     private sealed record Seg(DateTime Start, DateTime End, string Code, DateTime Day, double Take);
@@ -121,6 +151,30 @@ public static class ShiftPlan
 
         /// <summary>Đặt <paramref name="need"/> phút làm vào các ca từ <paramref name="from"/> trên các làn <paramref name="lanes"/>; trả các đoạn và phút còn thiếu.
         /// Ca giới hạn số làn (khung làm thêm ít máy) mà có làn đã chọn nằm ngoài giới hạn thì bỏ qua ca đó — việc dừng ở khung, làm tiếp ở ca sau.</summary>
+        /// <summary>Các ca của trung tâm từ ngày trước <paramref name="from"/> (ca đêm) tới hết khoảng xét.</summary>
+        private IEnumerable<(DateTime Day, ShiftWindow W)> Ahead(int center, DateTime from)
+            => Enumerable.Range(-1, MaxExtraDays + 2).Select(k => from.Date.AddDays(k)).SelectMany(d => windows(center, d).Select(w => (d, w)));
+
+        /// <summary>Giờ bắt đầu đầu tiên từ <paramref name="t"/> mà cả công đoạn chạy liền được trên các máy còn trống (<paramref name="busy"/>: đoạn đã xếp của việc khác, số máy chiếm).</summary>
+        public DateTime? Gap(ShiftOp o, DateTime t, IReadOnlyList<(DateTime Start, DateTime End, int Lanes)> busy)
+        {
+            var total = o.Days.Where(d => d.Value > 0).Sum(d => d.Value);
+            if (total <= 0) return null;
+            var lanes = Lanes(o);
+            var cap = Math.Max(1, units(o.Center));
+            int[] order = [.. Enumerable.Range(0, lanes)];
+            if (t < now) t = now;
+            for (var guard = 0; guard < 2000; guard++)
+            {
+                var from = t;
+                var segs = Walk(Ahead(o.Center, from), from, Need(o, total), order, out _);
+                if (segs.Count == 0) return null;
+                if (Conflict(segs.Select(x => (x.Start, x.End)), lanes, busy, cap) is not DateTime next) return segs[0].Start;
+                t = next;
+            }
+            return null;
+        }
+
         private static List<Seg> Walk(IEnumerable<(DateTime Day, ShiftWindow W)> ws, DateTime from, double need, int[] lanes, out double left)
         {
             var r = new List<Seg>();
@@ -152,7 +206,7 @@ public static class ShiftPlan
             return ([.. cand.Select(x => x.k)], cand.Max(x => x.at));
         }
 
-        /// <summary>Công đoạn ghim: toàn bộ giờ còn lại liền một mạch từ giờ ghim (hoặc giờ máy trống kế tiếp).</summary>
+        /// <summary>Công đoạn ghim: toàn bộ giờ còn lại liền một mạch từ giờ ghim (hoặc giờ máy trống kế tiếp). Ghim cho chồng: đúng giờ ghim, không giữ chỗ.</summary>
         public void PlacePinned(ShiftOp o)
         {
             var total = o.Days.Where(d => d.Value > 0).Sum(d => d.Value);
@@ -161,19 +215,20 @@ public static class ShiftPlan
             var lanes = Lanes(o);
             var fr = Enumerable.Repeat(DateTime.MinValue, Math.Max(1, units(o.Center))).ToArray();
             var t = o.PinAt!.Value > now ? o.PinAt.Value : now;
+            var honor = !o.PinOverlap;
             int[] order;
             List<Seg> segs;
             double left;
             for (var guard = 0; ; guard++)
             {
-                (order, var start) = Pick(o.Center, lanes, fr, t, true);
+                (order, var start) = Pick(o.Center, lanes, fr, t, honor);
                 var from = start;
-                segs = Walk(Enumerable.Range(-1, MaxExtraDays + 2).Select(k => from.Date.AddDays(k)).SelectMany(d => windows(o.Center, d).Select(w => (d, w))), from, need, order, out left);
-                if (Hit(o.Center, order, segs) is not Span b || guard > 500) break;
+                segs = Walk(Ahead(o.Center, from), from, need, order, out left);
+                if (!honor || Hit(o.Center, order, segs) is not Span b || guard > 500) break;
                 t = b.End;
             }
             slots[o.Id].AddRange(segs.Select(s => new ShiftSlot(o.Id, s.Start, s.End, s.Code, lanes)));
-            Block(o.Center, order, segs);
+            if (honor) Block(o.Center, order, segs);
             if (segs.Count > 0) end[o.Id] = segs[^1].End;
             if (left > 0.0001) carry[o.Id] = left;
             done[o.Id] = left <= 0.0001;

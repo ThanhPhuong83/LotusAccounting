@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 18/12/2026 — Bảng giờ, ca: chọn cách thả
+- Thanh công cụ bảng **giờ, ca** có ô **Khi thả**: **Chèn** (như trước — đúng giờ thả, việc khác dời ra sau), **Chỉ giờ trống** (phần mềm tìm khoảng trống đầu tiên từ giờ thả đủ cho cả công đoạn, việc khác giữ nguyên), **Cho chồng** (đúng giờ thả dù máy đã có việc, việc khác không dời — thanh viền đứt đỏ, thông báo nêu việc bị chồng).
+- Hộp ghim giờ (bấm vào thanh) cũng có ô Cách đặt. Phần mềm nhớ cách thả đã chọn trên máy.
+
 ## 18/12/2026 — Làm thêm giờ chỉ một số máy
 - Khi thêm / sửa làm thêm giờ (Công đoạn & năng lực, thẻ **Làm thêm giờ**) có ô mới **Số máy làm thêm**: để trống là mọi máy của trung tâm, nhập số khi chỉ một số máy tăng ca.
 - Năng lực ngày chỉ cộng giờ máy của chừng đó máy; bảng **giờ, ca** ghi "(N máy)" và chỉ xếp việc của các máy đầu vào khung làm thêm. Danh sách có cột Số máy, Giờ máy.

@@ -185,4 +185,49 @@ public class ShiftPlanTests
         var past = Run([new(1, 0, 10, null, 7, 1, On(1), PinAt: H(8))], now: H(10));
         Assert.Equal(H(10), past[0].Start);
     }
+
+    [Fact]
+    public void Overlap_pin_runs_at_its_time_and_does_not_push_others()
+    {
+        // Lệnh 1 (ưu tiên) 8–11; lệnh 2 ghim cho chồng 9:00 cần 1 giờ: chạy 9–10 chồng lên lệnh 1, lệnh 1 không dời. Ghim chèn thì lệnh 1 bị cắt quanh khung ghim.
+        var r = Run([new(1, 0, 10, null, 7, 1, On(3)), new(2, 1, 10, null, 7, 1, On(1), PinAt: H(9), PinOverlap: true)]);
+        Assert.Equal((H(8), H(11)), (r[0].Start, r[0].End));
+        Assert.Equal((H(9), H(10)), (r[1].Start, r[1].End));
+        var ins = Run([new(1, 0, 10, null, 7, 1, On(3)), new(2, 1, 10, null, 7, 1, On(1), PinAt: H(9))]);
+        Assert.Equal((H(9), H(10)), (ins[1].Start, ins[1].End));
+        Assert.Equal(H(14), ins[0].End);                                           // 8–9 không vừa 3 giờ: sau khung ghim 10–12, 13–14
+        // Ghim cho chồng không giữ chỗ cho ghim chèn đến sau.
+        var both = Run([new(1, 0, 10, null, 7, 1, On(1), PinAt: H(9), PinnedAt: H(-20), PinOverlap: true), new(2, 1, 10, null, 7, 1, On(1), PinAt: H(9), PinnedAt: H(-10))]);
+        Assert.Equal(H(9), both[0].Start);
+        Assert.Equal(H(9), both[1].Start);
+    }
+
+    [Fact]
+    public void Conflict_counts_machines_in_use()
+    {
+        var busy = new List<(DateTime, DateTime, int)> { (H(8), H(10), 1), (H(9), H(12), 1) };
+        Assert.Null(ShiftPlan.Conflict([(H(10), H(11))], 1, busy, 2));             // 10–11 chỉ 1 máy bận
+        Assert.Equal(H(10), ShiftPlan.Conflict([(H(9.5), H(11))], 1, busy, 2));     // 9:30 cả 2 máy bận: thử lại khi việc sớm nhất xong (10:00)
+        Assert.Equal(H(10), ShiftPlan.Conflict([(H(8), H(9))], 1, busy, 1));
+        Assert.Null(ShiftPlan.Conflict([(H(12), H(13))], 2, busy, 2));
+    }
+
+    [Fact]
+    public void First_gap_finds_the_first_free_time_long_enough()
+    {
+        // 1 máy, ca 8–17 nghỉ 12–13. Đã xếp: 8–10, 11–12, 13–15. Việc 2 giờ thả lúc 8:30 → khe 10–11 không đủ, 12–13 nghỉ: 15:00.
+        var busy = new List<(DateTime, DateTime, int)> { (H(8), H(10), 1), (H(11), H(12), 1), (H(13), H(15), 1) };
+        IReadOnlyList<ShiftWindow> W(int _, DateTime d) => d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? [] : [Day8(d)];
+        DateTime? Gap(decimal h, double at, int units = 1, int lanes = 1, DateTime? now = null)
+            => ShiftPlan.FirstGap(new ShiftOp(9, 0, 10, null, 7, lanes, On(h), PinAt: H(at)), W, _ => units, _ => 100, now ?? D, busy);
+        Assert.Equal(H(15), Gap(2, 8.5));
+        Assert.Equal(H(10), Gap(1, 8.5));                                          // 1 giờ vừa khe 10–11
+        Assert.Equal(H(15), Gap(3, 8.5));                                          // 3 giờ: 15–17 rồi chạy tiếp ca sáng hôm sau (liền theo ca như ghim)
+        busy.Add((H(8, 1), H(9, 1), 1));
+        Assert.Equal(H(9, 1), Gap(3, 8.5));                                        // sáng hôm sau đã có việc: 15:00 không liền được → 9:00 hôm sau
+        Assert.Equal(H(8.5), Gap(2, 8.5, units: 2));                               // 2 máy: máy kia trống
+        Assert.Equal(H(10), Gap(1, 9, units: 2, lanes: 2));                       // việc dùng 2 máy: chỉ khi cả 2 trống — 9:00 một máy bận, 10–11 trống cả hai
+        Assert.Equal(H(15), Gap(4, 9, units: 2, lanes: 2));                       // 4 giờ máy = 2 giờ đồng hồ trên 2 máy: 10–11 chỉ 1 giờ, 13–15 một máy bận → 15:00
+        Assert.Equal(H(10), Gap(1, 7, now: H(9.5)));                               // không trước bây giờ
+    }
 }

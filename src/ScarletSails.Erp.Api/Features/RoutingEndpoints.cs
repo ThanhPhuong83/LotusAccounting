@@ -568,7 +568,7 @@ public static class RoutingEndpoints
             // Đổi giờ / trung tâm: bỏ giờ từng ngày đã xếp; trung tâm vừa chọn làm chính thì thôi là trung tâm làm thay.
             await conn.ExecuteAsync("""
                 delete from production_operation_days d using production_order_operations p where p.id = d.operation_id and p.order_id = @id;
-                update production_order_operations set shift_pin_at = null, shift_pin_set_at = null where order_id = @id and shift_pin_at is not null;
+                update production_order_operations set shift_pin_at = null, shift_pin_set_at = null, shift_pin_overlap = false where order_id = @id and shift_pin_at is not null;
                 delete from production_operation_alternatives a using production_order_operations p where p.id = a.operation_id and p.order_id = @id and a.work_center_id = p.work_center_id
                 """, new { id }, tx);
             await RoutingStore.ScheduleOrderAsync(conn, tx, companyId, id);
@@ -602,11 +602,11 @@ public static class RoutingEndpoints
             var code = await LockOpenOrderAsync(conn, tx, companyId, op.OrderId);
             if (i.StartDate is null)
             {
-                await conn.ExecuteAsync("update production_order_operations set manual_dates = false, shift_pin_at = null, shift_pin_set_at = null where id = @opId", new { opId }, tx);
+                await conn.ExecuteAsync("update production_order_operations set manual_dates = false, shift_pin_at = null, shift_pin_set_at = null, shift_pin_overlap = false where id = @opId", new { opId }, tx);
                 await RoutingStore.ScheduleOrderAsync(conn, tx, companyId, op.OrderId);
             }
             else
-                await conn.ExecuteAsync("update production_order_operations set start_date = @s::date, end_date = @e::date, manual_dates = true, shift_pin_at = null, shift_pin_set_at = null where id = @opId; delete from production_operation_days where operation_id = @opId",
+                await conn.ExecuteAsync("update production_order_operations set start_date = @s::date, end_date = @e::date, manual_dates = true, shift_pin_at = null, shift_pin_set_at = null, shift_pin_overlap = false where id = @opId; delete from production_operation_days where operation_id = @opId",
                     new { opId, s = i.StartDate.Value.Date, e = i.EndDate!.Value.Date }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "op-dates", "production_orders", op.OrderId,
                 i.StartDate is null ? $"{code} công đoạn {op.Seq}: lập lịch tự động" : $"{code} công đoạn {op.Seq}: {i.StartDate:dd'/'MM'/'yyyy} – {i.EndDate:dd'/'MM'/'yyyy}");

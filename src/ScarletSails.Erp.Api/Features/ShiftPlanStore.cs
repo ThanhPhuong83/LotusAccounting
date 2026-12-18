@@ -13,6 +13,10 @@ namespace ScarletSails.Erp.Api.Features;
 public static class ShiftPlanStore
 {
 
+    /// <summary>Ca của ngày làm việc (lịch trung tâm) cộng khung làm thêm giờ ngoài ca (292, kèm số máy 298) — làm thêm cả ngày nghỉ.</summary>
+    internal static Func<int, DateTime, IReadOnlyList<ShiftWindow>> Windows(ShiftCalendar sc, IReadOnlyDictionary<int, WorkCalendar> cals)
+        => (center, day) => [.. sc.Windows(center, day, day, d => cals[center].PlannedCapacity(d) > 0).Select(w => new ShiftWindow(w.Code, w.Shift.Window, w.Shift.BreakMinutes, w.Shift.Breaks, w.Shift.Lanes))];
+
     /// <summary>Lập lại toàn bộ giờ, ca của đơn vị (trong giao dịch của người gọi). Trả số công đoạn có giờ và số công đoạn không vừa ca.</summary>
     public static async Task<(int Placed, int Spilled)> RebuildAsync(IDbConnection conn, IDbTransaction tx, int companyId)
     {
@@ -39,15 +43,12 @@ public static class ShiftPlanStore
                 .ToDictionary(x => x.Id, x => x.Prev);
             var running = await RunningAsync(conn, tx, companyId);
             // Ghim trên bảng giờ, ca (293).
-            var pins = (await conn.QueryAsync<(int Id, DateTime At, DateTime? Set)>("select id, shift_pin_at, shift_pin_set_at from production_order_operations where id = any(@ids) and shift_pin_at is not null",
+            var pins = (await conn.QueryAsync<(int Id, DateTime At, DateTime? Set, bool Overlap)>("select id, shift_pin_at, shift_pin_set_at, shift_pin_overlap from production_order_operations where id = any(@ids) and shift_pin_at is not null",
                 new { ids }, tx)).ToDictionary(x => x.Id);
             var input = withShift.Select(o => new ShiftOp(o.Id, chains[o.LineId], o.Seq, prev[o.Id], o.CenterId, Math.Max(1, o.Machines), cells.GetValueOrDefault(o.Id) ?? [],
                 running.TryGetValue(o.Id, out var run) ? run.Start : null, running.TryGetValue(o.Id, out var r2) ? r2.Minutes : 0,
-                pins.TryGetValue(o.Id, out var pin) ? ShopfloorStore.Vn(pin.At) : null, pin.Set)).ToList();
-            // Ca của ngày làm việc (lịch trung tâm) cộng khung làm thêm giờ ngoài ca (292) — làm thêm cả ngày nghỉ.
-            IReadOnlyList<ShiftWindow> Windows(int center, DateTime day)
-                => [.. sc.Windows(center, day, day, d => cals[center].PlannedCapacity(d) > 0).Select(w => new ShiftWindow(w.Code, w.Shift.Window, w.Shift.BreakMinutes, w.Shift.Breaks, w.Shift.Lanes))];
-            var result = ShiftPlan.Run(input, Windows, c => cals[c].Spec.Units, c => cals[c].Spec.Efficiency, nowVn);
+                pins.TryGetValue(o.Id, out var pin) ? ShopfloorStore.Vn(pin.At) : null, pin.Set, pin.Overlap)).ToList();
+            var result = ShiftPlan.Run(input, Windows(sc, cals), c => cals[c].Spec.Units, c => cals[c].Spec.Efficiency, nowVn);
             foreach (var r in result)
             {
                 await conn.ExecuteAsync("update production_order_operations set planned_start_at = @s, planned_end_at = @e, shift_spill = @Spill, shift_overrun = @Overrun where id = @OpId",
@@ -150,7 +151,7 @@ public static class ShiftPlanStore
             var slots = await conn.QueryAsync("""
                 select s.operation_id, s.start_at, s.end_at, s.shift_code, s.lanes, p.work_center_id, p.seq, p.name as operation_name, o.id as order_id, o.code as order_code, o.priority,
                        i.code as item_code, p.shift_spill, p.shift_overrun, p.planned_start_at, p.planned_end_at, p.end_date,
-                       exists(select 1 from shopfloor_runs r where r.operation_id = p.id and r.status <> 'done') as running, p.shift_pin_at
+                       exists(select 1 from shopfloor_runs r where r.operation_id = p.id and r.status <> 'done') as running, p.shift_pin_at, p.shift_pin_overlap
                 from production_operation_slots s join production_order_operations p on p.id = s.operation_id join production_orders o on o.id = p.order_id
                 join production_order_lines l on l.id = p.line_id join items i on i.id = l.item_id
                 where o.company_id = @companyId and s.end_at > @fu and s.start_at < @tu and (@plantId::int is null or o.plant_id = @plantId)
@@ -182,7 +183,7 @@ public static class ShiftPlanStore
                     s.operation_id, start = ShopfloorStore.Vn((DateTime)s.start_at), end = ShopfloorStore.Vn((DateTime)s.end_at), s.shift_code, s.lanes, s.work_center_id, s.seq, s.operation_name,
                     s.order_id, s.order_code, s.priority, s.item_code, spill = (bool)s.shift_spill, running = (bool)s.running,
                     planned_start = s.planned_start_at is DateTime ps ? ShopfloorStore.Vn(ps) : (DateTime?)null, planned_end = s.planned_end_at is DateTime pe ? ShopfloorStore.Vn(pe) : (DateTime?)null,
-                    pin_at = s.shift_pin_at is DateTime pa ? ShopfloorStore.Vn(pa) : (DateTime?)null,
+                    pin_at = s.shift_pin_at is DateTime pa ? ShopfloorStore.Vn(pa) : (DateTime?)null, pin_overlap = s.shift_pin_at is not null && (bool)s.shift_pin_overlap,
                 }),
                 no_shift_centers = await conn.ExecuteScalarAsync<int>("""
                     select count(distinct p.work_center_id)::int from production_order_operations p join production_orders o on o.id = p.order_id

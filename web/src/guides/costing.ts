@@ -263,7 +263,11 @@ Khi đơn vị dùng [[costing/shopfloor|điều hành xưởng]] và đã gán 
 # Kéo thả trên bảng giờ, ca
 Người lập lịch tự đặt giờ cho một công đoạn (cần quyền lập / sửa chứng từ).
 1. Kéo thanh của công đoạn sang trái / phải để đổi giờ bắt đầu (bước 15 phút; nhãn cạnh con trỏ ghi trung tâm, giờ, ngày sẽ thả), kéo lên / xuống sang hàng trung tâm khác để chuyển sang trung tâm làm thay. Thả xong công đoạn được **ghim** (thanh có biểu tượng ghim, viền dưới đậm), giờ, ca xếp lại ngay.
-2. Không kéo được: bấm (hoặc chọn thanh bằng phím Tab rồi Enter) để mở hộp, chọn ngày, giờ bắt đầu, trung tâm rồi bấm Ghim giờ. Hộp này cũng có nút Bỏ ghim.
+2. Không kéo được: bấm (hoặc chọn thanh bằng phím Tab rồi Enter) để mở hộp, chọn ngày, giờ bắt đầu, trung tâm, cách đặt rồi bấm Ghim giờ. Hộp này cũng có nút Bỏ ghim.
+   Cách đặt khi thả chọn ở ô **Khi thả** trên thanh công cụ (phần mềm nhớ lựa chọn trên máy này; nhãn cạnh con trỏ ghi cách đang dùng):
+   - **Chèn** (mặc định): như mục 3 — đúng giờ thả, việc khác dời ra sau.
+   - **Chỉ giờ trống**: phần mềm tìm khoảng trống đầu tiên từ giờ thả đủ cho cả công đoạn chạy liền theo ca mà không chồng việc đang xếp (số máy còn trống đủ số máy công đoạn dùng), rồi ghim vào đó; các việc khác giữ nguyên. Không còn khoảng trống trong 60 ngày thì báo lỗi.
+   - **Cho chồng**: đúng giờ thả dù máy đã có việc — hai việc chạy chồng (thanh viền đứt đỏ, hàng máy thêm dòng), các việc khác không dời, ghim cho chồng không giữ chỗ cho ghim sau. Thông báo nêu việc bị chồng khi vượt số máy. Dùng khi biết máy thật còn chạy được (ví dụ việc nhỏ làm xen, máy dự phòng chưa khai).
 3. Cách xếp khi có ghim (chế độ chèn): công đoạn ghim chạy liền từ giờ đã chọn theo ca (qua giờ nghỉ, sang ca / ngày sau nếu cần), toàn bộ giờ còn lại của công đoạn; lịch ngày của công đoạn đổi theo giờ đã xếp. Các việc khác của máy đó không chen giữa khung đã ghim: phần của ngày không vừa trước khung thì bắt đầu sau khung (việc sau dời ra sau).
    Giờ đã chọn đã có việc đang chạy ở trạm hoặc công đoạn ghim khác (hết máy), hoặc nằm ngoài ca, thì công đoạn bắt đầu ở giờ trống kế tiếp — thông báo sau khi thả ghi rõ.
 4. Phần mềm không chặn mà chỉ báo khi công đoạn ghim bắt đầu trước khi công đoạn trước của chuỗi xong, hay lệnh xong sau ngày phải xong. Công đoạn sau của chuỗi vẫn chờ công đoạn ghim xong.
