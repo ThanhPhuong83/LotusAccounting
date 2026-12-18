@@ -13,7 +13,8 @@
 - [x] Chạy thông công nợ (t371): không có phát hiện.
 - [x] Chạy thông nhập khẩu đủ chi phí (t372): không có phát hiện.
 - [x] Chạy thông vay ngân hàng (t373): không có phát hiện.
-- [ ] Chạy thông tiếp quy trình chung khác (đã: thuế GTGT nhiều kỳ t376).
+- [x] Chạy thông phân phối lợi nhuận (t377): sửa D1 — TK 332, B03 [36] (306).
+- [ ] Chạy thông tiếp quy trình chung khác (đã: thuế GTGT nhiều kỳ t376, phân phối lợi nhuận t377).
 - [ ] Hỏi người dùng (G1, docs/CHAY_THONG_QUY_TRINH_20261218.md): mốc tính tiền chậm nộp ước tính khi khai bổ sung giảm số GTGT được khấu trừ đã chuyển kỳ sau.
 - [ ] Soát hoá đơn đã nhập từ XML trước bản 256 có đơn vị tính khác đơn vị kho (số lượng nhập kho có thể sai) — kiểm 16/12: dữ liệu máy thử không có hoá đơn nào nhập từ XML; chỉ cần soát ở máy chủ đã dùng thật.
 

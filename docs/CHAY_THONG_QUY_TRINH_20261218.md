@@ -32,6 +32,7 @@ Người dùng giao (18/12/2026): làm các quy trình cần thiết trước, c
 | Vay ngân hàng: khế ước, giải ngân, lịch trả nợ, trích lãi cuối tháng, trả gốc + lãi | t373 | đã chạy, không sai số liệu |
 | Chi phí trả trước, dự phòng giảm giá hàng tồn kho | t374 | đã chạy, sửa P1 (B01 tách chi phí trả trước dài hạn [261]) |
 | Thuế GTGT nhiều kỳ: [43] chuyển kỳ sau, khấu trừ, nộp tờ khai, khai bổ sung, [37], nộp thuế, tiền chậm nộp | t376 | đã chạy, không sai số liệu; 1 điểm cần hỏi (G1) |
+| Phân phối lợi nhuận: trích quỹ, chia lợi nhuận cho chủ sở hữu, khấu trừ TNCN, trả, nộp, chi quỹ | t377 | đã chạy, sửa D1 (TK 332, B03 [36]) |
 
 ## Mua hàng
 
@@ -173,6 +174,16 @@ Bài thử `tests/live/t376.py` (đơn vị T376, khai theo tháng 9–11/2026):
 | Mã | Mức | Phát hiện | Tình huống | Kết quả |
 |---|---|---|---|---|
 | G1 | cần hỏi | Tiền chậm nộp ước tính của phần thuế tăng do khai bổ sung **giảm số được khấu trừ chuyển kỳ sau** (kỳ 9 vẫn còn được khấu trừ, số khấu trừ thừa đã dùng ở kỳ 10) tính từ hạn của kỳ bổ sung (21/10), vì số thuế tăng ghi vào sổ của kỳ 9. Chưa tìm được văn bản nói rõ mốc tính cho trường hợp này (có thể là hạn của kỳ đã dùng số khấu trừ, 21/11). | t376 | Chưa sửa — số chỉ là ước tính, số chính thức theo thông báo của cơ quan thuế (màn ghi tiền chậm nộp theo thông báo). Cần người dùng / kế toán trưởng xác nhận mốc tính. |
+
+## Phân phối lợi nhuận
+
+Bài thử `tests/live/t377.py` (đơn vị T377): LNST chưa phân phối năm trước 500tr → nghị quyết 15/04: quỹ đầu tư phát triển 50tr (414), quỹ khen thưởng 15tr (3531), phúc lợi 10tr (3532), chia lợi nhuận tổ chức CD1 180tr, cá nhân CD2 120tr → khấu trừ TNCN 5% của CD2 (6tr, Có 3335) → trả 180tr + 114tr → nộp TNCN → chi quỹ 15tr → B01, B03, B03I; tháng 7 ghi kiểu cũ (Nợ 421 / Có 3388) để kiểm cảnh báo.
+
+Đạt: số dư 4211, 414, 353, phải trả theo từng chủ sở hữu; B01 30/04 [418] 50tr, [322] 25tr, [319] 300tr, [421a] 125tr, cân; sau trả, nộp, chi quỹ: phải trả 0, 353 còn 10tr, tiền 1.685tr; B03 [36] 294tr, [07] 21tr (nộp TNCN 6tr + chi quỹ 15tr), tiền cuối kỳ khớp; B03I [36] 294tr; bảng cân đối tài khoản cân.
+
+| Mã | Mức | Phát hiện | Tình huống | Kết quả |
+|---|---|---|---|---|
+| D1 | P1 | B03 [36] "Cổ tức, lợi nhuận đã trả cho chủ sở hữu" chỉ lấy tiền chi đối ứng TK 421 — trả lợi nhuận qua khoản phải trả (Nợ 3388 / Có 112) rơi vào [07] chi khác cho hoạt động kinh doanh, [36] = 0. Hệ thống TK mẫu chưa có TK 332 "Phải trả cổ tức, lợi nhuận" của Thông tư 99/2025/TT-BTC (thay TT200 từ 01/01/2026). | t377 | Sửa (306): thêm TK 332 (lưỡng tính, theo dõi theo đối tượng) vào mẫu và mọi đơn vị chưa có; B03 / B03I [36] = chi tiền đối ứng 421, 332; B01 dư Có 332 ở [319], dư Nợ ở [136]; cổ tức còn ghi qua 3388 mà trong kỳ có chi tiền đối ứng 3388 thì B03 cảnh báo, hướng dẫn dùng 332 (không tự tách 3388 — 3388 gồm nhiều khoản phải trả khác). t377 0 không đạt. |
 
 ## Kết luận đợt chạy 18/12/2026
 

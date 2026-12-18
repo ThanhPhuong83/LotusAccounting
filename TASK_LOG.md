@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 18/12/2026 — Chạy thông phân phối lợi nhuận, TK 332 phải trả cổ tức, lợi nhuận (306)
+- t377: trích quỹ (414, 3531, 3532), chia lợi nhuận cho chủ sở hữu → khấu trừ TNCN 5% → trả → nộp TNCN → chi quỹ → B01, B03, B03I.
+- Phát hiện D1 (P1): B03 [36] chỉ lấy đối ứng 421 nên trả lợi nhuận qua phải trả rơi vào [07]. Theo TT99/2025 (TK 332 "Phải trả cổ tức, lợi nhuận"): migration 306 thêm TK 332 (mẫu + mọi đơn vị); [36] = CFO(421,332); B01 332 ở [319] / [136]; cảnh báo B03 / B03I khi cổ tức còn ghi Có 3388 và kỳ có chi tiền đối ứng 3388.
+- Hướng dẫn gl/fs-b03, gl/fs-b03i cập nhật.
+- Kiểm thử: dotnet test 2011 đạt (thêm Dividends_paid_through_332_go_to_line_36_and_payable_to_319); tsc; guides-check 382/382; t377, t363, t374 0 không đạt. Đã dọn T377.
+
 ## 18/12/2026 — Chạy thông thuế GTGT nhiều kỳ (không đổi mã nguồn)
 - t376: [43] chuyển kỳ sau → khấu trừ cuối kỳ → nộp tờ khai → [22] kỳ sau → nộp thuế → sót hoá đơn bán kỳ trước → tờ khai bổ sung, XML → [37] kỳ hiện tại → theo dõi nộp thuế, tiền chậm nộp → nộp đủ. Số liệu khớp.
 - Điểm cần hỏi G1: mốc tính tiền chậm nộp ước tính khi khai bổ sung giảm số được khấu trừ đã chuyển kỳ sau (đang từ hạn kỳ bổ sung).

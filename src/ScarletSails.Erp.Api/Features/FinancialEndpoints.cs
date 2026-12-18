@@ -306,6 +306,17 @@ public static class FinancialEndpoints
                 check = new { computed = current.GetValueOrDefault("70"), actual, balanced = current.GetValueOrDefault("70") == actual };
                 if (current.GetValueOrDefault("70") != actual)
                     warnings.Add($"Tiền cuối kỳ theo báo cáo ({FinancialReports.Fmt(current.GetValueOrDefault("70"))}) khác số dư TK tiền ({FinancialReports.Fmt(actual)}).");
+                // Cổ tức / lợi nhuận phải trả ghi Có 3388 (cách cũ theo TT200): tiền trả qua 3388 không tách được khỏi khoản phải trả khác nên ở dòng 07 / 16.
+                var via3388 = await conn.ExecuteScalarAsync<decimal>("""
+                    select coalesce(sum(le.credit), 0) from ledger_entries le
+                    where le.company_id = @companyId and le.account like '3388%' and le.contra_account like '421%' and le.posting_date <= @to::date
+                      and exists (select 1 from ledger_entries p where p.company_id = @companyId and p.account ~ '^11[123]' and p.contra_account like '3388%'
+                                    and p.credit > 0 and p.posting_date between @from::date and @to::date)
+                    """, new { companyId, from = from.Date, to = to.Date });
+                if (via3388 > 0)
+                    warnings.Add($"Có cổ tức, lợi nhuận phải trả ghi Có TK 3388 (Nợ 421 / Có 3388, tổng {FinancialReports.Fmt(via3388)}) và trong kỳ có chi tiền đối ứng 3388: " +
+                        "số đã trả qua 3388 đang ở dòng tiền chi khác, chưa vào dòng 36. Theo Thông tư 99/2025/TT-BTC dùng TK 332 \"Phải trả cổ tức, lợi nhuận\" " +
+                        "(Nợ 421 / Có 332, trả Nợ 332 / Có 111, 112) — kế toán điều chỉnh khi lập báo cáo chính thức.");
                 if (code == "B03I" && current.GetValueOrDefault("16") != 0)
                     warnings.Add($"Dòng 16 có {FinancialReports.Fmt(current.GetValueOrDefault("16"))}: phần dòng tiền kinh doanh chưa giải thích được bằng biến động số dư " +
                         "(mua TSCĐ / vay chưa qua tiền, thu chi TK chưa phân loại…). Kế toán rà soát và điều chỉnh khi lập báo cáo chính thức.");

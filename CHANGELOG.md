@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 18/12/2026 — TK 332 phải trả cổ tức, lợi nhuận; báo cáo lưu chuyển tiền tệ dòng 36
+- Hệ thống tài khoản có thêm TK 332 "Phải trả cổ tức, lợi nhuận" (Thông tư 99/2025/TT-BTC): chia lợi nhuận ghi Nợ 421 / Có 332, trả ghi Nợ 332 / Có 111, 112.
+- Báo cáo lưu chuyển tiền tệ (trực tiếp, gián tiếp): dòng 36 "Cổ tức, lợi nhuận đã trả cho chủ sở hữu" lấy cả tiền trả qua TK 332; trước đây khoản trả qua phải trả nằm ở dòng chi khác. Còn ghi cổ tức qua TK 3388 thì báo cáo nhắc chuyển sang TK 332.
+- Bảng cân đối kế toán: số cổ tức, lợi nhuận còn phải trả (TK 332) ở chỉ tiêu phải trả ngắn hạn khác.
+- Đã chạy thử phân phối lợi nhuận: trích quỹ, chia lợi nhuận, khấu trừ thuế TNCN, trả, nộp thuế, chi quỹ — số liệu khớp.
+
 ## 18/12/2026 — Chạy thử thuế GTGT nhiều kỳ
 - Đã chạy thử khai thuế GTGT theo tháng qua nhiều kỳ: số được khấu trừ chuyển kỳ sau, khấu trừ cuối kỳ, khai bổ sung khi sót hoá đơn, điều chỉnh vào kỳ hiện tại, nộp thuế và tiền chậm nộp — số liệu khớp sổ cái.
 

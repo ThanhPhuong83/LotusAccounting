@@ -92,6 +92,24 @@ public class AccountingCompletionTests
     ];
 
     [Fact]
+    public void Dividends_paid_through_332_go_to_line_36_and_payable_to_319()
+    {
+        // TT99/2025: chia cổ tức Nợ 421 / Có 332; trả Nợ 332 / Có 112. Khoản trả qua 3388 (cách cũ) vẫn ở dòng chi khác 07.
+        Entry[] entries = [new("4212", "332", 30), new("332", "1121", 20), new("3388", "1121", 5), new("4212", "3388", 5)];
+        var direct = FinancialReports.Evaluate(FinancialReports.CashFlow, new FsData([], Movements(entries)), 100);
+        Assert.Equal(-20, direct["36"]);
+        Assert.Equal(-5, direct["07"]);
+        Assert.Equal(75, direct["70"]);
+        var end = Apply(Opening, entries);
+        var indirect = FinancialReports.Evaluate(FinancialReports.CashFlowIndirect, new FsData(end, Movements(entries), Opening), 100);
+        Assert.Equal(-20, indirect["36"]);
+        Assert.Equal(75, indirect["70"]);
+        var bs = FinancialReports.Evaluate(FinancialReports.BalanceSheet, new FsData(end, []));
+        Assert.Equal(10, bs["319"]);      // 332 còn phải trả 10
+        Assert.Empty(FinancialReports.UnmappedAccounts(FinancialReports.BalanceSheet, end));
+    }
+
+    [Fact]
     public void Indirect_cash_flow_reconciles_to_cash_balance()
     {
         var end = Apply(Opening, Period);

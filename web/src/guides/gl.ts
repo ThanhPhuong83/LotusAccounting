@@ -1218,10 +1218,12 @@ Lập Báo cáo lưu chuyển tiền tệ theo phương pháp trực tiếp (m�
 # Các ô / cột chính
 - Thu (Nợ TK tiền) ghi dương, chi (Có TK tiền) ghi âm, in trong ngoặc.
 - Dòng 06 / 07 (thu khác, chi khác từ hoạt động kinh doanh) nhận phần thu, chi không thuộc chỉ tiêu nào khác — dòng này lớn bất thường thì xem lại TK đối ứng của chứng từ tiền.
+- Dòng 36 (cổ tức, lợi nhuận đã trả cho chủ sở hữu): tiền chi đối ứng TK 421 và TK 332 "Phải trả cổ tức, lợi nhuận" (Thông tư 99/2025: chia Nợ 421 / Có 332, trả Nợ 332 / Có 111, 112). Thuế TNCN khấu trừ từ lợi nhuận được chia khi nộp vào ngân sách nằm ở dòng 07.
 - Dòng 60: tiền đầu kỳ (số dư 111, 112, 113 cuối ngày trước Từ ngày); dòng 61: ảnh hưởng đánh giá lại tỷ giá; dòng 70 = [50] + [60] + [61].
 
 # Phần mềm tự kiểm tra
 - So dòng 70 với số dư thực tế TK 111, 112, 113 tại Đến ngày; lệch thì hiện cảnh báo "Tiền cuối kỳ theo báo cáo … khác số dư TK tiền …".
+- Cổ tức, lợi nhuận phải trả còn ghi Có TK 3388 (cách ghi cũ) và trong kỳ có chi tiền đối ứng 3388: cảnh báo số đã trả qua 3388 đang ở dòng chi khác, chưa vào dòng 36 — từ nay ghi qua TK 332.
 - Đến ngày phải sau Từ ngày; khoảng tối đa 10 năm.
 
 # Lưu ý
@@ -1252,10 +1254,12 @@ Lập Báo cáo lưu chuyển tiền tệ theo phương pháp gián tiếp (mẫ
 - Dòng 10: tăng, giảm hàng tồn kho — gồm cả chi phí sản xuất 621 / 622 / 623 / 627 chưa tính giá thành.
 - Mua tài sản dài hạn chưa trả tiền (Nợ 211…241 / Có 331) không tính vào biến động phải trả.
 - Dòng 16: tiền thu, chi khác từ hoạt động kinh doanh — nhận phần chưa giải thích được bằng các dòng trên để tiền cuối kỳ luôn khớp sổ.
+- Dòng 36: cổ tức, lợi nhuận đã trả — như phương pháp trực tiếp (chi tiền đối ứng 421, 332); biến động TK 332 không tính vào biến động phải trả (dòng 11).
 
 # Phần mềm tự kiểm tra
 - Dòng 16 khác 0: cảnh báo "phần dòng tiền kinh doanh chưa giải thích được bằng biến động số dư (mua TSCĐ / vay chưa qua tiền, thu chi TK chưa phân loại…)" — kế toán rà soát và điều chỉnh khi lập báo cáo chính thức.
 - Dòng 70 khác số dư TK tiền thực tế: cảnh báo đỏ.
+- Cổ tức, lợi nhuận phải trả còn ghi Có TK 3388 và trong kỳ có chi tiền đối ứng 3388: cảnh báo như [[gl/fs-b03]] — dùng TK 332.
 - Đến ngày phải sau Từ ngày; khoảng tối đa 10 năm.
 
 # Lưu ý
