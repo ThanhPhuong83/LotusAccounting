@@ -7,7 +7,7 @@ namespace ScarletSails.Erp.Api.Features;
 
 /// <summary>
 /// Công đoạn sản xuất (162) — phần dùng chung: lịch năng lực trung tâm công việc (ngày làm việc, ngày lễ của đơn vị, ngày ngoại lệ, giờ dừng máy bảo trì của
-/// TSCĐ gắn trung tâm), chụp quy trình công nghệ vào lệnh sản xuất, lập lịch công đoạn của lệnh, ngày bắt đầu sản xuất cho MRP, tải theo trung tâm × ngày.
+/// TSCĐ gắn trung tâm, làm thêm giờ ngoài ca), chụp quy trình công nghệ vào lệnh sản xuất, lập lịch công đoạn của lệnh, ngày bắt đầu sản xuất cho MRP, tải theo trung tâm × ngày.
 /// </summary>
 public static class RoutingStore
 {
@@ -44,10 +44,12 @@ public static class RoutingStore
             from work_center_assets a join maintenance_orders o on o.asset_id = a.asset_id
             where a.work_center_id = any(@wcIds) and o.status <> 'cancelled' and o.downtime_start is not null
             """, new { wcIds }, tx)).ToLookup(x => x.WcId);
+        // Làm thêm giờ ngoài ca (292): giờ làm thêm từng ngày cộng vào năng lực.
+        var ot = (await ShiftCalendar.OvertimeAsync(conn, tx, companyId, wcIds)).ToLookup(x => x.Center);
         return wcs.ToDictionary(w => w.Id, w => new WorkCalendar(
             new WorkCenterSpec(w.Id, w.Code, w.Units, w.HoursPerShift, w.Shifts, w.Efficiency, w.WorkDays, w.QueueDays), holidays,
             ex[w.Id].ToDictionary(x => x.Day.Date, x => x.Hours),
-            down[w.Id].Select(x => new Downtime(x.Start, x.End ?? (x.Start.Date > today ? x.Start.Date : today).AddDays(1)))));
+            down[w.Id].Select(x => new Downtime(x.Start, x.End ?? (x.Start.Date > today ? x.Start.Date : today).AddDays(1))), Overtime.ByDay(ot[w.Id])));
     }
 
     /// <summary>Chụp quy trình công nghệ hiện hành của thành phẩm vào công đoạn của dòng lệnh.</summary>

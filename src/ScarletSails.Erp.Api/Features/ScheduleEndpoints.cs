@@ -110,7 +110,8 @@ public static class ScheduleEndpoints
                         var day = f.AddDays(k);
                         var load = byCenter[c.Key].Sum(o => cells.GetValueOrDefault(o.Id)?.GetValueOrDefault(day) ?? 0);
                         var cap = d.Calendars[c.Key].Capacity(day);
-                        return new { date = day, capacity = decimal.Round(cap, 2), load = decimal.Round(load, 2), over = load > cap + 0.005m };
+                        return new { date = day, capacity = decimal.Round(cap, 2), load = decimal.Round(load, 2), over = load > cap + 0.005m,
+                            overtime = decimal.Round(d.Calendars[c.Key].OvertimeCapacity(day), 2) };
                     }),
                 }),
                 operations = d.Ops.Where(o => o.Start is null || cells[o.Id].Count > 0).Select(o => new

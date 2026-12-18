@@ -13,18 +13,21 @@ public sealed record Downtime(DateTime Start, DateTime End);
 /// <summary>
 /// Lịch năng lực của một trung tâm công việc: giờ năng lực từng ngày = số máy × giờ ca × số ca × hiệu suất (ngày làm việc trong tuần, không phải ngày lễ);
 /// ngày ngoại lệ thay hẳn giờ năng lực (đã gồm hiệu suất, 0 = nghỉ); giờ dừng máy bảo trì của TSCĐ gắn trung tâm trừ vào (theo hiệu suất).
+/// Làm thêm giờ ngoài ca (292): giờ làm thêm của ngày (đã trừ nghỉ) × số máy × hiệu suất cộng thêm vào năng lực, cả ngày nghỉ.
 /// </summary>
 public sealed class WorkCalendar
 {
     private readonly HashSet<DateTime> _holidays;
     private readonly IReadOnlyDictionary<DateTime, decimal> _exceptions;
     private readonly Dictionary<DateTime, decimal> _downtime;
+    private readonly IReadOnlyDictionary<DateTime, decimal> _overtime;
 
     public WorkCenterSpec Spec { get; }
 
     public WorkCalendar(WorkCenterSpec spec, IEnumerable<DateTime> holidays, IReadOnlyDictionary<DateTime, decimal>? exceptions = null,
-        IEnumerable<Downtime>? downtimes = null)
+        IEnumerable<Downtime>? downtimes = null, IReadOnlyDictionary<DateTime, decimal>? overtime = null)
     {
+        _overtime = overtime ?? new Dictionary<DateTime, decimal>();
         Spec = spec;
         _holidays = holidays.Select(d => d.Date).ToHashSet();
         _exceptions = exceptions ?? new Dictionary<DateTime, decimal>();
@@ -39,8 +42,17 @@ public sealed class WorkCalendar
 
     public bool IsWorkDay(DateTime d) => Spec.WorkDays[((int)d.DayOfWeek + 6) % 7] == '1' && !_holidays.Contains(d.Date);
 
-    /// <summary>Giờ năng lực của trung tâm ngày <paramref name="d"/>.</summary>
-    public decimal Capacity(DateTime d)
+    /// <summary>Giờ năng lực của trung tâm ngày <paramref name="d"/>: giờ trong ca (<see cref="NormalCapacity"/>) cộng giờ làm thêm.</summary>
+    public decimal Capacity(DateTime d) => NormalCapacity(d) + OvertimeCapacity(d);
+
+    /// <summary>Giờ làm thêm ngoài ca của ngày (một máy, đã trừ nghỉ, chưa nhân hiệu suất).</summary>
+    public decimal OvertimeHours(DateTime d) => _overtime.GetValueOrDefault(d.Date);
+
+    /// <summary>Năng lực làm thêm của cả trung tâm trong ngày (đã nhân số máy, hiệu suất).</summary>
+    public decimal OvertimeCapacity(DateTime d) => OvertimeHours(d) * Spec.Units * Spec.Efficiency / 100m;
+
+    /// <summary>Giờ năng lực trong ca của ngày (không gồm làm thêm): ngoại lệ, ngày làm việc, trừ dừng máy.</summary>
+    public decimal NormalCapacity(DateTime d)
     {
         d = d.Date;
         if (_exceptions.TryGetValue(d, out var h)) return h;
@@ -49,7 +61,7 @@ public sealed class WorkCalendar
         return Math.Max(0, NormalDaily - down);
     }
 
-    /// <summary>Giờ năng lực theo kế hoạch của ngày (ngoại lệ, ngày làm việc), không trừ dừng máy — gợi ý công suất bình thường (286).</summary>
+    /// <summary>Giờ năng lực theo kế hoạch của ngày (ngoại lệ, ngày làm việc), không trừ dừng máy, không gồm làm thêm giờ — gợi ý công suất bình thường (286).</summary>
     public decimal PlannedCapacity(DateTime d)
     {
         d = d.Date;

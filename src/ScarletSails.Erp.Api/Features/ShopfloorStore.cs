@@ -69,16 +69,13 @@ public static class ShopfloorStore
         // Chỉ tiêu ca (như bảng sản xuất của các hệ thống điều hành xưởng): thời gian có kế hoạch đã trôi trong ca — trừ giờ nghỉ (giờ cụ thể, hoặc chia đều nếu chỉ khai số phút) và lần dừng
         // có kế hoạch — chia thời gian chuẩn một sản phẩm của công đoạn đang làm (hoặc vừa làm); thực tế = số đạt các lượt kết thúc trong ca.
         var nowVn = VnNow();
-        var shifts = (await conn.QueryAsync<(int Wc, string Code, TimeSpan Start, TimeSpan End, int Break)>("""
-            select c.work_center_id, sh.code, sh.start_time::interval, sh.end_time::interval, sh.break_minutes from shopfloor_shifts sh join shopfloor_shift_centers c on c.shift_id = sh.id where sh.company_id = @companyId
-            """, new { companyId })).ToLookup(x => x.Wc);
-        var breaks = await BreaksAsync(conn, companyId);
+        var sc = await ShiftCalendar.LoadAsync(conn, null, companyId, from: nowVn.Date, to: nowVn.Date);
         foreach (var s in stations)
         {
             var row = (IDictionary<string, object?>)s;
             row["shift_code"] = null; row["shift_target"] = null; row["shift_good"] = null;
-            if (row["work_center_id"] is int wc && Oee.Windows(nowVn.Date.AddDays(-1), nowVn.Date, shifts[wc].Select(x => (x.Code, x.Start, x.End, x.Break)), _ => true, c => breaks[c])
-                    .FirstOrDefault(w => w.Shift.Window.Start <= nowVn && nowVn < w.Shift.Window.End) is { Code: not null } cur)
+            // Ca đang chạy hoặc khung làm thêm giờ (292).
+            if (row["work_center_id"] is int wc && sc.At(wc, nowVn) is { } cur)
             {
                 var win = cur.Shift.Window;
                 var elapsed = (nowVn - win.Start).TotalMinutes;
@@ -98,12 +95,6 @@ public static class ShopfloorStore
         var andon = await AndonAsync(conn, companyId, true);
         return new { now = VnNow(), stations, andon };
     }
-
-    /// <summary>Giờ nghỉ có giờ cụ thể của các ca, theo mã ca.</summary>
-    public static async Task<ILookup<string, (TimeSpan Start, TimeSpan End)>> BreaksAsync(IDbConnection conn, int companyId)
-        => (await conn.QueryAsync<(string Code, TimeSpan Start, TimeSpan End)>("""
-            select s.code, b.start_time::interval, b.end_time::interval from shopfloor_shift_breaks b join shopfloor_shifts s on s.id = b.shift_id where s.company_id = @companyId order by b.start_time
-            """, new { companyId })).ToLookup(x => x.Code, x => (x.Start, x.End));
 
     public static Task<IEnumerable<dynamic>> AndonAsync(IDbConnection conn, int companyId, bool openOnly, DateTime? from = null, DateTime? to = null)
         => conn.QueryAsync("""

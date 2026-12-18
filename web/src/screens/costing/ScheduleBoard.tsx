@@ -37,7 +37,7 @@ type BoardOp = {
 };
 type Board = {
   from: string; to: string; today: string; operations: BoardOp[];
-  centers: { id: number; code: string; name: string; days: { date: string; capacity: number; load: number; over: boolean }[] }[];
+  centers: { id: number; code: string; name: string; days: { date: string; capacity: number; load: number; over: boolean; overtime?: number }[] }[];
 };
 
 function gapText(g: Gap) {
@@ -145,8 +145,9 @@ export function BoardTab() {
                   return (
                     <td key={k} data-testid={`sb-${c.code}-${iso(d.date)}`} className={`${d.over ? 'sb-over' : ''} ${d.capacity <= 0 ? 'sb-off' : ''} ${over === k ? 'sb-drop' : ''}`}
                       onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(k); } }} onDrop={(e) => { e.preventDefault(); drop(c, iso(d.date), d.capacity); }}>
-                      <div className="sb-load" title={d.capacity > 0 ? `Đã xếp ${h(d.load)} trên ${h(d.capacity)} giờ` : 'Không làm việc'}>
+                      <div className="sb-load" title={d.capacity > 0 ? `Đã xếp ${h(d.load)} trên ${h(d.capacity)} giờ${d.overtime ? ` (gồm ${h(d.overtime)} giờ làm thêm)` : ''}` : 'Không làm việc'}>
                         {d.capacity > 0 || d.load > 0 ? <>{h(d.load)}/{h(d.capacity)} giờ{d.over && ' · quá tải'}</> : 'Nghỉ'}
+                        {!!d.overtime && <span className="sb-ot" data-testid={`sb-ot-${c.code}-${iso(d.date)}`}> +{h(d.overtime)} làm thêm</span>}
                       </div>
                       {(cells.get(k) ?? []).map(({ op, hours }) => (
                         <button key={op.id} type="button" className={`sb-op ${op.late || op.overdue ? 'sb-late' : ''} ${op.running ? 'sb-run' : ''}`} draggable={canEdit} data-testid={`sb-op-${op.order_code}-${op.seq}`}

@@ -19,7 +19,8 @@
 - [x] Đợt 3: xếp lịch theo giờ máy còn trống, bảng lịch kéo thả (269).
 - [x] Xếp theo giờ, ca: chia lịch ngày vào ca của trung tâm, bảng giờ, ca, trạm theo giờ dự kiến (289).
 - [x] Giờ, ca tự xếp lại khi trạm báo xong sớm / trễ, việc đang chạy giữ máy, chạy quá giờ (291).
-- [ ] Giờ, ca còn (chung): kéo thả trên bảng giờ, ca; làm thêm giờ ngoài ca.
+- [x] Làm thêm giờ ngoài ca: khung theo trung tâm × ngày, cộng năng lực, cảnh báo giới hạn BLLĐ (292).
+- [ ] Giờ, ca còn (chung): kéo thả trên bảng giờ, ca. Làm thêm có thể làm thêm: số máy làm thêm riêng (nay = số máy của trung tâm), nhắc làm thêm vượt giới hạn ở Việc cần làm.
 - [x] Nhiều nhà máy (270), theo [đề xuất](docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md) đợt 1, duyệt 17/12.
 - [x] Đợt 2: nhận gia công cho khách (271, tuỳ chọn).
 - [x] Vật tư khách giao (đơn có mã loại hình E21 / E23) vào bảng định mức nộp hải quan (18/12, không đổi CSDL).

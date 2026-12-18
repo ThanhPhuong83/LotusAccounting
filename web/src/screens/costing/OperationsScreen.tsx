@@ -8,6 +8,7 @@ import { useCatalog } from '../../lib/catalog';
 import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can } from '../../lib/session';
 import { BoardTab, SCHEDULE_ORDERS } from './ScheduleBoard';
+import { OvertimeTab } from './OvertimeTab';
 import { PlantFilter, usePlants } from '../../lib/plants';
 import { moduleOn } from '../../lib/session';
 import { DefectTable, ReworkReportDialog, defectBody, useDefectReasons, type DefectLine } from './QualityParts';
@@ -49,14 +50,14 @@ function useCenters(reload = 0) {
 }
 
 export function OperationsScreen() {
-  const [tab, setTab] = useState<'jobs' | 'board' | 'capacity' | 'centers' | 'routings'>('jobs');
+  const [tab, setTab] = useState<'jobs' | 'board' | 'capacity' | 'overtime' | 'centers' | 'routings'>('jobs');
   const [settings, setSettings] = useState(false);
   return (
     <div className="split">
       <div className="toolbar">
         <div className="seg" data-testid="op-tabs">
-          {([['jobs', 'Công việc theo trung tâm'], ['board', 'Bảng lịch'], ['capacity', 'Tải năng lực'], ['centers', 'Trung tâm công việc'], ['routings', 'Quy trình công nghệ']] as const).map(([k, t]) => (
-            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</button>
+          {([['jobs', 'Công việc theo trung tâm'], ['board', 'Bảng lịch'], ['capacity', 'Tải năng lực'], ['overtime', 'Làm thêm giờ'], ['centers', 'Trung tâm công việc'], ['routings', 'Quy trình công nghệ']] as const).map(([k, t]) => (
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`op-tab-${k}`}>{t}</button>
           ))}
         </div>
         <span className="grow" />
@@ -65,6 +66,7 @@ export function OperationsScreen() {
       {tab === 'jobs' && <JobsTab />}
       {tab === 'board' && <BoardTab />}
       {tab === 'capacity' && <CapacityTab />}
+      {tab === 'overtime' && <OvertimeTab />}
       {tab === 'centers' && <CentersTab />}
       {tab === 'routings' && <RoutingsTab />}
       {settings && <SettingsDialog onClose={() => setSettings(false)} />}
@@ -77,14 +79,20 @@ const REPLAN_MODES: ComboOption[] = [
   { value: 'manual', code: 'Chỉ nhắc', label: 'Bảng giờ, ca nhắc, người lập lịch bấm Xếp giờ, ca' },
 ];
 
+const OT_LIMITS: ComboOption[] = [
+  { value: '200', code: '200 giờ', label: 'Mức chung (Điều 107 Bộ luật Lao động)' },
+  { value: '300', code: '300 giờ', label: 'Ngành, nghề, công việc được làm đến 300 giờ (Điều 61 Nghị định 145/2020)' },
+];
+
 function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [days, setDays] = useState<number | null>(null);
   const [order, setOrder] = useState<string | null>(null);
   const [replan, setReplan] = useState<'auto' | 'manual'>('auto');
+  const [otLimit, setOtLimit] = useState('200');
   const [err, setErr] = useState('');
-  useEffect(() => { get<{ horizon_days: number; schedule_order: string; shift_replan: 'auto' | 'manual' }>('/production-ops/settings').then((r) => { setDays(r.horizon_days); setOrder(r.schedule_order); setReplan(r.shift_replan); }, (e) => setErr(errorText(e))); }, []);
+  useEffect(() => { get<{ horizon_days: number; schedule_order: string; shift_replan: 'auto' | 'manual'; overtime_year_limit: number }>('/production-ops/settings').then((r) => { setDays(r.horizon_days); setOrder(r.schedule_order); setReplan(r.shift_replan); setOtLimit(String(r.overtime_year_limit)); }, (e) => setErr(errorText(e))); }, []);
   async function save() {
-    try { await put('/production-ops/settings', { horizon_days: days, schedule_order: order, shift_replan: replan }); toast('Đã lưu tuỳ chọn.'); onClose(); } catch (e) { setErr(errorText(e)); }
+    try { await put('/production-ops/settings', { horizon_days: days, schedule_order: order, shift_replan: replan, overtime_year_limit: Number(otLimit) }); toast('Đã lưu tuỳ chọn.'); onClose(); } catch (e) { setErr(errorText(e)); }
   }
   return (
     <Dialog title="Tuỳ chọn năng lực sản xuất" onClose={onClose} width={520}
@@ -96,6 +104,8 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         <Combo value={order} options={SCHEDULE_ORDERS} onChange={(v) => v && setOrder(v)} /></label>
       <label className="fld" style={{ marginTop: 10 }}><span>Khi trạm bắt đầu / kết thúc việc, báo cáo công đoạn, công đoạn hoặc lệnh đổi tình trạng</span>
         <div data-testid="ops-replan"><Combo value={replan} options={REPLAN_MODES} onChange={(v) => v && setReplan(v as 'auto' | 'manual')} /></div></label>
+      <label className="fld" style={{ marginTop: 10 }}><span>Giới hạn giờ làm thêm một năm để cảnh báo (ngày, tháng theo luật)</span>
+        <div data-testid="ops-ot-limit"><Combo value={otLimit} options={OT_LIMITS} onChange={(v) => v && setOtLimit(v)} /></div></label>
     </Dialog>
   );
 }
@@ -526,7 +536,7 @@ function CenterDialog({ row, onClose, onDone }: { row: WorkCenter | null; onClos
   const [assets, setAssets] = useState<number[]>([]);
   const [ex, setEx] = useState<{ day: string | null; hours: number | null; note: string }[]>([]);
   const [all, setAll] = useState<AssetLite[]>([]);
-  const [cal, setCal] = useState<{ normal_daily: number; days: { day: string; work_day: boolean; capacity: number; downtime: number; exception: boolean }[] } | null>(null);
+  const [cal, setCal] = useState<{ normal_daily: number; days: { day: string; work_day: boolean; capacity: number; downtime: number; exception: boolean; overtime?: number }[] } | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
     get<AssetLite[]>('/assets').then(setAll, () => undefined);
@@ -598,13 +608,13 @@ function CenterDialog({ row, onClose, onDone }: { row: WorkCenter | null; onClos
         </div>
       </div>
       {cal && <div style={{ marginTop: 10 }}>
-        <div className="muted small">Năng lực 4 tuần tới (giờ; đỏ: có dừng máy, gạch: ngày ngoại lệ)</div>
+        <div className="muted small">Năng lực 4 tuần tới (giờ; đỏ: có dừng máy, gạch: ngày ngoại lệ, +: có làm thêm giờ)</div>
         <div data-testid="wc-cal" style={{ display: 'grid', gridTemplateColumns: 'repeat(14, 1fr)', gap: 2, marginTop: 4 }}>
           {cal.days.map((d) => (
-            <div key={d.day} className="small" title={d.downtime > 0 ? `Dừng máy ${h(d.downtime)} giờ` : undefined}
+            <div key={d.day} className="small" title={[d.downtime > 0 ? `Dừng máy ${h(d.downtime)} giờ` : '', d.overtime ? `Làm thêm ${h(d.overtime)} giờ / máy` : ''].filter(Boolean).join(' · ') || undefined}
               style={{ border: '1px solid var(--border, #ddd)', padding: 2, textAlign: 'center', opacity: d.capacity > 0 ? 1 : 0.5,
                 color: d.downtime > 0 ? 'var(--err, #c00)' : undefined, textDecoration: d.exception ? 'underline' : undefined }}>
-              {fmtDate(d.day).slice(0, 5)}<br />{h(d.capacity)}</div>))}
+              {fmtDate(d.day).slice(0, 5)}<br />{h(d.capacity)}{d.overtime ? '+' : ''}</div>))}
         </div>
       </div>}
     </Dialog>

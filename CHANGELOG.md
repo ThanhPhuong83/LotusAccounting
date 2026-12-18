@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 18/12/2026 — Làm thêm giờ ngoài ca
+- Thẻ mới **Làm thêm giờ** ở Công đoạn & năng lực: khai khung làm thêm cho một hay nhiều trung tâm, một ngày hay cả khoảng ngày (chọn thứ), kể cả ngày nghỉ và làm qua đêm.
+- Giờ làm thêm cộng vào năng lực của trung tâm: xếp lịch, dời công đoạn, giờ, ca, OEE và ca hiện tại ở xưởng / trạm đều dùng; không tính vào công suất bình thường để phân bổ chi phí chung.
+- Không cho trùng ca hay lần làm thêm khác; cảnh báo khi vượt giới hạn của Bộ luật Lao động (ngày thường 50% giờ bình thường, ngày nghỉ 12 giờ, tháng 40 giờ, năm 200 / 300 giờ — chọn ở Tuỳ chọn).
+- Bảng lịch ghi "+… làm thêm" ở ô ngày, bảng giờ, ca tô khung làm thêm.
+
 ## 18/12/2026 — Đơn bán lấy hàng từ kho khác
 - Ở **Khả năng đáp ứng đơn bán**, hộp Nguồn khác có nút **Xuất từ kho này**: dòng đơn bán thiếu hàng ở kho xuất được đổi sang kho khác (cả dòng) hoặc tách một phần thành dòng mới xuất ở kho đó — không cần mở sửa đơn.
 - Nút **Chia theo gợi ý** chia phần thiếu sang các kho còn dư theo thứ tự gợi ý (kho đủ đúng hạn trước).

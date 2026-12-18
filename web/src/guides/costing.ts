@@ -198,7 +198,7 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 1. Thẻ Trung tâm công việc: bấm Thêm trung tâm. Nhập Mã, Tên, Số máy / người, Giờ mỗi ca, Số ca / ngày, Hiệu suất %, ngày làm việc trong tuần.
 2. Muốn tính giá định mức: nhập Đơn giá giờ công, Đơn giá giờ máy, Sản xuất chung / giờ máy.
    Chi phí chung tập hợp theo phân xưởng: chọn Vụ việc chi phí chung (phân xưởng) — vụ việc riêng (không phải vụ việc của lệnh) mà kế toán ghi trên chi phí 627 của phân xưởng. Các trung tâm cùng vụ việc là một phân xưởng. Khi tính giá thành theo vụ việc, chi phí ghi vụ việc này chỉ chia cho đơn hàng có báo cáo công đoạn tại các trung tâm đó, theo giờ máy (giờ công với TK 622).
-3. Gắn máy (tài sản) vào trung tâm để giờ dừng máy bảo trì tự trừ năng lực. Ngày làm thêm, nghỉ riêng ghi ở bảng Ngày ngoại lệ (0 giờ là nghỉ).
+3. Gắn máy (tài sản) vào trung tâm để giờ dừng máy bảo trì tự trừ năng lực. Ngày đổi hẳn giờ năng lực hoặc nghỉ riêng ghi ở bảng Ngày ngoại lệ (0 giờ là nghỉ); làm thêm một khung giờ ngoài ca ghi ở thẻ Làm thêm giờ.
 4. Thẻ Quy trình công nghệ: chọn Thành phẩm, bấm Khai quy trình, bấm Thêm công đoạn. Mỗi công đoạn có thứ tự, tên, trung tâm, Giờ chuẩn bị / lệnh, Giờ máy / sp, Số người, Số máy, Ngày chuyển.
 5. Đơn vị có nhiều nhà máy: chọn nhà máy ở ô Quy trình chung trước khi bấm Khai quy trình để khai riêng. Nhà máy không khai riêng thì dùng quy trình chung, với điều kiện các trung tâm trong đó thuộc nhà máy ấy.
 6. Công đoạn có máy khác làm được: bấm nút Thêm trung tâm làm thay ở cuối dòng, chọn trung tâm và ghi giờ máy riêng của nó. Lệnh lập sau đó mới có trung tâm làm thay.
@@ -255,9 +255,19 @@ Khi đơn vị dùng [[costing/shopfloor|điều hành xưởng]] và đã gán 
    Khi xưởng báo tiến độ (trạm bắt đầu, tạm dừng, kết thúc việc; báo cáo công đoạn; kết thúc công đoạn; lệnh đổi tình trạng), phần mềm tự xếp lại trong khoảng 1 phút: việc xong sớm thì việc sau lên sớm, việc trễ thì việc sau lùi. Muốn tự quyết thì ở Tuỳ chọn chọn Chỉ nhắc: bảng giờ, ca ghi số thay đổi chưa xếp, bấm Xếp giờ, ca khi muốn.
 3. Cách xếp: giờ máy từng ngày của lịch ngày được đặt vào ca của ngày đó; lệnh đứng trước (theo Thứ tự xếp lịch) lấy máy trước; trung tâm có mấy máy thì chạy song song mấy công đoạn, công đoạn dùng 2 máy chạy nhanh gấp đôi; thời gian chạy tính theo hiệu suất của trung tâm; công đoạn sau không bắt đầu trước khi công đoạn trước xong; không xếp trước giờ hiện tại. Ca chỉ khai số phút nghỉ thì số phút đó chia đều cả ca.
    Việc đang chạy ở trạm (thanh có viền xanh, chấm xanh) giữ máy trước các việc khác, kể cả lệnh gấp hơn; giờ bắt đầu là giờ trạm bấm bắt đầu; phần đã chạy (không tính lúc tạm dừng) trừ vào giờ còn lại. Chạy hết giờ dự kiến mà trạm chưa báo xong thì dòng cảnh báo Đang chạy quá giờ dự kiến nêu tên; việc sau được xếp từ bây giờ, nên hỏi xưởng còn bao lâu.
-4. Công đoạn không vừa ca của ngày đã định (thiếu ca, chờ công đoạn trước) tô màu cam và được nêu ở dòng cảnh báo; phần dư dồn sang ngày làm việc sau. Nên xếp lịch lại hoặc thêm ca.
+4. Công đoạn không vừa ca của ngày đã định (thiếu ca, chờ công đoạn trước) tô màu cam và được nêu ở dòng cảnh báo; phần dư dồn sang ngày làm việc sau. Nên xếp lịch lại, thêm ca hoặc thêm làm thêm giờ (mục Làm thêm giờ ngoài ca).
 5. Trạm ở xưởng xếp danh sách việc theo giờ dự kiến và ghi Dự kiến ngày giờ trên từng việc.
 - Trung tâm chưa gán ca thì công đoạn ở đó chỉ có lịch ngày (dòng nhắc trên bảng).
+
+# Làm thêm giờ ngoài ca
+Lên kế hoạch tăng ca cho trung tâm khi máy kín giờ: khung làm thêm cộng vào năng lực của ngày (kể cả thứ bảy, chủ nhật, ngày lễ).
+1. Thẻ Làm thêm giờ, bấm Thêm làm thêm giờ. Chọn các trung tâm, Từ ngày, Đến ngày (tối đa 62 ngày), các thứ trong tuần (ví dụ chỉ T7), Từ giờ, Đến giờ (nhỏ hơn giờ bắt đầu là sang hôm sau), số phút nghỉ, ghi chú. Bấm Lưu: mỗi trung tâm mỗi ngày thành một dòng.
+2. Năng lực ngày = giờ trong ca + giờ làm thêm (đã trừ nghỉ) × số máy × hiệu suất. Bảng lịch ghi "+… làm thêm" trên ô ngày; lịch năng lực trong hộp trung tâm ghi dấu +.
+3. Bảng giờ, ca xếp lại ngay: khung làm thêm hiện sọc cam ghi "Làm thêm", phần dồn của công đoạn được đặt vào đó. Muốn lịch theo ngày dùng giờ làm thêm (ví dụ thêm thứ bảy) thì bấm Xếp lịch rồi Lưu lịch.
+4. Sửa (nhấp đúp hoặc nút bút) chỉ đổi ngày, giờ, nghỉ, ghi chú của một dòng; nút thùng rác bỏ dòng đó. Mỗi lần thêm / sửa / bỏ đều xếp lại giờ, ca và ghi nhật ký.
+- Không cho trùng ca của trung tâm (ca của ngày làm việc, cả ca đêm hôm trước) hay lần làm thêm khác.
+- Cảnh báo theo luật lao động (Điều 107 Bộ luật Lao động 2019, Điều 60, 61 Nghị định 145/2020): ngày làm việc không quá 50% giờ làm việc bình thường (lấy ca dài nhất của trung tâm trừ nghỉ; chưa khai ca thì Giờ mỗi ca), ngày nghỉ không quá 12 giờ, tháng không quá 40 giờ, năm không quá 200 giờ (300 giờ nếu chọn ở Tuỳ chọn cho ngành, nghề được phép). Giới hạn tính theo người lao động; phần mềm cộng theo trung tâm (coi như cùng tổ làm) và chỉ cảnh báo, không chặn.
+- Đồng ý của người lao động, phân người làm thêm và tiền lương làm thêm (ít nhất 150% ngày thường, 200% ngày nghỉ hằng tuần, 300% ngày lễ, tết) theo dõi ở phần mềm nhân sự. Công suất bình thường để tính chi phí chung cố định trên mức bình thường ([[costing/run]]) không cộng giờ làm thêm.
 
 # Tính thử trong quy trình
 - Thời gian sản xuất: nhập số lượng, ngày phải xong để biết phải bắt đầu ngày nào.
@@ -395,7 +405,7 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 # Khai báo
 1. Thẻ Công nhân: bấm Thêm công nhân, nhập Mã nhân viên (nên trùng mã ở phần mềm nhân sự), Họ tên, Tổ, PIN 4–6 số, Mã thẻ (nếu dùng thẻ). Ô Đăng nhập ở trạm: Mã nhân viên + PIN, hoặc Quét thẻ (chỉ đưa thẻ vào máy đọc hay quét mã trên thẻ bằng camera, không hỏi PIN; mỗi người giữ thẻ của mình).
 2. Thẻ Lý do dừng: khai các lý do dừng máy. Đánh dấu Dừng có kế hoạch cho họp đầu ca, bảo trì định kỳ, không có đơn. Đánh dấu Gọi bảo trì cho hỏng máy.
-3. Thẻ Ca làm việc: bấm Thêm ca, nhập giờ bắt đầu, kết thúc, giờ nghỉ cụ thể (ví dụ 10:00-10:15, 12:00-12:30) hoặc chỉ số phút nghỉ, chọn trung tâm áp dụng, bấm Lưu.
+3. Thẻ Ca làm việc: bấm Thêm ca, nhập giờ bắt đầu, kết thúc, giờ nghỉ cụ thể (ví dụ 10:00-10:15, 12:00-12:30) hoặc chỉ số phút nghỉ, chọn trung tâm áp dụng, bấm Lưu. Tăng ca ngoài các ca này (một số ngày) khai ở [[costing/operations]], thẻ Làm thêm giờ; trạm đang trong khung làm thêm thì ca ghi "Làm thêm". Mã ca không được đặt là "Làm thêm".
 4. Thẻ Trạm (quản trị): bấm Thêm trạm, chọn Loại Trạm tại máy, Trung tâm công việc, Máy. Lưu xong hộp Mã trạm hiện mã và đường dẫn gắn trạm, chỉ một lần. Mở đường dẫn đó trên máy tính bảng. Loại Màn hình tổng xưởng dùng cho TV, chỉ xem.
 
 # Ở xưởng
@@ -505,7 +515,8 @@ Xem hiệu suất thiết bị tổng thể (OEE) từ số liệu các trạm �
 - Hiệu suất = thời gian chuẩn theo số làm / thời gian chạy. Thời gian chuẩn = thời gian chạy 1 đơn vị × số làm (đạt + hỏng + làm lại).
 - Chất lượng = số đạt / số làm.
 - OEE = Khả dụng × Hiệu suất × Chất lượng. Dòng tổng cộng dồn các thời gian, số lượng rồi mới chia.
-- Chạy ngoài ca (làm thêm giờ): thời gian có kế hoạch bằng thời gian chạy.
+- Làm thêm giờ đã lên kế hoạch ở [[costing/operations]], thẻ Làm thêm giờ: khung làm thêm tính như một ca (gộp theo Ca ghi "Làm thêm giờ"), kể cả ngày nghỉ.
+- Chạy ngoài ca mà không có khung làm thêm: thời gian có kế hoạch bằng thời gian chạy.
 
 # Lưu ý
 ! Trung tâm chưa gắn ca thì không có thời gian có kế hoạch: màn chỉ nêu hiệu suất, chất lượng và ghi tên trung tâm đó.

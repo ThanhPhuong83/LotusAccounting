@@ -157,6 +157,7 @@ public static class ShopfloorEndpoints
             var parsed = list.Select(s =>
             {
                 var code = Clean(s.Code, 20, "Mã ca") ?? throw new ErpException("Nhập mã ca.");
+                if (string.Equals(code, Overtime.Code, StringComparison.OrdinalIgnoreCase)) throw new ErpException($"Mã ca \"{Overtime.Code}\" dành cho làm thêm giờ ngoài ca, hãy đặt mã khác.");
                 if (!TimeSpan.TryParse(s.Start, out var a) || !TimeSpan.TryParse(s.End, out var b) || a >= TimeSpan.FromDays(1) || b >= TimeSpan.FromDays(1)) throw new ErpException($"Ca {code}: giờ bắt đầu, kết thúc dạng 06:00.");
                 var len = (b > a ? b - a : b + TimeSpan.FromDays(1) - a).TotalMinutes;
                 // Giờ nghỉ có giờ cụ thể: nằm trong ca, không chồng nhau; số phút nghỉ = tổng các khoảng.
@@ -298,10 +299,7 @@ public static class ShopfloorEndpoints
         var stations = (await conn.QueryAsync<(int Id, string Code, string Name, int Wc, string WcCode)>("""
             select s.id, s.code, s.name, s.work_center_id, w.code from shopfloor_stations s join work_centers w on w.id = s.work_center_id where s.company_id = @companyId and s.kind = 'station'
             """, new { companyId })).ToList();
-        var shifts = (await conn.QueryAsync<(int Wc, string Code, TimeSpan Start, TimeSpan End, int Break)>("""
-            select c.work_center_id, s.code, s.start_time::interval, s.end_time::interval, s.break_minutes from shopfloor_shifts s join shopfloor_shift_centers c on c.shift_id = s.id where s.company_id = @companyId
-            """, new { companyId })).ToLookup(x => x.Wc);
-        var breaks = await ShopfloorStore.BreaksAsync(conn, companyId);
+        var sc = await ShiftCalendar.LoadAsync(conn, null, companyId, from: from, to: to);
         var cals = await RoutingStore.CalendarsAsync(conn, null, companyId, stations.Select(s => s.Wc).Distinct());
         var runs = (await ShopfloorStore.RunsAsync(conn, companyId, from.AddDays(-1), to.AddDays(2))).ToLookup(r => r.StationId, r => r.Run);
         var downs = (await conn.QueryAsync<(int Station, DateTime Start, DateTime? End, bool? Planned, int? Reason, string? Name)>("""
@@ -318,10 +316,11 @@ public static class ShopfloorEndpoints
         {
             var myRuns = runs[s.Id].ToList();
             var myDowns = downs.Where(d => d.Station == s.Id).Select(d => new OeeDown(new Span(ShopfloorStore.Vn(d.Start), d.End is DateTime e ? ShopfloorStore.Vn(e) : now), d.Planned == true)).ToList();
-            var windows = Oee.Windows(from, to, shifts[s.Wc].Select(x => (x.Code, x.Start, x.End, x.Break)), d => cals.TryGetValue(s.Wc, out var c) && c.Capacity(d) > 0, c => breaks[c]);
+            // Ca của ngày làm việc + khung làm thêm giờ đã lên kế hoạch (292) — làm thêm là thời gian có kế hoạch.
+            var windows = sc.Windows(s.Wc, from, to, d => cals.TryGetValue(s.Wc, out var c) && c.NormalCapacity(d) > 0);
             string K(DateTime day, string shift) => by switch { "station" => s.Code, "center" => s.WcCode, "day" => day.ToString("yyyy-MM-dd"), _ => shift };
-            string N(DateTime day, string shift) => by switch { "station" => s.Name, "center" => s.WcCode, "day" => day.ToString("dd/MM/yyyy"), _ => $"Ca {shift}" };
-            if (!shifts[s.Wc].Any())
+            string N(DateTime day, string shift) => by switch { "station" => s.Name, "center" => s.WcCode, "day" => day.ToString("dd/MM/yyyy"), _ => shift == Overtime.Code ? "Làm thêm giờ" : $"Ca {shift}" };
+            if (!sc.HasShifts(s.Wc))
             {
                 // Trung tâm chưa gắn ca: không có thời gian có kế hoạch, chỉ nêu hiệu suất và chất lượng.
                 for (var d = from; d <= to; d = d.AddDays(1))
@@ -362,7 +361,7 @@ public static class ShopfloorEndpoints
             select kind, count(*)::int as calls, round(avg(extract(epoch from (coalesce(accepted_at, done_at, now()) - called_at)) / 60), 1) as avg_wait_minutes, count(*) filter (where done_at is null)::int as open_calls
             from shopfloor_andon where company_id = @companyId and called_at >= @f and called_at < @t group by kind order by kind
             """, new { companyId, f = ShopfloorStore.Utc(from), t = ShopfloorStore.Utc(to.AddDays(1)) });
-        var noShift = stations.Where(s => !shifts[s.Wc].Any()).Select(s => s.WcCode).Distinct().ToList();
+        var noShift = stations.Where(s => !sc.HasShifts(s.Wc)).Select(s => s.WcCode).Distinct().ToList();
         return new { total = Row("", "Tổng", [.. cells.Select(c => c.Sum)]), rows, downtime = pareto, andon, no_shift_centers = noShift };
     }
 

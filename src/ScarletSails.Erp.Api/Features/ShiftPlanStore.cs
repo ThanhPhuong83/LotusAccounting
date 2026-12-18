@@ -12,8 +12,6 @@ namespace ScarletSails.Erp.Api.Features;
 /// </summary>
 public static class ShiftPlanStore
 {
-    private sealed record ShiftRow(int Center, string Code, TimeSpan Start, TimeSpan End, int Break);
-    private sealed record BreakRow(string Code, TimeSpan Start, TimeSpan End);
 
     /// <summary>Lập lại toàn bộ giờ, ca của đơn vị (trong giao dịch của người gọi). Trả số công đoạn có giờ và số công đoạn không vừa ca.</summary>
     public static async Task<(int Placed, int Spilled)> RebuildAsync(IDbConnection conn, IDbTransaction tx, int companyId)
@@ -23,13 +21,7 @@ public static class ShiftPlanStore
         // Thay đổi từ xưởng đã có lúc bắt đầu: lần xếp này đã tính, xoá khi xong (dòng ghi sau vẫn giữ cho lần sau).
         var seen = (await conn.QueryAsync<long>("select id from shift_replan_events where company_id = @companyId", new { companyId }, tx)).ToArray();
         var (ops, cells, cals, order) = await ScheduleEndpoints.DayPlanAsync(conn, tx, companyId, today);
-        var shifts = (await conn.QueryAsync<ShiftRow>("""
-            select c.work_center_id as "Center", s.code as "Code", s.start_time::interval as "Start", s.end_time::interval as "End", s.break_minutes as "Break"
-            from shopfloor_shifts s join shopfloor_shift_centers c on c.shift_id = s.id where s.company_id = @companyId
-            """, new { companyId }, tx)).ToLookup(x => x.Center);
-        var breaks = (await conn.QueryAsync<BreakRow>("""
-            select s.code as "Code", b.start_time::interval as "Start", b.end_time::interval as "End" from shopfloor_shift_breaks b join shopfloor_shifts s on s.id = b.shift_id where s.company_id = @companyId
-            """, new { companyId }, tx)).ToLookup(x => x.Code);
+        var sc = await ShiftCalendar.LoadAsync(conn, tx, companyId, from: today);
         var ids = ops.Select(o => o.Id).ToArray();
         await conn.ExecuteAsync("""
             delete from production_operation_slots s using production_order_operations p join production_orders o on o.id = p.order_id where s.operation_id = p.id and o.company_id = @companyId;
@@ -37,7 +29,7 @@ public static class ShiftPlanStore
             where o.id = p.order_id and o.company_id = @companyId and (p.planned_start_at is not null or p.shift_spill or p.shift_overrun);
             delete from shift_replan_events where id = any(@seen)
             """, new { companyId, seen }, tx);
-        var withShift = ops.Where(o => shifts[o.CenterId].Any() && cals.ContainsKey(o.CenterId)).ToList();
+        var withShift = ops.Where(o => sc.HasShifts(o.CenterId) && cals.ContainsKey(o.CenterId)).ToList();
         if (withShift.Count > 0)
         {
             // Thứ tự chuỗi như lịch ngày (ưu tiên / ngày phải xong / ngày lệnh theo tuỳ chọn đơn vị).
@@ -48,13 +40,9 @@ public static class ShiftPlanStore
             var running = await RunningAsync(conn, tx, companyId);
             var input = withShift.Select(o => new ShiftOp(o.Id, chains[o.LineId], o.Seq, prev[o.Id], o.CenterId, Math.Max(1, o.Machines), cells.GetValueOrDefault(o.Id) ?? [],
                 running.TryGetValue(o.Id, out var run) ? run.Start : null, running.TryGetValue(o.Id, out var r2) ? r2.Minutes : 0)).ToList();
+            // Ca của ngày làm việc (lịch trung tâm) cộng khung làm thêm giờ ngoài ca (292) — làm thêm cả ngày nghỉ.
             IReadOnlyList<ShiftWindow> Windows(int center, DateTime day)
-            {
-                var cal = cals[center];
-                if (cal.PlannedCapacity(day) <= 0) return [];
-                return [.. Oee.Windows(day, day, shifts[center].Select(s => (s.Code, s.Start, s.End, s.Break)), _ => true, code => breaks[code].Select(b => (b.Start, b.End)))
-                    .Select(w => new ShiftWindow(w.Code, w.Shift.Window, w.Shift.BreakMinutes, w.Shift.Breaks)).OrderBy(w => w.Window.Start)];
-            }
+                => [.. sc.Windows(center, day, day, d => cals[center].PlannedCapacity(d) > 0).Select(w => new ShiftWindow(w.Code, w.Shift.Window, w.Shift.BreakMinutes, w.Shift.Breaks))];
             var result = ShiftPlan.Run(input, Windows, c => cals[c].Spec.Units, c => cals[c].Spec.Efficiency, nowVn);
             foreach (var r in result)
             {
@@ -141,16 +129,10 @@ public static class ShiftPlanStore
             var t = f.AddDays(n);
             await using var conn = await db.OpenAsync();
             var cals = await RoutingStore.CalendarsAsync(conn, null, companyId);
-            var shifts = (await conn.QueryAsync<ShiftRow>("""
-                select c.work_center_id as "Center", s.code as "Code", s.start_time::interval as "Start", s.end_time::interval as "End", s.break_minutes as "Break"
-                from shopfloor_shifts s join shopfloor_shift_centers c on c.shift_id = s.id where s.company_id = @companyId
-                """, new { companyId })).ToLookup(x => x.Center);
-            var breaks = (await conn.QueryAsync<BreakRow>("""
-                select s.code as "Code", b.start_time::interval as "Start", b.end_time::interval as "End" from shopfloor_shift_breaks b join shopfloor_shifts s on s.id = b.shift_id where s.company_id = @companyId
-                """, new { companyId })).ToLookup(x => x.Code);
+            var sc = await ShiftCalendar.LoadAsync(conn, null, companyId, from: f, to: t);
             var centers = (await conn.QueryAsync<(int Id, string Code, string Name, int Units)>("""
                 select id, code, name, units from work_centers where company_id = @companyId and is_active and (@plantId::int is null or plant_id = @plantId) order by code
-                """, new { companyId, plantId })).Where(c => shifts[c.Id].Any()).ToList();
+                """, new { companyId, plantId })).Where(c => sc.HasShifts(c.Id)).ToList();
             var slots = await conn.QueryAsync("""
                 select s.operation_id, s.start_at, s.end_at, s.shift_code, s.lanes, p.work_center_id, p.seq, p.name as operation_name, o.id as order_id, o.code as order_code, o.priority,
                        i.code as item_code, p.shift_spill, p.shift_overrun, p.planned_start_at, p.planned_end_at, p.end_date,
@@ -176,9 +158,10 @@ public static class ShiftPlanStore
                 centers = centers.Select(c => new
                 {
                     id = c.Id, code = c.Code, name = c.Name, units = c.Units,
-                    windows = Enumerable.Range(0, n).SelectMany(k => cals.TryGetValue(c.Id, out var cal) && cal.PlannedCapacity(f.AddDays(k)) > 0
-                        ? Oee.Windows(f.AddDays(k), f.AddDays(k), shifts[c.Id].Select(s => (s.Code, s.Start, s.End, s.Break)), _ => true, code => breaks[code].Select(b => (b.Start, b.End)))
-                        : []).Select(w => new { code = w.Code, start = w.Shift.Window.Start, end = w.Shift.Window.End, breaks = (w.Shift.Breaks ?? []).Select(b => new { start = b.Start, end = b.End }) }),
+                    // Ca của ngày làm việc + khung làm thêm giờ (292, overtime = true).
+                    windows = sc.Windows(c.Id, f, t.AddDays(-1), d => cals.TryGetValue(c.Id, out var cal) && cal.PlannedCapacity(d) > 0)
+                        .Select(w => new { code = w.Code, start = w.Shift.Window.Start, end = w.Shift.Window.End, breaks = (w.Shift.Breaks ?? []).Select(b => new { start = b.Start, end = b.End }),
+                            overtime = w.Code == Overtime.Code }),
                 }),
                 slots = slots.Select(s => new
                 {

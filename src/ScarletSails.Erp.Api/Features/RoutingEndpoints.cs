@@ -30,7 +30,8 @@ public sealed record OpReportInput(DateTime Date, decimal Good, decimal Scrap, d
 public sealed record ReworkHoursInput(int OperationId, decimal MachineHours, decimal? LaborHours);
 /// <param name="ScheduleOrder">Thứ tự xếp lệnh (269); trống = giữ nguyên.</param>
 /// <param name="ShiftReplan">auto: tự xếp lại giờ, ca khi xưởng báo tiến độ; manual: chỉ nhắc (291). null = giữ nguyên.</param>
-public sealed record CapacitySettingsInput(int HorizonDays, string? ScheduleOrder = null, string? ShiftReplan = null);
+/// <param name="OvertimeYearLimit">Giới hạn giờ làm thêm một năm để cảnh báo (292): 200, hoặc 300 với ngành, nghề được phép; null = giữ nguyên.</param>
+public sealed record CapacitySettingsInput(int HorizonDays, string? ScheduleOrder = null, string? ShiftReplan = null, int? OvertimeYearLimit = null);
 
 /// <summary>
 /// Công đoạn sản xuất, trung tâm công việc, năng lực máy (162): danh mục trung tâm (năng lực, lịch, ngày ngoại lệ, máy gắn trung tâm, đơn giá giờ), quy
@@ -146,7 +147,7 @@ public static class RoutingEndpoints
             var days = new List<object>();
             for (var d = from.Date; d <= to.Date; d = d.AddDays(1))
                 days.Add(new { day = d, work_day = cal.IsWorkDay(d), capacity = decimal.Round(cal.Capacity(d), 2), downtime = cal.DowntimeHours(d),
-                    exception = ex.ContainsKey(d), exception_note = ex.GetValueOrDefault(d) });
+                    exception = ex.ContainsKey(d), exception_note = ex.GetValueOrDefault(d), overtime = cal.OvertimeHours(d) });
             return Results.Ok(new { normal_daily = decimal.Round(cal.NormalDaily, 2), days });
         }).RequirePerm(Perm.CatView);
     }
@@ -467,8 +468,9 @@ public static class RoutingEndpoints
         g.MapGet("/settings", async (HttpContext ctx, Db db) =>
         {
             await using var conn = await db.OpenAsync();
-            var st = await conn.QuerySingleOrDefaultAsync<(string? Order, string? Replan)>("select schedule_order, shift_replan from company_settings where company_id = @c", new { c = ctx.CompanyId() });
-            return Results.Ok(new { horizon_days = await HorizonAsync(conn, null, ctx.CompanyId()), schedule_order = st.Order ?? FiniteSchedule.Orders[0], shift_replan = st.Replan ?? "auto" });
+            var st = await conn.QuerySingleOrDefaultAsync<(string? Order, string? Replan, int? OtLimit)>("select schedule_order, shift_replan, overtime_year_limit from company_settings where company_id = @c", new { c = ctx.CompanyId() });
+            return Results.Ok(new { horizon_days = await HorizonAsync(conn, null, ctx.CompanyId()), schedule_order = st.Order ?? FiniteSchedule.Orders[0], shift_replan = st.Replan ?? "auto",
+                overtime_year_limit = st.OtLimit ?? 200 });
         }).RequirePerm(Perm.VoucherView);
 
         g.MapPut("/settings", async (HttpContext ctx, Db db, CapacitySettingsInput i) =>
@@ -476,15 +478,19 @@ public static class RoutingEndpoints
             if (i.HorizonDays is < 1 or > 366) throw new ErpException("Số ngày xét quá tải từ 1 đến 366.");
             if (i.ScheduleOrder is not null && !FiniteSchedule.Orders.Contains(i.ScheduleOrder)) throw new ErpException("Thứ tự xếp lệnh không hợp lệ.");
             if (i.ShiftReplan is not (null or "auto" or "manual")) throw new ErpException("Cách xếp lại giờ, ca không hợp lệ.");
+            if (i.OvertimeYearLimit is not (null or 200 or 300)) throw new ErpException("Giới hạn làm thêm một năm là 200 hoặc 300 giờ.");
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("""
-                insert into company_settings(company_id, capacity_horizon_days, schedule_order, shift_replan, updated_by, updated_at) values (@companyId, @h, coalesce(@o, 'priority,due,order'), coalesce(@r, 'auto'), @u, now())
+                insert into company_settings(company_id, capacity_horizon_days, schedule_order, shift_replan, overtime_year_limit, updated_by, updated_at)
+                values (@companyId, @h, coalesce(@o, 'priority,due,order'), coalesce(@r, 'auto'), coalesce(@ot, 200), @u, now())
                 on conflict (company_id) do update set capacity_horizon_days = excluded.capacity_horizon_days, schedule_order = coalesce(@o, company_settings.schedule_order),
-                    shift_replan = coalesce(@r, company_settings.shift_replan), updated_by = excluded.updated_by, updated_at = now()
-                """, new { companyId, h = i.HorizonDays, o = i.ScheduleOrder, r = i.ShiftReplan, u = ctx.UserId() });
+                    shift_replan = coalesce(@r, company_settings.shift_replan), overtime_year_limit = coalesce(@ot, company_settings.overtime_year_limit),
+                    updated_by = excluded.updated_by, updated_at = now()
+                """, new { companyId, h = i.HorizonDays, o = i.ScheduleOrder, r = i.ShiftReplan, ot = i.OvertimeYearLimit, u = ctx.UserId() });
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "settings", companyId, $"Năng lực sản xuất: xét quá tải {i.HorizonDays} ngày tới{(i.ScheduleOrder is null ? "" : $", thứ tự xếp {i.ScheduleOrder}")}"
-                + (i.ShiftReplan is null ? "" : i.ShiftReplan == "auto" ? ", tự xếp lại giờ, ca theo tiến độ xưởng" : ", xếp lại giờ, ca bấm tay"));
+                + (i.ShiftReplan is null ? "" : i.ShiftReplan == "auto" ? ", tự xếp lại giờ, ca theo tiến độ xưởng" : ", xếp lại giờ, ca bấm tay")
+                + (i.OvertimeYearLimit is int ol ? $", giới hạn làm thêm {ol} giờ / năm" : ""));
             return Results.Ok();
         }).RequirePerm(Perm.SysAdmin);
 

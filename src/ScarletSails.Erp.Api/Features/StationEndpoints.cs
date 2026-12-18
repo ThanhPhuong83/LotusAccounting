@@ -444,13 +444,11 @@ public static class StationEndpoints
         from shopfloor_tool_mounts m join fixed_assets f on f.id = m.asset_id where m.station_id = @Id and m.removed_at is null order by f.code
         """;
 
-    /// <summary>Ca của trung tâm chứa giờ bắt đầu (giờ Việt Nam); ca qua nửa đêm tính cho ngày bắt đầu ca.</summary>
+    /// <summary>Ca (hoặc khung làm thêm giờ — 292) của trung tâm chứa giờ bắt đầu (giờ Việt Nam); ca qua nửa đêm tính cho ngày bắt đầu ca.</summary>
     private static async Task<string?> ShiftOfAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Station s, DateTime startVn)
     {
-        var shifts = (await conn.QueryAsync<(string Code, TimeSpan Start, TimeSpan End, int Break)>("""
-            select sh.code, sh.start_time::interval, sh.end_time::interval, sh.break_minutes from shopfloor_shifts sh join shopfloor_shift_centers c on c.shift_id = sh.id where c.work_center_id = @WorkCenterId
-            """, new { s.WorkCenterId }, tx)).ToList();
-        return Oee.Windows(startVn.Date.AddDays(-1), startVn.Date, shifts, _ => true).FirstOrDefault(w => w.Shift.Window.Start <= startVn && startVn < w.Shift.Window.End).Code;
+        if (s.WorkCenterId is not int wc) return null;
+        return (await ShiftCalendar.LoadAsync(conn, tx, s.CompanyId, wc, startVn.Date, startVn.Date)).At(wc, startVn)?.Code;
     }
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim().Length > 300 ? s.Trim()[..300] : s.Trim();
