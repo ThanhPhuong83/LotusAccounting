@@ -40,16 +40,20 @@ export function enqueue(path: string, body: unknown, label: string) {
 }
 
 /** Gửi hết hàng đợi. Lỗi nghiệp vụ (4xx) thì bỏ thao tác đó và trả về lời báo; mất mạng thì dừng, giữ phần còn lại. */
-export async function flush(): Promise<string[]> {
+/** Gửi hàng đợi; trả lỗi từng việc và thông báo điểm bất thường tỷ lệ hỏng (295) máy chủ trả về khi ghi số. */
+export async function flush(): Promise<{ errors: string[]; notices: string[] }> {
   const errors: string[] = [];
+  const notices: string[] = [];
   for (;;) {
     const q = read();
-    if (q.length === 0) return errors;
+    if (q.length === 0) return { errors, notices };
     try {
-      await call(q[0].path, q[0].body);
+      const r = await call<{ spc_signals?: { message: string }[] } | null>(q[0].path, q[0].body);
+      const sig = r?.spc_signals ?? [];
+      if (sig.length) notices.push(`${q[0].label}: bất thường — ${sig.map((x) => x.message).join(' | ')}. Báo tổ trưởng, kiểm tra máy.`);
     } catch (e) {
       const err = e as StationError;
-      if (err.status === 0 || err.status >= 500 || err.status === 401) return errors;
+      if (err.status === 0 || err.status >= 500 || err.status === 401) return { errors, notices };
       errors.push(`${q[0].label}: ${err.message}`);
     }
     write(read().filter((x) => x.id !== q[0].id));

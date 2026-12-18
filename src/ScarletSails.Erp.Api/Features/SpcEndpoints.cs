@@ -8,13 +8,16 @@ namespace ScarletSails.Erp.Api.Features;
 
 /// <param name="Criterion">Tên chỉ tiêu định lượng; để trống = biểu đồ thuộc tính (<paramref name="Chart"/>).</param>
 /// <param name="Chart">Chỉ tiêu để trống: p (tỷ lệ đơn vị không phù hợp, mặc định), c (số khuyết tật), u (số khuyết tật trên một đơn vị) — 294.</param>
-/// <param name="Excluded">Khoá nhóm con (I + số phiếu kiểm nhập kho, C + số phiếu kiểm công đoạn / giao hàng) không tính vào giới hạn — đã rõ nguyên nhân.</param>
-public sealed record SpcFreezeInput(int PlanId, string? Criterion, int? ItemId, DateTime EffectiveFrom, DateTime DataFrom, DateTime DataTo, List<string>? Excluded,
-    List<int>? Tests, string? Note, string? Chart = null);
+/// <param name="Excluded">Khoá nhóm con (I + số phiếu kiểm nhập kho, C + số phiếu kiểm công đoạn / giao hàng, D + ngày của tỷ lệ hỏng công đoạn) không tính vào giới hạn — đã rõ nguyên nhân.</param>
+/// <param name="WorkCenterId">Biểu đồ tỷ lệ hỏng từ báo cáo công đoạn của trung tâm (295) — thay cho kế hoạch kiểm.</param>
+public sealed record SpcFreezeInput(int? PlanId, string? Criterion, int? ItemId, DateTime EffectiveFrom, DateTime DataFrom, DateTime DataTo, List<string>? Excluded,
+    List<int>? Tests, string? Note, string? Chart = null, int? WorkCenterId = null);
 
 /// <summary>
 /// Biểu đồ kiểm soát (283). Nhóm con = một lần kiểm (phiếu kiểm nhập kho, phiếu kiểm công đoạn hoặc giao hàng) theo kế hoạch kiểm + chỉ tiêu,
 /// xếp theo ngày kiểm. Giới hạn: bộ đã chốt có hiệu lực tại ngày của nhóm con; trước lần chốt đầu tiên là giới hạn thử tính từ chính các nhóm con đó.
+/// Tỷ lệ hỏng công đoạn (295): biểu đồ p theo trung tâm công việc, nhóm con = một ngày báo cáo công đoạn (lần làm đầu: cỡ mẫu = đạt + hỏng + cần làm lại,
+/// không phù hợp = hỏng + cần làm lại; không tính báo cáo làm lại, lệnh làm lại).
 /// </summary>
 public static class SpcEndpoints
 {
@@ -24,7 +27,7 @@ public static class SpcEndpoints
         public string Key { get; init; } = ""; public int DocId { get; init; } public string Doc { get; init; } = ""; public string No { get; init; } = ""; public DateTime D { get; init; }
         public int ItemId { get; init; } public string ItemCode { get; init; } = ""; public string? PartnerCode { get; init; } public string Source { get; init; } = "";
         public string? OrderCode { get; init; } public string? WorkCenterCode { get; init; } public int N { get; init; } public decimal? Measured { get; init; }
-        public decimal[]? Vals { get; init; } public decimal? SampleQty { get; init; } public int? Defectives { get; init; }
+        public decimal[]? Vals { get; init; } public decimal? SampleQty { get; init; } public decimal? Defectives { get; init; } public decimal? Scrap { get; init; } public decimal? Rework { get; init; }
         public int? Nonconformities { get; init; } public decimal? InspectedUnits { get; init; } public string? DefectDetail { get; init; }
     }
 
@@ -36,7 +39,7 @@ public static class SpcEndpoints
         public short[] Tests { get; init; } = []; public string Note { get; init; } = ""; public string? CreatedByName { get; init; } public DateTime CreatedAt { get; init; }
     }
 
-    private sealed record Ctx(int PlanId, string Criterion, string Chart, int N, decimal? Min, decimal? Max, string? Unit, int? ItemId);
+    private sealed record Ctx(int PlanId, string Criterion, string Chart, int N, decimal? Min, decimal? Max, string? Unit, int? ItemId, int? WorkCenterId = null);
 
     public static void Map(RouteGroupBuilder g)
     {
@@ -67,21 +70,45 @@ public static class SpcEndpoints
                 tests = Spc.AllTests.Select(t => new { test = t, name = Spc.TestName(t) }) });
         }).RequirePerm(Perm.VoucherView);
 
-        g.MapGet("/spc", async (HttpContext ctx, Db db, int planId, string? criterion, int? itemId, DateTime? from, DateTime? to, int? partnerId, string? source,
-            int? workCenterId, string? tests, string? chart) =>
+        // Tỷ lệ hỏng công đoạn (295): sản phẩm, máy đã báo ở trung tâm.
+        g.MapGet("/spc/wc-options", async (HttpContext ctx, Db db, int workCenterId) =>
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            var c = await ContextAsync(conn, null, companyId, planId, criterion, itemId, chart);
-            var subs = await SubgroupsAsync(conn, null, companyId, c, from, to, partnerId, source, workCenterId);
+            _ = await conn.QuerySingleOrDefaultAsync<string?>("select code from work_centers where id = @workCenterId and company_id = @companyId", new { workCenterId, companyId })
+                ?? throw new ErpException("Không tìm thấy trung tâm công việc.", 404);
+            var items = await conn.QueryAsync("""
+                select i.id, i.code, i.name from items i where i.id in (
+                    select l.item_id from production_operation_reports r join production_order_operations p on p.id = r.operation_id join production_order_lines l on l.id = p.line_id
+                    where p.work_center_id = @workCenterId)
+                order by i.code
+                """, new { workCenterId });
+            var assets = await conn.QueryAsync("select a.id, a.code, a.name from work_center_assets x join fixed_assets a on a.id = x.asset_id where x.work_center_id = @workCenterId order by a.code", new { workCenterId });
+            return Results.Ok(new { items, assets, tests = Spc.AllTests.Select(t => new { test = t, name = Spc.TestName(t) }) });
+        }).RequirePerm(Perm.VoucherView);
+
+        g.MapGet("/spc", async (HttpContext ctx, Db db, int? planId, string? criterion, int? itemId, DateTime? from, DateTime? to, int? partnerId, string? source,
+            int? workCenterId, string? tests, string? chart, bool? byWorkCenter, int? assetId) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            // byWorkCenter: biểu đồ tỷ lệ hỏng công đoạn của trung tâm workCenterId; không thì workCenterId chỉ là điều kiện lọc phiếu kiểm công đoạn.
+            var wc = byWorkCenter == true;
+            if (!wc && planId is null) throw new ErpException("Chọn kế hoạch kiểm.");
+            if (wc && workCenterId is null) throw new ErpException("Chọn trung tâm công việc.");
+            var c = wc ? await WcContextAsync(conn, null, companyId, workCenterId!.Value, itemId) : await ContextAsync(conn, null, companyId, planId!.Value, criterion, itemId, chart);
+            var subs = wc ? await WcSubgroupsAsync(conn, null, c, from, to, assetId) : await SubgroupsAsync(conn, null, companyId, c, from, to, partnerId, source, workCenterId);
             var sets = await LimitSetsAsync(conn, null, c);
             var testSet = ParseTests(tests) ?? sets.LastOrDefault()?.Tests.Select(t => (int)t).ToList() ?? [.. Spc.DefaultTests];
             var (body, points) = Build(c, subs, sets, testSet);
             // Điểm bất thường đã ghi nhận lúc ghi kết quả (284): tình trạng xử lý, nguyên nhân.
-            var signals = (await conn.QueryAsync<(string Key, int Id, string Status, string? CauseGroup, string? Cause, string? Action, string? NcrNo)>("""
+            var signals = (await conn.QueryAsync<(string Key, int Id, string Status, string? CauseGroup, string? Cause, string? Action, string? NcrNo)>(c.WorkCenterId is null ? """
                 select case when s.inspection_id is not null then 'I' || s.inspection_id when s.check_id is not null then 'C' || s.check_id else 'S' || s.sample_id end, s.id, s.status, s.cause_group, s.cause, s.action, n.ncr_no
                 from qc_spc_signals s left join ncrs n on n.id = s.ncr_id where s.plan_id = @PlanId and s.criterion = @Criterion and coalesce(s.chart, '') = @attr
-                """, new { c.PlanId, c.Criterion, attr = Spc.IsAttribute(c.Chart) ? c.Chart : "" })).ToDictionary(x => x.Key);
+                """ : """
+                select 'D' || to_char(s.subgroup_date, 'YYYYMMDD'), s.id, s.status, s.cause_group, s.cause, s.action, n.ncr_no
+                from qc_spc_signals s left join ncrs n on n.id = s.ncr_id where s.work_center_id = @WorkCenterId and coalesce(s.item_id, 0) = coalesce(@ItemId, 0)
+                """, new { c.PlanId, c.Criterion, c.WorkCenterId, c.ItemId, attr = Spc.IsAttribute(c.Chart) ? c.Chart : "" })).ToDictionary(x => x.Key);
             foreach (var pt in points)
                 if (signals.TryGetValue((string)pt["key"]!, out var sg))
                     pt["signal"] = new { id = sg.Id, status = sg.Status, cause_group = sg.CauseGroup, cause_group_name = SpcSignals.CauseGroupName(sg.CauseGroup), cause = sg.Cause, action = sg.Action, ncr_no = sg.NcrNo };
@@ -99,33 +126,36 @@ public static class SpcEndpoints
             if (tests.Count == 0 || tests.Any(t => t is < 1 or > 8)) throw new ErpException("Chọn phép kiểm trong số 1–8.");
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var c = await ContextAsync(conn, tx, companyId, i.PlanId, i.Criterion, i.ItemId, i.Chart);
-            var subs = await SubgroupsAsync(conn, tx, companyId, c, i.DataFrom.Date, i.DataTo.Date, null, null, null);
+            if (i.PlanId is null == i.WorkCenterId is null) throw new ErpException("Chọn kế hoạch kiểm hoặc trung tâm công việc.");
+            var c = i.WorkCenterId is int wcId ? await WcContextAsync(conn, tx, companyId, wcId, i.ItemId) : await ContextAsync(conn, tx, companyId, i.PlanId!.Value, i.Criterion, i.ItemId, i.Chart);
+            var subs = c.WorkCenterId is null ? await SubgroupsAsync(conn, tx, companyId, c, i.DataFrom.Date, i.DataTo.Date, null, null, null) : await WcSubgroupsAsync(conn, tx, c, i.DataFrom.Date, i.DataTo.Date, null);
             var excluded = (i.Excluded ?? []).Distinct().ToHashSet();
             if (excluded.FirstOrDefault(k => subs.All(s => s.Key != k)) is { } bad) throw new ErpException($"Nhóm con {bad} không thuộc khoảng dữ liệu đang chốt.");
             var used = subs.Where(s => !excluded.Contains(s.Key)).ToList();
             var lim = (Spc.IsAttribute(c.Chart) ? AttrTrial(c, used) : Trial(c, subs, excluded))
                 ?? throw new ErpException(c.Chart switch
                 {
+                    "p" when c.WorkCenterId is not null => "Chưa đủ dữ liệu để tính giới hạn (cần ngày có báo cáo số đạt, hỏng, cần làm lại).",
                     "p" => "Chưa đủ dữ liệu để tính giới hạn (cần lô có cỡ mẫu và số đơn vị không phù hợp).",
                     "c" or "u" => "Chưa đủ dữ liệu để tính giới hạn (cần lô có số khuyết tật và số đơn vị kiểm).",
                     _ => "Cần ít nhất 2 nhóm con được tính để tính giới hạn.",
                 });
             if (await conn.ExecuteScalarAsync<bool>("""
-                    select exists(select 1 from qc_spc_limits where plan_id = @PlanId and criterion = @Criterion and coalesce(item_id, 0) = coalesce(@ItemId, 0) and chart = @Chart and effective_from = @d::date)
-                    """, new { c.PlanId, c.Criterion, c.ItemId, c.Chart, d = i.EffectiveFrom.Date }, tx))
+                    select exists(select 1 from qc_spc_limits where (case when @WorkCenterId::int is null then plan_id = @PlanId and criterion = @Criterion and chart = @Chart else work_center_id = @WorkCenterId end)
+                        and coalesce(item_id, 0) = coalesce(@ItemId, 0) and effective_from = @d::date)
+                    """, new { c.PlanId, c.Criterion, c.ItemId, c.Chart, c.WorkCenterId, d = i.EffectiveFrom.Date }, tx))
                 throw new ErpException("Đã có bộ giới hạn hiệu lực từ ngày này — xoá bộ đó hoặc chọn ngày khác.", 409);
             var excludedJson = JsonSerializer.Serialize(subs.Where(s => excluded.Contains(s.Key)).Select(s => new { key = s.Key, no = s.No }));
             var id = await conn.ExecuteScalarAsync<int>("""
-                insert into qc_spc_limits(company_id, plan_id, criterion, item_id, chart, subgroup_size, effective_from, center, ucl, lcl, disp_center, disp_ucl, disp_lcl, sigma,
+                insert into qc_spc_limits(company_id, plan_id, work_center_id, criterion, item_id, chart, subgroup_size, effective_from, center, ucl, lcl, disp_center, disp_ucl, disp_lcl, sigma,
                     data_from, data_to, subgroups, excluded, tests, note, created_by)
-                values (@companyId, @PlanId, @Criterion, @ItemId, @Chart, @n, @eff::date, @Center, @Ucl, @Lcl, @DispCenter, @DispUcl, @DispLcl, @Sigma,
+                values (@companyId, @planId, @WorkCenterId, @Criterion, @ItemId, @Chart, @n, @eff::date, @Center, @Ucl, @Lcl, @DispCenter, @DispUcl, @DispLcl, @Sigma,
                     @df::date, @dt::date, @cnt, @excludedJson::jsonb, @tests, @note, @userId) returning id
-                """, new { companyId, c.PlanId, c.Criterion, c.ItemId, c.Chart, n = Spc.IsAttribute(c.Chart) ? (int?)null : c.N, eff = i.EffectiveFrom.Date, lim.Center, lim.Ucl, lim.Lcl,
+                """, new { companyId, planId = c.WorkCenterId is null ? c.PlanId : (int?)null, c.WorkCenterId, c.Criterion, c.ItemId, c.Chart, n = Spc.IsAttribute(c.Chart) ? (int?)null : c.N, eff = i.EffectiveFrom.Date, lim.Center, lim.Ucl, lim.Lcl,
                     lim.DispCenter, lim.DispUcl, lim.DispLcl, lim.Sigma, df = i.DataFrom.Date, dt = i.DataTo.Date, cnt = used.Count, excludedJson,
                     tests = tests.Select(t => (short)t).ToArray(), note, userId }, tx);
             await Audit.WriteAsync(conn, tx, companyId, userId, "create", "qc_spc_limits", id,
-                $"Chốt giới hạn {Spc.ChartName(c.Chart)} {(c.Criterion == "" ? "" : c.Criterion + " ")}từ {i.EffectiveFrom:dd'/'MM'/'yyyy}: {used.Count} nhóm con, loại {excluded.Count}");
+                $"Chốt giới hạn {(c.WorkCenterId is null ? "" : "tỷ lệ hỏng công đoạn, ")}{Spc.ChartName(c.Chart)} {(c.Criterion == "" ? "" : c.Criterion + " ")}từ {i.EffectiveFrom:dd'/'MM'/'yyyy}: {used.Count} nhóm con, loại {excluded.Count}");
             await tx.CommitAsync();
             return Results.Ok(new { id });
         }).RequirePerm(Perm.QcApprove);
@@ -195,7 +225,7 @@ public static class SpcEndpoints
                 select 'I' || q.id as key, q.id as doc_id, 'inspection' as doc, q.insp_no as no, coalesce(q.inspected_date, q.receipt_date)::timestamp as d, q.created_at,
                        q.item_id, i.code as item_code, pa.code as partner_code, q.partner_id, q.source, null::varchar as order_code, null::varchar as work_center_code, null::int as work_center_id,
                        {(p ? "0 as n, null::numeric as measured, null::numeric[] as vals" : "r.subgroup_size as n, r.measured, (select array_agg(v.value order by v.idx) from qc_inspection_values v where v.inspection_id = q.id and v.seq = r.seq) as vals")},
-                       q.sample_qty, q.defectives, q.nonconformities, q.inspected_units,
+                       q.sample_qty, q.defectives::numeric as defectives, q.nonconformities, q.inspected_units,
                        (select string_agg(dr.code || ' ' || dc.count, ', ' order by dr.code) from qc_defect_counts dc join defect_reasons dr on dr.id = dc.reason_id where dc.inspection_id = q.id) as defect_detail
                 from qc_inspections q join items i on i.id = q.item_id left join partners pa on pa.id = q.partner_id
                      {(p ? "" : "join qc_inspection_results r on r.inspection_id = q.id and r.name = @Criterion and r.kind = 'measure' and r.measured is not null")}
@@ -204,7 +234,7 @@ public static class SpcEndpoints
                 select 'C' || q.id, q.id, 'check', q.check_no, coalesce(q.inspected_date, q.check_date)::timestamp, q.created_at,
                        q.item_id, i.code, coalesce(pv.code, pt.code), coalesce(v.partner_id, t.partner_id), case q.kind when 'op' then 'op' else 'delivery' end, o.code, w.code, w.id,
                        {(p ? "0, null::numeric, null::numeric[]" : "r.subgroup_size, r.measured, (select array_agg(x.value order by x.idx) from qc_check_values x where x.check_id = q.id and x.seq = r.seq)")},
-                       q.sample_qty, q.defectives, q.nonconformities, q.inspected_units,
+                       q.sample_qty, q.defectives::numeric, q.nonconformities, q.inspected_units,
                        (select string_agg(dr.code || ' ' || dc.count, ', ' order by dr.code) from qc_defect_counts dc join defect_reasons dr on dr.id = dc.reason_id where dc.check_id = q.id)
                 from qc_checks q join items i on i.id = q.item_id left join production_orders o on o.id = q.order_id left join production_order_operations op on op.id = q.operation_id
                      left join work_centers w on w.id = op.work_center_id left join vouchers v on v.id = q.voucher_id left join partners pv on pv.id = v.partner_id
@@ -214,7 +244,7 @@ public static class SpcEndpoints
                 union all
                 -- Đo tại trạm (285): chỉ chỉ tiêu định lượng.
                 select 'S' || q.id, q.id, 'sample', q.sample_no, q.sample_date::timestamp, q.at, q.item_id, i.code, null, null, 'station', o.code, w.code, w.id,
-                       r.subgroup_size, r.measured, (select array_agg(x.value order by x.idx) from qc_station_sample_values x where x.sample_id = q.id and x.seq = r.seq), null::numeric, null::int,
+                       r.subgroup_size, r.measured, (select array_agg(x.value order by x.idx) from qc_station_sample_values x where x.sample_id = q.id and x.seq = r.seq), null::numeric, null::numeric,
                        null::int, null::numeric, null::text
                 from qc_station_samples q join items i on i.id = q.item_id join production_orders o on o.id = q.order_id join production_order_operations op on op.id = q.operation_id
                      left join work_centers w on w.id = op.work_center_id
@@ -228,16 +258,51 @@ public static class SpcEndpoints
         return (await conn.QueryAsync<Sub>(sql, new { companyId, c.PlanId, c.Criterion, c.ItemId, from, to, partnerId, source, workCenterId }, tx)).ToList();
     }
 
+    /// <summary>Tỷ lệ hỏng công đoạn (295): trung tâm, sản phẩm (bộ giới hạn riêng của sản phẩm) — biểu đồ p.</summary>
+    private static async Task<Ctx> WcContextAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int workCenterId, int? itemId)
+    {
+        if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from work_centers where id = @workCenterId and company_id = @companyId)", new { workCenterId, companyId }, tx))
+            throw new ErpException("Không tìm thấy trung tâm công việc.", 404);
+        if (itemId is int iid && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from items where id = @iid and company_id = @companyId)", new { iid, companyId }, tx))
+            throw new ErpException("Mặt hàng không thuộc đơn vị.");
+        return new Ctx(0, "", "p", 0, null, null, null, itemId, workCenterId);
+    }
+
+    /// <summary>
+    /// Nhóm con tỷ lệ hỏng công đoạn: mỗi ngày một nhóm con, cộng các báo cáo lần làm đầu ở trung tâm (lọc sản phẩm, máy). Dòng điều chỉnh do kết luận kiểm
+    /// (số đạt âm, chuyển sang hỏng / làm lại) cộng vào ngày kết luận. Ngày chỉ có giờ (không có số lượng) không vẽ.
+    /// </summary>
+    private static async Task<List<Sub>> WcSubgroupsAsync(IDbConnection conn, IDbTransaction? tx, Ctx c, DateTime? from, DateTime? to, int? assetId)
+        => (await conn.QueryAsync<Sub>("""
+            with r as (
+                select r.id, r.report_date, r.good_qty, r.scrap_qty, r.rework_qty, l.item_id, o.code as order_code
+                from production_operation_reports r join production_order_operations p on p.id = r.operation_id join production_orders o on o.id = r.order_id
+                     join production_order_lines l on l.id = p.line_id
+                where p.work_center_id = @WorkCenterId and r.rework_for_id is null and not o.is_rework and (@ItemId::int is null or l.item_id = @ItemId)
+                  and (@assetId::int is null or r.asset_id = @assetId) and (@from::date is null or r.report_date >= @from::date) and (@to::date is null or r.report_date <= @to::date))
+            select 'D' || to_char(r.report_date, 'YYYYMMDD') as key, 0 as doc_id, 'day' as doc, to_char(r.report_date, 'DD/MM/YYYY') as no, r.report_date::timestamp as d,
+                   min(r.item_id) as item_id, string_agg(distinct i.code, ', ') as item_code, 'op' as source, string_agg(distinct r.order_code, ', ') as order_code, w.code as work_center_code,
+                   0 as n, sum(r.good_qty + r.scrap_qty + r.rework_qty) as sample_qty, sum(r.scrap_qty + r.rework_qty) as defectives, sum(r.scrap_qty) as scrap, sum(r.rework_qty) as rework,
+                   (select string_agg(x.code || ' ' || trim_scale(x.q)::text, ', ' order by x.q desc, x.code) from (
+                        select dr.code, sum(d.quantity) as q from production_report_defects d join defect_reasons dr on dr.id = d.reason_id
+                        where d.report_id in (select y.id from r y where y.report_date = r.report_date) group by dr.code) x) as defect_detail
+            from r join items i on i.id = r.item_id join work_centers w on w.id = @WorkCenterId
+            group by r.report_date, w.code
+            having sum(r.good_qty + r.scrap_qty + r.rework_qty) > 0
+            order by r.report_date
+            """, new { c.WorkCenterId, c.ItemId, assetId, from, to }, tx)).ToList();
+
     private static async Task<List<LimitRow>> LimitSetsAsync(IDbConnection conn, IDbTransaction? tx, Ctx c)
         => (await conn.QueryAsync<LimitRow>("""
             select l.id, l.effective_from::timestamp as effective_from, l.center::float8 as center, l.ucl::float8 as ucl, l.lcl::float8 as lcl, l.disp_center::float8 as disp_center,
                    l.disp_ucl::float8 as disp_ucl, l.disp_lcl::float8 as disp_lcl, l.sigma::float8 as sigma, l.data_from::timestamp as data_from, l.data_to::timestamp as data_to, l.subgroups,
                    l.excluded::text as excluded, l.tests, l.note, u.full_name as created_by_name, l.created_at::timestamp as created_at
             from qc_spc_limits l left join users u on u.id = l.created_by
-            where l.plan_id = @PlanId and l.criterion = @Criterion and coalesce(l.item_id, 0) = coalesce(@ItemId, 0) and l.chart = @Chart
-              and (l.chart in ('p', 'c', 'u') or l.subgroup_size = @N)
+            where (case when @WorkCenterId::int is null then l.plan_id = @PlanId and l.criterion = @Criterion and l.chart = @Chart and (l.chart in ('p', 'c', 'u') or l.subgroup_size = @N)
+                        else l.work_center_id = @WorkCenterId end)
+              and coalesce(l.item_id, 0) = coalesce(@ItemId, 0)
             order by l.effective_from
-            """, new { c.PlanId, c.Criterion, c.ItemId, c.Chart, c.N }, tx)).ToList();
+            """, new { c.PlanId, c.Criterion, c.ItemId, c.Chart, c.N, c.WorkCenterId }, tx)).ToList();
 
     private static double[] ValuesOf(Ctx c, Sub s) => c.N <= 1 ? [(double)s.Measured!.Value] : (s.Vals ?? []).Select(v => (double)v).ToArray();
 
@@ -257,7 +322,7 @@ public static class SpcEndpoints
         {
             "c" => Spc.CBar(lots),
             "u" => Spc.UBar(lots),
-            _ => Spc.PBar(subs.Select(s => (s.Defectives ?? 0, (double)(s.SampleQty ?? 0))).ToList()),
+            _ => Spc.PBar(subs.Select(s => ((double)(s.Defectives ?? 0), (double)(s.SampleQty ?? 0))).ToList()),
         };
         return center is double x ? new SpcLimits(x, null, null, null, null, null, null) : null;
     }
@@ -275,6 +340,19 @@ public static class SpcEndpoints
         if (set is null) return ([], []);
         var tests = set.Tests.Select(t => (int)t).ToList();
         var subs = await SubgroupsAsync(conn, tx, companyId, c, null, null, null, null, null);
+        return (Build(c, subs, sets, tests).Points, tests);
+    }
+
+    /// <summary>Biểu đồ tỷ lệ hỏng của trung tâm (cả trung tâm hoặc theo sản phẩm) để xét điểm bất thường của một ngày (295); chưa chốt giới hạn tại ngày đó thì rỗng.</summary>
+    internal static async Task<(List<Dictionary<string, object?>> Points, List<int> Tests)> WcChartAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int workCenterId,
+        int? itemId, DateTime date)
+    {
+        var c = await WcContextAsync(conn, tx, companyId, workCenterId, itemId);
+        var sets = await LimitSetsAsync(conn, tx, c);
+        var set = sets.LastOrDefault(l => l.EffectiveFrom <= date);
+        if (set is null) return ([], []);
+        var tests = set.Tests.Select(t => (int)t).ToList();
+        var subs = await WcSubgroupsAsync(conn, tx, c, null, null, null);
         return (Build(c, subs, sets, tests).Points, tests);
     }
 
@@ -308,7 +386,7 @@ public static class SpcEndpoints
             if (c.Chart == "p")
             {
                 var size = (double)s.SampleQty!.Value;
-                x = (s.Defectives ?? 0) / size;
+                x = (double)(s.Defectives ?? 0) / size;
                 if (lim is not null)
                 {
                     var pl = Spc.PLimits(lim.Center, size);
@@ -339,7 +417,7 @@ public static class SpcEndpoints
             {
                 ["key"] = s.Key, ["doc"] = s.Doc, ["doc_id"] = s.DocId, ["no"] = s.No, ["date"] = s.D, ["item_code"] = s.ItemCode, ["partner_code"] = s.PartnerCode,
                 ["source"] = s.Source, ["order_code"] = s.OrderCode, ["work_center_code"] = s.WorkCenterCode,
-                ["values"] = vals, ["x"] = x, ["disp"] = disp, ["sample"] = s.SampleQty, ["defectives"] = s.Defectives,
+                ["values"] = vals, ["x"] = x, ["disp"] = disp, ["sample"] = s.SampleQty, ["defectives"] = s.Defectives, ["scrap"] = s.Scrap, ["rework"] = s.Rework,
                 ["nonconformities"] = s.Nonconformities, ["units"] = s.InspectedUnits, ["defect_detail"] = s.DefectDetail,
                 ["cl"] = lim?.Center, ["ucl"] = ucl, ["lcl"] = lcl, ["dcl"] = dcl, ["ducl"] = ducl, ["dlcl"] = dlcl,
                 ["limit_id"] = set?.Id, ["excluded_in"] = excludedBy.TryGetValue(s.Key, out var e) ? e : (int?)null,
@@ -359,7 +437,7 @@ public static class SpcEndpoints
         }
         return (new
         {
-            chart = c.Chart, chart_name = Spc.ChartName(c.Chart), subgroup_size = attr ? (int?)null : n,
+            chart = c.Chart, chart_name = c.WorkCenterId is null ? Spc.ChartName(c.Chart) : "Tỷ lệ hỏng công đoạn (p)", work_center_id = c.WorkCenterId, subgroup_size = attr ? (int?)null : n,
             // Biểu đồ c chỉ đúng khi cỡ mẫu không đổi (TCVN 9945-2): số đơn vị kiểm khác nhau thì nhắc dùng biểu đồ u.
             varying_units = c.Chart == "c" && subs.Select(s => s.InspectedUnits).Distinct().Count() > 1, criterion = c.Criterion, unit = c.Unit, min_value = c.Min, max_value = c.Max,
             item_id = c.ItemId, tests, skipped, trial = trial is null ? null : new { center = trial.Center, ucl = trial.Ucl, lcl = trial.Lcl, disp_center = trial.DispCenter, disp_ucl = trial.DispUcl, disp_lcl = trial.DispLcl, sigma = trial.Sigma, subgroups = noSet.Count },

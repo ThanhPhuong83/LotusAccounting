@@ -202,4 +202,20 @@ public class SpcTests
         Assert.Null(Spc.UBar([(3, 0)]));
         Assert.True(Spc.IsAttribute("c") && Spc.IsAttribute("u") && Spc.IsAttribute("p") && !Spc.IsAttribute("i_mr"));
     }
+
+    // ---------------------------------------------------------------- tỷ lệ hỏng công đoạn (295)
+
+    [Fact]
+    public void P_chart_from_operation_reports_accepts_fractional_quantities()
+    {
+        // Ngày 1: 2,5 kg hỏng + 1,5 kg làm lại / 100 kg; ngày 2: 6 / 300 → p̄ = 10 / 400 = 0,025.
+        var pbar = Spc.PBar([(4.0, 100.0), (6.0, 300.0)])!.Value;
+        Assert.Equal(0.025, pbar, 12);
+        // Giới hạn theo cỡ mẫu từng ngày: n = 100 → σ = √(0,025·0,975/100) = √0,00024375 ≈ 0,015612494996; UCL ≈ 0,071837484988, LCL âm → 0.
+        var (ucl, lcl, sigma) = Spc.PLimits(pbar, 100);
+        Assert.Equal(0.015612494996, sigma, 11);
+        Assert.Equal(0.071837484988, ucl, 11);
+        Assert.Equal(0, lcl);
+        Assert.Equal("D20261205", Spc.DayKey(new DateTime(2026, 12, 5, 13, 40, 0)));
+    }
 }

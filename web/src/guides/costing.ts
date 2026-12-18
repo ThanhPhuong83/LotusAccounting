@@ -207,7 +207,8 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 1. Thẻ Công việc theo trung tâm: chọn Trung tâm, lọc Chưa xong hoặc Quá hạn.
 2. Chọn công đoạn, bấm Báo cáo công đoạn. Nhập Ngày, SL đạt, SL hỏng, SL cần làm lại, Tổ / người làm, Máy.
    Có hỏng hoặc cần làm lại thì bấm Thêm lý do để tách số theo lý do ([[costing/defects]]).
-3. Giờ máy, Giờ công để trống thì lấy theo giờ chuẩn ghi ngay trên ô.
+3. Giờ máy, Giờ công để trống thì lấy theo giờ chuẩn ghi ngay trên ô. Bấm Lưu.
+   Trung tâm đã chốt giới hạn tỷ lệ hỏng ở [[inventory/spc]] (Tỷ lệ hỏng công đoạn) mà tỷ lệ hỏng + cần làm lại của ngày đó vượt giới hạn thì phần mềm cảnh báo ngay và ghi điểm bất thường để tổ trưởng, KCS ghi nguyên nhân.
 4. Công đoạn cuối: số đạt tự thành báo hoàn thành thành phẩm của lệnh; nhập lô, hạn dùng nếu sản phẩm có theo dõi. Đơn vị bật nhập kho khi báo hoàn thành thì có thêm ô Giá tạm tính nhập kho, Serial, và phiếu nhập được ghi sổ luôn.
 5. Xoá báo cáo sai ở [[costing/production-orders]], thẻ Báo cáo công đoạn.
 6. Hàng cần làm lại làm xong: chọn công đoạn, bấm Báo cáo làm lại. Ghi số làm lại đạt, vẫn hỏng, giờ ở công đoạn này và các công đoạn trước phải làm lại.
@@ -423,6 +424,7 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 2. Danh sách việc xếp theo giờ dự kiến của Xếp giờ, ca ([[costing/operations]], Bảng lịch); mỗi việc ghi Dự kiến ngày giờ (màu cam nếu không vừa ca). Bấm bắt đầu, kết thúc ở trạm thì giờ dự kiến của các việc sau tự cập nhật sau ít phút (trừ khi đơn vị chọn chỉ nhắc). Chọn việc trong danh sách hoặc bấm Quét phiếu (phiếu in ở [[costing/production-orders]], nút In phiếu công đoạn), máy bắt đầu tính giờ.
 3. Công đoạn cần khuôn: bấm Lắp khuôn, quét mã khuôn. Đang làm thì bấm Nạp vật tư, quét số lô trên nhãn để biết lô nào vào máy nào.
 4. Bấm Tạm dừng, Tiếp tục khi cần. Xong bấm Kết thúc, báo số, nhập số Đạt, Hỏng, Cần làm lại và lý do hỏng.
+   Tỷ lệ hỏng của trung tâm trong ngày vượt giới hạn đã chốt ở [[inventory/spc]] thì trạm hiện dòng cảnh báo "bất thường" khi số đã gửi lên máy chủ — báo tổ trưởng, kiểm tra máy.
 5. Máy dừng thì bấm Dừng máy, chọn lý do (chưa rõ thì chọn sau); chạy lại phải có lý do. Bấm Gọi hỗ trợ để gọi Vật tư, Chất lượng, Bảo trì hoặc Tổ trưởng.
 6. Công đoạn có kế hoạch đo tại trạm ([[costing/operations]], cột Đo tại trạm): màn đang làm hiện dải Đo kiểm — sản phẩm đầu chưa đo / chưa đạt / đạt, giờ đến hạn đo định kỳ (vàng khi quá hạn), đã đo khi kết thúc chưa. Bấm Đo kiểm, chọn lúc đo, người đo (khi có nhiều người), nhập từng giá trị (ô đỏ là ngoài yêu cầu), chọn Đạt / Không đạt cho chỉ tiêu định tính, bấm Ghi phiếu đo. Trạm báo ngay đạt hay không và điểm bất thường nếu số đo vượt giới hạn kiểm soát đã chốt ([[inventory/spc]]). Bấm Kết thúc khi chưa đo đủ thì trạm báo và mở luôn hộp đo.
 7. Máy đã kết nối: góc phải hiện máy đang chạy, đang dừng hay mất tín hiệu, và số máy đếm từ lúc bắt đầu. Máy dừng quá ngưỡng thì phần mềm tự ghi dừng máy và tạm dừng việc; máy chạy lại thì tự tiếp tục. Lần dừng máy tự ghi chưa có lý do hiện thành dòng vàng: bấm vào để chọn lý do. Khi Kết thúc, số đạt điền sẵn = số máy đếm trừ hỏng, làm lại.
@@ -562,6 +564,7 @@ Xem sản phẩm hỏng, phải làm lại bao nhiêu, ở công đoạn nào, m
 
 # Liên quan
 - [[costing/operations]], [[inventory/quality-checks]], [[inventory/ncr]].
+- Theo dõi tỷ lệ hỏng + cần làm lại từng ngày của một trung tâm trên biểu đồ kiểm soát, cảnh báo khi vượt giới hạn: [[inventory/spc]], Tỷ lệ hỏng công đoạn.
 `;
 
 g['costing/mrp'] = `

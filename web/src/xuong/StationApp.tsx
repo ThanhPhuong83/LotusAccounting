@@ -83,8 +83,9 @@ function Station({ onReset }: { onReset: () => void }) {
     if (busy.current) return;
     busy.current = true;
     try {
-      const errs = await flush();
+      const { errors: errs, notices } = await flush();
       errs.forEach((e) => say(e, true));
+      notices.forEach((n) => say(n, true));
       setPending(queueSize());
       if (queueSize() > 0) { setOnline(false); return; }
       const m = await call<Me>('/me');

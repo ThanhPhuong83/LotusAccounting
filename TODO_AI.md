@@ -34,7 +34,8 @@
 - [x] Điểm bất thường SPC: cảnh báo khi lưu kết quả, ghi nguyên nhân 6M, hành động, gắn phiếu không phù hợp (284).
 - [x] Đo kiểm tại trạm xưởng: sản phẩm đầu, định kỳ, khi kết thúc; chặn kết thúc lượt; vào biểu đồ, điểm bất thường (285).
 - [x] Biểu đồ kiểm soát số khuyết tật c / u: ghi số khuyết tật theo loại trên phiếu kiểm (294).
-- [ ] SPC, chưa làm (chung): biểu đồ tỷ lệ hỏng từ báo cáo công đoạn; xét lại phiếu đã lưu khi chốt bộ giới hạn mới; giá trị chuẩn cho trước (giới hạn nhập tay); đối chiếu nguyên văn TCVN 9945-2 (các phép kiểm, số nhóm con khuyến nghị).
+- [x] Biểu đồ p tỷ lệ hỏng từ báo cáo công đoạn: trung tâm × ngày, chốt theo trung tâm / sản phẩm, điểm bất thường khi báo cáo (295).
+- [ ] SPC, chưa làm (chung): xét lại phiếu đã lưu khi chốt bộ giới hạn mới; giá trị chuẩn cho trước (giới hạn nhập tay); đối chiếu nguyên văn TCVN 9945-2 (các phép kiểm, số nhóm con khuyến nghị).
 - [x] Đợt 4: nhân công, chi phí chung cố định trên mức bình thường (273).
 - [x] Công suất bình thường theo phân xưởng (vụ việc + trung tâm), từng tháng (gợi ý theo lịch trung tâm); TK 623 cố định vượt mức (286).
 - [x] Phân xưởng tập hợp chi phí chung: trung tâm gắn vụ việc, chia chi phí phân xưởng theo giờ tại phân xưởng (287).

@@ -642,10 +642,10 @@ public static class RoutingEndpoints
                 if (allowed.Count > 0 && (i.ToolIds is not { Count: > 0 } ids || !ids.All(x => allowed.Any(a => a.Id == x))))
                     throw new ErpException($"Công đoạn dùng khuôn {string.Join(" hoặc ", allowed.Select(a => a.Code))}: chọn khuôn đã dùng.");
             }
-            var (rid, completionId, receipt, mh, lh) = await CreateReportAsync(conn, tx, trade, companyId, ctx.UserId(), opId, i);
+            var (rid, completionId, receipt, mh, lh, signals) = await CreateReportAsync(conn, tx, trade, companyId, ctx.UserId(), opId, i);
             await tx.CommitAsync();
             if (receipt?.PendingRequestId is long rq) await ApprovalEndpoints.NotifyBatchAsync(db, companyId, [rq], logs.CreateLogger("Approval"));
-            return Results.Ok(new { id = rid, completion_id = completionId, receipt_no = receipt?.VoucherNo, receipt_note = receipt?.Note, machine_hours = mh, labor_hours = lh });
+            return Results.Ok(new { id = rid, completion_id = completionId, receipt_no = receipt?.VoucherNo, receipt_note = receipt?.Note, machine_hours = mh, labor_hours = lh, spc_signals = signals });
         }).RequirePerm(Perm.VoucherEdit);
 
         g.MapDelete("/reports/{rid:int}", async (HttpContext ctx, Db db, int rid) =>
@@ -667,6 +667,7 @@ public static class RoutingEndpoints
             await conn.ExecuteAsync("delete from production_operation_reports where id = @rid", new { rid }, tx);
             if (r.CompletionId is int cid) await CompletionReceipts.DeleteCompletionAsync(conn, tx, companyId, cid);
             await QcCheckStore.EnsureProgressAsync(conn, tx, r.LineId);
+            await SpcSignals.EvaluateDayAsync(conn, tx, companyId, r.OperationId, r.Date);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "delete-operation-report", "production_orders", r.OrderId,
                 $"{r.Code} công đoạn {r.Seq} {r.Date:dd'/'MM'/'yyyy}");
             await tx.CommitAsync();
@@ -763,7 +764,7 @@ public static class RoutingEndpoints
 
     private sealed record OpCore(int Id, int OrderId, int LineId, int Seq, decimal SetupHours, decimal RunHours, decimal Crew, bool Closed);
 
-    internal sealed record ReportResult(int Id, int? CompletionId, CompletionReceipts.Created? Receipt, decimal MachineHours, decimal LaborHours);
+    internal sealed record ReportResult(int Id, int? CompletionId, CompletionReceipts.Created? Receipt, decimal MachineHours, decimal LaborHours, List<object> SpcSignals);
 
     /// <summary>Ghi một báo cáo công đoạn (kiểm, báo hoàn thành ở công đoạn cuối, lý do hỏng, phiếu chờ kiểm). Dùng chung cho màn văn phòng và trạm ở xưởng (274).</summary>
     internal static async Task<ReportResult> CreateReportAsync(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, TradeService trade, int companyId, int userId, int opId, OpReportInput i)
@@ -830,9 +831,11 @@ public static class RoutingEndpoints
                 throw new ErpException("Giờ làm lại chỉ ghi ở công đoạn đứng trước, cùng thành phẩm.");
         await QcCheckStore.SyncOperationsAsync(conn, tx, companyId, op.LineId);
         await QcCheckStore.EnsureProgressAsync(conn, tx, op.LineId);
+        // Tỷ lệ hỏng công đoạn (295): báo cáo làm lại không đổi số của lần làm đầu.
+        var signals = i.IsRework ? [] : await SpcSignals.EvaluateDayAsync(conn, tx, companyId, opId, i.Date.Date);
         await Audit.WriteAsync(conn, tx, companyId, userId, "operation-report", "production_orders", op.OrderId,
             $"{o.Code} công đoạn {op.Seq} {i.Date:dd'/'MM'/'yyyy}: {(i.IsRework ? "làm lại " : "")}đạt {i.Good:0.###}, hỏng {i.Scrap:0.###}{(i.Rework > 0 ? $", cần làm lại {i.Rework:0.###}" : "")}, giờ máy {mh:0.###}, giờ công {lh:0.###}");
-        return new(rid, completionId, receipt, mh, lh);
+        return new(rid, completionId, receipt, mh, lh, signals);
     }
 
     private static async Task<OpCore> OpAsync(IDbConnection conn, IDbTransaction tx, int companyId, int opId) =>

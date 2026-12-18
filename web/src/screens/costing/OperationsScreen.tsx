@@ -238,12 +238,14 @@ export function ReportDialog({ op, onClose, onDone }: { op: Op; onClose: () => v
     setBusy(true);
     setErr('');
     try {
-      const r = await post<{ receipt_no: string | null; receipt_note?: string | null }>(`/production-ops/${op.id}/reports`, { date, good: good ?? 0, scrap: scrap ?? 0, rework: rework ?? 0, defects: defectBody(defects), asset_id: asset, tool_ids: mold ? [mold] : null, machine_hours: mh, labor_hours: lh, worker: worker || null,
+      const r = await post<{ receipt_no: string | null; receipt_note?: string | null; spc_signals?: { message: string }[] }>(`/production-ops/${op.id}/reports`, { date, good: good ?? 0, scrap: scrap ?? 0, rework: rework ?? 0, defects: defectBody(defects), asset_id: asset, tool_ids: mold ? [mold] : null, machine_hours: mh, labor_hours: lh, worker: worker || null,
         note: note || null, lot_no: needLot ? lot.trim() || null : null, expiry_date: needLot ? expiry : null,
         ...(receive ? { unit_cost: unitCost, serials: it?.track_serial ? serials.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : null } : {}) });
       if (r?.receipt_note) toast(`Đã báo cáo công đoạn cuối và báo hoàn thành. ${r.receipt_note}`, 'warn');
       else toast(op.is_last && (good ?? 0) > 0 ? `Đã báo cáo công đoạn cuối và báo hoàn thành thành phẩm${r?.receipt_no ? `, nhập kho ${r.receipt_no} theo giá tạm tính` : ''}.`
         : 'Đã báo cáo công đoạn.');
+      // Tỷ lệ hỏng của ngày vượt giới hạn kiểm soát đã chốt của trung tâm (295).
+      if (r?.spc_signals?.length) toast(`Điểm bất thường trên biểu đồ kiểm soát — ${r.spc_signals.map((x) => x.message).join(' | ')}. Ghi nguyên nhân ở Biểu đồ kiểm soát (SPC).`, 'warn');
       onDone();
     } catch (e) {
       setErr(errorText(e));

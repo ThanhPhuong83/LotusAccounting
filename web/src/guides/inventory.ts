@@ -969,6 +969,7 @@ Theo dõi độ ổn định của quá trình bằng biểu đồ kiểm soát 
 - Số đo tại xưởng: chọn kế hoạch đó ở cột Đo tại trạm của quy trình công nghệ ([[costing/operations]]); công nhân đo ở trạm, phiếu đo vào biểu đồ với nguồn Đo tại trạm, bấm vào điểm để xem phiếu đo.
 - Biểu đồ p cần kế hoạch kiểm theo AQL và phiếu kiểm có ghi số đơn vị không phù hợp.
 - Biểu đồ c / u cần kế hoạch kiểm đánh dấu Ghi số khuyết tật và phiếu kiểm có ghi số khuyết tật.
+- Tỷ lệ hỏng công đoạn không cần kế hoạch kiểm: chỉ cần báo cáo công đoạn có ghi số hỏng, số cần làm lại ở [[costing/operations]] hoặc ở trạm xưởng ([[costing/shopfloor]]).
 - Quyền: xem chứng từ để xem; kết luận kiểm tra để chốt, xoá giới hạn.
 
 # Xem biểu đồ
@@ -978,6 +979,14 @@ Theo dõi độ ổn định của quá trình bằng biểu đồ kiểm soát 
 3. Mỗi điểm là một lần kiểm, xếp theo ngày kiểm. Rê chuột xem phiếu, giá trị, giới hạn; bấm vào điểm để mở phiếu kiểm. Bấm biểu tượng bảng để xem dạng bảng.
 4. Đánh dấu các Phép kiểm nguyên nhân đặc biệt cần áp dụng (rê chuột lên số để xem nội dung): 1 điểm quá 3σ; 9 điểm liên tiếp cùng phía; 6 điểm liên tiếp cùng tăng hoặc giảm; 14 điểm lên xuống xen kẽ; 2 trong 3 điểm quá 2σ cùng phía; 4 trong 5 điểm quá 1σ cùng phía; 15 điểm liên tiếp trong ±1σ; 8 điểm liên tiếp quá 1σ. Chưa chốt giới hạn thì bật sẵn các phép 1, 2, 5, 6; đã chốt thì dùng các phép đã chọn lúc chốt gần nhất. Điểm vi phạm tô đỏ, ghi số phép kiểm và liệt kê ở bảng Điểm có dấu hiệu.
 
+# Tỷ lệ hỏng công đoạn
+Biểu đồ p của tỷ lệ hỏng từng ngày ở một trung tâm công việc, lấy thẳng từ báo cáo công đoạn (kiểm 100% hàng làm ra).
+1. Bấm Tỷ lệ hỏng công đoạn ở đầu màn, chọn Trung tâm. Chọn Sản phẩm để xem riêng một sản phẩm, Máy nếu trung tâm có nhiều máy; lọc ngày nếu cần.
+2. Mỗi điểm là một ngày: Đã làm = đạt + hỏng + cần làm lại của lần làm đầu ở mọi công đoạn của trung tâm trong ngày; p = (hỏng + cần làm lại) / đã làm. Giới hạn p̄ ± 3√(p̄(1 − p̄) / n) đổi theo số đã làm n của ngày; ngày làm ít thì giới hạn rộng.
+3. Không tính: báo cáo làm lại (đã tính khi phát hiện cần làm lại), lệnh làm lại, ngày chỉ ghi giờ. Kết luận kiểm công đoạn có phần không đạt thì phần đó chuyển từ đạt sang hỏng / làm lại vào ngày kết luận.
+4. Rê chuột lên điểm xem lệnh sản xuất, số hỏng, làm lại và lý do hỏng; bấm biểu tượng bảng để xem dạng bảng.
+5. Chốt giới hạn như mục dưới: đang chọn sản phẩm thì bộ giới hạn chỉ áp cho sản phẩm đó ở trung tâm, không chọn thì áp cho cả trung tâm. Có cả hai thì báo cáo của sản phẩm đó được xét theo cả hai bộ.
+
 # Chốt giới hạn kiểm soát
 Khi chưa chốt, giới hạn là giới hạn thử tính từ chính dữ liệu đang xem. Khi quá trình đã ổn định:
 1. Bấm Chốt giới hạn. Chọn khoảng dữ liệu (thường 20–25 nhóm con), ngày áp dụng, ghi Căn cứ.
@@ -986,9 +995,10 @@ Khi chưa chốt, giới hạn là giới hạn thử tính từ chính dữ li�
 
 # Điểm bất thường
 Khi đã chốt giới hạn, mỗi lần bấm Lưu kết quả ở phiếu kiểm, phần mềm xét nhóm con đó theo các phép kiểm của bộ giới hạn. Vi phạm thì người kiểm thấy cảnh báo ngay và phần mềm ghi một điểm bất thường; sửa số đo hết vi phạm thì điểm tự mất.
-1. Bảng Điểm bất thường (cuối màn) liệt kê điểm chưa xử lý của mọi kế hoạch, hoặc của kế hoạch đang chọn. Điểm chưa xử lý cũng hiện ở chuông thông báo và [[overview/todo]].
+Tỷ lệ hỏng công đoạn: phần mềm xét lại ngày đó mỗi khi lưu, xoá báo cáo công đoạn (ở văn phòng hoặc trạm xưởng), kết luận hay huỷ kết luận kiểm công đoạn. Người báo thấy cảnh báo ngay; ở trạm, cảnh báo hiện khi số đã gửi được lên máy chủ. Mỗi trung tâm một điểm bất thường mỗi ngày (thêm một điểm nếu sản phẩm có bộ giới hạn riêng).
+1. Bảng Điểm bất thường (cuối màn) liệt kê điểm chưa xử lý của mọi kế hoạch (hoặc kế hoạch đang chọn); ở Tỷ lệ hỏng công đoạn là của mọi trung tâm (hoặc trung tâm đang chọn). Điểm chưa xử lý cũng hiện ở chuông thông báo và [[overview/todo]].
 2. Bấm Chưa xử lý ở dòng (hoặc ở cột Xử lý của bảng Điểm có dấu hiệu). Chọn Nhóm nguyên nhân: con người, máy móc thiết bị, nguyên vật liệu, phương pháp, đo lường, môi trường; ghi Nguyên nhân, Hành động khắc phục.
-3. Lỗi cần xử lý hàng, giao việc: bấm Lập phiếu không phù hợp, lập xong quay lại chọn phiếu ở ô Phiếu không phù hợp.
+3. Lỗi cần xử lý hàng, giao việc: bấm Lập phiếu không phù hợp, lập xong quay lại chọn phiếu ở ô Phiếu không phù hợp. Điểm tỷ lệ hỏng công đoạn: phiếu điền sẵn theo báo cáo nhiều hàng hỏng nhất của ngày.
 4. Bấm Đóng điểm. Bấm Lưu nếu chưa xong; điểm đã đóng bấm Mở lại để sửa. Dòng trên bảng thống kê số điểm đã xử lý theo nhóm nguyên nhân.
 
 # Các ô / cột chính
@@ -998,8 +1008,9 @@ Khi đã chốt giới hạn, mỗi lần bấm Lưu kết quả ở phiếu ki�
 # Phần mềm tự kiểm tra
 - Biểu đồ p, c, u chỉ chốt đường tâm (p̄, c̄, ū); giới hạn mỗi lô tính từ đường tâm, với p, u theo cỡ mẫu / số đơn vị kiểm của lô. Biểu đồ p và c / u của cùng phiếu kiểm có điểm bất thường riêng.
 - Chốt giới hạn phải có căn cứ, ít nhất 2 nhóm con được tính; nhóm con loại ra phải nằm trong khoảng dữ liệu. Mỗi ngày áp dụng một bộ giới hạn.
-- Điểm bất thường chỉ ghi nhận khi lưu kết quả lúc đã có giới hạn chốt; chốt bộ mới không xét lại các phiếu đã lưu trước đó. Đóng điểm phải đủ nhóm nguyên nhân, nguyên nhân, hành động khắc phục; phiếu không phù hợp gắn được phải lập từ chính phiếu kiểm đó. Xoá bộ giới hạn thì điểm chưa xử lý của bộ đó mất theo, điểm đã đóng giữ lại.
+- Điểm bất thường chỉ ghi nhận khi lưu kết quả lúc đã có giới hạn chốt; chốt bộ mới không xét lại các phiếu đã lưu trước đó. Đóng điểm phải đủ nhóm nguyên nhân, nguyên nhân, hành động khắc phục; phiếu không phù hợp gắn được phải lập từ chính phiếu kiểm đó (tỷ lệ hỏng công đoạn: lập từ một công đoạn ở trung tâm có báo cáo ngày đó). Xoá bộ giới hạn thì điểm chưa xử lý của bộ đó mất theo, điểm đã đóng giữ lại.
 - Chỉ vẽ các lần kiểm có đủ n giá trị theo cỡ nhóm con hiện tại; số nhóm con khác cỡ được báo ở ô Số nhóm con.
+- Tỷ lệ hỏng công đoạn: mỗi trung tâm (hoặc trung tâm × sản phẩm) mỗi ngày áp dụng một bộ giới hạn; số lượng lẻ (kg, m) được tính như số đơn vị.
 
 # Lưu ý
 ! Chỉ số năng lực chỉ có ý nghĩa khi quá trình ổn định — còn điểm có dấu hiệu thì tìm nguyên nhân trước.

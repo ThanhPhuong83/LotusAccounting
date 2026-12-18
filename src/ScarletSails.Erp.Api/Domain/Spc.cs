@@ -10,6 +10,7 @@ public sealed record SpcCapability(double Mean, double SigmaWithin, double Sigma
 /// Biểu đồ kiểm soát Shewhart, trường hợp không có giá trị chuẩn cho trước: giới hạn tính từ dữ liệu, ±3σ (TCVN 9945-2:2013 / ISO 7870-2).
 /// Cỡ nhóm con n = 1: giá trị đơn lẻ – độ rộng di động (I-MR); 2–10: X̄-R; 11–25: X̄-s. Tỷ lệ đơn vị không phù hợp: biểu đồ p, giới hạn theo cỡ mẫu từng lô.
 /// Số khuyết tật (294): biểu đồ c (số khuyết tật của mẫu, cỡ mẫu không đổi), u (số khuyết tật trên một đơn vị kiểm, giới hạn theo số đơn vị kiểm từng lô).
+/// Tỷ lệ hỏng công đoạn (295): biểu đồ p, nhóm con = trung tâm công việc × ngày báo cáo.
 /// </summary>
 public static class Spc
 {
@@ -52,6 +53,9 @@ public static class Spc
 
     /// <summary>Biểu đồ thuộc tính: p, c, u — chỉ lưu đường tâm, giới hạn tính theo cỡ mẫu của từng lô.</summary>
     public static bool IsAttribute(string chart) => chart is "p" or "c" or "u";
+
+    /// <summary>Khoá nhóm con của biểu đồ tỷ lệ hỏng công đoạn (295): D + ngày (yyyyMMdd) — trong một trung tâm mỗi ngày một nhóm con.</summary>
+    public static string DayKey(DateTime d) => "D" + d.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
 
     public static double D2Of(int n) => n is >= 2 and <= 10 ? D2[n] : throw new ArgumentOutOfRangeException(nameof(n));
 
@@ -109,8 +113,8 @@ public static class Spc
         return new SpcLimits(xbar, xbar + a3 * s, xbar - a3 * s, s, (1 + k) * s, Math.Max(0, 1 - k) * s, s / c4);
     }
 
-    /// <summary>p̄ = tổng số đơn vị không phù hợp / tổng cỡ mẫu.</summary>
-    public static double? PBar(IReadOnlyList<(int Defectives, double Sample)> lots)
+    /// <summary>p̄ = tổng số đơn vị không phù hợp / tổng cỡ mẫu (số lẻ được: báo cáo công đoạn theo kg, m… — 295).</summary>
+    public static double? PBar(IReadOnlyList<(double Defectives, double Sample)> lots)
     {
         var n = lots.Sum(l => l.Sample);
         return n > 0 ? lots.Sum(l => l.Defectives) / n : null;

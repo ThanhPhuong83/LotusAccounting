@@ -124,6 +124,7 @@ public static class QcCheckEndpoints
                         select @OrderId, @OperationId, @date::date, -@rejected, @scrap, @rework, r.asset_id, r.worker, @note, @id, @userId from production_operation_reports r where r.id = @ReportId returning id
                         """, new { c.OrderId, c.OperationId, date, rejected, scrap, rework, note = $"Kết luận kiểm {c.No}", id, userId, c.ReportId }, tx);
                     await QcCheckStore.SaveDefectsAsync(conn, tx, companyId, rid, scrap, rework, defects);
+                    await SpcSignals.EvaluateDayAsync(conn, tx, companyId, c.OperationId!.Value, date);
                 }
                 await QcCheckStore.EnsureProgressAsync(conn, tx, await LineAsync(conn, tx, c));
             }
@@ -141,11 +142,14 @@ public static class QcCheckEndpoints
             if (c.Status != "done") throw new ErpException("Phiếu chưa kết luận.", 409);
             if (c.VoucherStatus == "posted") throw new ErpException("Phiếu giao đã ghi sổ theo kết luận này. Bỏ ghi sổ phiếu giao trước.", 409);
             if (await conn.ExecuteScalarAsync<string?>("select check_no from qc_checks where recheck_of_id = @id limit 1", new { id }, tx) is { } again) throw new ErpException($"Phần không đạt đã kiểm lại ở phiếu {again}. Xoá hoặc huỷ phiếu đó trước.", 409);
+            // Dòng điều chỉnh bị xoá đổi tỷ lệ hỏng của ngày kết luận ở trung tâm (295).
+            var adjusted = (await conn.QueryAsync<(int OperationId, DateTime Date)>("select operation_id, report_date::timestamp from production_operation_reports where qc_check_id = @id", new { id }, tx)).ToList();
             await conn.ExecuteAsync("""
                 delete from production_operation_reports where qc_check_id = @id;
                 update qc_checks set status = 'pending', accepted_qty = null, scrap_qty = null, rework_qty = null, rejected_qty = null, reject_reason = null, decided_date = null, decided_by = null, decided_at = null, updated_by = @u, updated_at = now() where id = @id
                 """, new { id, u = ctx.UserId() }, tx);
             if (c.Kind == "op") await QcCheckStore.EnsureProgressAsync(conn, tx, await LineAsync(conn, tx, c));
+            foreach (var a in adjusted) await SpcSignals.EvaluateDayAsync(conn, tx, companyId, a.OperationId, a.Date);
             if (c.TollOrderId is int t) await QcCheckStore.SyncTollAsync(conn, tx, t);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "undecide", "qc_checks", id, $"{c.No}: huỷ kết luận");
             await tx.CommitAsync();

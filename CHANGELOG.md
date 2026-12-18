@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 18/12/2026 — Biểu đồ kiểm soát tỷ lệ hỏng công đoạn
+- Màn **Biểu đồ kiểm soát (SPC)** có thêm chế độ **Tỷ lệ hỏng công đoạn**: chọn trung tâm công việc, mỗi ngày một điểm, tỷ lệ = (hỏng + cần làm lại) / đã làm lấy thẳng từ báo cáo công đoạn — không cần lập kế hoạch kiểm. Lọc theo sản phẩm, máy; rê chuột xem lệnh và lý do hỏng.
+- Chốt giới hạn kiểm soát cho cả trung tâm hoặc cho từng sản phẩm ở trung tâm. Sau khi chốt, báo cáo công đoạn (ở văn phòng hay trạm xưởng) làm tỷ lệ của ngày vượt giới hạn thì phần mềm cảnh báo ngay và ghi điểm bất thường để ghi nguyên nhân, gắn phiếu không phù hợp.
+- Không tính báo cáo làm lại và lệnh làm lại; phần không đạt khi kết luận kiểm công đoạn được cộng vào ngày kết luận.
+
 ## 18/12/2026 — Biểu đồ kiểm soát số khuyết tật (c / u)
 - Kế hoạch kiểm có ô mới **Ghi số khuyết tật** và **Đơn vị kiểm** (tấm, m², cuộn…): dùng khi cần đếm mọi khuyết tật (vết xước, bọt khí, lỗi hàn…), một đơn vị có thể có nhiều khuyết tật.
 - Phiếu kiểm nhập kho và phiếu kiểm trước khi giao / tại công đoạn có khối **Số khuyết tật trong mẫu**: ghi số khuyết tật theo từng loại (danh mục lý do hỏng), tổng tự cộng; hoặc ghi thẳng tổng. Số đơn vị kiểm để trống là bằng cỡ mẫu.

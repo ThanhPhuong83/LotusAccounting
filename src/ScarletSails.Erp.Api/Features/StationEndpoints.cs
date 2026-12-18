@@ -258,7 +258,7 @@ public static class StationEndpoints
                 shares.Select(x => new { rid = rep.Id, w = x.Worker, h = decimal.Round((decimal)labor[x.Worker] / 60, 3), day, shift, q = x.Qty, d = x.Defect }).ToList(), tx);
             await tx.CommitAsync();
             if (rep.Receipt?.PendingRequestId is long rq) await ApprovalEndpoints.NotifyBatchAsync(db, s.CompanyId, [rq], logs.CreateLogger("Approval"));
-            return Results.Ok(new { report_id = rep.Id, machine_hours = mh, labor_hours = lh });
+            return Results.Ok(new { report_id = rep.Id, machine_hours = mh, labor_hours = lh, spc_signals = rep.SpcSignals });
         });
 
         g.MapPost("/runs/{key:guid}/samples", async (HttpContext ctx, Db db, Guid key, StationSampleInput i) =>
