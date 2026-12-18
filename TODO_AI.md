@@ -19,7 +19,7 @@
 - [x] Đợt 3: xếp lịch theo giờ máy còn trống, bảng lịch kéo thả (269).
 - [x] Xếp theo giờ, ca: chia lịch ngày vào ca của trung tâm, bảng giờ, ca, trạm theo giờ dự kiến (289).
 - [x] Giờ, ca tự xếp lại khi trạm báo xong sớm / trễ, việc đang chạy giữ máy, chạy quá giờ (291).
-- [ ] Giờ, ca còn: thời gian chuẩn bị phụ thuộc thứ tự (ma trận đổi khuôn / đổi màu), kéo thả trên bảng giờ, ca, làm thêm giờ ngoài ca.
+- [ ] Giờ, ca còn (chung): kéo thả trên bảng giờ, ca; làm thêm giờ ngoài ca.
 - [x] Nhiều nhà máy (270), theo [đề xuất](docs/DE_XUAT_NHIEU_NHA_MAY_NHAN_GIA_CONG.md) đợt 1, duyệt 17/12.
 - [x] Đợt 2: nhận gia công cho khách (271, tuỳ chọn).
 - [x] Vật tư khách giao (đơn có mã loại hình E21 / E23) vào bảng định mức nộp hải quan (18/12, không đổi CSDL).
@@ -31,13 +31,17 @@
 - [ ] Chất lượng, chưa làm: lấy mẫu hai lần, nhiều lần, AQL theo số khuyết tật trên 100 đơn vị (trên 10), ISO 2859-1:2026 lấy mẫu bỏ lô; hạ cấp mã theo dõi serial (đang chặn, lập lệnh lắp ráp tay).
 - [x] Điểm bất thường SPC: cảnh báo khi lưu kết quả, ghi nguyên nhân 6M, hành động, gắn phiếu không phù hợp (284).
 - [x] Đo kiểm tại trạm xưởng: sản phẩm đầu, định kỳ, khi kết thúc; chặn kết thúc lượt; vào biểu đồ, điểm bất thường (285).
-- [ ] SPC, chưa làm: biểu đồ c / u (số khuyết tật), biểu đồ tỷ lệ hỏng từ báo cáo công đoạn; xét lại phiếu đã lưu khi chốt bộ giới hạn mới; giá trị chuẩn cho trước (giới hạn nhập tay); đo tại trạm theo số sản phẩm (mỗi N cái, cần bộ đếm máy) và khi thay dao ngoài khuôn; đọc thước đo điện tử qua cổng nối; đối chiếu nguyên văn TCVN 9945-2 (các phép kiểm, số nhóm con khuyến nghị).
+- [ ] SPC, chưa làm (chung): biểu đồ c / u (số khuyết tật), biểu đồ tỷ lệ hỏng từ báo cáo công đoạn; xét lại phiếu đã lưu khi chốt bộ giới hạn mới; giá trị chuẩn cho trước (giới hạn nhập tay); đối chiếu nguyên văn TCVN 9945-2 (các phép kiểm, số nhóm con khuyến nghị).
 - [x] Đợt 4: nhân công, chi phí chung cố định trên mức bình thường (273).
 - [x] Công suất bình thường theo phân xưởng (vụ việc + trung tâm), từng tháng (gợi ý theo lịch trung tâm); TK 623 cố định vượt mức (286).
 - [x] Phân xưởng tập hợp chi phí chung: trung tâm gắn vụ việc, chia chi phí phân xưởng theo giờ tại phân xưởng (287).
 - [ ] Chi phí vượt mức, chưa làm: nhật trình máy thi công để gợi ý 623 vượt mức; phân bổ chi phí phân xưởng khi tính giá thành giản đơn (hiện chỉ cách theo vụ việc).
 - [x] Nhiều nhà máy: nguồn hàng khác cho đơn bán thiếu ở kho xuất, lập lệnh điều chuyển; phiếu 03/XKNB của lệnh điều chuyển điền sẵn lệnh điều động, kho nhà máy nhận (288).
 - [ ] Nhiều nhà máy, chưa làm: tự đổi kho xuất của dòng đơn bán sang kho gợi ý (hiện người dùng sửa đơn); gợi ý chia nhiều kho cho một dòng.
+
+### Theo ngành nghề — làm sau, khi có nhà máy cụ thể (người dùng 18/12: ưu tiên nghiệp vụ chung)
+- [ ] Thời gian chuẩn bị phụ thuộc thứ tự: ma trận đổi khuôn / đổi màu / đổi cỡ (nhựa, in, sơn, dệt nhuộm, thực phẩm).
+- [ ] Đo tại trạm theo số sản phẩm (mỗi N cái, cần bộ đếm máy) và khi thay dao ngoài khuôn; đọc thước đo điện tử qua cổng nối.
 - [x] MES đợt 1: màn hình tại trạm, dừng máy, andon, ca, OEE (274), theo [đề xuất](docs/DE_XUAT_MES.md) duyệt 17/12.
 - [x] MES đợt 1, việc còn lại: đã xong hoặc đã đối chiếu không làm (280) — sửa giờ: đúng cách các hệ thống làm; chia giờ đều: không hệ thống nào có; TV so ca: có chỉ tiêu ca; lệnh bảo trì từ lần dừng: người dùng bấm; quét thẻ bằng camera: có.
 - [x] MES đợt 2: sản lượng công nhân sang HRM, khuôn, chỉ số máy tự động, truy xuất tại máy (275, 276).

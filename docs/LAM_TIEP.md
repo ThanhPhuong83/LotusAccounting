@@ -204,9 +204,9 @@ Lưu ý:
    phiếu 03/XKNB của lệnh điều chuyển (288, không đổi CSDL), xếp lịch theo giờ, ca 289. Tất cả đã commit trên nhánh erp-dot1-4, **chưa push** (GitHub còn public,
    chờ người dùng); VPS vẫn chạy 4852d15.
    - 18/12: xong quyết toán hải quan mẫu 25, 26 (290), vật tư khách giao vào bảng định mức hải quan (không đổi CSDL), giờ, ca tự xếp lại theo tiến độ
-     xưởng (291). Nhóm Nhà máy lớn chỉ còn các phần mở rộng nhỏ (TODO_AI.md). Phần mở rộng nhỏ: giờ, ca (chuẩn bị
-     theo thứ tự, kéo thả trên bảng giờ, xếp lại khi trạm báo, làm thêm giờ); nhiều nhà máy (đổi kho xuất trên đơn, chia nhiều kho); SPC (biểu đồ c / u, đo theo
-     số sản phẩm, đọc thước điện tử).
+     xưởng (291). Nhóm Nhà máy lớn chỉ còn phần mở rộng nhỏ, **ưu tiên nghiệp vụ chung** (người dùng 18/12): giờ, ca (kéo thả trên bảng giờ, làm thêm giờ);
+     nhiều nhà máy (đổi kho xuất trên đơn, chia nhiều kho); SPC (biểu đồ c / u). Phần theo ngành nghề (chuẩn bị theo thứ tự đổi khuôn / màu, đo theo số
+     sản phẩm, đọc thước điện tử) để sau, khi có nhà máy cụ thể — mục riêng trong TODO_AI.md.
    - Migration kế tiếp: **292**. API (5190) và web (5180) có thể còn chạy từ phiên trước; không thì xem mục 2.
    - Chạy kịch bản giao diện: `scratchpad/ui3.sh <t> <ui>` (chờ dòng `UI cid=`); t317 in `CID <id>` — dùng biến thể chờ `^CID `.
 000. **Làm tiếp từ 12/12/2026** (người dùng: "lưu lại mai làm tiếp"). Ngày 11/12 đã xong theo đề xuất đối chiếu SAP (TODO_AI.md ERP-SAP-GAPS):
