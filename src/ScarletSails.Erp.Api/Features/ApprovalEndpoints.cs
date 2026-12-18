@@ -494,6 +494,19 @@ public static class ApprovalEndpoints
     internal static Task<int?> RuleForAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, Doc d)
         => conn.ExecuteScalarAsync<int?>("select approval_rule_for(@companyId, @Kind, @Type, @Amount)", new { companyId, d.Kind, d.Type, d.Amount }, tx);
 
+    /// <summary>
+    /// Tên quy trình duyệt đang chặn chứng từ / đơn (thuộc quy trình mà chưa có lần duyệt đã duyệt đủ số tiền); null = không chặn.
+    /// Máy cầm tay kho (307): đơn mua chưa duyệt không nhận hàng; hoá đơn mua cần duyệt thì để nháp.
+    /// </summary>
+    internal static async Task<string?> BlockingRuleAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, int companyId, long? voucherId = null, int? orderId = null)
+    {
+        var d = await LoadDocAsync(conn, tx, companyId, voucherId, null, orderId: orderId);
+        if (await RuleForAsync(conn, tx, companyId, d) is not int ruleId) return null;
+        var req = await LatestAsync(conn, tx, d);
+        if (req is { Status: "approved" } && req.Amount >= d.Amount) return null;
+        return await conn.ExecuteScalarAsync<string>("select name from approval_rules where id = @ruleId", new { ruleId }, tx);
+    }
+
     private static Task<Req?> LatestAsync(NpgsqlConnection conn, NpgsqlTransaction? tx, Doc d, bool forUpdate = false)
         => conn.QuerySingleOrDefaultAsync<Req>($"""
             select id as "Id", voucher_id as "VoucherId", cash_request_id as "CashRequestId", doc_type as "DocType", doc_no as "DocNo", amount as "Amount",

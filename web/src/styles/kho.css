@@ -1,0 +1,22 @@
+/* Máy cầm tay của kho (307): điện thoại dọc, dùng chung kiểu chữ to của màn hình trạm (xuong.css) */
+.kh { font-size: 18px; }
+.kh h2 { font-size: 22px; margin: 4px 0; }
+.kh h3 { font-size: 20px; }
+.kh-head { gap: 10px; padding: 8px 12px; justify-content: space-between; }
+.kh-main { padding: 10px; }
+.kh-col { display: flex; flex-direction: column; gap: 10px; }
+.kh-home { display: flex; flex-direction: column; gap: 14px; }
+.kh-top { display: flex; flex-direction: column; gap: 4px; }
+.kh-scan .xg-input { flex: 1; min-width: 0; }
+.kh-fld { display: flex; flex-direction: column; gap: 4px; font-size: 16px; color: #374151; }
+.kh-items { display: flex; flex-direction: column; gap: 6px; }
+.kh-item { background: #fff; border: 2px solid #d1d5db; border-radius: 10px; padding: 8px 10px; font-size: 16px; }
+.kh-part { border-color: #2563eb; }
+.kh-done { border-color: #16a34a; background: #f0fdf4; }
+.kh-line { display: flex; gap: 8px; align-items: center; background: #fff; border-radius: 8px; padding: 6px 8px; font-size: 16px; }
+.kh-line .grow, .kh .xg-row .grow { flex: 1; }
+.kh-serials { display: flex; flex-wrap: wrap; gap: 6px; }
+.kh-blocked { opacity: .6; }
+.kh-target { font-size: 44px; font-weight: 800; text-align: center; padding: 10px; border: 4px dashed #15803d; border-radius: 12px; color: #14532d; }
+.kh .xg-job { font-size: 17px; padding: 10px; }
+.kh .xg-warn { background: #fef3c7; color: #92400e; }

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 18/12/2026 — Quản lý kho theo việc bằng máy cầm tay (đợt 1)
+- Phân hệ mới "Quản lý kho theo việc (WMS)", bật cho từng kho. Màn "Thiết lập kho theo việc": vị trí nhận hàng, thứ tự gợi ý vị trí cất, khu trong kho (nhận hàng, cất trữ, soạn lẻ, chờ kiểm, giao hàng, hàng hỏng) và thứ tự đi, ô cố định của mặt hàng, máy cầm tay, nhân viên kho, in nhãn vị trí / mặt hàng (PDF, A4 hoặc cuộn nhãn).
+- Màn hình máy cầm tay (điện thoại hoặc máy quét Android, mở /#/kho): nhân viên đăng nhập bằng mã và PIN; nhận hàng theo đơn mua bằng cách quét mã vạch, mã thùng, nhãn GS1 của nhà cung cấp (tự điền lô, hạn dùng, serial); chặn hàng ngoài đơn, nhận vượt đơn; mất mạng vẫn quét được.
+- Nhận xong phần mềm tự lập hoá đơn mua hàng theo đơn (nhận hàng trước, hoá đơn về sau) và ghi sổ; đơn ngoại tệ hoặc cần duyệt thì để nháp kèm lý do.
+- Việc cất hàng có gợi ý vị trí (ô cố định → ô cùng mặt hàng còn chỗ → ô trống, theo sức chứa và thứ tự đi); hàng phải kiểm chờ kết luận rồi mới cất. Màn "Nhận hàng, việc kho": theo dõi phiếu nhận, giao việc, bỏ việc, huỷ cất, in nhãn lô (GS1-128 khi mặt hàng có mã GTIN).
+
 ## 18/12/2026 — TK 332 phải trả cổ tức, lợi nhuận; báo cáo lưu chuyển tiền tệ dòng 36
 - Hệ thống tài khoản có thêm TK 332 "Phải trả cổ tức, lợi nhuận" (Thông tư 99/2025/TT-BTC): chia lợi nhuận ghi Nợ 421 / Có 332, trả ghi Nợ 332 / Có 111, 112.
 - Báo cáo lưu chuyển tiền tệ (trực tiếp, gián tiếp): dòng 36 "Cổ tức, lợi nhuận đã trả cho chủ sở hữu" lấy cả tiền trả qua TK 332; trước đây khoản trả qua phải trả nằm ở dòng chi khác. Còn ghi cổ tức qua TK 3388 thì báo cáo nhắc chuyển sang TK 332.

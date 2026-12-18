@@ -99,6 +99,7 @@ import { RebateScreen } from './trade/RebateScreens';
 import { SlowMovingScreen, StockByWarehouseScreen, StocktakeScreen } from './inventory/StockScreens';
 import { CycleCountScreen } from './inventory/CycleCountScreen';
 import { BinMoveScreen, BinStockScreen } from './inventory/BinScreens';
+import { WmsSetupScreen, WmsWorkScreen } from './inventory/WmsScreens';
 import { BomScreen } from './costing/BomScreen';
 import { CustomsNormScreen } from './costing/CustomsNormScreen';
 import { CustomsSettlementScreen } from './costing/CustomsSettlementScreen';
@@ -433,6 +434,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'inventory/cycle-count', title: 'Kiểm kê luân phiên (ABC)', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem ke luan phien dem vong cycle count phan loai abc pareto lich dem dung sai do chinh xac ton kho dem mu', render: () => <CycleCountScreen /> },
   { key: 'inventory/stocktakes', title: 'Kiểm kê kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem ke bien ban thua thieu 1381 3381 chenh lech', render: () => <StocktakeScreen /> },
   { key: 'inventory/bin-moves', title: 'Điều chuyển vị trí trong kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'vi tri ngan ke o xep hang doi ke bin', render: () => <BinMoveScreen /> },
+  { key: 'inventory/wms-work', title: 'Nhận hàng, việc kho', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'wms kho theo viec may cam tay quet ma nhan hang theo don mua cat hang putaway goi y vi tri phieu nhan viec cat', render: () => <WmsWorkScreen /> },
+  { key: 'inventory/wms-setup', title: 'Thiết lập kho theo việc', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'wms thiet lap kho theo viec khu vi tri thu tu di o co dinh may cam tay ma may nhan vien kho in nhan qr gs1 ma vach', render: () => <WmsSetupScreen /> },
   { key: 'inventory/assembly', title: 'Lắp ráp, tháo dỡ', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'lap rap thao do linh kien bo phan dinh muc 154 gop hang tach hang', render: () => <AssemblyScreen /> },
   { key: 'inventory/subcontract', title: 'Gia công ngoài', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'gia cong ngoai thue gia cong xuong may nvl giao gia cong phi gia cong quyet toan dinh muc kho tai ben gia cong 154', render: () => <SubcontractScreen /> },
   { key: 'inventory/quality-checks', title: 'Kiểm công đoạn, giao hàng', module: 'inventory', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'kiem tra chat luong cong doan kcs truoc khi giao hang xuat xuong', render: () => <QcCheckScreen /> },

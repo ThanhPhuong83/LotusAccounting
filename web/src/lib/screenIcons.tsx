@@ -213,6 +213,8 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'inventory/warehouses': (s) => <Warehouse size={s} />,
   'inventory/bins': (s) => <MapPin size={s} />,
   'inventory/bin-moves': (s) => <Repeat size={s} />,
+  'inventory/wms-work': (s) => <MonitorSmartphone size={s} />,
+  'inventory/wms-setup': (s) => <Warehouse size={s} />,
   'inventory/bin-stock': (s) => <MapPin size={s} />,
   'inventory/bin-import': (s) => <FileSpreadsheet size={s} />,
   'inventory/opening': (s) => <PackageOpen size={s} />,

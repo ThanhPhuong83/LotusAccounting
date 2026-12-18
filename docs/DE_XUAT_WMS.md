@@ -1,6 +1,6 @@
 # Đề xuất: Quản lý kho theo việc (WMS)
 
-Ngày 18/12/2026. **Chờ duyệt** — xem mục Cần quyết.
+Ngày 18/12/2026. **Đã duyệt 18/12/2026** theo các đề nghị ở mục Cần quyết. **Đợt 1 đã làm** (migration 307) — xem mục Kết quả đợt 1.
 
 **Hướng làm:** như Điều hành xưởng — chung hệ thống với ERP (một máy chủ, một cơ sở dữ liệu), thêm giao diện cho máy cầm tay của nhân viên kho tại địa chỉ `/#/kho`. Không dựng hệ thống kho thứ hai có tồn kho riêng: tồn theo kho, vị trí, lô, serial, giá vốn, sổ cái đã nằm trong ERP; tách ra phải đồng bộ hai chiều và dễ lệch số.
 
@@ -42,6 +42,22 @@ Ngày 18/12/2026. **Chờ duyệt** — xem mục Cần quyết.
    - ô trống trong khu cất trữ, theo sức chứa và thứ tự đi.
    Nhân viên quét vị trí để xác nhận; cất vào ô khác gợi ý thì ghi lại. Cất xong hàng mới tính là tồn sẵn sàng ở vị trí đó.
 6. **Danh sách việc của kho** ở văn phòng: việc chờ, đang làm, xong; giao việc cho người; huỷ việc khi chứng từ gốc bị huỷ.
+
+### Kết quả đợt 1 (18/12/2026)
+
+- Màn **Thiết lập kho theo việc** (`inventory/wms-setup`): bật cho từng kho, vị trí nhận hàng, thứ tự quy tắc gợi ý; khu và thứ tự đi của vị trí; ô cố định (tối thiểu / tối đa); máy cầm tay (cấp mã máy một lần); nhân viên kho (danh mục công nhân dùng chung); in nhãn PDF (A4 hai cột hoặc cuộn 100×50 mm).
+- Màn **Nhận hàng, việc kho** (`inventory/wms-work`): phiếu nhận, chứng từ sinh ra (đã ghi sổ / nháp kèm lý do), in nhãn lô; việc cất (giao người, bỏ việc có lý do); lịch sử cất (huỷ cất, mở lại).
+- Máy cầm tay **`/#/kho`**: đăng nhập mã nhân viên + PIN (hoặc thẻ), nhận theo đơn mua (mã vạch, mã vạch đơn vị quy đổi, nhãn GS1 có GTIN / lô / hạn dùng / serial / số lượng, mã QR nội bộ), cất có gợi ý, tra mã; hàng đợi khi mất mạng, `client_id` chống ghi trùng; quét bằng camera điện thoại (BarcodeDetector).
+- Nhận xong lập **hoá đơn mua hàng** theo đơn (giá, chiết khấu, thuế suất, vụ việc theo dòng đơn; nhiều lần quét cùng mặt hàng / lô / hạn dùng gộp một dòng; chia lần lượt theo dòng đơn), ghi vị trí nhận hàng, đánh dấu nhận hàng trước hoá đơn sau và ghi sổ ngay. Để nháp kèm lý do khi đơn ngoại tệ, chứng từ thuộc quy trình duyệt hoặc ghi sổ báo lỗi.
+- Việc cất sinh từ chứng từ đã ghi sổ (chứng từ nháp ghi sổ sau ở văn phòng cũng sinh việc; bỏ ghi / sửa giảm thì việc chưa làm giảm theo). Hàng phải kiểm: việc "chờ kiểm", chỉ phần kiểm đạt thành việc cất. Xác nhận cất lập phiếu điều chuyển vị trí (chỉ số lượng, không hạch toán), phiếu này khoá sửa / xoá ở màn Điều chuyển vị trí.
+- Kiểm thử: WmsTests (gợi ý, chia theo dòng đơn, GS1, GTIN, Code 128, PNG), t378 0 không đạt, ảnh giao diện erp-378.
+
+Khác đề xuất, cần biết:
+- Nhận vượt số còn phải nhận (cộng mức cho phép của tuỳ chọn đối chiếu đơn mua, phiếu nhập, hoá đơn) bị **chặn**, máy báo "báo văn phòng sửa đơn mua" — chưa có bước người có quyền đồng ý tại máy.
+- Chứng từ nhập luôn là hoá đơn mua (đơn VND đánh dấu hoá đơn về sau); chưa có lựa chọn lập phiếu nhập kho.
+- Hàng phải kiểm nằm ở vị trí nhận chờ kết luận, chưa tự chuyển sang khu chờ kiểm.
+- Quy tắc "ô cùng mặt hàng" so theo mặt hàng, chưa theo lô (tồn theo vị trí hiện chỉ theo số lượng, không theo lô).
+- Gõ tay thay quét được (ô quét nhận cả mã gõ) nhưng chưa ghi riêng là gõ tay. Hàng chưa cất vẫn tính là tồn ở vị trí nhận (chưa có khái niệm "tồn sẵn sàng").
 
 ## Đợt 2. Soạn hàng, đóng gói, giao hàng, cấp vật tư ra chuyền
 

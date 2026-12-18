@@ -19,7 +19,9 @@
 - [ ] Soát hoá đơn đã nhập từ XML trước bản 256 có đơn vị tính khác đơn vị kho (số lượng nhập kho có thể sai) — kiểm 16/12: dữ liệu máy thử không có hoá đơn nào nhập từ XML; chỉ cần soát ở máy chủ đã dùng thật.
 
 ## Nhà máy lớn (người dùng 16/12: lõi ERP trước; MES, WMS, DMS để sau)
-- [ ] WMS (người dùng 18/12 chọn làm trước DMS): [đề xuất](docs/DE_XUAT_WMS.md) chờ duyệt — đợt 1 khu, nhãn, máy cầm tay, nhận, cất; đợt 2 soạn, đóng gói, giao, cấp vật tư ra chuyền; đợt 3 bổ sung ô soạn, đếm trên máy, năng suất.
+- [x] WMS đợt 1 (duyệt 18/12, migration 307): khu, thứ tự đi, ô cố định, nhãn, máy cầm tay /#/kho, nhận theo đơn mua, cất có gợi ý, việc kho ở văn phòng — [đề xuất](docs/DE_XUAT_WMS.md) mục Kết quả đợt 1.
+- [ ] WMS đợt 2: soạn hàng (đơn bán, lệnh điều chuyển, lệnh sản xuất, gọi vật tư), gom đợt, đóng gói, giao hàng → chứng từ xuất theo số thực soạn, cấp vật tư ra chuyền.
+- [ ] WMS đợt 3: bổ sung ô soạn theo tối thiểu / tối đa, đếm trên máy cầm tay, năng suất. Còn ở đợt 1 (khác đề xuất): người có quyền đồng ý nhận vượt tại máy; lựa chọn lập phiếu nhập thay hoá đơn mua; chuyển hàng phải kiểm sang khu chờ kiểm; ghi riêng mã gõ tay.
 - [ ] DMS: sau WMS (hỏi trước khi làm).
 - [x] Bật, tắt phân hệ theo đơn vị (262).
 - [x] Kỹ thuật sản phẩm đợt 1: quản lý định mức (263), theo [đề xuất](docs/DE_XUAT_KY_THUAT_SAN_PHAM.md).

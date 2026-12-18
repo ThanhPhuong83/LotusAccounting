@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using Dapper;
+using Npgsql;
 using ScarletSails.Erp.Api.Domain;
 using ScarletSails.Erp.Api.Infrastructure;
 
@@ -217,6 +218,7 @@ public static class BinEndpoints
                 new { id, companyId }, tx);
             if (m.No is null) throw new ErpException("Không tìm thấy phiếu điều chuyển vị trí.", 404);
             await EnsureNotStocktakeAsync(conn, tx, id);
+            await EnsureNotWmsAsync(conn, tx, id);
             var items = (await conn.QueryAsync<int>("select distinct item_id from bin_move_lines where move_id = @id", new { id }, tx)).ToList();
             await conn.ExecuteAsync("delete from bin_moves where id = @id", new { id }, tx);
             await EnsureBinBalancesAsync(conn, tx, companyId, items.Select(x => (x, m.Wh)));
@@ -235,11 +237,27 @@ public static class BinEndpoints
 
     private static async Task<object> SaveMoveAsync(Db db, int companyId, int userId, int? id, BinMoveInput i)
     {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        if (id is int eid) await EnsureNotWmsAsync(conn, tx, eid);
+        var r = await SaveMoveInTxAsync(conn, tx, companyId, userId, id, i);
+        await tx.CommitAsync();
+        return new { id = r.Id, move_no = r.No };
+    }
+
+    /// <summary>Phiếu do xác nhận cất hàng (WMS, 307) lập: chỉ bỏ bằng Huỷ cất ở màn Nhận hàng, việc kho.</summary>
+    internal static async Task EnsureNotWmsAsync(IDbConnection conn, IDbTransaction tx, int moveId)
+    {
+        if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from wms_tasks where bin_move_id = @moveId)", new { moveId }, tx))
+            throw new ErpException("Phiếu này do xác nhận cất hàng trên máy cầm tay lập — hãy Huỷ cất ở màn Nhận hàng, việc kho.", 409);
+    }
+
+    /// <summary>Lưu phiếu điều chuyển vị trí trong giao dịch của bên gọi (không commit) — cất hàng trên máy cầm tay (307).</summary>
+    internal static async Task<(int Id, string No)> SaveMoveInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, int? id, BinMoveInput i)
+    {
         var lines = (i.Lines ?? []).ToList();
         BinRules.ValidateMove(lines.Select(l => new BinMoveLine(l.ItemId, l.FromBinId, l.ToBinId, l.Quantity)).ToList());
         var date = i.MoveDate.Date;
-        await using var conn = await db.OpenAsync();
-        await using var tx = await conn.BeginTransactionAsync();
         var start = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }, tx);
         if (date < start) throw new ErpException("Ngày điều chuyển trước ngày bắt đầu sử dụng phần mềm.");
         if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @w and company_id = @companyId)", new { w = i.WarehouseId, companyId }, tx))
@@ -289,8 +307,7 @@ public static class BinEndpoints
         foreach (var itemId in lines.Where(l => l.FromBinId is null).Select(l => l.ItemId).Distinct())
             await EnsureUnbinnedAsync(conn, tx, companyId, itemId, i.WarehouseId, date, id!.Value);
         await Audit.WriteAsync(conn, tx, companyId, userId, isNew ? "create" : "update", "bin_moves", id!.Value, no);
-        await tx.CommitAsync();
-        return new { id, move_no = no };
+        return (id!.Value, no);
     }
 
     /// <summary>

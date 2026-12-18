@@ -439,6 +439,7 @@ Ghi việc chuyển hàng giữa các vị trí (ngăn, kệ) trong cùng một 
 # Lưu ý
 ! Ghi đúng ngày chuyển thực tế. Nếu hàng chuyển đến ngăn ngày 10 thì phiếu xuất ngày 8 không lấy được ở ngăn đó.
 - Kiểm kê theo vị trí ở [[inventory/stocktakes]] tự lập phiếu điều chuyển khi hàng để nhầm ngăn; các phiếu này cũng hiện trong danh sách nhưng chỉ bỏ được bằng Huỷ xử lý ở biên bản kiểm kê.
+- Kho quản lý theo việc: mỗi lần nhân viên xác nhận cất hàng trên máy cầm tay lập một phiếu điều chuyển vị trí. Phiếu này không sửa, xoá ở đây; cất nhầm thì Huỷ cất ở [[inventory/wms-work]] (thẻ Đã cất / đã bỏ).
 - Muốn mọi phiếu nhập, xuất, chuyển kho phải ghi vị trí: bật Bắt buộc ghi vị trí của kho ở [[inventory/warehouses]].
 
 # Liên quan
@@ -1539,5 +1540,92 @@ Lập dự phòng giảm giá hàng tồn kho (Thông tư 48/2019/TT-BTC) khi gi
 
 # Liên quan
 - [[inventory/stock-summary]], [[inventory/slow-moving]], [[inventory/recalc-cost]], [[gl/fs-b01]], [[gl/account-ledger]].`;
+
+g['inventory/wms-setup'] = `# Màn này dùng để làm gì
+Thiết lập quản lý kho theo việc cho từng kho: vị trí nhận hàng, thứ tự quy tắc gợi ý vị trí cất, khu trong kho và thứ tự đi, ô cố định của mặt hàng, máy cầm tay (điện thoại / máy quét Android), nhân viên kho, in nhãn mã vị trí và mặt hàng.
+
+# Trước khi bắt đầu
+- Quản trị bật phân hệ Quản lý kho theo việc ở [[sys/modules]].
+- Khai vị trí (ngăn, kệ) của kho ở [[inventory/bins]], nên khai sức chứa để gợi ý cất không dồn quá chỗ.
+- Quyền: thiết lập kho, khu, ô cố định, nhân viên cần quyền sửa danh mục; khai máy và cấp mã máy chỉ quản trị.
+
+# Các bước thiết lập một kho
+1. Thẻ Khu & vị trí: chọn kho, thêm khu (Nhận hàng, Cất trữ, Soạn lẻ, Chờ kiểm, Giao hàng, Hàng hỏng). Gắn từng vị trí vào khu và ghi Thứ tự đi (số nhỏ đi trước), bấm Lưu khu, thứ tự đi.
+2. Thẻ Kho: chọn kho, bấm Thiết lập kho. Đánh dấu Quản lý kho theo việc, chọn Vị trí nhận hàng (ở khu Nhận hàng hoặc chưa gắn khu), sắp thứ tự quy tắc gợi ý bằng nút mũi tên.
+3. Thẻ Ô cố định (tuỳ chọn): mặt hàng nào có chỗ quen thì khai vị trí cố định, mức tối thiểu, tối đa.
+4. Thẻ Nhân viên kho: thêm người, đặt PIN 4–6 số. Danh sách dùng chung với công nhân ở [[costing/shopfloor]].
+5. Thẻ Máy cầm tay: thêm máy, chọn kho. Lưu xong hiện mã máy và đường dẫn gắn máy một lần — mở đường dẫn trên điện thoại / máy quét.
+6. In nhãn: nhãn vị trí ở thẻ Khu & vị trí (vị trí đang chọn hoặc tất cả); nhãn mặt hàng ở thẻ In nhãn, khổ A4 hai cột hoặc cuộn 100×50 mm. Dán nhãn vị trí lên kệ để nhân viên quét khi cất.
+
+# Quy tắc gợi ý vị trí cất
+- Ô cố định của mặt hàng: khai ở thẻ Ô cố định.
+- Ô đang có cùng mặt hàng, còn chỗ: ưu tiên ô còn nhiều chỗ trống, rồi theo thứ tự đi.
+- Ô trống: ô chưa chứa gì, theo thứ tự đi.
+- Chỉ gợi ý vị trí đang dùng ở khu Cất trữ, Soạn lẻ hoặc chưa gắn khu, khác vị trí nhận hàng, còn đủ sức chứa cho cả số cần cất (vị trí không khai sức chứa coi như không giới hạn). Không vị trí nào đạt thì để trống, nhân viên tự chọn chỗ và quét mã.
+
+# Mã trên nhãn
+- Vị trí: mã QR LOC:mã vị trí.
+- Mặt hàng: mã QR chứa mã vạch đã khai của mặt hàng, chưa khai thì ITEM:mã hàng.
+- Lô (in ở [[inventory/wms-work]]): mặt hàng có mã vạch GTIN (8, 12, 13 hoặc 14 số, đúng số kiểm tra) thì in mã vạch GS1-128 gồm (01) mã sản phẩm, (17) hạn dùng, (10) số lô; không có thì QR LOT:mã hàng|lô|hạn dùng.
+
+# Phần mềm tự kiểm tra
+- Bật kho phải có vị trí nhận hàng thuộc kho, đang dùng, ở khu Nhận hàng hoặc chưa gắn khu.
+- Tắt kho bị chặn khi còn phiếu nhận đang mở hoặc việc cất chưa xong.
+- Mã khu không trùng trong kho; khu chứa vị trí nhận hàng phải giữ loại Nhận hàng; khu có ô cố định chỉ đổi sang Cất trữ hoặc Soạn lẻ.
+- Ô cố định phải ở khu Cất trữ, Soạn lẻ hoặc chưa gắn khu; mỗi mặt hàng một ô trong một kho; tối thiểu không quá tối đa.
+- Máy đã có số liệu không xoá được, bỏ chọn Đang dùng. Cấp lại mã thì máy đang gắn mã cũ phải gắn lại, nhân viên đang đăng nhập ở máy bị đăng xuất.
+
+# Lưu ý
+! Mã máy chỉ hiện một lần. Không gửi mã qua kênh công khai; mất máy thì bỏ chọn Đang dùng hoặc cấp lại mã ngay.
+- Nhân viên kho đăng nhập máy bằng mã nhân viên và PIN; nếu đơn vị chọn đăng nhập bằng thẻ ở [[costing/shopfloor]] thì máy cầm tay cũng quét thẻ. Sai PIN 5 lần thì khoá 5 phút.
+- Máy có đầu quét gõ mã như bàn phím; điện thoại bấm biểu tượng máy ảnh để quét bằng camera (trình duyệt Chrome trên Android).
+
+# Liên quan
+- [[inventory/wms-work]], [[inventory/bins]], [[inventory/bin-stock]], [[inventory/bin-moves]], [[costing/shopfloor]].`;
+
+g['inventory/wms-work'] = `# Màn này dùng để làm gì
+Theo dõi việc ở kho quản lý theo việc: phiếu nhận hàng lập trên máy cầm tay theo đơn mua, chứng từ nhập kho sinh ra, việc cất hàng (giao người, bỏ việc), lịch sử cất (huỷ cất khi cất nhầm), in nhãn lô cho hàng vừa nhận.
+
+# Trước khi bắt đầu
+- Kho đã thiết lập ở [[inventory/wms-setup]]: bật quản lý theo việc, có vị trí nhận hàng, có máy cầm tay và nhân viên kho.
+- Đơn mua ở [[purchase/orders]] đang thực hiện; đơn thuộc quy trình duyệt phải được duyệt trước khi nhận.
+- Quyền: xem cần quyền xem chứng từ; huỷ phiếu, giao người, bỏ việc, huỷ cất cần quyền lập / sửa chứng từ.
+
+# Trên máy cầm tay (nhân viên kho)
+1. Đăng nhập bằng mã nhân viên và PIN.
+2. Nhận hàng: chọn đơn mua (hoặc phiếu đang nhận dở), quét mã hàng hoặc nhãn GS1 của nhà cung cấp. Hàng không theo dõi lô, hạn dùng, serial thì mỗi lần quét cộng 1; mã có số lượng (GS1 AI 37) hoặc mã vạch thùng thì nhập số lượng. Hàng theo dõi lô / hạn dùng nhập số lô, hạn dùng (nhãn GS1 tự điền); hàng theo dõi serial quét từng serial.
+3. Bấm Xong, nhập kho: hệ thống lập hoá đơn mua hàng theo số đã quét (giá, chiết khấu, thuế lấy từ đơn mua), ghi vào vị trí nhận hàng và ghi sổ ngay.
+4. Cất hàng: chọn việc, đến vị trí gợi ý, quét mã vị trí (cất chỗ khác thì quét vị trí đó), có thể sửa số lượng để cất một phần — phần còn lại thành việc mới.
+5. Mất mạng vẫn quét được: thao tác chờ gửi hiện trên đầu màn hình, có mạng tự gửi bù. Bấm Xong, nhập kho cần có mạng.
+
+# Thẻ Phiếu nhận hàng
+- Chọn Từ, Đến ngày rồi Xem; phiếu đang mở luôn hiện. Dòng tô màu: chứng từ còn nháp, cột Lý do chưa ghi sổ ghi rõ vì sao.
+- Chi tiết: các dòng đã quét (ai quét, lúc nào) và việc cất của phiếu. Mở chứng từ: mở hoá đơn mua hàng sinh ra. In nhãn lô: nhãn cho các dòng có số lô.
+- Huỷ phiếu đang mở: bỏ các dòng đã quét, không sinh chứng từ.
+
+# Thẻ Việc cất hàng
+- Chọn kho. Việc chờ cất kèm vị trí gợi ý (tính lần lượt từng việc theo thứ tự quy tắc của kho). Việc chờ kiểm: hàng thuộc phiếu kiểm tra chất lượng chưa kết luận.
+- Giao người: chỉ người đó thấy việc trên máy; để trống thì máy nào trong kho cũng thấy.
+- Bỏ việc: hàng để lại vị trí nhận, phải ghi lý do.
+
+# Thẻ Đã cất / đã bỏ
+- Mỗi lần cất lập một phiếu điều chuyển vị trí; ô Đã cất vào tô đỏ khi cất khác gợi ý.
+- Huỷ cất: xoá phiếu điều chuyển vị trí, việc mở lại để cất lại. Với việc đã bỏ: Mở lại.
+
+# Phần mềm tự kiểm tra
+- Mặt hàng quét phải có trên đơn mua ở kho này; tổng nhận không vượt số còn phải nhận của đơn (cộng mức cho phép theo tỷ lệ chênh lệch số lượng khi bật đối chiếu đơn mua, phiếu nhập, hoá đơn ở [[sys/settings]]).
+- Hàng theo dõi hạn dùng phải có hạn dùng; theo dõi serial phải quét đủ số serial, không trùng với phiếu nhận đang mở khác.
+- Đơn chưa duyệt theo quy trình duyệt thì không bắt đầu nhận được.
+- Chứng từ để nháp (không ghi sổ ngay) khi: đơn mua bằng ngoại tệ, chứng từ thuộc quy trình duyệt, hoặc ghi sổ báo lỗi (kỳ đã khoá, vượt sức chứa vị trí...). Mở chứng từ, sửa rồi ghi sổ; ghi sổ xong việc cất tự sinh.
+- Cất: vị trí quét phải thuộc kho, đang dùng, khác vị trí lấy hàng, ở khu Cất trữ, Soạn lẻ hoặc chưa gắn khu; số lượng không quá số của việc; vị trí bật chặn sức chứa thì không vượt.
+- Huỷ cất bị chặn khi hàng ở vị trí đó đã lấy đi tiếp (vị trí sẽ âm) hoặc kỳ đã khoá.
+
+# Lưu ý
+! Hoá đơn mua hàng lập khi nhận ghi nhận hàng về trước, hoá đơn của nhà cung cấp về sau: khi có hoá đơn, mở chứng từ để nhập số hoá đơn, ngày hoá đơn (kê khai thuế GTGT đầu vào theo kỳ có hoá đơn).
+- Đơn mua chia nhiều dòng cùng mặt hàng: số quét chia lần lượt theo dòng đơn, phần vượt (trong mức cho phép) cộng vào dòng cuối.
+- Việc cất chỉ đổi vị trí trong kho, không hạch toán.
+
+# Liên quan
+- [[inventory/wms-setup]], [[purchase/orders]], [[purchase/invoices]], [[inventory/quality]], [[inventory/bin-moves]], [[inventory/bin-stock]].`;
 
 export default g;

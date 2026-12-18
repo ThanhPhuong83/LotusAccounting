@@ -374,7 +374,8 @@ public static class ShopfloorEndpoints
         return parts;
     }
 
-    private static async Task<IResult> SaveWorkerAsync(HttpContext ctx, Db db, int? id, WorkerInput i)
+    /// <param name="wms">Gọi từ Quản lý kho theo việc (307): nhân viên kho dùng chung danh mục, không cần bật điều hành xưởng.</param>
+    internal static async Task<IResult> SaveWorkerAsync(HttpContext ctx, Db db, int? id, WorkerInput i, bool wms = false)
     {
         var companyId = ctx.CompanyId();
         var code = Clean(i.Code, 50, "Mã nhân viên") ?? throw new ErpException("Nhập mã nhân viên.");
@@ -382,7 +383,7 @@ public static class ShopfloorEndpoints
         var pin = string.IsNullOrWhiteSpace(i.Pin) ? null : i.Pin.Trim();
         if (pin is not null && (pin.Length is < 4 or > 6 || !pin.All(char.IsDigit))) throw new ErpException("PIN gồm 4 đến 6 chữ số.");
         await using var conn = await db.OpenAsync();
-        await EnsureOnAsync(conn, companyId);
+        if (!wms) await EnsureOnAsync(conn, companyId);
         if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_workers where company_id = @companyId and code = @code and id <> coalesce(@id, 0))", new { companyId, code, id })) throw new ErpException($"Mã nhân viên {code} đã có.", 409);
         var badge = Clean(i.BadgeNo, 64, "Mã thẻ");
         if (badge is not null && await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_workers where company_id = @companyId and badge_no = @badge and id <> coalesce(@id, 0))", new { companyId, badge, id }))
@@ -394,7 +395,7 @@ public static class ShopfloorEndpoints
         if (id is null) id = await conn.ExecuteScalarAsync<int>("insert into shopfloor_workers(company_id, code, name, team, pin_hash, is_active, badge_no, is_leader) values (@companyId, @code, @name, @team, @hash, @IsActive, @badge, @IsLeader) returning id", row);
         else if (await conn.ExecuteAsync("update shopfloor_workers set code = @code, name = @name, team = @team, badge_no = @badge, is_leader = @IsLeader, pin_hash = coalesce(@hash, pin_hash), failed_count = case when @hash is null then failed_count else 0 end, locked_until = case when @hash is null then locked_until end, is_active = @IsActive where id = @id and company_id = @companyId", row) == 0)
             throw new ErpException("Không tìm thấy công nhân.", 404);
-        if (!i.IsActive) await conn.ExecuteAsync("update shopfloor_logins set logout_at = now() where worker_id = @id and logout_at is null", new { id });
+        if (!i.IsActive) await conn.ExecuteAsync("update shopfloor_logins set logout_at = now() where worker_id = @id and logout_at is null; update wms_logins set logout_at = now() where worker_id = @id and logout_at is null", new { id });
         await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "update", "shopfloor_workers", id, $"{code} {name}{(i.IsLeader ? ", tổ trưởng" : "")}{(pin is null ? "" : ", đặt PIN")}");
         return Results.Ok(new { id });
     }

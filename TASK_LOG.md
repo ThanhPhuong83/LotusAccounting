@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 18/12/2026 — Kho theo việc (WMS) đợt 1 (307)
+- Người dùng duyệt đề xuất theo các đề nghị, làm đợt 1.
+- CSDL 307: bật theo kho (`warehouses.wms`, vị trí nhận, thứ tự quy tắc gợi ý), khu, thứ tự đi, ô cố định, máy cầm tay, đăng nhập máy, phiếu nhận + dòng quét, việc cất.
+- Máy chủ: Domain/Wms.cs (gợi ý vị trí, chia số nhận theo dòng đơn, đọc GS1, GTIN, mã vạch Code 128 / GS1-128, ảnh PNG, mã nội bộ LOC: / ITEM: / LOT:), Domain/WmsLabelPrint.cs (nhãn PDF), Features/WmsStore.cs (đồng bộ việc cất, gợi ý, cất, lập hoá đơn mua), WmsDeviceEndpoints.cs (/wms-device), WmsEndpoints.cs (/wms); BinEndpoints tách SaveMoveInTxAsync + khoá phiếu do máy lập; ShopfloorEndpoints.SaveWorkerAsync dùng chung cho nhân viên kho; ApprovalEndpoints.BlockingRuleAsync; phân hệ "wms" (cần stock-plus).
+- Web: kho/KhoApp.tsx + khoApi.ts (máy cầm tay /#/kho), screens/inventory/WmsScreens.tsx (inventory/wms-setup, inventory/wms-work), styles/kho.css, App.tsx, registry, screenIcons, ProcessFlow; hướng dẫn hai màn mới + cập nhật inventory/bin-moves.
+- Kiểm thử: dotnet test 2021 đạt (thêm WmsTests 10); tsc; guides-check 384/384; t378 0 không đạt; ảnh erp-378 đạt, không lỗi trang; hồi quy t191, t192, t195, t332 0 không đạt.
+- Khác đề xuất (ghi ở docs/DE_XUAT_WMS.md): nhận vượt bị chặn (chưa có người có quyền đồng ý tại máy), luôn lập hoá đơn mua, hàng phải kiểm chờ ở vị trí nhận, "ô cùng mặt hàng" chưa theo lô.
+
 ## 18/12/2026 — Đề xuất WMS (chờ duyệt)
 - Người dùng hỏi chuyển sang DMS, WMS; chọn WMS trước. Rà phần kho đang có (vị trí, sức chứa, lô, hạn dùng, serial, kiểm kê theo vị trí, đếm luân phiên, kiểm tra khi nhập, trạm xưởng) và viết docs/DE_XUAT_WMS.md: ba đợt, mục Cần quyết.
 - Chưa đổi mã nguồn.
