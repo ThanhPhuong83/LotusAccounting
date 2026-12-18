@@ -26,7 +26,7 @@ public sealed record DmsLineInput(int ItemId, decimal Quantity, string? Uom = nu
 public sealed record DmsPricedLine(int ItemId, string Code, string Name, string Unit, decimal Quantity, decimal UnitPrice, decimal Amount, decimal? DiscountRate,
     decimal Discount, decimal? VatRate, decimal Vat, int? PromotionId, bool Gift, string? PriceList, string? Uom, decimal? UomQuantity, decimal? UomPrice);
 
-public sealed record DmsPricing(List<DmsPricedLine> Lines, List<object> Applied, decimal Goods, decimal Discount, decimal Vat, decimal Total);
+public sealed record DmsPricing(List<DmsPricedLine> Lines, List<object> Applied, decimal Goods, decimal Discount, decimal Vat, decimal Total, List<object>? Stopped = null);
 
 /// <summary>
 /// Bán hàng hiện trường (310), phần dùng chung giữa văn phòng và điện thoại: tuỳ chọn, phạm vi theo khu vực (người phụ trách thấy khu vực mình và khu vực con),
@@ -155,30 +155,28 @@ public static class DmsStore
             if (decimal.Round(baseQty, 3) != baseQty) throw new ErpException($"{row}: số lượng quy đổi quá 3 số lẻ, nhập theo {it.Unit}.");
             lines.Add((l.ItemId, baseQty, u.Unit, l.Quantity, u.Factor));
         }
-        var cands = (await conn.QueryAsync<(int ItemId, int ListId, string ListCode, int? PartnerId, DateTime? ValidFrom, decimal MinQty, decimal Price, decimal DiscountRate)>("""
-            select x.item_id, l.id, l.code, l.partner_id, l.valid_from::timestamp, x.min_qty, x.price, x.discount_rate
-            from price_list_items x join price_lists l on l.id = x.price_list_id
+        // Bảng giá riêng của khách → theo kênh / khu vực / loại điểm bán (312) → chung.
+        var cands = (await conn.QueryAsync<(int ItemId, int ListId, string ListCode, int? PartnerId, DateTime? ValidFrom, decimal MinQty, decimal Price, decimal DiscountRate, int Spec)>($"""
+            {PromotionStore.TargetCte}
+            select x.item_id, l.id, l.code, l.partner_id, l.valid_from::timestamp, x.min_qty, x.price, x.discount_rate, {PromotionStore.TargetSpec("l")}
+            from price_list_items x join price_lists l on l.id = x.price_list_id left join ctx on true
             where l.company_id = @companyId and l.is_active and l.side = 'sale' and l.currency = 'VND'
-              and (l.partner_id is null or l.partner_id = @partnerId)
+              and (l.partner_id is null or l.partner_id = @partnerId) and {PromotionStore.TargetMatch("l")}
               and (l.valid_from is null or l.valid_from <= @date::date) and (l.valid_to is null or l.valid_to >= @date::date)
               and x.item_id = any(@ids)
             """, new { companyId, partnerId, date = date.Date, ids }, tx))
-            .ToLookup(r => r.ItemId, r => new PriceCandidate(r.ListId, r.ListCode, r.PartnerId, r.ValidFrom, r.MinQty, r.Price, r.DiscountRate));
+            .ToLookup(r => r.ItemId, r => new PriceCandidate(r.ListId, r.ListCode, r.PartnerId, r.ValidFrom, r.MinQty, r.Price, r.DiscountRate, r.Spec));
         var priced = lines.Select(l =>
         {
             var best = TradeRules.PickPrice(cands[l.ItemId], partnerId, l.BaseQty);
             return (l, Price: best?.Price ?? items[l.ItemId].SalePrice ?? 0, Disc: best?.DiscountRate is > 0 ? best.DiscountRate : (decimal?)null, List: best?.ListCode);
         }).ToList();
 
-        var groupId = await conn.ExecuteScalarAsync<int?>("select group_id from partners where id = @partnerId and company_id = @companyId", new { partnerId, companyId }, tx);
-        var promos = (await conn.QueryAsync<PromotionRules.Promo>("""
-            select id as "Id", code as "Code", name as "Name", kind as "Kind", item_id as "ItemId", item_group_id as "ItemGroupId", min_qty as "MinQty",
-                   min_amount as "MinAmount", discount_rate as "DiscountRate", discount_amount as "DiscountAmount", gift_item_id as "GiftItemId",
-                   gift_qty as "GiftQty", per_qty as "PerQty"
-            from promotions where company_id = @companyId and is_active and @d::date between valid_from and valid_to
-              and (partner_group_id is null or partner_group_id = @groupId)
-            """, new { companyId, d = date.Date, groupId }, tx)).ToList();
-        var promo = PromotionRules.Apply(promos, priced.Select((p, k) => new PromotionRules.Line(k, p.l.ItemId, items[p.l.ItemId].GroupId, p.l.BaseQty, p.Price)).ToList());
+        // Chương trình theo nhóm khách, kênh / khu vực / loại điểm bán của điểm bán, ngân sách còn lại (312); lập đơn (có giao dịch) thì khoá chương trình có ngân sách.
+        var promos = await PromotionStore.CandidatesAsync(conn, tx, companyId, partnerId, date, lockBudget: tx is not null);
+        var noPromo = await PromotionStore.NoPromotionItemsAsync(conn, tx, companyId, ids);
+        var promo = PromotionRules.Apply(promos, priced.Select((p, k) => new PromotionRules.Line(k, p.l.ItemId, items[p.l.ItemId].GroupId, p.l.BaseQty, p.Price,
+            noPromo.Contains(p.l.ItemId))).ToList());
         var discByIndex = promo.Discounts.ToDictionary(d => d.Index);
 
         static decimal M(decimal v) => decimal.Round(v, 0, MidpointRounding.AwayFromZero);
@@ -214,8 +212,7 @@ public static class DmsStore
         var goods = result.Sum(x => x.Amount);
         var discount = result.Sum(x => x.Discount);
         var vatSum = result.Sum(x => x.Vat);
-        return new(result, promo.Applied.Select(a => (object)new { promotion_id = a.PromotionId, code = a.Code, name = a.Name, kind = a.Kind, value = a.Value, gift_qty = a.GiftQty }).ToList(),
-            goods, discount, vatSum, goods - discount + vatSum);
+        return new(result, promo.Applied.Select(PromotionStore.Json).ToList(), goods, discount, vatSum, goods - discount + vatSum, promo.Stopped.Select(PromotionStore.Json).ToList());
     }
 
     public sealed record OrderResult(int OrderId, string OrderNo, decimal Total, string Status, string? Hold, long? ApprovalRequestId);

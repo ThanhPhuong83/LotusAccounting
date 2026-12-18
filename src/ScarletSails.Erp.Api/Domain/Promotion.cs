@@ -5,13 +5,15 @@ namespace ScarletSails.Erp.Api.Domain;
 /// không tính dòng giá 0) đủ số lượng / tiền hàng tối thiểu thì được ưu đãi. Chiết khấu % và giảm tiền không cộng dồn trên cùng dòng: chương trình
 /// lợi hơn cho khách được áp trước (bằng nhau: phạm vi hẹp hơn trước — chương trình rộng còn áp cho dòng khác), dòng đã được giảm không xét chương trình giảm khác. Tặng hàng cộng dồn được (mua đủ PerQty tặng GiftQty; PerQty
 /// trống = tặng một lần khi đủ điều kiện).
+/// Ngân sách (312): chương trình có ngân sách tiền giảm / số hàng tặng còn lại (BudgetLeft / GiftLeft) — lần áp vượt phần còn lại thì không áp chương trình đó
+/// (ghi vào Stopped), dòng hàng chuyển cho chương trình khác. Mặt hàng không được khuyến mại (NoPromotion) không xét, không tính vào điều kiện.
 /// </summary>
 public static class PromotionRules
 {
     public sealed record Promo(int Id, string Code, string Name, string Kind, int? ItemId, int? ItemGroupId, decimal MinQty, decimal MinAmount,
-        decimal? DiscountRate, decimal? DiscountAmount, int? GiftItemId, decimal? GiftQty, decimal? PerQty);
+        decimal? DiscountRate, decimal? DiscountAmount, int? GiftItemId, decimal? GiftQty, decimal? PerQty, decimal? BudgetLeft = null, decimal? GiftLeft = null);
 
-    public sealed record Line(int Index, int ItemId, int? ItemGroupId, decimal Quantity, decimal UnitPrice)
+    public sealed record Line(int Index, int ItemId, int? ItemGroupId, decimal Quantity, decimal UnitPrice, bool NoPromotion = false)
     {
         public decimal Amount => Money(Quantity * UnitPrice);
     }
@@ -19,7 +21,7 @@ public static class PromotionRules
     public sealed record LineDiscount(int Index, int PromotionId, decimal? Rate, decimal? Amount);
     public sealed record Gift(int PromotionId, int ItemId, decimal Quantity);
     public sealed record Applied(int PromotionId, string Code, string Name, string Kind, decimal Value, decimal GiftQty);
-    public sealed record Result(List<LineDiscount> Discounts, List<Gift> Gifts, List<Applied> Applied);
+    public sealed record Result(List<LineDiscount> Discounts, List<Gift> Gifts, List<Applied> Applied, List<Applied> Stopped);
 
     private static decimal Money(decimal v) => decimal.Round(v, 0, MidpointRounding.AwayFromZero);
 
@@ -49,11 +51,12 @@ public static class PromotionRules
 
     public static Result Apply(IEnumerable<Promo> promos, IReadOnlyList<Line> lines)
     {
-        var buy = lines.Where(l => l.UnitPrice > 0 && l.Quantity > 0).ToList();
+        var buy = lines.Where(l => l.UnitPrice > 0 && l.Quantity > 0 && !l.NoPromotion).ToList();
         var all = promos.ToList();
         var discounts = new List<LineDiscount>();
         var gifts = new List<Gift>();
         var applied = new List<Applied>();
+        var stopped = new List<Applied>();
         var taken = new HashSet<int>();
         // Chiết khấu / giảm tiền: chương trình lợi nhất trước, mỗi dòng một chương trình.
         foreach (var p in all.Where(p => p.Kind is "percent" or "amount")
@@ -65,6 +68,7 @@ public static class PromotionRules
             if (!Meets(p, elig)) continue;
             var value = Benefit(p, elig);
             if (value <= 0) continue;
+            if (p.BudgetLeft is decimal left0 && value > left0) { stopped.Add(new(p.Id, p.Code, p.Name, p.Kind, value, 0)); continue; }
             if (p.Kind == "percent")
                 foreach (var l in elig) discounts.Add(new(l.Index, p.Id, p.DiscountRate, null));
             else
@@ -90,9 +94,10 @@ public static class PromotionRules
             var times = p.PerQty is > 0 ? decimal.Floor(elig.Sum(l => l.Quantity) / p.PerQty.Value) : 1;
             if (times <= 0) continue;
             var qty = times * p.GiftQty!.Value;
+            if (p.GiftLeft is decimal gl && qty > gl) { stopped.Add(new(p.Id, p.Code, p.Name, p.Kind, 0, qty)); continue; }
             gifts.Add(new(p.Id, p.GiftItemId!.Value, qty));
             applied.Add(new(p.Id, p.Code, p.Name, p.Kind, 0, qty));
         }
-        return new(discounts, gifts, applied);
+        return new(discounts, gifts, applied, stopped);
     }
 }

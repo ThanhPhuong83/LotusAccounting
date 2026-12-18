@@ -6,13 +6,18 @@ import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { fmtDate } from '../../lib/format';
-import { can } from '../../lib/session';
+import { can, moduleOn } from '../../lib/session';
 
 type Side = 'sale' | 'purchase';
 type Row = {
   id: number; code: string; name: string; side: Side; partner_id: number | null; partner_code: string | null; partner_name: string | null;
   currency: string; valid_from: string | null; valid_to: string | null; note: string | null; is_active: boolean; item_count: number;
+  channel_id: number | null; channel_name?: string | null; area_id: number | null; area_name?: string | null; outlet_type_id: number | null; outlet_type_name?: string | null;
 };
+type Opt = { id: number; code: string; name: string };
+const toOpts = (xs: Opt[]): ComboOption[] => xs.map((x) => ({ value: String(x.id), code: x.code, label: x.name }));
+/** Đối tượng của bảng giá bán theo kênh / khu vực / loại điểm bán (312). */
+const targetText = (r: Row) => [r.channel_name && `Kênh ${r.channel_name}`, r.area_name && `Khu vực ${r.area_name}`, r.outlet_type_name].filter(Boolean).join(' · ');
 type ItemRow = { id?: number; item_id: number | null; item_code?: string; item_name?: string; unit?: string; min_qty: number | null; price: number | null; discount_rate: number | null };
 type Detail = { header: Row; items: ItemRow[] };
 
@@ -20,7 +25,8 @@ const emptyItem = (): ItemRow => ({ item_id: null, min_qty: null, price: null, d
 
 /**
  * Bảng giá bán / mua: giá theo khách hàng (nhà cung cấp) hoặc chung, theo số lượng tối thiểu, loại tiền, thời hạn.
- * Hoá đơn và đơn hàng tự lấy giá khi chọn hàng, đổi số lượng, đổi đối tượng; bảng riêng của đối tượng được ưu tiên.
+ * Hoá đơn và đơn hàng tự lấy giá khi chọn hàng, đổi số lượng, đổi đối tượng; bảng riêng của đối tượng được ưu tiên,
+ * rồi bảng giá bán theo kênh / khu vực / loại điểm bán của khách (bán hàng hiện trường), rồi bảng chung.
  */
 export function PriceListScreen({ side }: { side: Side }) {
   const sale = side === 'sale';
@@ -68,7 +74,7 @@ export function PriceListScreen({ side }: { side: Side }) {
   const columns = useMemo<Column<Row>[]>(() => [
     { key: 'code', title: 'Mã', width: 110, render: (r) => <span className="link">{r.code}</span> },
     { key: 'name', title: 'Tên bảng giá', width: 260 },
-    { key: 'partner_name', title: sale ? 'Khách hàng' : 'Nhà cung cấp', width: 240, value: (r) => r.partner_name ?? (sale ? 'Mọi khách hàng' : 'Mọi nhà cung cấp') },
+    { key: 'partner_name', title: sale ? 'Khách hàng' : 'Nhà cung cấp', width: 240, value: (r) => r.partner_name ?? (targetText(r) || (sale ? 'Mọi khách hàng' : 'Mọi nhà cung cấp')) },
     { key: 'currency', title: 'Tiền', width: 60, align: 'center' },
     { key: 'valid_from', title: 'Từ ngày', type: 'date', width: 92 },
     { key: 'valid_to', title: 'Đến ngày', type: 'date', width: 92 },
@@ -93,7 +99,7 @@ export function PriceListScreen({ side }: { side: Side }) {
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && setEditor({ id: sel.id })}><Pencil size={15} /> Sửa</button>
         <button className="btn" disabled={!sel || !canEdit} onClick={() => sel && remove(sel)}><Trash2 size={15} /> Xoá</button>
         <span className="muted small grow" style={{ marginLeft: 8 }}>
-          Giá tự điền khi chọn hàng trên {sale ? 'đơn đặt hàng, hoá đơn bán' : 'đơn mua, hoá đơn mua'}: bảng riêng của đối tượng trước bảng chung, mức số lượng cao nhất đạt được.
+          Giá tự điền khi chọn hàng trên {sale ? 'đơn đặt hàng, hoá đơn bán' : 'đơn mua, hoá đơn mua'}: bảng riêng của đối tượng trước{sale && moduleOn('dms') ? ', rồi bảng theo kênh / khu vực / loại điểm bán,' : ''} bảng chung sau; mức số lượng cao nhất đạt được.
         </span>
         <button className="icon-btn" onClick={() => load()} title="Làm tươi"><RefreshCw size={16} /></button>
       </div>
@@ -122,8 +128,16 @@ function PriceListEditor({ side, id, onClose, onSaved }: { side: Side; id: numbe
   const currencies = useCatalog('currencies');
   const [head, setHead] = useState({
     code: '', name: '', partner_id: null as number | null, currency: 'VND', valid_from: null as string | null, valid_to: null as string | null,
-    note: '', is_active: true,
+    note: '', is_active: true, channel_id: null as number | null, area_id: null as number | null, outlet_type_id: null as number | null,
   });
+  // Bảng giá bán theo kênh / khu vực / loại điểm bán — khi bật bán hàng hiện trường; người không có quyền xem DMS thấy danh sách trống.
+  const targets = sale && moduleOn('dms');
+  const [tOpts, setTOpts] = useState<{ ch: ComboOption[]; ar: ComboOption[]; ty: ComboOption[] }>({ ch: [], ar: [], ty: [] });
+  useEffect(() => {
+    if (!targets) return;
+    void Promise.all([get<Opt[]>('/stat-codes').catch(() => []), get<Opt[]>('/dms/areas').catch(() => []), get<Opt[]>('/dms/outlet-types').catch(() => [])])
+      .then(([ch, ar, ty]) => setTOpts({ ch: toOpts(ch), ar: toOpts(ar), ty: toOpts(ty) }));
+  }, [targets]);
   const [lines, setLines] = useState<ItemRow[]>([emptyItem()]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -132,7 +146,8 @@ function PriceListEditor({ side, id, onClose, onSaved }: { side: Side; id: numbe
     if (id === null) return;
     get<Detail>(`/price-lists/${id}`).then((d) => {
       const h = d.header;
-      setHead({ code: h.code, name: h.name, partner_id: h.partner_id, currency: h.currency, valid_from: h.valid_from, valid_to: h.valid_to, note: h.note ?? '', is_active: h.is_active });
+      setHead({ code: h.code, name: h.name, partner_id: h.partner_id, currency: h.currency, valid_from: h.valid_from, valid_to: h.valid_to, note: h.note ?? '', is_active: h.is_active,
+        channel_id: h.channel_id ?? null, area_id: h.area_id ?? null, outlet_type_id: h.outlet_type_id ?? null });
       setLines(d.items.map((x) => ({ ...x, min_qty: Number(x.min_qty) || null, price: Number(x.price), discount_rate: Number(x.discount_rate) || null })));
     }, (e) => setErr(errorText(e)));
   }, [id]);
@@ -195,8 +210,25 @@ function PriceListEditor({ side, id, onClose, onSaved }: { side: Side; id: numbe
         <label className="fld span2">
           <span>{sale ? 'Khách hàng' : 'Nhà cung cấp'}</span>
           <Combo value={head.partner_id ? String(head.partner_id) : null} options={partnerOpts} allowClear dropdownWidth={460}
-            placeholder={sale ? 'Mọi khách hàng' : 'Mọi nhà cung cấp'} onChange={(v) => setHead({ ...head, partner_id: v ? Number(v) : null })} />
+            placeholder={sale ? 'Mọi khách hàng' : 'Mọi nhà cung cấp'} onChange={(v) => setHead({ ...head, partner_id: v ? Number(v) : null, ...(v ? { channel_id: null, area_id: null, outlet_type_id: null } : {}) })} />
         </label>
+        {targets && <>
+          <label className="fld">
+            <span>Kênh (mã thống kê)</span>
+            <Combo value={head.channel_id ? String(head.channel_id) : null} options={tOpts.ch} allowClear placeholder="Mọi kênh" disabled={!!head.partner_id}
+              onChange={(v) => setHead({ ...head, channel_id: v ? Number(v) : null })} id="pl-channel" />
+          </label>
+          <label className="fld">
+            <span>Khu vực (gồm khu vực con)</span>
+            <Combo value={head.area_id ? String(head.area_id) : null} options={tOpts.ar} allowClear placeholder="Mọi khu vực" disabled={!!head.partner_id}
+              onChange={(v) => setHead({ ...head, area_id: v ? Number(v) : null })} id="pl-area" />
+          </label>
+          <label className="fld">
+            <span>Loại điểm bán</span>
+            <Combo value={head.outlet_type_id ? String(head.outlet_type_id) : null} options={tOpts.ty} allowClear placeholder="Mọi loại" disabled={!!head.partner_id}
+              onChange={(v) => setHead({ ...head, outlet_type_id: v ? Number(v) : null })} id="pl-type" />
+          </label>
+        </>}
         <label className="fld">
           <span>Loại tiền</span>
           <Combo value={head.currency} options={currencyOpts} showValue dropdownWidth={220} onChange={(v) => setHead({ ...head, currency: v ?? 'VND' })} />

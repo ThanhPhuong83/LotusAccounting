@@ -55,6 +55,7 @@ public static class TradeEndpoints
             new("order_multiple", "Bội số đặt", FieldType.Decimal),
             new("supply_type", "Cách cung ứng (MRP)", MaxLength: 4),
             new("barcode", "Mã vạch", MaxLength: 60),
+            new("no_promotion", "Không được khuyến mại", FieldType.Bool),
             new("note", "Ghi chú", MaxLength: 1000),
             new("is_active", "Đang dùng", FieldType.Bool),
         ],
@@ -63,7 +64,7 @@ public static class TradeEndpoints
                i.inventory_account, i.revenue_account, i.cogs_account, i.expense_account, i.vat_rate, i.excise_rate,
                i.sale_price, i.purchase_price, i.min_stock, i.cost_method, i.barcode, i.note, i.is_active,
                i.max_stock, i.supplier_id, sp.code as supplier_code, sp.name as supplier_name, i.track_expiry, i.track_serial, i.warranty_months,
-               i.qc_required, i.qc_delivery, i.lead_time_days, i.fence_days, i.min_order_qty, i.order_multiple, i.supply_type, i.track_lot
+               i.qc_required, i.qc_delivery, i.lead_time_days, i.fence_days, i.min_order_qty, i.order_multiple, i.supply_type, i.track_lot, i.no_promotion
         from items i left join item_groups g on g.id = i.group_id left join partners sp on sp.id = i.supplier_id
         where i.company_id = @company_id order by i.code
         """, ValidateItem);
@@ -292,6 +293,14 @@ public static class TradeEndpoints
             throw new ErpException("Tính giá xuất phải là bình quân, nhập trước xuất trước hoặc đích danh.");
         v["cost_method"] = type == "service" ? "average" : method;
         if (type == "service") v["track_expiry"] = false;
+        // Hàng không được khuyến mại (312): không đánh dấu khi còn chương trình khuyến mại chưa hết hạn khai cho mặt hàng (hàng mua / hàng tặng).
+        if (v.GetValueOrDefault("no_promotion") is null) v["no_promotion"] = false;
+        if ((bool)v["no_promotion"]! && v.TryGetValue("id", out var npv) && npv is int npItem
+            && await conn.ExecuteScalarAsync<string?>("""
+                select string_agg(code, ', ' order by code) from promotions
+                where company_id = @companyId and is_active and valid_to >= current_date and (item_id = @npItem or gift_item_id = @npItem)
+                """, new { companyId, npItem }) is { } npc)
+            throw new ErpException($"Mặt hàng đang có trong chương trình khuyến mại chưa hết hạn ({npc}) — kết thúc / bỏ áp dụng chương trình trước khi đánh dấu không được khuyến mại.");
         // Đổi sang đích danh khi đã xuất không chỉ ra lô: tính lại giá xuất không biết lấy giá lô nào → cả đơn vị không tính giá được.
         if ((string)v["cost_method"]! == "specific" && v.TryGetValue("id", out var cmv) && cmv is int cmItem
             && await conn.ExecuteScalarAsync<string?>("select cost_method from items where id = @cmItem and company_id = @companyId", new { cmItem, companyId }) is { } oldMethod

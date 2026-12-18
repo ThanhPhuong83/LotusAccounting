@@ -6,13 +6,14 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record PriceListItemInput(int ItemId, decimal? MinQty, decimal Price, decimal? DiscountRate);
+/// <param name="ChannelId">Bảng giá bán theo kênh (mã thống kê) / <paramref name="AreaId"/> khu vực bán hàng (gồm khu vực con) / <paramref name="OutletTypeId"/> loại điểm bán (312) — trống = mọi khách.</param>
 public sealed record PriceListInput(string Code, string Name, string Side, int? PartnerId, string? Currency, DateTime? ValidFrom,
-    DateTime? ValidTo, string? Note, bool? IsActive, List<PriceListItemInput> Items);
+    DateTime? ValidTo, string? Note, bool? IsActive, List<PriceListItemInput> Items, int? ChannelId = null, int? AreaId = null, int? OutletTypeId = null);
 public sealed record PriceLookupLine(int ItemId, decimal? Quantity);
 public sealed record PriceLookupInput(string Side, int? PartnerId, DateTime? Date, string? Currency, List<PriceLookupLine> Lines);
 
 /// <summary>
-/// Bảng giá bán / mua: theo khách hàng (nhà cung cấp) hoặc chung, theo số lượng tối thiểu, loại tiền, thời hạn.
+/// Bảng giá bán / mua: theo khách hàng (nhà cung cấp), theo kênh / khu vực / loại điểm bán (bảng giá bán, 312) hoặc chung, theo số lượng tối thiểu, loại tiền, thời hạn.
 /// Chứng từ, đơn hàng hỏi giá qua /prices/lookup khi chọn hàng, đổi số lượng, đổi đối tượng.
 /// </summary>
 public static class PriceListEndpoints
@@ -27,8 +28,10 @@ public static class PriceListEndpoints
             return Results.Ok(await conn.QueryAsync("""
                 select l.id, l.code, l.name, l.side, l.partner_id, p.code as partner_code, p.name as partner_name, l.currency,
                        l.valid_from, l.valid_to, l.note, l.is_active,
+                       l.channel_id, sc.name as channel_name, l.area_id, a.name as area_name, l.outlet_type_id, t.name as outlet_type_name,
                        (select count(*) from price_list_items i where i.price_list_id = l.id) as item_count
                 from price_lists l left join partners p on p.id = l.partner_id
+                     left join stat_codes sc on sc.id = l.channel_id left join dms_areas a on a.id = l.area_id left join dms_outlet_types t on t.id = l.outlet_type_id
                 where l.company_id = @companyId and (@side::text is null or l.side = @side)
                 order by l.code
                 """, new { companyId = ctx.CompanyId(), side }));
@@ -75,16 +78,19 @@ public static class PriceListEndpoints
             if (input.Lines is null || input.Lines.Count > 500) throw new ErpException("Tối đa 500 dòng mỗi lần hỏi giá.");
             var itemIds = input.Lines.Select(l => l.ItemId).Distinct().ToArray();
             await using var conn = await db.OpenAsync();
-            var rows = (await conn.QueryAsync<PriceRow>("""
+            // Bảng giá bán theo kênh / khu vực / loại điểm bán (312) xét theo điểm bán của khách; bảng giá mua không có các ô này.
+            var rows = (await conn.QueryAsync<PriceRow>($"""
+                {PromotionStore.TargetCte}
                 select x.item_id as "ItemId", l.id as "ListId", l.code as "ListCode", l.partner_id as "PartnerId",
-                       l.valid_from::timestamp as "ValidFrom", x.min_qty as "MinQty", x.price as "Price", x.discount_rate as "DiscountRate"
-                from price_list_items x join price_lists l on l.id = x.price_list_id
+                       l.valid_from::timestamp as "ValidFrom", x.min_qty as "MinQty", x.price as "Price", x.discount_rate as "DiscountRate",
+                       {PromotionStore.TargetSpec("l")} as "Spec"
+                from price_list_items x join price_lists l on l.id = x.price_list_id left join ctx on true
                 where l.company_id = @companyId and l.is_active and l.side = @side and l.currency = @currency
-                  and (l.partner_id is null or l.partner_id = @partnerId)
+                  and (l.partner_id is null or l.partner_id = @partnerId) and {PromotionStore.TargetMatch("l")}
                   and (l.valid_from is null or l.valid_from <= @date::date) and (l.valid_to is null or l.valid_to >= @date::date)
                   and x.item_id = any(@itemIds)
                 """, new { companyId = ctx.CompanyId(), side, currency, partnerId = input.PartnerId, date, itemIds }))
-                .ToLookup(r => r.ItemId, r => new PriceCandidate(r.ListId, r.ListCode, r.PartnerId, r.ValidFrom, r.MinQty, r.Price, r.DiscountRate));
+                .ToLookup(r => r.ItemId, r => new PriceCandidate(r.ListId, r.ListCode, r.PartnerId, r.ValidFrom, r.MinQty, r.Price, r.DiscountRate, r.Spec));
             return Results.Ok(input.Lines.Select(l =>
             {
                 var best = TradeRules.PickPrice(rows[l.ItemId], input.PartnerId, l.Quantity ?? 0);
@@ -98,7 +104,7 @@ public static class PriceListEndpoints
     }
 
     private sealed record PriceRow(int ItemId, int ListId, string ListCode, int? PartnerId, DateTime? ValidFrom, decimal MinQty,
-        decimal Price, decimal DiscountRate);
+        decimal Price, decimal DiscountRate, int Spec);
 
     private static string NormalizeSide(string? side)
         => side?.Trim().ToLowerInvariant() is "sale" or "purchase" ? side.Trim().ToLowerInvariant()
@@ -136,18 +142,26 @@ public static class PriceListEndpoints
                 new { pid, companyId }, tx))
             throw new ErpException(side == "sale" ? "Đối tượng của bảng giá phải là khách hàng." : "Đối tượng của bảng giá phải là nhà cung cấp.");
         await TradeService.LoadItems(conn, tx, companyId, items.Select(x => x.ItemId));
+        var targeted = input.ChannelId is not null || input.AreaId is not null || input.OutletTypeId is not null;
+        if (targeted && side != "sale") throw new ErpException("Kênh, khu vực, loại điểm bán chỉ dùng cho bảng giá bán.");
+        if (targeted && input.PartnerId is not null) throw new ErpException("Bảng giá riêng của một khách hàng không chọn thêm kênh, khu vực, loại điểm bán.");
+        foreach (var (key, table, label) in new[] { (input.ChannelId, "stat_codes", "Kênh"), (input.AreaId, "dms_areas", "Khu vực"), (input.OutletTypeId, "dms_outlet_types", "Loại điểm bán") })
+            if (key is int kid && !await conn.ExecuteScalarAsync<bool>($"select exists(select 1 from {table} where id = @kid and company_id = @companyId)", new { kid, companyId }, tx))
+                throw new ErpException($"{label} không thuộc đơn vị.");
 
         var args = new
         {
             companyId, code, name, side, partnerId = input.PartnerId, currency, from = input.ValidFrom?.Date, to = input.ValidTo?.Date,
             note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim(), active = input.IsActive ?? true, id,
+            channelId = input.ChannelId, areaId = input.AreaId, typeId = input.OutletTypeId,
         };
         int listId;
         if (id is int existing)
         {
             var n = await conn.ExecuteAsync("""
                 update price_lists set code = @code, name = @name, side = @side, partner_id = @partnerId, currency = @currency,
-                    valid_from = @from::date, valid_to = @to::date, note = @note, is_active = @active
+                    valid_from = @from::date, valid_to = @to::date, note = @note, is_active = @active,
+                    channel_id = @channelId, area_id = @areaId, outlet_type_id = @typeId
                 where id = @id and company_id = @companyId
                 """, args, tx);
             if (n == 0) throw new ErpException("Không tìm thấy bảng giá.", 404);
@@ -157,8 +171,8 @@ public static class PriceListEndpoints
         else
         {
             listId = await conn.ExecuteScalarAsync<int>("""
-                insert into price_lists(company_id, code, name, side, partner_id, currency, valid_from, valid_to, note, is_active)
-                values (@companyId, @code, @name, @side, @partnerId, @currency, @from::date, @to::date, @note, @active)
+                insert into price_lists(company_id, code, name, side, partner_id, currency, valid_from, valid_to, note, is_active, channel_id, area_id, outlet_type_id)
+                values (@companyId, @code, @name, @side, @partnerId, @currency, @from::date, @to::date, @note, @active, @channelId, @areaId, @typeId)
                 returning id
                 """, args, tx);
         }

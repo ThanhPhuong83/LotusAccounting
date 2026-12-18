@@ -504,7 +504,7 @@ export function TradeEditor(props: {
       const r = await applyPromotionsTo(lines, head.partner_id, head.voucher_date, (item_id, quantity, promotion_id, code) => ({
         ...emptyLine(defaultWh), item_id, quantity, unit_price: 0, auto_price: false, vat_rate: itemOf(item_id)?.vat_rate ?? null,
         description: `Hàng tặng — ${code}`, promotion_id, promotion_code: code,
-      }), head.currency, rate);
+      }), head.currency, rate, { voucher_id: props.id });
       setLines(r.lines);
       toast(r.message);
     } catch (e) {

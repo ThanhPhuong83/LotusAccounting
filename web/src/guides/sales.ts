@@ -745,6 +745,7 @@ Khai chương trình khuyến mại bán hàng: chiết khấu %, giảm tiền 
 
 # Trước khi bắt đầu
 - Nhóm khách hàng ([[ar/partner-groups]]) nếu chương trình chỉ cho một nhóm khách; mặt hàng, nhóm hàng ở [[inventory/items]], [[inventory/item-groups]].
+- Áp theo kênh / khu vực / loại điểm bán: khai ở [[sales/dms-setup]], điểm bán ở [[sales/dms-outlets]].
 - Quyền: xem danh mục để mở màn; sửa danh mục để thêm, sửa, xoá.
 
 # Thêm, sửa, xoá
@@ -758,12 +759,17 @@ Khai chương trình khuyến mại bán hàng: chiết khấu %, giảm tiền 
 - Mặt hàng mua hoặc Nhóm hàng mua: trống = mọi hàng.
 - Số lượng mua tối thiểu, Tiền hàng tối thiểu (đ): cộng trên các dòng hàng trong phạm vi của chứng từ.
 - Loại ưu đãi: Chiết khấu % (ô Chiết khấu (%)); Giảm tiền trên hoá đơn (ô Số tiền giảm, chia cho các dòng theo tiền hàng); Tặng hàng (Hàng tặng, Số lượng tặng, Mua mỗi — vd mua 10 tặng 1: Mua mỗi 10, Số lượng tặng 1; trống = tặng một lần).
-- Ghi chú: ghi số văn bản đăng ký khuyến mại nếu có.
+- Kênh (mã thống kê), Khu vực bán hàng (gồm khu vực con), Loại điểm bán: trống = mọi khách. Kênh lấy theo kênh của điểm bán, điểm bán không có kênh thì theo mã thống kê của khu vực. Đã chọn một trong ba ô thì khách chưa là điểm bán không được áp.
+- Ngân sách tiền giảm (chiết khấu %, giảm tiền) hoặc Ngân sách hàng tặng (số lượng): trống = không giới hạn. Đã dùng = cộng trên đơn bán chưa huỷ và hoá đơn bán không lập từ đơn; cột Ngân sách còn trong lưới.
+- Số thông báo / đăng ký khuyến mại, Ngày thông báo: số văn bản thông báo / đăng ký với Sở Công Thương nếu chương trình phải thông báo / đăng ký.
+- Ghi chú.
 
 # Cách áp vào chứng từ
 - Chỉ xét chương trình đang áp dụng, ngày chứng từ trong thời gian chương trình, đúng nhóm khách; không tính dòng giá 0.
 - Chiết khấu % và giảm tiền không cộng dồn trên cùng dòng: chương trình lợi hơn cho khách được áp trước (bằng nhau thì phạm vi hẹp hơn trước).
 - Tặng hàng cộng dồn được với chiết khấu.
+- Mặt hàng đánh dấu Không được khuyến mại ở danh mục mặt hàng không được tính vào điều kiện, không được giảm, không được tặng.
+- Chương trình đủ điều kiện nhưng số giảm / số lượng tặng vượt ngân sách còn lại thì không áp; phần mềm báo "Hết ngân sách, không áp". Áp lại trên chính đơn / hoá đơn đã lưu thì phần đã dùng của chứng từ đó không tính.
 - Bấm Áp khuyến mại lần nữa thì bỏ ưu đãi đã áp và tính lại; dòng vẫn sửa tay được.
 
 # Phần mềm tự kiểm tra
@@ -771,13 +777,17 @@ Khai chương trình khuyến mại bán hàng: chiết khấu %, giảm tiền 
 - Chiết khấu % lớn hơn 0 và không quá 100; số tiền giảm lớn hơn 0, không số lẻ.
 - Tặng hàng phải chọn hàng tặng (hàng có tồn kho, không phải dịch vụ) và số lượng tặng lớn hơn 0.
 - Không chọn cả mặt hàng và nhóm hàng.
+- Mặt hàng mua, hàng tặng không được là mặt hàng Không được khuyến mại.
+- Ngân sách lớn hơn 0 (tiền không lẻ); ngày thông báo không sau ngày bắt đầu chương trình.
 - Mã đã có thì báo "Mã hoặc số chứng từ đã tồn tại."
 
 # Lưu ý
+- Hàng, dịch vụ cấm khuyến mại theo quy định (vd rượu, thuốc lá, sữa thay thế sữa mẹ, thuốc kê đơn…) đánh dấu Không được khuyến mại ở danh mục mặt hàng. Từ 2026 quy định mới về khuyến mại bỏ giới hạn mức giảm giá tối đa và thời gian giảm giá; các điều kiện khác (thông báo / đăng ký) theo hướng dẫn của Sở Công Thương.
 ! Xoá chương trình đã dùng trên chứng từ thì các dòng đó mất liên kết với chương trình (số tiền trên chứng từ giữ nguyên) và không còn lên [[sales/promotion-sales]] — hết hạn thì bỏ tích Đang áp dụng thay cho xoá.
 
 # Liên quan
-- [[sales/invoices]], [[sales/orders]], [[sales/quotes]], [[sales/promotion-sales]].`;
+- [[sales/invoices]], [[sales/orders]], [[sales/quotes]], [[sales/promotion-sales]].
+- [[sales/dms-display]] — chương trình trưng bày (thưởng điểm bán).`;
 
 g['sales/promotion-sales'] = `# Màn này dùng để làm gì
 Tổng hợp kết quả từng chương trình khuyến mại trong khoảng ngày: số hoá đơn bán đã ghi sổ có dòng khuyến mại, tiền hàng được khuyến mại, chiết khấu đã giảm, số lượng và giá vốn hàng tặng. Dùng để đánh giá chương trình và đối chiếu chi phí khuyến mại.
@@ -983,6 +993,7 @@ Khai báo bảng giá bán: giá riêng cho một khách hàng hoặc chung cho 
 1. Bấm Mới.
 2. Ghi Mã bảng giá, Tên bảng giá (bắt buộc).
 3. Khách hàng: chọn một khách để làm bảng giá riêng; để trống = Mọi khách hàng.
+   Đơn vị dùng bán hàng hiện trường: bảng giá không chọn khách có thể chọn Kênh (mã thống kê), Khu vực (gồm khu vực con), Loại điểm bán — chỉ áp cho điểm bán khớp mọi ô đã chọn (kênh = kênh của điểm bán, không có thì mã thống kê của khu vực).
 4. Loại tiền: mặc định VND.
 5. Hiệu lực từ ngày, Đến ngày: để trống = không giới hạn.
 6. Nhập từng dòng: Mặt hàng, Từ số lượng, Đơn giá, CK %. Bảng giá VND: chọn mặt hàng thì Đơn giá tự lấy giá bán trên danh mục mặt hàng, sửa được. Bấm Thêm dòng để thêm.
@@ -996,7 +1007,7 @@ Khai báo bảng giá bán: giá riêng cho một khách hàng hoặc chung cho 
 
 # Phần mềm chọn giá thế nào
 - Chỉ xét bảng giá Đang dùng, cùng loại tiền với chứng từ, còn hiệu lực tại ngày của chứng từ, áp cho khách đó hoặc mọi khách.
-- Bảng riêng của khách được ưu tiên trước bảng chung; trong đó lấy dòng có Từ số lượng cao nhất mà số lượng trên chứng từ đạt tới; còn trùng thì lấy bảng có ngày hiệu lực mới hơn.
+- Bảng riêng của khách được ưu tiên trước; rồi bảng theo kênh / khu vực / loại điểm bán (khớp nhiều ô hơn được trước); rồi bảng chung; trong đó lấy dòng có Từ số lượng cao nhất mà số lượng trên chứng từ đạt tới; còn trùng thì lấy bảng có ngày hiệu lực mới hơn.
 - Không có bảng phù hợp: giữ giá đang có (giá bán của mặt hàng hoặc giá đang nhập).
 
 # Phần mềm tự kiểm tra
@@ -1006,6 +1017,7 @@ Khai báo bảng giá bán: giá riêng cho một khách hàng hoặc chung cho 
 - Không được lặp cùng mặt hàng với cùng Từ số lượng.
 - Đến ngày không trước Từ ngày.
 - Khách hàng của bảng giá phải là đối tượng có vai trò khách hàng.
+- Kênh, khu vực, loại điểm bán chỉ dùng cho bảng giá bán và không chọn cùng khách hàng. Kênh / khu vực / loại điểm bán đang dùng ở bảng giá không xoá được.
 
 # Lưu ý
 - Đơn giá trên chứng từ đã lập không tự đổi khi sửa bảng giá.
@@ -1148,6 +1160,7 @@ Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng c�
 - Thuế suất GTGT: 0%, 5%, 8%, 10%; để trống = không chịu thuế (KCT).
 - Thuế suất TTĐB: hàng chịu thuế tiêu thụ đặc biệt — khi bán phần mềm tách thuế TTĐB khỏi doanh thu; để trống = không chịu.
 - Giá bán: giá điền sẵn khi bán nếu không có bảng giá phù hợp ở [[sales/price-lists]].
+- Không được khuyến mại: hàng cấm khuyến mại theo quy định (rượu, thuốc lá…) — không tính vào điều kiện, không được giảm, không được tặng ở [[sales/promotions]]. Không đánh dấu được khi mặt hàng đang có trong chương trình khuyến mại chưa hết hạn.
 - Tính giá xuất kho: Bình quân, Nhập trước xuất trước, Đích danh (khi xuất phải chọn lô nhập). Đổi cách tính thì chạy lại [[inventory/recalc-cost]] các tháng chưa khoá. Dịch vụ luôn là Bình quân.
 - Tồn tối thiểu, Tồn tối đa: dùng cho gợi ý đặt hàng [[purchase/reorder]]; tồn tối đa 0 = đặt bù lên tồn tối thiểu.
 - Theo dõi số serial: nhập, xuất, chuyển kho, trả lại phải ghi đủ số serial (số serial = số lượng) mới ghi sổ được.
@@ -1631,7 +1644,7 @@ Danh sách điểm bán (khách hàng có thêm loại, kênh, khu vực, toạ 
 - [[sales/dms-setup]], [[sales/dms-visits]], [[sales/customers]].`;
 
 g['sales/dms-visits'] = `# Màn này dùng để làm gì
-Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ảnh, hàng trên kệ, đơn đặt, tiền thu, khảo sát, lý do không đặt), tiền nhân viên đã thu tại điểm bán chờ nộp thủ quỹ, và đề nghị trả hàng nhân viên ghi tại điểm bán.
+Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ảnh, hàng trên kệ, chụp trưng bày, đơn đặt, tiền thu, khảo sát, lý do không đặt), tiền nhân viên đã thu tại điểm bán chờ nộp thủ quỹ, và đề nghị trả hàng nhân viên ghi tại điểm bán.
 
 # Trước khi bắt đầu
 - Tuyến, lịch ghé đã khai ở [[sales/dms-setup]]; nhân viên dùng ứng dụng điện thoại /#/ban.
@@ -1655,6 +1668,8 @@ Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ản
 
 # Phần mềm tự kiểm tra
 - Người phụ trách khu vực chỉ thấy lần ghé, tiền thu, ảnh của điểm bán / tuyến thuộc khu vực mình.
+- Giá, khuyến mại của đơn đặt tại điểm bán tính như đơn ở văn phòng: theo kênh / khu vực / loại điểm bán, bỏ qua hàng không được khuyến mại, chương trình hết ngân sách thì không áp (điện thoại báo "Hết ngân sách").
+- Chụp trưng bày (điểm bán đăng ký chương trình trưng bày) chấm ở [[sales/dms-display]].
 - Đơn đặt tại điểm bán đi qua kiểm tra hạn mức nợ và quy trình duyệt như đơn lập ở văn phòng: bị chặn thì đơn lưu nháp, cột Đơn chờ xử lý ghi lý do; thuộc quy trình duyệt thì tự gửi duyệt.
 - Ghi sổ phiếu thu theo kỳ khoá sổ và quy trình duyệt phiếu thu như ở màn chứng từ.
 - Gắn phiếu: phải là phiếu hàng bán bị trả lại của chính điểm bán, chưa gắn đề nghị khác. Phiếu đã gắn bị xoá thì đề nghị hiện "Phiếu đã bị xoá" và gắn lại được.
@@ -1775,5 +1790,57 @@ Khảo sát tại điểm bán: khai mẫu câu hỏi (chọn một, chọn nhi�
 # Liên quan
 - [[sales/dms-visits]] — câu trả lời trong chi tiết lần ghé.
 - [[sales/dms-setup]] — loại điểm bán, khu vực.`;
+
+g['sales/dms-display'] = `# Màn này dùng để làm gì
+Chương trình trưng bày tại điểm bán: khai các mức trưng bày (số mặt kệ, vị trí, hàng bắt buộc trên kệ, thưởng mỗi tháng), đăng ký điểm bán tham gia, nhân viên chụp trưng bày trên điện thoại khi ghé điểm, giám sát chấm đạt / không đạt, cuối tháng quyết toán thưởng — trừ vào hoá đơn bán kế tiếp của điểm bán hoặc tặng hàng.
+
+# Trước khi bắt đầu
+- Loại điểm bán, khu vực, tuyến đã khai ở [[sales/dms-setup]]; điểm bán ở [[sales/dms-outlets]].
+- Khai chương trình, quyết toán thưởng cần quyền thiết lập bán hàng hiện trường; quyết toán trừ trên hoá đơn cần thêm quyền ghi sổ chứng từ, tặng hàng cần quyền sửa chứng từ.
+- Đăng ký điểm bán, chấm trưng bày: người phụ trách khu vực (quyền xem bán hàng hiện trường) làm cho điểm bán thuộc khu vực mình.
+- Cách thưởng (trừ trên hoá đơn hay tặng hàng) và TK ghi Nợ khoản thưởng do kế toán đơn vị chọn.
+
+# Khai chương trình
+1. Thẻ Chương trình, bấm Thêm chương trình: Mã, Tên, Từ ngày, Đến ngày (tối đa 3 năm).
+2. Chọn Loại điểm bán và / hoặc Khu vực (gồm khu vực con) được tham gia — để trống là mọi điểm bán.
+3. Số lần chấm đạt tối thiểu / tháng: tháng có ít nhất số lần đạt này thì điểm bán được thưởng.
+4. Cách thưởng: Trừ vào hoá đơn bán kế tiếp (chọn TK ghi Nợ, vd TK chiết khấu thương mại) hoặc Tặng hàng.
+5. Thêm mức (1–10 mức): tên mức, số mặt kệ, vị trí, thưởng / tháng (đồng, không lẻ) hoặc hàng tặng và số lượng; chọn hàng bắt buộc trên kệ (tối đa 50). Bấm Lưu.
+
+# Đăng ký điểm bán
+1. Thẻ Điểm bán đăng ký, bấm Đăng ký điểm bán: chọn Chương trình, Điểm bán, Mức, Từ ngày; Đến ngày trống = đến hết chương trình. Ghi chú số biên bản / thoả thuận với điểm bán.
+2. Đổi mức: chọn dòng, bấm Kết thúc (ngày kết thúc), rồi đăng ký mức mới từ ngày hôm sau.
+3. Xoá chỉ được khi đăng ký chưa có lần chụp.
+
+# Chụp và chấm trưng bày
+1. Trên điện thoại ([[sales/dms-visits]] — trang /ban), khi vào điểm đã đăng ký có nút Trưng bày: chụp ảnh, nhập số mặt kệ đang trưng bày, bỏ tích hàng bắt buộc không có trên kệ, bấm Ghi trưng bày. Mỗi lần ghé ghi một lần cho mỗi chương trình.
+2. Thẻ Chấm trưng bày: lọc Chờ chấm, khoảng ngày; chọn dòng, bấm Xem ảnh, chấm (hoặc nhấp đúp) để xem ảnh của lần ghé, số mặt kệ so với yêu cầu, hàng thiếu.
+3. Bấm Đạt hoặc Không đạt (bắt buộc ghi nhận xét). Nhân viên thấy kết quả lần trước trên điện thoại.
+
+# Thưởng theo tháng
+1. Thẻ Thưởng theo tháng: chọn Chương trình, Tháng, Năm (mặc định tháng trước). Mỗi điểm bán một dòng: số lần đạt, không đạt, chờ chấm, kết quả tháng.
+2. Tích các điểm bán Đạt. Trừ trên hoá đơn: chọn hoá đơn bán của điểm bán (từ đầu tháng thưởng trở đi, đã ghi sổ, chưa lập hoá đơn điện tử) — cột cho biết giá trị còn trừ được.
+3. Bấm Quyết toán thưởng đã chọn.
+- Trừ trên hoá đơn: phần mềm lập chứng từ giảm giá hàng bán, ghi sổ, ngày bằng ngày hoá đơn, Nợ TK của chương trình, chia tiền thưởng theo giá trị từng dòng (theo thuế suất) của hoá đơn và gắn vào hoá đơn đó — khi lập hoá đơn điện tử của hoá đơn, dòng giảm trừ lên cùng hoá đơn.
+- Tặng hàng: phần mềm lập đơn bán nháp có dòng hàng tặng giá 0; văn phòng giao hàng, lập hoá đơn theo hướng dẫn của kế toán.
+4. Huỷ quyết toán: bấm Huỷ quyết toán trên dòng — xoá chứng từ giảm giá; thưởng tặng hàng phải xoá / huỷ đơn bán trước.
+
+# Phần mềm tự kiểm tra
+- Mã chương trình không trùng; đến ngày không trước từ ngày; mức có thưởng lớn hơn 0 (tiền không lẻ) hoặc hàng tặng không phải dịch vụ.
+- Mức đã có điểm bán đăng ký không bỏ được; đã quyết toán thì không đổi cách thưởng; đăng ký phải nằm trong thời gian chương trình.
+- Điểm bán phải đang hoạt động, đúng loại điểm bán / khu vực của chương trình; không đăng ký trùng thời gian trong cùng chương trình.
+- Điện thoại: phải chụp ảnh lần ghé trước khi ghi trưng bày; hàng thiếu phải là hàng bắt buộc của mức.
+- Không chấm lần chụp của chính mình; tháng đã quyết toán thì không chấm lại được.
+- Chỉ quyết toán sau khi tháng kết thúc, điểm bán đạt và chưa quyết toán; tiền thưởng không vượt giá trị còn trừ được theo từng thuế suất của hoá đơn.
+- Chứng từ giảm giá do quyết toán lập không sửa / xoá ở màn chứng từ; hoá đơn đang được trừ thưởng không xoá, bỏ ghi sổ được — huỷ quyết toán trước.
+
+# Lưu ý
+! Chi thưởng trưng bày bằng tiền mặt / chuyển khoản riêng, đối trừ với nhà phân phối chưa làm — cần kế toán đơn vị xác nhận cách hạch toán và chứng từ.
+- Kết thúc đăng ký không được trước ngày chụp cuối cùng và trước cuối tháng đã quyết toán.
+
+# Liên quan
+- [[sales/dms-visits]] — lần ghé, ảnh.
+- [[sales/dms-setup]] — loại điểm bán, khu vực.
+- [[sales/invoices]] — hoá đơn bán được trừ thưởng; [[sales/orders]] — đơn tặng hàng.`;
 
 export default g;

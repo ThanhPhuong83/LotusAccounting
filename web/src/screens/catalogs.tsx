@@ -669,6 +669,10 @@ export const itemCatalog: CatalogSpec = {
     { key: 'min_order_qty', module: 'orders', label: 'SL đặt tối thiểu', type: 'money', decimals: 3, help: 'Lệnh dự kiến không nhỏ hơn số này; 0 = đặt đúng số thiếu.' },
     { key: 'order_multiple', module: 'orders', label: 'Bội số đặt', type: 'money', decimals: 3, help: 'Làm tròn lên theo bội số (thùng, kiện…); 0 = không làm tròn.' },
     { key: 'barcode', label: 'Mã vạch' },
+    {
+      key: 'no_promotion', module: 'pricing', label: 'Không được khuyến mại', type: 'bool',
+      help: 'Hàng hoá không được dùng để khuyến mại / không được khuyến mại theo quy định (rượu, thuốc lá, sữa thay thế sữa mẹ, thuốc kê đơn…): không khai chương trình khuyến mại cho mặt hàng này, Áp khuyến mại bỏ qua dòng của mặt hàng.',
+    },
     { key: 'inventory_account', label: 'TK kho (để trống = theo loại)', type: 'select', options: detailAccounts(['15']) },
     { key: 'revenue_account', label: 'TK doanh thu', type: 'select', options: detailAccounts(['511', '711']) },
     { key: 'cogs_account', label: 'TK giá vốn', type: 'select', options: detailAccounts(['632']) },
@@ -921,6 +925,10 @@ export const promotionCatalog: CatalogSpec = {
       : `tặng ${Number(r.gift_qty)} ${String(r.gift_item_code ?? '')}${Number(r.per_qty) > 0 ? ` / mỗi ${Number(r.per_qty)}` : ''}` },
     { key: 'scope', title: 'Hàng mua', width: 160, value: (r) => String(r.item_code ?? r.item_group_name ?? 'Mọi hàng') },
     { key: 'partner_group_name', title: 'Nhóm khách', width: 140, value: (r) => String(r.partner_group_name ?? 'Mọi khách') },
+    { key: 'target', title: 'Kênh / khu vực / loại điểm', width: 180, value: (r) => [r.channel_code, r.area_name, r.outlet_type_name].filter(Boolean).join(' · ') },
+    { key: 'budget_left', title: 'Ngân sách còn', width: 150, value: (r) => r.budget_amount != null ? `${(Number(r.budget_amount) - Number(r.budget_used ?? 0)).toLocaleString('vi-VN')} / ${Number(r.budget_amount).toLocaleString('vi-VN')} đ`
+      : r.budget_gift_qty != null ? `${(Number(r.budget_gift_qty) - Number(r.gift_used ?? 0)).toLocaleString('vi-VN')} / ${Number(r.budget_gift_qty).toLocaleString('vi-VN')}` : '' },
+    { key: 'notice_no', title: 'Số thông báo', width: 110 },
     { key: 'is_active', title: 'Đang áp dụng', type: 'bool', width: 90 },
   ],
   fields: [
@@ -952,7 +960,29 @@ export const promotionCatalog: CatalogSpec = {
     },
     { key: 'gift_qty', label: 'Số lượng tặng', type: 'money' },
     { key: 'per_qty', label: 'Mua mỗi (số lượng) — trống = tặng một lần', type: 'money', help: 'VD mua 10 tặng 1: Mua mỗi 10, Số lượng tặng 1.' },
-    { key: 'note', label: 'Ghi chú (số văn bản đăng ký khuyến mại…)', type: 'textarea', span: 3 },
+    { key: 'notice_no', label: 'Số thông báo / đăng ký khuyến mại', help: 'Số văn bản thông báo / đăng ký chương trình với Sở Công Thương (nếu có).' },
+    { key: 'notice_date', label: 'Ngày thông báo / đăng ký', type: 'date' },
+    {
+      key: 'budget_amount', label: 'Ngân sách tiền giảm (đ) — trống = không giới hạn', type: 'money',
+      help: 'Chiết khấu % / giảm tiền: tổng tiền giảm trên đơn bán chưa huỷ và hoá đơn bán (không lập từ đơn). Lần áp vượt phần còn lại thì không áp chương trình này.',
+    },
+    { key: 'budget_gift_qty', label: 'Ngân sách hàng tặng (số lượng) — trống = không giới hạn', type: 'money', decimals: 3, help: 'Tặng hàng: tổng số hàng tặng đã đưa vào đơn / hoá đơn.' },
+    {
+      key: 'channel_id', module: 'dms', label: 'Kênh (mã thống kê) — trống = mọi kênh', type: 'select',
+      help: 'Theo kênh của điểm bán (không có thì mã thống kê của khu vực bán hàng). Khách chưa là điểm bán không được áp.',
+      options: async () => (await get<{ id: number; code: string; name: string }[]>('/stat-codes')).map((c) => ({ value: String(c.id), code: c.code, label: c.name })),
+    },
+    {
+      key: 'area_id', module: 'dms', label: 'Khu vực bán hàng (gồm khu vực con)', type: 'select',
+      // Người sửa danh mục không có quyền xem bán hàng hiện trường: danh sách trống.
+      options: async () => (await get<{ id: number; code: string; name: string }[]>('/dms/areas').catch(() => [])).map((c) => ({ value: String(c.id), code: c.code, label: c.name })),
+    },
+    {
+      key: 'outlet_type_id', module: 'dms', label: 'Loại điểm bán', type: 'select',
+      // Người sửa danh mục không có quyền xem bán hàng hiện trường: danh sách trống.
+      options: async () => (await get<{ id: number; code: string; name: string }[]>('/dms/outlet-types').catch(() => [])).map((c) => ({ value: String(c.id), code: c.code, label: c.name })),
+    },
+    { key: 'note', label: 'Ghi chú', type: 'textarea', span: 3 },
   ],
 };
 

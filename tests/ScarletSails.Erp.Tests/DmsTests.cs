@@ -162,4 +162,31 @@ public class DmsTests
         Assert.Equal("17:05", DmsRules.AvgTime([new TimeSpan(17, 5, 20)]));
         Assert.Null(DmsRules.AvgTime([]));
     }
+
+    [Fact]
+    public void Spread_splits_whole_amount_by_weight()
+    {
+        Assert.Equal([33_334m, 33_333m, 33_333m], DmsRules.Spread(100_000, [1m, 1m, 1m]));
+        Assert.Equal([75_000m, 25_000m], DmsRules.Spread(100_000, [300m, 100m]));
+        Assert.Equal([0m, 7m], DmsRules.Spread(7, [0m, 5m]));
+        var parts = DmsRules.Spread(1_000_001, [123m, 456m, 789m]);
+        Assert.Equal(1_000_001m, parts.Sum());
+        Assert.All(parts, p => Assert.Equal(decimal.Round(p, 0), p));
+        Assert.Throws<ArgumentException>(() => DmsRules.Spread(10.5m, [1m]));
+        Assert.Throws<ArgumentException>(() => DmsRules.Spread(10, [0m]));
+    }
+
+    [Fact]
+    public void Display_month_outcome_and_overlap()
+    {
+        Assert.Equal("pass", DmsRules.DisplayOutcome(2, 0, 2));
+        Assert.Equal("pass", DmsRules.DisplayOutcome(2, 3, 1));
+        Assert.Equal("pending", DmsRules.DisplayOutcome(1, 1, 2));
+        Assert.Equal("fail", DmsRules.DisplayOutcome(0, 1, 2));
+        var d = new DateTime(2026, 12, 1);
+        Assert.True(DmsRules.Overlaps(d, null, d.AddMonths(5), d.AddMonths(6)));
+        Assert.True(DmsRules.Overlaps(d, d.AddDays(10), d.AddDays(10), d.AddDays(20)));
+        Assert.False(DmsRules.Overlaps(d, d.AddDays(9), d.AddDays(10), d.AddDays(20)));
+        Assert.False(DmsRules.Overlaps(d.AddDays(21), null, d.AddDays(10), d.AddDays(20)));
+    }
 }

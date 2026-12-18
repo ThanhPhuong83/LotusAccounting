@@ -587,6 +587,6 @@ public static class DmsFieldEndpoints
             amount = l.Amount, discount_rate = l.DiscountRate, discount = l.Discount, vat_rate = l.VatRate, vat = l.Vat, promotion_id = l.PromotionId, gift = l.Gift,
             price_list = l.PriceList,
         }),
-        applied = p.Applied, goods = p.Goods, discount = p.Discount, vat = p.Vat, total = p.Total,
+        applied = p.Applied, stopped = p.Stopped ?? [], goods = p.Goods, discount = p.Discount, vat = p.Vat, total = p.Total,
     };
 }

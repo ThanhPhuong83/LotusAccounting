@@ -161,8 +161,9 @@ public static class DmsEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
-            var used = await conn.QuerySingleOrDefaultAsync<(int Children, int Outlets, int Routes, int Requests)>("""
-                select (select count(*) from dms_areas x where x.parent_id = a.id)::int, (select count(*) from dms_outlets o where o.area_id = a.id)::int,
+            // Cột đầu luôn 1: khu vực chưa dùng (các số đếm = 0) không bị hiểu nhầm là không tìm thấy.
+            var used = await conn.QuerySingleOrDefaultAsync<(int Found, int Children, int Outlets, int Routes, int Requests)>("""
+                select 1, (select count(*) from dms_areas x where x.parent_id = a.id)::int, (select count(*) from dms_outlets o where o.area_id = a.id)::int,
                        (select count(*) from dms_routes r where r.area_id = a.id)::int, (select count(*) from dms_outlet_requests q where q.area_id = a.id)::int
                 from dms_areas a where a.id = @id and a.company_id = @companyId
                 """, new { id, companyId });

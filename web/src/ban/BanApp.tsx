@@ -26,12 +26,14 @@ type Detail = { outlet: Outlet & { tax_code: string | null; opening_hours: strin
 type CatItem = { id: number; code: string; name: string; unit: string; barcode: string | null; vat_rate: number; price: number; units: { unit: string; factor: number }[] };
 type Line = { item_id: number; quantity: number; uom: string | null };
 type QLine = { item_id: number; code: string; name: string; unit: string; quantity: number; unit_price: number; amount: number; discount: number; vat: number; gift: boolean; price_list: string | null };
-type Quote = { lines: QLine[]; applied: { code: string; name: string }[]; goods: number; discount: number; vat: number; total: number };
+type Quote = { lines: QLine[]; applied: { code: string; name: string }[]; stopped?: { code: string; name: string }[]; goods: number; discount: number; vat: number; total: number };
 type Visit = { cid: string; partner_id: number; name: string; at: string; order: { cid: string; no?: string | null; total?: number; hold?: string | null; queued?: boolean } | null;
-  photos: number; stock: number; collected: number; coords?: boolean; surveys?: number[]; returns?: number };
+  photos: number; stock: number; collected: number; coords?: boolean; surveys?: number[]; returns?: number; displays?: number[] };
 type SQuestion = { id: number; text: string; kind: 'choice' | 'multi' | 'number' | 'price' | 'text' | 'photo'; options: string[]; required: boolean };
 type Survey = { id: number; code: string; name: string; once: boolean; note: string | null; outlets: number[]; questions: SQuestion[] };
 type RLine = { item_id: number; quantity: number; lot_no: string; reason: string };
+type Disp = { reg_id: number; partner_id: number; program: string; level: string; facings: number; position: string | null; month_checks: number; last_result: string | null;
+  items: { id: number; code: string; name: string }[] };
 type View = { kind: 'today' } | { kind: 'outlets' } | { kind: 'outlet'; o: Outlet } | { kind: 'visit' } | { kind: 'new' } | { kind: 'history' };
 type Say = (t: string, bad?: boolean) => void;
 
@@ -69,6 +71,7 @@ function Phone() {
   const [catalog, setCatalog] = useState<CatItem[]>(() => normCatalog(loadCache<CatItem[]>('catalog')));
   const [surveys, setSurveysState] = useState<Survey[]>(() => loadCache<Survey[]>('surveys') ?? []);
   const setSurveys = useCallback((v: Survey[]) => { setSurveysState(v); saveCache('surveys', v); }, []);
+  const [displays, setDisplays] = useState<Disp[]>(() => loadCache<Disp[]>('displays') ?? []);
   const busy = useRef(false);
   const timer = useRef<number>(0);
   const setVisit = useCallback((v: Visit | null) => { setVisitState(v); saveCache('visit', v); }, []);
@@ -104,6 +107,8 @@ function Phone() {
   useEffect(() => { call<CatItem[]>('/catalog').then((c) => { setCatalog(normCatalog(c)); saveCache('catalog', c); }, () => undefined); }, []);
   // Khảo sát đang chạy: tải lại khi có mạng (mỗi lần làm mới), giữ bản lưu khi mất mạng.
   useEffect(() => { if (online) call<Survey[]>('/surveys', undefined, true).then(setSurveys, () => undefined); }, [tick, online, setSurveys]);
+  // Đăng ký trưng bày của các điểm trong tuyến (312).
+  useEffect(() => { if (online) call<Disp[]>('/displays', undefined, true).then((d) => { setDisplays(d); saveCache('displays', d); }, () => undefined); }, [tick, online]);
   const afterSend = useCallback(() => { setPending(queueSize()); void refresh(); }, [refresh]);
 
   async function checkin(o: Outlet) {
@@ -127,7 +132,7 @@ function Phone() {
   }
 
   if (!me) return <div className="xg bn xg-setup"><h1>Đang kết nối…</h1>{!online && <p>Chưa kết nối được máy chủ. Kiểm tra mạng.</p>}</div>;
-  const ctx = { me, say, catalog, visit, setVisit, afterSend, tick, online, surveys, setSurveys };
+  const ctx = { me, say, catalog, visit, setVisit, afterSend, tick, online, surveys, setSurveys, displays };
   return (
     <div className="xg kh bn">
       <header className="xg-head kh-head">
@@ -153,7 +158,7 @@ function Phone() {
 }
 
 type Ctx = { me: Me; say: Say; catalog: CatItem[]; visit: Visit | null; setVisit: (v: Visit | null) => void; afterSend: () => void; tick: number; online: boolean;
-  surveys: Survey[]; setSurveys: (v: Survey[]) => void };
+  surveys: Survey[]; setSurveys: (v: Survey[]) => void; displays: Disp[] };
 
 function useData<T>(path: string, cacheKey: string, tick: number) {
   const [data, setData] = useState<T | null>(() => loadCache<T>(cacheKey));
@@ -279,8 +284,10 @@ function LinesEditor({ catalog, lines, setLines, units, testid }: { catalog: Cat
   );
 }
 
-function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surveys, setSurveys, onDone }: Ctx & { visit: Visit; onDone: () => void }) {
-  const [panel, setPanel] = useState<'order' | 'stock' | 'collect' | 'survey' | 'return' | null>('order');
+function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surveys, setSurveys, displays, onDone }: Ctx & { visit: Visit; onDone: () => void }) {
+  const [panel, setPanel] = useState<'order' | 'stock' | 'collect' | 'survey' | 'return' | 'display' | null>('order');
+  const myDisplays = displays.filter((d) => d.partner_id === visit.partner_id);
+  const displaysLeft = myDisplays.filter((d) => !(visit.displays ?? []).includes(d.reg_id));
   const mySurveys = surveys.filter((x) => x.outlets.includes(visit.partner_id) && !(visit.surveys ?? []).includes(x.id));
   const [lines, setLines] = useState<Line[]>(() => loadCache<Line[]>(`draft.${visit.cid}`) ?? []);
   const [stock, setStock] = useState<Line[]>([]);
@@ -352,6 +359,7 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
         <button className={`xg-btn ${panel === 'collect' ? 'xg-primary' : ''}`} onClick={() => setPanel('collect')} data-testid="bn-p-collect">Thu tiền</button>
         <button className={`xg-btn ${panel === 'survey' ? 'xg-primary' : ''}`} onClick={() => setPanel('survey')} data-testid="bn-p-survey">Khảo sát{mySurveys.length ? ` (${mySurveys.length})` : ''}</button>
         <button className={`xg-btn ${panel === 'return' ? 'xg-primary' : ''}`} onClick={() => setPanel('return')} data-testid="bn-p-return">Trả hàng{visit.returns ? ` (${visit.returns})` : ''}</button>
+        {myDisplays.length > 0 && <button className={`xg-btn ${panel === 'display' ? 'xg-primary' : ''}`} onClick={() => setPanel('display')} data-testid="bn-p-display">Trưng bày{displaysLeft.length ? ` (${displaysLeft.length})` : ' ✓'}</button>}
       </div>
 
       {panel === 'order' && (visit.order ? (
@@ -367,6 +375,7 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
             <div className="kh-item" data-testid="bn-quote">
               {quote.lines.map((l, i) => <div key={i} className="kh-line bn-small"><span className="grow">{l.gift ? '🎁 ' : ''}{l.name}</span><span>{num(l.quantity)} {l.unit} × {money(l.unit_price)}</span><b>{money(l.amount - l.discount)}</b></div>)}
               {quote.applied.length > 0 && <div className="bn-small">Khuyến mại: {quote.applied.map((a) => a.name || a.code).join('; ')}</div>}
+              {(quote.stopped ?? []).length > 0 && <div className="bn-small bn-bad" data-testid="bn-quote-stopped">Hết ngân sách, không áp: {(quote.stopped ?? []).map((a) => a.name || a.code).join('; ')}</div>}
               <div className="bn-small">Tiền hàng {money(quote.goods)}{quote.discount ? ` · giảm ${money(quote.discount)}` : ''} · thuế {money(quote.vat)}</div>
               <b className="bn-total" data-testid="bn-quote-total">Cộng {money(quote.total)}</b>
             </div>
@@ -404,6 +413,10 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
 
       {panel === 'return' && <ReturnPanel catalog={catalog} visit={visit} say={say} afterSend={afterSend} onPhoto={() => file.current?.click()}
         onDone={() => { setVisit({ ...visit, returns: (visit.returns ?? 0) + 1 }); setPanel(null); }} />}
+      {panel === 'display' && (displaysLeft.length === 0
+        ? <div className="xg-muted bn-small" data-testid="bn-display-none">Đã ghi trưng bày các chương trình của điểm này trong lần ghé.</div>
+        : <DisplayPanel key={displaysLeft.map((d) => d.reg_id).join(',')} list={displaysLeft} visit={visit} say={say} afterSend={afterSend} onPhoto={() => file.current?.click()}
+            onDone={(regId) => setVisit({ ...visit, displays: [...(visit.displays ?? []), regId] })} />)}
 
       <div className="kh-item" data-testid="bn-out">
         <b>Ra điểm</b>
@@ -473,6 +486,41 @@ function SurveyPanel({ list, visit, say, afterSend, working, onPhoto, onDone }: 
           {q.kind === 'photo' && <button className="xg-btn xg-sm" onClick={() => { setShotFor(q.id); cam.current?.click(); }}>{a.photo ? 'Đã chụp ✓ (chụp lại)' : 'Chụp ảnh'}</button>}
         </div>); })}
       <button className="xg-btn xg-primary" disabled={busy || working} onClick={() => void submit()} data-testid="bn-survey-send">Gửi khảo sát</button>
+    </div>
+  );
+}
+
+function DisplayPanel({ list, visit, say, afterSend, onPhoto, onDone }: { list: Disp[]; visit: Visit; say: Say; afterSend: () => void; onPhoto: () => void; onDone: (regId: number) => void }) {
+  const [rid, setRid] = useState(list[0].reg_id);
+  const d = list.find((x) => x.reg_id === rid) ?? list[0];
+  const [facings, setFacings] = useState('');
+  const [missing, setMissing] = useState<number[]>([]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (!visit.photos) throw new Error('Chụp ảnh trưng bày trước (nút Chụp ảnh).');
+      if (facings.trim() === '') throw new Error('Nhập số mặt kệ đang trưng bày.');
+      const r = await send(`/visits/${visit.cid}/display`, { client_id: uuid(), reg_id: d.reg_id, facings: Number(facings), missing, note: note.trim() || null }, `Trưng bày ${visit.name}`);
+      afterSend(); say(r.queued ? 'Đã ghi trưng bày, sẽ gửi khi có mạng.' : 'Đã ghi trưng bày — giám sát chấm đạt / không đạt.'); onDone(d.reg_id);
+      setFacings(''); setMissing([]); setNote('');
+    } catch (e) { say((e as Error).message, true); } finally { setBusy(false); }
+  }
+  return (
+    <div className="kh-col" data-testid="bn-display">
+      {list.length > 1 && <select className="xg-input" value={d.reg_id} onChange={(e) => { setRid(Number(e.target.value)); setMissing([]); }} data-testid="bn-display-pick">
+        {list.map((x) => <option key={x.reg_id} value={x.reg_id}>{x.program} · {x.level}</option>)}</select>}
+      <div className="kh-item bn-small"><b>{d.program}</b> — {d.level}<br />Yêu cầu: {d.facings} mặt kệ{d.position ? `, ${d.position}` : ''}
+        <div className="xg-muted">Tháng này đã ghi {d.month_checks} lần{d.last_result === 'fail' ? ' · lần trước không đạt' : d.last_result === 'pass' ? ' · lần trước đạt' : ''}</div></div>
+      <label className="bn-small">Số mặt kệ đang trưng bày<input className="xg-input" inputMode="numeric" value={facings} onChange={(e) => setFacings(e.target.value.replace(/\D/g, ''))} data-testid="bn-display-facings" /></label>
+      {d.items.length > 0 && <div className="kh-item"><div className="bn-small"><b>Hàng bắt buộc có trên kệ</b></div>
+        {d.items.map((it) => <label key={it.id} className="bn-opt"><input type="checkbox" checked={!missing.includes(it.id)} data-testid={`bn-display-item-${it.code}`}
+          onChange={(e) => setMissing(e.target.checked ? missing.filter((x) => x !== it.id) : [...missing, it.id])} /> {it.code} · {it.name}</label>)}</div>}
+      <input className="xg-input" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Ghi chú (không bắt buộc)" />
+      <div className="xg-row"><button className="xg-btn grow" onClick={onPhoto}>Chụp ảnh trưng bày{visit.photos ? ` (${visit.photos} ảnh)` : ''}</button>
+        <button className="xg-btn xg-primary grow" disabled={busy} onClick={() => void submit()} data-testid="bn-display-send">Ghi trưng bày</button></div>
     </div>
   );
 }

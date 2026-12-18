@@ -633,6 +633,7 @@ Danh mục hàng hoá, nguyên vật liệu, thành phẩm, công cụ dụng c�
 - Kiểm tra chất lượng khi nhập: ghi sổ phiếu nhập sinh phiếu kiểm ở [[inventory/quality]]; hàng bị khoá đến khi kết luận.
 - Kiểm trước khi giao: hoá đơn kiêm xuất kho, phiếu giao có mặt hàng này phải kiểm đạt ở [[inventory/quality-checks]] mới ghi sổ được.
 - Tồn tối thiểu, Tồn tối đa: mức chung cả đơn vị, dùng cho [[purchase/reorder]].
+- Không được khuyến mại: hàng cấm khuyến mại theo quy định (rượu, thuốc lá…) — chương trình ở [[sales/promotions]] không giảm, không tặng mặt hàng này.
 
 # Phần mềm tự kiểm tra
 - Mã hàng tối đa 40 ký tự, không trùng; Tên hàng tối đa 300; Đơn vị tính tối đa 30.

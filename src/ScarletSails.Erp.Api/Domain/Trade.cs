@@ -223,7 +223,8 @@ public sealed record TradeCost(int LineNo, string? Description, string Account, 
 public sealed record CostLayer(decimal Quantity, decimal Value);
 
 /// <summary>Một dòng của bảng giá thoả mặt hàng, loại tiền, ngày.</summary>
-public sealed record PriceCandidate(int ListId, string ListCode, int? PartnerId, DateTime? ValidFrom, decimal MinQty, decimal Price, decimal DiscountRate);
+/// <param name="Spec">Bảng giá bán theo đối tượng (312): số điều kiện kênh / khu vực / loại điểm bán đã khai (đều khớp khách) — 0 = bảng giá chung.</param>
+public sealed record PriceCandidate(int ListId, string ListCode, int? PartnerId, DateTime? ValidFrom, decimal MinQty, decimal Price, decimal DiscountRate, int Spec = 0);
 
 public static class TradeRules
 {
@@ -604,13 +605,14 @@ public static class TradeRules
     }
 
     /// <summary>
-    /// Chọn giá từ bảng giá: bảng riêng của đối tượng trước bảng chung; trong cùng nhóm lấy mức số lượng tối thiểu
+    /// Chọn giá từ bảng giá: bảng riêng của đối tượng trước, rồi bảng theo kênh / khu vực / loại điểm bán (khớp nhiều điều kiện hơn trước), rồi bảng chung; trong cùng nhóm lấy mức số lượng tối thiểu
     /// lớn nhất không vượt số lượng; cùng mức thì bảng có ngày hiệu lực mới hơn. Không có → null.
     /// </summary>
     public static PriceCandidate? PickPrice(IEnumerable<PriceCandidate> candidates, int? partnerId, decimal quantity)
         => candidates
             .Where(c => (c.PartnerId is null || c.PartnerId == partnerId) && c.MinQty <= Math.Max(quantity, 0))
             .OrderByDescending(c => c.PartnerId is not null)
+            .ThenByDescending(c => c.Spec)
             .ThenByDescending(c => c.MinQty)
             .ThenByDescending(c => c.ValidFrom ?? DateTime.MinValue)
             .ThenByDescending(c => c.ListId)

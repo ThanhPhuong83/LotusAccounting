@@ -56,4 +56,31 @@ public class PromotionTests
 
     [Fact]
     public void Item_and_group_scope_are_exclusive() => Assert.NotNull(Problem("percent", 5, null, null, null, null, 1, 2));
+
+    [Fact]
+    public void Budget_left_stops_promotion_and_frees_lines_for_others()
+    {
+        // 10% nhóm 10 (100.000) chỉ còn 99.999 ngân sách → không áp; 5% mọi hàng lấy cả hai dòng.
+        var r = Apply([Pct(1, 5), Pct(2, 10, group: 10) with { BudgetLeft = 99_999 }], Lines);
+        Assert.Equal([1], r.Applied.Select(a => a.PromotionId));
+        Assert.Equal(2, r.Discounts.Count);
+        Assert.Equal([2], r.Stopped.Select(a => a.PromotionId));
+        Assert.Equal(100_000, r.Stopped[0].Value);
+        // Đủ ngân sách: áp bình thường.
+        Assert.Contains(2, Apply([Pct(2, 10, group: 10) with { BudgetLeft = 100_000 }], Lines).Applied.Select(a => a.PromotionId));
+        // Hàng tặng: mua 15 (mỗi 5 tặng 1) = tặng 3, chỉ còn 1 → không tặng.
+        var g = Apply([GiftP(5, 9, 1, 5) with { GiftLeft = 1 }], Lines);
+        Assert.Empty(g.Gifts);
+        Assert.Equal(3, Assert.Single(g.Stopped).GiftQty);
+    }
+
+    [Fact]
+    public void Items_not_allowed_for_promotion_are_ignored()
+    {
+        Line[] lines = [new(0, 1, 10, 10, 100_000, NoPromotion: true), new(1, 2, 20, 5, 200_000)];
+        var r = Apply([Pct(1, 5)], lines);
+        Assert.Equal([1], r.Discounts.Select(d => d.Index));
+        // Không tính vào điều kiện tối thiểu: mua 10 hàng cấm + 5 hàng khác chưa đủ 6.
+        Assert.Empty(Apply([Pct(1, 5, minQty: 6)], lines).Applied);
+    }
 }

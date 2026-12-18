@@ -116,6 +116,12 @@ public sealed class TradeService(Db db)
                 from vouchers v join rebate_settlements s on s.id = v.rebate_settlement_id join rebate_agreements a on a.id = s.agreement_id where v.id = @id
                 """, new { id }, tx) is { } rs)
             throw new ErpException($"Chứng từ này do quyết toán chiết khấu thương mại {rs} lập — hãy huỷ quyết toán ở màn Chiết khấu thương mại theo doanh số.");
+        // Thưởng trưng bày (312): chứng từ giảm giá trừ trên hoá đơn kế tiếp chỉ huỷ bằng huỷ quyết toán thưởng.
+        if (await conn.ExecuteScalarAsync<string?>("""
+                select p.code || ' tháng ' || r.month || '/' || r.year from dms_display_rewards r join dms_display_regs g on g.id = r.reg_id
+                join dms_display_programs p on p.id = g.program_id where r.voucher_id = @id limit 1
+                """, new { id }, tx) is { } dr)
+            throw new ErpException($"Chứng từ này do quyết toán thưởng trưng bày {dr} lập — hãy huỷ quyết toán ở màn Chương trình trưng bày.");
         // Kiểm tra chất lượng khi nhập (158): chứng từ do xử lý hàng không đạt lập chỉ huỷ bằng huỷ xử lý.
         await QcStore.EnsureNotDispositionAsync(conn, tx, id);
         await MaintenanceStore.EnsureVoucherFreeAsync(conn, tx, id);
@@ -226,6 +232,12 @@ public sealed class TradeService(Db db)
             """, new { voucherId }, tx);
         if (rebate is not null)
             throw new ErpException($"Không {action} được: hoá đơn này thuộc quyết toán chiết khấu thương mại {rebate} (bảng kê / chiết khấu trừ trên hoá đơn) — huỷ quyết toán trước.", 409);
+        // Thưởng trưng bày (312) trừ trên hoá đơn này.
+        if (await conn.ExecuteScalarAsync<string?>("""
+                select p.code || ' tháng ' || r.month || '/' || r.year from dms_display_rewards r join vouchers t on t.id = r.voucher_id
+                join dms_display_regs g on g.id = r.reg_id join dms_display_programs p on p.id = g.program_id where t.rebate_invoice_id = @voucherId limit 1
+                """, new { voucherId }, tx) is { } disp)
+            throw new ErpException($"Không {action} được: hoá đơn này đang được trừ thưởng trưng bày {disp} — huỷ quyết toán thưởng ở màn Chương trình trưng bày trước.", 409);
         var billed = (await conn.QueryAsync<string>("""
             select distinct v.voucher_no from trade_lines t join trade_lines s on s.id = t.delivery_line_id join vouchers v on v.id = t.voucher_id
             where s.voucher_id = @voucherId and t.voucher_id <> @voucherId order by 1

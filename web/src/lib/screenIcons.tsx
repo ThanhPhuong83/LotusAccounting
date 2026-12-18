@@ -1,7 +1,7 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { MonitorSmartphone, PackageCheck, ScanText, Tablet,
   Network, Plug, Contact, UserPlus, Workflow, UsersRound, LifeBuoy, ScanFace, HeartHandshake, Goal, Megaphone,
-  MapPin, Map as MapIcon, ClipboardPen,
+  MapPin, Map as MapIcon, ClipboardPen, LayoutGrid,
   FileSignature,
   GitCompareArrows, Activity, Archive, Globe, ListChecks, FileCode2, BadgePercent, ArrowLeftRight, BarChart3, BookOpen, BookOpenText, BookUser, Bot, Boxes, Briefcase, Building2, CalendarCheck, CalendarClock,
   UserCheck, Calculator, CircleDollarSign, ClipboardCheck, ClipboardList, Coins, Factory, FileChartColumn, FileCheck2, FileClock, FileInput, FileOutput,
@@ -42,6 +42,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'sales/dms-monitor': (s) => <MapIcon size={s} />,
   'sales/dms-kpi': (s) => <Gauge size={s} />,
   'sales/dms-surveys': (s) => <ClipboardPen size={s} />,
+  'sales/dms-display': (s) => <LayoutGrid size={s} />,
   'sales/warranty': (s) => <ShieldCheck size={s} />,
   'sales/service-contracts': (s) => <FileSignature size={s} />,
   'sales/maintenance-schedule': (s) => <CalendarClock size={s} />,

@@ -26,6 +26,16 @@ public class TradeCompletionTests
     }
 
     [Fact]
+    public void Price_targeted_list_between_partner_and_general()
+    {
+        // Bảng chung 100 (mức 10: 90); bảng theo kênh 97; bảng theo kênh + khu vực 96; bảng riêng của khách 7 là 95.
+        PriceCandidate[] all = [C(1, null, 0, 100), C(1, null, 10, 90), C(3, null, 0, 97) with { Spec = 1 }, C(4, null, 0, 96) with { Spec = 2 }];
+        Assert.Equal(96, TradeRules.PickPrice(all, 8, 1)!.Price);      // khớp nhiều điều kiện hơn trước
+        Assert.Equal(96, TradeRules.PickPrice(all, 8, 10)!.Price);     // bảng theo đối tượng trước bậc số lượng của bảng chung
+        Assert.Equal(95, TradeRules.PickPrice([.. all, C(2, 7, 0, 95)], 7, 1)!.Price);   // bảng riêng của khách vẫn trước
+    }
+
+    [Fact]
     public void Price_same_tier_takes_newest_list()
     {
         PriceCandidate[] all = [C(1, null, 0, 100, "2026-01-01"), C(2, null, 0, 105, "2026-03-01")];

@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 18/12/2026 — Chương trình trưng bày, khuyến mại và bảng giá theo kênh (DMS đợt 2)
+- Màn mới "Chương trình trưng bày": khai mức trưng bày (số mặt kệ, vị trí, hàng bắt buộc, thưởng mỗi tháng), đăng ký điểm bán, chấm đạt / không đạt theo ảnh nhân viên chụp khi ghé, quyết toán thưởng tháng — trừ vào hoá đơn bán kế tiếp của điểm bán (chứng từ giảm giá gắn hoá đơn, lên cùng hoá đơn điện tử) hoặc tặng hàng (đơn bán nháp). Huỷ quyết toán được.
+- Điện thoại bán hàng: nút Trưng bày khi ở điểm bán đã đăng ký (số mặt kệ, hàng thiếu, cần ảnh); báo chương trình khuyến mại hết ngân sách khi tính đơn.
+- Chương trình khuyến mại: áp theo kênh, khu vực (gồm khu vực con), loại điểm bán; ngân sách tiền giảm / số hàng tặng (hết thì không áp, cột Ngân sách còn); số và ngày thông báo khuyến mại.
+- Mặt hàng: ô "Không được khuyến mại" cho hàng cấm khuyến mại (rượu, thuốc lá…) — không khai, không áp, không tặng.
+- Bảng giá bán: chọn kênh, khu vực, loại điểm bán; thứ tự chọn giá: bảng riêng của khách → bảng theo kênh / khu vực / loại điểm bán → bảng chung.
+- Sửa: xoá khu vực bán hàng chưa dùng không còn báo "Không tìm thấy khu vực"; khu vực / loại điểm bán / mã thống kê đang dùng ở khuyến mại, bảng giá, chương trình trưng bày không xoá được.
+
 ## 18/12/2026 — Giám sát bán hàng hiện trường, chỉ số, khảo sát, hàng trả lại (DMS đợt 2)
 - Màn mới "Giám sát bán hàng hiện trường": bản đồ trong ngày của từng nhân viên (điểm đã ghé, chưa ghé, ngoài tuyến, vào điểm khi đang xa điểm bán, đường đi theo giờ), bảng số liệu từng nhân viên; phiếu ghé cùng nhân viên, chấm điểm theo tiêu chí khai ở Thiết lập. Nền bản đồ lấy từ máy chủ bản đồ khai ở cấu hình; chưa khai thì hiện nền ô lưới.
 - Màn mới "Chỉ số bán hàng hiện trường" (Báo cáo): theo nhân viên, tuyến, khu vực, ngày — tỷ lệ ghé đúng lịch, đơn thành công, doanh số, mặt hàng mỗi đơn, độ phủ, điểm mua mới, giờ vào / ra, thời gian tại điểm; chỉ tiêu tháng số điểm có mua và số điểm mua hàng trọng điểm, so cùng chỉ tiêu doanh số đang có; độ phủ từng mặt hàng trọng điểm.

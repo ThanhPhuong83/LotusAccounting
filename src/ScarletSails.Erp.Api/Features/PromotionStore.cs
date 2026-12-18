@@ -1,0 +1,96 @@
+using System.Data;
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+
+namespace ScarletSails.Erp.Api.Features;
+
+/// <summary>
+/// Chọn chương trình khuyến mại áp cho một khách hàng vào một ngày — dùng chung cho Áp khuyến mại ở chứng từ văn phòng và tính đơn trên điện thoại (312):
+/// đang áp dụng, trong thời gian chương trình, đúng nhóm khách; kênh / khu vực (gồm khu vực con) / loại điểm bán (nếu khai) theo điểm bán của khách
+/// (kênh = kênh của điểm bán, không có thì mã thống kê của khu vực); hàng tặng không phải mặt hàng không được khuyến mại; ngân sách còn lại.
+/// </summary>
+public static class PromotionStore
+{
+    /// <summary>
+    /// Nhóm khách, loại điểm bán, khu vực, kênh của khách <c>@partnerId</c> (<c>ctx</c>, một dòng — khách chưa là điểm bán thì các ô trống)
+    /// và khu vực tổ tiên của khu vực điểm bán (<c>anc</c>). Kênh = kênh của điểm bán, không có thì mã thống kê của khu vực.
+    /// </summary>
+    internal const string TargetCte = """
+        with recursive ctx as (
+            select p.group_id, o.outlet_type_id, o.area_id, coalesce(o.channel_id, a.stat_code_id) as channel_id
+            from partners p left join dms_outlets o on o.partner_id = p.id left join dms_areas a on a.id = o.area_id
+            where p.id = @partnerId and p.company_id = @companyId
+        ), anc as (
+            select a.id, a.parent_id from dms_areas a join ctx on a.id = ctx.area_id
+            union select d.id, d.parent_id from dms_areas d join anc on d.id = anc.parent_id
+        )
+        """;
+
+    /// <summary>Điều kiện kênh / loại điểm bán / khu vực (gồm khu vực con) của bản ghi <paramref name="a"/> khớp khách (cần <see cref="TargetCte"/> và <c>left join ctx on true</c>).</summary>
+    internal static string TargetMatch(string a) => $"""
+        ({a}.channel_id is null or {a}.channel_id = ctx.channel_id)
+        and ({a}.outlet_type_id is null or {a}.outlet_type_id = ctx.outlet_type_id)
+        and ({a}.area_id is null or {a}.area_id in (select id from anc))
+        """;
+
+    /// <summary>Số điều kiện đối tượng đã khai của bản ghi <paramref name="a"/> (độ cụ thể, bảng giá theo đối tượng).</summary>
+    internal static string TargetSpec(string a) =>
+        $"((case when {a}.channel_id is null then 0 else 1 end) + (case when {a}.outlet_type_id is null then 0 else 1 end) + (case when {a}.area_id is null then 0 else 1 end))";
+
+    /// <summary>
+    /// Tiền giảm (VND) và số hàng tặng đã dùng của chương trình <c>pr</c>: dòng đơn đặt hàng bán chưa huỷ + dòng hoá đơn bán không lập từ đơn
+    /// (hoá đơn lập từ đơn đã tính ở đơn). Dòng giá 0 là hàng tặng.
+    /// </summary>
+    internal static string UsedAmount(bool exclude) => exclude ? UsedAmountSql.Replace("o.status <> 'cancelled'", "o.status <> 'cancelled' and o.id <> coalesce(@exOrder, 0)")
+        .Replace("t.order_line_id is null", "t.order_line_id is null and v.id <> coalesce(@exVoucher, 0)") : UsedAmountSql;
+    internal static string UsedGift(bool exclude) => exclude ? UsedGiftSql.Replace("o.status <> 'cancelled'", "o.status <> 'cancelled' and o.id <> coalesce(@exOrder, 0)")
+        .Replace("t.order_line_id is null", "t.order_line_id is null and v.id <> coalesce(@exVoucher, 0)") : UsedGiftSql;
+
+    internal const string UsedAmountSql = """
+        (coalesce((select sum(round(coalesce(ol.discount_amount, 0) * coalesce(o.exchange_rate, 1))) from order_lines ol join orders o on o.id = ol.order_id
+                   where ol.promotion_id = pr.id and o.kind = 'SO' and o.status <> 'cancelled' and ol.unit_price > 0), 0)
+         + coalesce((select sum(round(coalesce(t.discount_amount, 0) * v.exchange_rate)) from trade_lines t join vouchers v on v.id = t.voucher_id
+                     where t.promotion_id = pr.id and v.voucher_type = 'HD' and t.order_line_id is null and t.unit_price > 0), 0))
+        """;
+
+    internal const string UsedGiftSql = """
+        (coalesce((select sum(ol.quantity) from order_lines ol join orders o on o.id = ol.order_id
+                   where ol.promotion_id = pr.id and o.kind = 'SO' and o.status <> 'cancelled' and ol.unit_price = 0), 0)
+         + coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
+                     where t.promotion_id = pr.id and v.voucher_type = 'HD' and t.order_line_id is null and t.unit_price = 0), 0))
+        """;
+
+    /// <summary>
+    /// Chương trình áp được; <paramref name="lockBudget"/>: khoá các chương trình có ngân sách (lập đơn trong giao dịch — hai đơn cùng lúc không vượt ngân sách).
+    /// <paramref name="exOrder"/> / <paramref name="exVoucher"/>: đơn / hoá đơn đang sửa — phần của chính nó không tính vào số đã dùng (áp lại tính từ đầu).
+    /// </summary>
+    public static async Task<List<PromotionRules.Promo>> CandidatesAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int? partnerId, DateTime date, bool lockBudget = false,
+        int? exOrder = null, long? exVoucher = null)
+    {
+        if (lockBudget)
+            await conn.ExecuteAsync("""
+                select id from promotions where company_id = @companyId and is_active and @d::date between valid_from and valid_to
+                  and (budget_amount is not null or budget_gift_qty is not null) order by id for update
+                """, new { companyId, d = date.Date }, tx);
+        return (await conn.QueryAsync<PromotionRules.Promo>($"""
+            {TargetCte}
+            select pr.id as "Id", pr.code as "Code", pr.name as "Name", pr.kind as "Kind", pr.item_id as "ItemId", pr.item_group_id as "ItemGroupId", pr.min_qty as "MinQty",
+                   pr.min_amount as "MinAmount", pr.discount_rate as "DiscountRate", pr.discount_amount as "DiscountAmount", pr.gift_item_id as "GiftItemId",
+                   pr.gift_qty as "GiftQty", pr.per_qty as "PerQty",
+                   case when pr.budget_amount is null then null else pr.budget_amount - {UsedAmount(true)} end as "BudgetLeft",
+                   case when pr.budget_gift_qty is null then null else pr.budget_gift_qty - {UsedGift(true)} end as "GiftLeft"
+            from promotions pr left join ctx on true left join items gi on gi.id = pr.gift_item_id
+            where pr.company_id = @companyId and pr.is_active and @d::date between pr.valid_from and pr.valid_to
+              and (pr.partner_group_id is null or pr.partner_group_id = ctx.group_id)
+              and {TargetMatch("pr")}
+              and not coalesce(gi.no_promotion, false)
+            """, new { companyId, partnerId, d = date.Date, exOrder, exVoucher }, tx)).ToList();
+    }
+
+    /// <summary>Mặt hàng không được khuyến mại trong danh sách.</summary>
+    public static async Task<HashSet<int>> NoPromotionItemsAsync(IDbConnection conn, IDbTransaction? tx, int companyId, IEnumerable<int> itemIds)
+        => (await conn.QueryAsync<int>("select id from items where company_id = @companyId and id = any(@ids) and no_promotion",
+            new { companyId, ids = itemIds.Distinct().ToArray() }, tx)).ToHashSet();
+
+    public static object Json(PromotionRules.Applied a) => new { promotion_id = a.PromotionId, code = a.Code, name = a.Name, kind = a.Kind, value = a.Value, gift_qty = a.GiftQty };
+}

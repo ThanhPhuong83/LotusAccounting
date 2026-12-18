@@ -177,4 +177,29 @@ public static class DmsRules
         var t = TimeSpan.FromMinutes(Math.Round(list.Average(x => x.TotalMinutes)));
         return $"{(int)t.TotalHours:00}:{t.Minutes:00}";
     }
+
+    /// <summary>
+    /// Chia số tiền (đồng, không lẻ) theo trọng số: phần nguyên theo tỷ lệ, phần dư chia cho dòng có phần lẻ lớn nhất (bằng nhau: dòng trước).
+    /// Tổng các phần đúng bằng số tiền; trọng số 0 nhận 0.
+    /// </summary>
+    public static List<decimal> Spread(decimal amount, IReadOnlyList<decimal> weights)
+    {
+        if (amount < 0 || decimal.Round(amount, 0) != amount) throw new ArgumentException("amount");
+        var total = weights.Sum();
+        if (weights.Count == 0 || total <= 0) throw new ArgumentException("weights");
+        var exact = weights.Select(w => amount * w / total).ToList();
+        var parts = exact.Select(e => decimal.Floor(e)).ToList();
+        var left = amount - parts.Sum();
+        foreach (var k in exact.Select((e, k) => (Frac: e - decimal.Floor(e), k)).OrderByDescending(x => x.Frac).ThenBy(x => x.k).Select(x => x.k).Take((int)left))
+            parts[k] += 1;
+        return parts;
+    }
+
+    /// <summary>Kết quả kỳ trưng bày: đủ số lần đạt → "pass"; chưa đủ nhưng còn lần chụp chờ chấm có thể đủ → "pending"; còn lại "fail".</summary>
+    public static string DisplayOutcome(int passes, int pending, int minPasses)
+        => passes >= minPasses ? "pass" : passes + pending >= minPasses ? "pending" : "fail";
+
+    /// <summary>Đăng ký trưng bày có hiệu lực trong khoảng ngày (giao nhau).</summary>
+    public static bool Overlaps(DateTime from, DateTime? to, DateTime rangeFrom, DateTime rangeTo)
+        => from.Date <= rangeTo.Date && (to is null || to.Value.Date >= rangeFrom.Date);
 }
