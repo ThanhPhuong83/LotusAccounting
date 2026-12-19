@@ -338,7 +338,7 @@ public static class DmsDeliveryEndpoints
         {
             var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
             if (i.ClientId == Guid.Empty) throw new ErpException("Thiếu mã thao tác.");
-            var receiver = DmsStore.Clean(i.Receiver, 150, "Người nhận") ?? throw new ErpException("Nhập tên người nhận hàng.");
+            var receiver = DmsStore.Clean(i.Receiver, 100, "Người nhận") ?? throw new ErpException("Nhập tên người nhận hàng.");
             var note = DmsStore.Clean(i.Note, 500, "Ghi chú");
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();

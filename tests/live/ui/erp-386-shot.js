@@ -48,6 +48,11 @@ const { chromium } = require('playwright');
   await m.locator('[data-testid=bn-order-pick]').fill('Sữa'); await m.waitForTimeout(600);
   await m.screenshot({ path: 'erp/erp-ban-price-pick.png' });
   await m.locator('[data-testid=bn-order-pick-A]').click(); await m.waitForTimeout(400);
+  // Gõ từng phím: dấu phẩy thập phân không bị mất (1,5 không thành 15).
+  await m.fill('[data-testid=bn-order-qty-A]', ''); await m.locator('[data-testid=bn-order-qty-A]').pressSequentially('1,5');
+  say(await m.inputValue('[data-testid=bn-order-qty-A]') === '1,5', 'gõ số lẻ 1,5 giữ nguyên');
+  await m.locator('[data-testid=bn-order-qty-A]').blur(); await m.waitForTimeout(200);
+  say(await m.inputValue('[data-testid=bn-order-qty-A]') === '1,5', 'rời ô: vẫn 1,5');
   await m.fill('[data-testid=bn-order-qty-A]', '12');
   await m.locator('[data-testid=bn-order-ask-A]').click(); await m.waitForTimeout(300);
   await m.fill('[data-testid=bn-order-price-A]', '9.500');

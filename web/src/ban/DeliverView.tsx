@@ -120,7 +120,7 @@ function ConfirmView({ data, row, waiting, say, afterSend, onBack }: { data: Dat
       })}
       {edit && data.reasons.length === 0 && <div className="xg-muted bn-small">Đơn vị chưa khai lý do giao thiếu — khách nhận thiếu thì báo văn phòng khai ở Thiết lập bán hàng hiện trường.</div>}
       {row.status === 'confirmed' ? <div className="kh-item">Đã giao {dmy(row.confirmed_at)} {hm(row.confirmed_at)}, người nhận <b>{row.receiver}</b>{row.confirm_note ? ` — ${row.confirm_note}` : ''}</div> : edit && <>
-        <input className="xg-input" value={f.receiver} maxLength={150} placeholder="Tên người nhận hàng" onChange={(e) => setF({ ...f, receiver: e.target.value })} data-testid="bn-dlv-receiver" />
+        <input className="xg-input" value={f.receiver} maxLength={100} placeholder="Tên người nhận hàng" onChange={(e) => setF({ ...f, receiver: e.target.value })} data-testid="bn-dlv-receiver" />
         <input className="xg-input" value={f.note} maxLength={500} placeholder="Ghi chú (không bắt buộc)" onChange={(e) => setF({ ...f, note: e.target.value })} data-testid="bn-dlv-note" /></>}
       {!waiting && <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void shot(e.target.files?.[0]); e.target.value = ''; }} data-testid="bn-dlv-file" />}
       <div className="xg-row">

@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 19/12/2026 — Rà soát lại đợt bán hàng hiện trường (315–318, ngân sách khuyến mại)
+- Người dùng: làm hết rồi rà soát lại. Đọc lại toàn bộ phần máy chủ, CSDL, web của đợt; không đổi CSDL.
+- Sửa: DmsDeliveryEndpoints / DeliverView (người nhận 100 ký tự, khớp cột CSDL); BanApp `QtyInput`, StationApp `Counter` (giữ chữ đang gõ); BanApp khảo sát, quyết toán xe (chặn số sai); `useLoad` ở WmsScreens (chỉ nhận kết quả lần gọi mới nhất); DmsEndpoints (nhật ký ghi `delivery_photo`).
+- Kịch bản: t387 (tên người nhận quá dài), ui/erp-386, ui/erp-342 (gõ 1,5); t240 chờ nhật ký gọi API (ghi sau khi trả lời) và tác vụ webhook theo lịch — lần trước t240 có 1 mục không đạt vì đọc nhật ký quá sớm, không phải lỗi phần mềm.
+- Kiểm thử: dotnet test 2067 đạt; tsc; guides-check 398/398; t381–t388 và ảnh ui/erp-381…388 0 không đạt, không lỗi trang; trạm xưởng t332 + ui/erp-342, kho t380 + ui/erp-380, t240 (840 kiểm tra) 0 không đạt; đã dọn dữ liệu thử.
+
 ## 19/12/2026 — Chặn vượt ngân sách khuyến mại khi sửa tay
 - Việc 6 (cuối) trong mục 3 (người dùng chọn: chặn, có quyền vượt). Không đổi CSDL.
 - Máy chủ: Features/PromotionBudgetGate.cs (mới: khoá chương trình, so số đã dùng trước / sau khi ghi, cùng giao dịch), PromotionStore (số đã dùng tính phần hoá đơn từ đơn ưu đãi hơn đơn), Domain/Promotion.cs (`OverBudget`, `BudgetTolerance`), TradeEndpoints (lưu đơn, đổi trạng thái), TradeService (lưu hoá đơn — mọi đường lập), PromotionEndpoints (`order_line_ids`), quyền `promo.override`.

@@ -7,7 +7,7 @@ import { Login } from '../screens/Login';
 import { ToastHost } from '../components/ui';
 import { getBlob } from '../lib/api';
 import { call, compress, directions, enqueue, flush, inWorkHours, loadCache, position, queueSize, saveCache, send, uuid } from './banApi';
-import { dmy, hm, money, num, qty, type Say } from './banFormat';
+import { dmy, hm, money, num, qty, vnd, type Say } from './banFormat';
 import { DeliverView, DriverPhone } from './DeliverView';
 
 // ================================================================ Bán hàng hiện trường trên điện thoại (310, /#/ban): tài khoản người dùng có quyền dms.field
@@ -50,8 +50,6 @@ type VanInfo = { van: { id: number; code: string; name: string; plate_no: string
   settlement?: { id: number; status: 'submitted' | 'done'; cash_counted: number; note: string | null } | null; counted?: { item_id: number; counted_qty: number }[] };
 type Sale = { order_id: number; order_no: string; invoice_id: number; invoice_no: string; total: number; einvoice_status: string | null; einvoice_no: string | null; lookup_code: string | null; einvoice_error: string | null };
 
-/** Giá gõ trên điện thoại: bỏ dấu chấm ngăn nghìn (8.500), dấu phẩy là thập phân (8500,5). */
-const askPrice = (s: string) => Number((/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s.trim()) ? s.replace(/\./g, '') : s).replace(',', '.'));
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const normCatalog = (c: CatItem[] | null) => (c ?? []).map((x) => ({ ...x, units: Array.isArray(x.units) ? x.units : [] }));
 const ORDER_STATUS: Record<string, string> = { draft: 'Nháp', open: 'Đã đặt', done: 'Đã giao', cancelled: 'Đã huỷ' };
@@ -307,6 +305,13 @@ function ItemPicker({ catalog, onPick, testid }: { catalog: CatItem[]; onPick: (
   );
 }
 
+/** Ô số lượng: giữ nguyên chữ đang gõ (gõ "1," không mất dấu phẩy thành 15), rời ô thì hiện số đã nhận. */
+function QtyInput({ value, onChange, testid, label }: { value: number; onChange: (v: number) => void; testid: string; label: string }) {
+  const [text, setText] = useState<string | null>(null);
+  return <input className="xg-input bn-qty" inputMode="decimal" aria-label={label} value={text ?? (value ? String(value).replace('.', ',') : '')} data-testid={testid}
+    onChange={(e) => { const s = e.target.value.replace(/[^\d.,]/g, ''); setText(s); onChange(qty(s) || 0); }} onBlur={() => setText(null)} />;
+}
+
 function LinesEditor({ catalog, lines, setLines, testid, ask = false }: { catalog: CatItem[]; lines: Line[]; setLines: (l: Line[]) => void; testid: string; ask?: boolean }) {
   const byId = useMemo(() => new Map(catalog.map((i) => [i.id, i])), [catalog]);
   const set = (k: number, p: Partial<Line>) => setLines(lines.map((l, i) => (i === k ? { ...l, ...p } : l)));
@@ -315,7 +320,7 @@ function LinesEditor({ catalog, lines, setLines, testid, ask = false }: { catalo
       {lines.map((l, k) => { const it = byId.get(l.item_id); return (
         <div key={l.item_id}><div className="kh-line" data-testid={`${testid}-line-${it?.code}`}>
           <span className="grow bn-small">{it ? `${it.code} · ${it.name}` : l.item_id}</span>
-          <input className="xg-input bn-qty" inputMode="decimal" value={l.quantity || ''} onChange={(e) => set(k, { quantity: Number(e.target.value.replace(',', '.')) || 0 })} data-testid={`${testid}-qty-${it?.code}`} />
+          <QtyInput value={l.quantity} onChange={(v) => set(k, { quantity: v })} label={`Số lượng ${it?.code ?? ''}`} testid={`${testid}-qty-${it?.code}`} />
           {it && it.units.length > 0 ? (
             <select className="xg-input bn-uom" value={l.uom ?? ''} onChange={(e) => set(k, { uom: e.target.value || null, price: l.price === undefined ? undefined : '' })}>
               <option value="">{it.unit}</option>{it.units.map((u) => <option key={u.unit} value={u.unit}>{u.unit}</option>)}</select>
@@ -381,7 +386,7 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
     const line = { item_id: l.item_id, quantity: l.quantity, uom: l.uom };
     if (!canAsk || l.price === undefined) return line;
     const name = byId.get(l.item_id)?.name ?? '';
-    const price = askPrice(l.price);
+    const price = vnd(l.price);
     if (!(price > 0)) throw new Error(`${name}: nhập giá đề nghị hoặc bấm Bỏ giá đề nghị.`);
     if (!(l.reason ?? '').trim()) throw new Error(`${name}: nhập lý do đề nghị giá.`);
     return { ...line, price, reason: (l.reason ?? '').trim() };
@@ -615,8 +620,12 @@ function SurveyPanel({ list, visit, say, afterSend, working, onPhoto, onDone }: 
         const empty = q.kind === 'photo' ? !a.photo : q.kind === 'choice' || q.kind === 'multi' ? !(a.choices ?? []).length : q.kind === 'text' ? !(a.text ?? '').trim() : !(a.number ?? '').trim();
         if (q.required && empty) throw new Error(`Chưa trả lời: ${q.text}`);
       }
+      for (const q of sv.questions) {
+        const s = ans[q.id]?.number ?? '';
+        if ((q.kind === 'number' || q.kind === 'price') && s.trim() && !Number.isFinite(qty(s))) throw new Error(`Số không hợp lệ: ${q.text}`);
+      }
       const answers = sv.questions.map((q) => { const a = ans[q.id] ?? {}; return { question_id: q.id, text: q.kind === 'text' ? (a.text ?? '').trim() || null : null,
-        number: q.kind === 'number' || q.kind === 'price' ? (a.number ? Number(a.number.replace(',', '.')) : null) : null, choices: a.choices ?? null, photo_client_id: a.photo ?? null }; });
+        number: q.kind === 'number' || q.kind === 'price' ? (a.number?.trim() ? qty(a.number) : null) : null, choices: a.choices ?? null, photo_client_id: a.photo ?? null }; });
       const r = await send(`/visits/${visit.cid}/survey`, { client_id: uuid(), survey_id: sv.id, answers }, `Khảo sát ${sv.code} ${visit.name}`);
       afterSend(); say(r.queued ? 'Đã ghi khảo sát, sẽ gửi khi có mạng.' : 'Đã gửi khảo sát.'); onDone(sv); setAns({});
     } catch (e) { say((e as Error).message, true); } finally { setBusy(false); }
@@ -701,7 +710,7 @@ function ReturnPanel({ catalog, visit, say, afterSend, onPhoto, onDone }: { cata
       {lines.map((l, k) => { const it = byId.get(l.item_id); return (
         <div key={l.item_id} className="kh-item" data-testid={`bn-ret-line-${it?.code}`}>
           <div className="xg-row"><span className="grow bn-small">{it ? `${it.code} · ${it.name}` : l.item_id}</span>
-            <input className="xg-input bn-qty" inputMode="decimal" value={l.quantity || ''} onChange={(e) => set(k, { quantity: Number(e.target.value.replace(',', '.')) || 0 })} data-testid={`bn-ret-qty-${it?.code}`} />
+            <QtyInput value={l.quantity} onChange={(v) => set(k, { quantity: v })} label={`Số trả ${it?.code ?? ''}`} testid={`bn-ret-qty-${it?.code}`} />
             <span className="bn-small">{it?.unit}</span><button className="xg-btn xg-sm" onClick={() => setLines(lines.filter((_, i) => i !== k))} aria-label="Bỏ dòng">✕</button></div>
           <div className="xg-row"><input className="xg-input" maxLength={50} value={l.lot_no} placeholder="Lô (nếu có)" onChange={(e) => set(k, { lot_no: e.target.value })} data-testid={`bn-ret-lot-${it?.code}`} />
             <input className="xg-input" maxLength={200} value={l.reason} placeholder="Lý do" onChange={(e) => set(k, { reason: e.target.value })} data-testid={`bn-ret-reason-${it?.code}`} /></div>
@@ -819,10 +828,12 @@ function VanView({ van, visit, say, afterSend, online }: Ctx) {
     try {
       const missing = rows.filter((x) => (counts[x.item_id] ?? '').trim() === '');
       if (missing.length) throw new Error(`Chưa đếm: ${missing.map((x) => x.code).join(', ')} (hết hàng thì ghi 0).`);
+      const wrong = rows.filter((x) => !(qty(counts[x.item_id]) >= 0));
+      if (wrong.length) throw new Error(`Số đếm không hợp lệ: ${wrong.map((x) => x.code).join(', ')}.`);
       const v = Number(cash.replace(/\D/g, '') || 0);
       if (!window.confirm(`Nộp quyết toán xe ${van!.van!.code}: tiền mặt ${money(v)} đồng?`)) return;
       const r = await call<{ id: number; diff: number }>('/van/settle', { cash: v, note: note.trim() || null,
-        lines: rows.map((x) => ({ item_id: x.item_id, quantity: Number(counts[x.item_id].replace(',', '.')) || 0 })) });
+        lines: rows.map((x) => ({ item_id: x.item_id, quantity: qty(counts[x.item_id]) })) });
       afterSend();
       say(r.diff ? `Đã nộp quyết toán — ${r.diff} mặt hàng lệch số trên sổ, văn phòng kiểm tra.` : 'Đã nộp quyết toán, số đếm khớp sổ.', r.diff > 0);
     } catch (e) { say((e as Error).message, true); } finally { setWorking(false); }

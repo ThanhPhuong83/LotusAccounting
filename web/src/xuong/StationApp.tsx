@@ -542,12 +542,15 @@ function LeaderDialog({ onClose }: { onClose: () => void }) {
 }
 
 function Counter({ label, value, onChange, testid }: { label: string; value: number; onChange: (v: number) => void; testid: string }) {
+  // Giữ chữ đang gõ: nếu đổi ngay ra số thì gõ "1,5" mất dấu phẩy thành 15.
+  const [text, setText] = useState<string | null>(null);
   return (
     <div className="xg-counter" data-testid={testid}>
       <div>{label}</div>
-      <div className="xg-row"><button className="xg-btn xg-key" onClick={() => onChange(Math.max(0, value - 1))}>−</button>
-        <input className="xg-input xg-num" inputMode="decimal" value={String(value)} onChange={(e) => onChange(Math.max(0, Number(e.target.value.replace(',', '.')) || 0))} />
-        <button className="xg-btn xg-key" onClick={() => onChange(value + 1)}>+</button></div>
+      <div className="xg-row"><button className="xg-btn xg-key" onClick={() => { setText(null); onChange(Math.max(0, value - 1)); }}>−</button>
+        <input className="xg-input xg-num" inputMode="decimal" value={text ?? String(value).replace('.', ',')}
+          onChange={(e) => { const s = e.target.value.replace(/[^\d.,]/g, ''); setText(s); onChange(Number(s.replace(',', '.')) || 0); }} onBlur={() => setText(null)} />
+        <button className="xg-btn xg-key" onClick={() => { setText(null); onChange(value + 1); }}>+</button></div>
     </div>
   );
 }

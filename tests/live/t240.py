@@ -39,7 +39,7 @@ def call(method, path, body=None, expect=200, token=None, cid=None, headers=None
             code, out = resp.status, resp.read()
     except urllib.error.HTTPError as e:
         code, out = e.code, e.read()
-    ok = code == expect
+    ok = code in expect if isinstance(expect, tuple) else code == expect
     txt = out.decode("utf-8", "replace")
     print(f"{'OK ' if ok else 'BAD'} {method} {path[:150]} -> {code} {txt[:200] if not ok or code >= 400 else ''}")
     if not ok:
@@ -1085,7 +1085,11 @@ if step == "run":
                 if sql(q).split("|")[1] == "false": break
                 time.sleep(0.25)
             prev = sql(q).split("|")[0]
-            call("POST", "/admin/ops/jobs/webhooks/run", {}, expect=202)
+            # Lượt theo lịch vẫn có thể bắt đầu ngay sau khi kiểm → 409 thì chờ rồi bấm lại.
+            for k in range(20):
+                r = call("POST", "/admin/ops/jobs/webhooks/run", {}, expect=(202, 409) if k < 19 else 202)
+                if "đang chạy — đợi" not in str((r or {}).get("message", "")): break
+                time.sleep(0.5)
             for _ in range(80):
                 time.sleep(0.5)
                 fin, running = sql(q).split("|")
@@ -1131,6 +1135,11 @@ if step == "run":
                 with urllib.request.urlopen(req) as resp: return resp.status
             except urllib.error.HTTPError as ex: return ex.code
         c1 = raw_call(key); c2 = raw_call("ssk_" + "0" * 48)
+        # Nhật ký ghi sau khi đã trả lời yêu cầu → chờ tới khi đủ hai dòng (tối đa 5 giây).
+        for _ in range(25):
+            if sql(f"select count(*) from api_call_log where id > {st['acl_from']} and key_prefix is not distinct from '{key[:12]}'") != "0" \
+               and sql(f"select count(*) from api_call_log where id > {st['acl_from']} and company_id is null and status_code = 401") != "0": break
+            time.sleep(0.2)
         al = call("GET", "/integrations/api-log")
         check(c2 == 401 and len(al) == 1 and al[0]["key_name"] == "HRM 240" and al[0]["path"] == "/api/integrations/payroll" and al[0]["status_code"] == c1
               and al[0]["key_prefix"] == key[:12], f"nhật ký gọi API: khoá HRM 240 → {c1}; khoá sai ({c2}) không thuộc đơn vị")

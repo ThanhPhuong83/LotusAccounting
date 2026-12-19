@@ -156,6 +156,7 @@ if step == "run":
     CF = lambda i, lines, expect=200, cl=None, recv="Chị Hồng", tok=None: T("POST", f"/{i}/confirm", {"client_id": cl or U(), "receiver": recv, "note": None, "at": None,
                                                                     "lines": [{"line_no": n, "received": q, "reason_id": r, "note": t} for n, q, r, t in lines]}, expect, tok)
     CF(did, [(1, 2, None, None), (2, 2, None, None)], expect=400, recv=" ")
+    CF(did, [(1, 2, None, None), (2, 2, None, None)], expect=400, recv="a" * 101)
     CF(did, [(1, 2, None, None)], expect=409)
     CF(did, [(1, 2.5, None, None), (2, 2, None, None)], expect=400)
     CF(did, [(1, 1.5, None, None), (2, 2, None, None)], expect=400)

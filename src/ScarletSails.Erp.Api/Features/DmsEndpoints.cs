@@ -105,7 +105,7 @@ public static class DmsEndpoints
                     delivery_photo = coalesce(@DeliveryPhoto, dms_settings.delivery_photo), updated_by = excluded.updated_by, updated_at = now()
                 """, new { companyId, i.CheckinRadiusM, i.RadiusBlock, i.PhotoRequired, from = from.ToString(@"hh\:mm"), to = to.ToString(@"hh\:mm"), cash, i.WarehouseId, i.DeliveryDays, i.RetentionDays, i.PriceRequest, i.PriceTolerance, i.DeliveryPhoto, u = ctx.UserId() }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "dms_settings", companyId,
-                $"Khoảng cách {i.CheckinRadiusM} m{(i.RadiusBlock ? " (chặn)" : "")}, giờ làm {from:hh\\:mm}–{to:hh\\:mm}, TK {cash}{(i.PriceRequest is null ? "" : i.PriceRequest == false ? ", không cho đề nghị giá" : $", đề nghị giá ngưỡng {i.PriceTolerance ?? 0:0.##}%")}");
+                $"Khoảng cách {i.CheckinRadiusM} m{(i.RadiusBlock ? " (chặn)" : "")}, giờ làm {from:hh\\:mm}–{to:hh\\:mm}, TK {cash}{(i.PriceRequest is null ? "" : i.PriceRequest == false ? ", không cho đề nghị giá" : $", đề nghị giá ngưỡng {i.PriceTolerance ?? 0:0.##}%")}{(i.DeliveryPhoto is null ? "" : i.DeliveryPhoto == true ? ", giao hàng phải có ảnh" : ", giao hàng không cần ảnh")}");
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.DmsManage);

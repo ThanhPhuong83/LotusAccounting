@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 19/12/2026 — Sửa lỗi sau rà soát bán hàng hiện trường
+- Điện thoại bán hàng (số lượng đặt, số trả) và máy tính bảng trạm xưởng (số đạt, hỏng, làm lại): gõ số lẻ "1,5" trước đây bị mất dấu phẩy thành 15, nay giữ đúng.
+- Xác nhận giao hàng: tên người nhận dài hơn 100 ký tự gây lỗi máy chủ, lần gửi kẹt trong hàng đợi của điện thoại; nay ô nhập giới hạn 100 ký tự, máy chủ báo rõ.
+- Khảo sát, quyết toán xe: số gõ sai (vd "1,5,5") báo lỗi thay vì ghi trống hoặc ghi 0.
+- Các màn kho vị trí, bán hàng hiện trường, nhà phân phối: đổi bộ lọc liên tiếp không còn hiện nhầm kết quả của bộ lọc trước.
+- Nhật ký thay đổi Thiết lập bán hàng hiện trường ghi thêm tuỳ chọn bắt buộc ảnh khi giao hàng.
+
 ## 19/12/2026 — Chặn vượt ngân sách khuyến mại khi lưu
 - Đơn bán, hoá đơn bán sửa tay ưu đãi (tăng chiết khấu, tăng hàng tặng) hoặc mở lại đơn đã huỷ làm chương trình khuyến mại vượt ngân sách thì không lưu được, kể cả lưu nháp; phần mềm báo chương trình, ngân sách, số đã dùng, số vượt. Hai người lưu cùng lúc cũng không vượt được.
 - Quyền mới "Lưu đơn bán, hoá đơn bán vượt ngân sách chương trình khuyến mại": người có quyền được hỏi Duyệt vượt rồi lưu, lần duyệt ghi nhật ký của chương trình. Chứng từ đã vượt từ trước vẫn sửa được nếu không dùng thêm.

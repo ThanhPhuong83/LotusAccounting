@@ -39,6 +39,7 @@ const E = process.env.WEB || 'http://localhost:5180';
     say(await tid('xg-down').count() === 0 && await tid('xg-resume').count() === 1, 'chạy lại: việc đang tạm dừng chờ tiếp tục'); await tid('xg-resume').click(); await t.waitForTimeout(1200);
 
     await tid('xg-finish').click(); await t.waitForTimeout(400);
+    const good = tid('xg-good').locator('input'); await good.fill(''); await good.pressSequentially('1,5'); say(await good.inputValue() === '1,5', 'gõ số lẻ 1,5 không thành 15');
     await tid('xg-good').locator('input').fill('5'); await tid('xg-scrap').locator('button', { hasText: '+' }).click(); await t.waitForTimeout(300); await tshot('ket-thuc');
     await tid('xg-finish-ok').click(); await t.waitForTimeout(2500);
     say(await tid('xg-jobs').count() === 1 && /sẵn sàng 39/.test(await tid('xg-job-20').innerText()), 'kết thúc báo 5 đạt, 1 hỏng: còn sẵn sàng 39');

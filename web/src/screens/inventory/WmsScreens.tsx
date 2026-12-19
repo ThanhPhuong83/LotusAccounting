@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyRound, Pencil, Plus, Printer, RefreshCw, Save, Trash2, Undo2, UserCheck, X } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, type ComboOption } from '../../components/inputs';
@@ -35,7 +35,13 @@ const TSTATUS: Record<string, string> = { open: 'Chờ cất', waiting_qc: 'Ch�
 export function useLoad<T>(path: string | null, query?: Record<string, string>) {
   const [rows, setRows] = useState<T | null>(null);
   const key = JSON.stringify(query ?? {});
-  const load = useCallback(() => { if (path) return get<T>(path, query).then(setRows, (e) => toast(errorText(e), 'error')); setRows(null); return Promise.resolve(); }, [path, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const seq = useRef(0);
+  // Đổi bộ lọc liên tiếp: chỉ nhận kết quả của lần gọi mới nhất (kết quả cũ về trễ thì bỏ).
+  const load = useCallback(() => {
+    const n = ++seq.current;
+    if (path) return get<T>(path, query).then((r) => { if (n === seq.current) setRows(r); }, (e) => { if (n === seq.current) toast(errorText(e), 'error'); });
+    setRows(null); return Promise.resolve();
+  }, [path, key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
   return [rows, load] as const;
 }
