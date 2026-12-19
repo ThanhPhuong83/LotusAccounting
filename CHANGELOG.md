@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 19/12/2026 — Ảnh mặt tiền điểm bán
+- Điểm bán có ảnh mặt tiền: nhân viên chụp trên điện thoại khi đang ở điểm (nút "Chụp ảnh mặt tiền điểm bán"), mở điểm bán thấy các ảnh gần nhất. Văn phòng xem ở cột Ảnh mặt tiền của màn Điểm bán, người có quyền thiết lập thêm, xoá.
+- Duyệt điểm bán mới: ảnh gửi kèm đề xuất thành ảnh mặt tiền của điểm bán (các đề xuất đã duyệt trước đây cũng được chuyển).
+
 ## 19/12/2026 — Báo cáo bán vào, bán ra nhà phân phối
 - Báo cáo mới "Bán vào, bán ra nhà phân phối" (Bán hàng › Báo cáo): theo nhà phân phối (bán vào, bán ra, tỷ lệ, đơn đã giao, điểm mua, đơn chờ giao, đơn huỷ, hoá đơn chưa xác nhận nhận), theo mặt hàng (bán vào, tồn đầu, nhận, trả, bán ra, tặng, lệch kiểm kê, tồn cuối, số ngày đủ bán), theo điểm bán.
 

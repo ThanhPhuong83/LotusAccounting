@@ -24,3 +24,9 @@
 .bn .xg-btn.xg-sm { min-height: 40px; font-size: 15px; padding: 6px 10px; }
 .bn-opt { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 16px; }
 .bn-opt input { width: 22px; height: 22px; }
+/* Ảnh mặt tiền điểm bán (315) */
+.bn-thumbs { display: flex; gap: 8px; overflow-x: auto; }
+.bn-thumb { border: 0; padding: 0; background: transparent; flex: none; cursor: pointer; }
+.bn-thumb img { width: 112px; height: 84px; object-fit: cover; border-radius: 8px; display: block; }
+.bn-photo-big { position: fixed; inset: 0; z-index: 50; border: 0; padding: 12px; background: rgba(0, 0, 0, .9); color: #fff; font-size: 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.bn-photo-big img { max-width: 100%; max-height: 88vh; object-fit: contain; }

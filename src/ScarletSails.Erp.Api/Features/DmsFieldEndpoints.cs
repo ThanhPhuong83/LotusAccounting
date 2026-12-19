@@ -154,12 +154,30 @@ public static class DmsFieldEndpoints
                     join items i on i.id = o.item_id
                     group by i.id order by count(distinct (o.src, o.id)) desc, sum(o.quantity) desc limit 10
                     """, new { companyId, partnerId }),
+                photos = await conn.QueryAsync("select id, uploaded_at from attachments where dms_outlet_id = @partnerId and content_type like 'image/%' order by uploaded_at desc, id desc limit 6",
+                    new { partnerId }),
                 last_visits = await conn.QueryAsync("""
                     select v.visit_date, v.result, r.name as reason, coalesce(nullif(u.full_name, ''), u.username) as user_name
                     from dms_visits v left join dms_reasons r on r.id = v.reason_id join users u on u.id = v.user_id
                     where v.partner_id = @partnerId order by v.checkin_at desc limit 5
                     """, new { partnerId }),
             });
+        }).RequirePerm(Perm.DmsField);
+
+        // Ảnh mặt tiền (315): nhân viên chỉ mở được ảnh của điểm bán thuộc tuyến mình (không cần quyền xem tệp của văn phòng).
+        g.MapGet("/outlets/{partnerId:int}/photos/{id:long}", async (HttpContext ctx, Db db, AttachmentStore store, int partnerId, long id) =>
+        {
+            var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
+            await using var conn = await db.OpenAsync();
+            if ((await DmsStore.MyRoutesForAsync(conn, null, companyId, userId, partnerId, WmsStore.Today())).Count == 0)
+                throw new ErpException("Điểm bán không thuộc tuyến của bạn.", 403);
+            var f = await conn.QuerySingleOrDefaultAsync<(string? Type, string Storage, string Sha)>(
+                "select content_type, storage, sha256 from attachments where id = @id and company_id = @companyId and dms_outlet_id = @partnerId and content_type like 'image/%'",
+                new { id, companyId, partnerId });
+            if (f.Type is null) throw new ErpException("Không tìm thấy ảnh.", 404);
+            ctx.Response.Headers.XContentTypeOptions = "nosniff";
+            ctx.Response.Headers.CacheControl = "private, no-store";
+            return Results.File(await store.ReadAsync(conn, id, companyId, f.Storage, f.Sha), f.Type);
         }).RequirePerm(Perm.DmsField);
 
         // Danh mục hàng bán kèm giá chung (tạm tính khi mất mạng — giá chốt tính lại ở máy chủ theo khách khi đặt).
@@ -263,6 +281,19 @@ public static class DmsFieldEndpoints
             await using var tx = await conn.BeginTransactionAsync();
             var v = await DmsStore.MyVisitAsync(conn, tx, companyId, userId, cid);
             var id = await DmsStore.SavePhotoAsync(conn, tx, store, companyId, userId, "dms_visit_id", v.Id, i.ClientId, i.FileName, i.Data);
+            await tx.CommitAsync();
+            return Results.Ok(new { id });
+        }).RequirePerm(Perm.DmsField);
+
+        // Ảnh mặt tiền của điểm bán (315), chụp khi đang ở điểm: thuộc điểm bán, không tính là ảnh của lần ghé.
+        g.MapPost("/visits/{cid:guid}/outlet-photo", async (HttpContext ctx, Db db, AttachmentStore store, Guid cid, DmsPhotoInput i) =>
+        {
+            var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            var v = await DmsStore.MyVisitAsync(conn, tx, companyId, userId, cid);
+            await conn.ExecuteAsync("select 1 from dms_outlets where partner_id = @PartnerId for update", new { v.PartnerId }, tx);
+            var id = await DmsStore.SavePhotoAsync(conn, tx, store, companyId, userId, "dms_outlet_id", v.PartnerId, i.ClientId, i.FileName, i.Data);
             await tx.CommitAsync();
             return Results.Ok(new { id });
         }).RequirePerm(Perm.DmsField);
@@ -431,12 +462,14 @@ public static class DmsFieldEndpoints
             var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            var r = await conn.QuerySingleOrDefaultAsync<(int Id, string Status)>(
-                "select id, status from dms_outlet_requests where client_id = @cid and company_id = @companyId and user_id = @userId for update", new { cid, companyId, userId }, tx);
+            var r = await conn.QuerySingleOrDefaultAsync<(int Id, string Status, string Kind, int? PartnerId)>(
+                "select id, status, kind, partner_id from dms_outlet_requests where client_id = @cid and company_id = @companyId and user_id = @userId for update", new { cid, companyId, userId }, tx);
             if (r.Id == 0) throw new ErpException("Không tìm thấy đề xuất (có thể chưa gửi được) — gửi lại các thao tác chờ.", 404);
-            if (r.Status != "pending" && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from dms_photos where client_id = @c)", new { c = i.ClientId }, tx))
+            // Điểm mới đã duyệt trước khi ảnh tới (mất mạng): ảnh vào thẳng điểm bán.
+            var approved = r is { Status: "approved", Kind: "new", PartnerId: not null };
+            if (r.Status != "pending" && !approved && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from dms_photos where client_id = @c)", new { c = i.ClientId }, tx))
                 throw new ErpException("Đề xuất đã được xử lý — không thêm ảnh.", 409);
-            var id = await DmsStore.SavePhotoAsync(conn, tx, store, companyId, userId, "dms_request_id", r.Id, i.ClientId, i.FileName, i.Data);
+            var id = await DmsStore.SavePhotoAsync(conn, tx, store, companyId, userId, approved ? "dms_outlet_id" : "dms_request_id", approved ? r.PartnerId!.Value : r.Id, i.ClientId, i.FileName, i.Data);
             await tx.CommitAsync();
             return Results.Ok(new { id });
         }).RequirePerm(Perm.DmsField);

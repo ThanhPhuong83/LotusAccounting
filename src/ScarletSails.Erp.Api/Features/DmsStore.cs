@@ -69,20 +69,22 @@ public static class DmsStore
     }
 
     /// <summary>
-    /// Ảnh lần ghé / đề xuất (đính kèm): người chỉ có quyền xem chỉ mở được của khu vực mình phụ trách — khu vực của điểm bán hoặc của tuyến.
+    /// Ảnh lần ghé / đề xuất / điểm bán (đính kèm): người chỉ có quyền xem chỉ mở được của khu vực mình phụ trách — khu vực của điểm bán hoặc của tuyến.
     /// Không tìm thấy thì để phần đính kèm báo 404.
     /// </summary>
     public static async Task EnsureOwnerAreaAsync(HttpContext ctx, IDbConnection conn, IDbTransaction? tx, string column, long id)
     {
         var areas = await VisibleAreasAsync(ctx, conn, tx);
         if (areas is null) return;
-        var sql = column == "dms_visit_id"
+        var sql = column == "dms_outlet_id"
+            ? "select o.area_id, null::int from dms_outlets o where o.partner_id = @id and o.company_id = @c"
+            : column == "dms_visit_id"
             ? "select o.area_id, r.area_id from dms_visits v left join dms_outlets o on o.partner_id = v.partner_id left join dms_routes r on r.id = v.route_id where v.id = @id and v.company_id = @c"
             : "select q.area_id, r.area_id from dms_outlet_requests q left join dms_routes r on r.id = q.route_id where q.id = @id and q.company_id = @c";
         var hit = await conn.QuerySingleOrDefaultAsync<(int? A1, int? A2)?>(sql, new { id, c = ctx.CompanyId() }, tx);
         if (hit is not { } h) return;
         if (!(h.A1 is int a1 && areas.Contains(a1)) && !(h.A2 is int a2 && areas.Contains(a2)))
-            throw new ErpException("Bạn không phụ trách khu vực của lần ghé / đề xuất này.", 403);
+            throw new ErpException("Bạn không phụ trách khu vực của lần ghé / đề xuất / điểm bán này.", 403);
     }
 
     /// <summary>Tuyến đang dùng của nhân viên chứa điểm bán (thứ tự: tuyến có lịch ghé hôm nay trước).</summary>
@@ -287,7 +289,9 @@ public static class DmsStore
         var kind = AttachmentRules.Detect(name, content);
         if (kind.Preview != "image") throw new ErpException("Chỉ nhận ảnh (JPEG, PNG, WebP).");
         var count = await conn.ExecuteScalarAsync<int>($"select count(*)::int from attachments where {column} = @ownerId", new { ownerId }, tx);
-        if (count >= AttachmentRules.MaxPerVoucher) throw new ErpException($"Mỗi lần ghé / đề xuất tối đa {AttachmentRules.MaxPerVoucher} ảnh.");
+        if (count >= AttachmentRules.MaxPerVoucher) throw new ErpException(column == "dms_outlet_id"
+            ? $"Điểm bán đã có {count} ảnh mặt tiền (tối đa {AttachmentRules.MaxPerVoucher}) — văn phòng xoá bớt ảnh cũ ở màn Điểm bán."
+            : $"Mỗi lần ghé / đề xuất tối đa {AttachmentRules.MaxPerVoucher} ảnh.");
         var quota = await AttachmentEndpoints.QuotaAsync(conn, tx, companyId);
         if (AttachmentRules.QuotaError(quota.Used, content.Length, quota.QuotaMb, quota.Staged) is string over) throw new ErpException(over);
         var sha = AttachmentRules.Sha256(content);

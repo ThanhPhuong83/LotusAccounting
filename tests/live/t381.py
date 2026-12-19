@@ -7,7 +7,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 # thu tiền → phiếu thu nháp, ra điểm (bắt buộc ảnh, lý do không đặt), ghé ngoài tuyến, đề nghị đổi toạ độ, đề xuất điểm bán mới (cảnh báo trùng)
 # → người phụ trách khu vực duyệt / từ chối (người không phụ trách không thấy, không duyệt được) → thủ quỹ ghi sổ phiếu thu → dọn vị trí, ảnh quá hạn lưu.
 # Chạy: python tests/live/t381.py run | clean. Đơn vị T381.
-B = "http://localhost:5190/api"
+B = os.environ.get("ERP_API", "http://localhost:5190") + "/api"
 H = {"X-Company-Id": "1"}
 SP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state381.json")
 PSQL = "C:/Program Files/PostgreSQL/17/bin/psql.exe"
@@ -55,6 +55,15 @@ def check(cond, msg):
     print(("OK  " if cond else "BAD ") + msg)
     if not cond:
         bad.append(msg)
+
+
+def raw(path, tok):
+    req = urllib.request.Request(B + path, headers={"X-Company-Id": H["X-Company-Id"], "Authorization": "Bearer " + tok})
+    try:
+        with urllib.request.urlopen(req) as r:
+            r.read(); return r.status, r.headers.get("Content-Type")
+    except urllib.error.HTTPError as e:
+        return e.code, None
 
 
 def png():
@@ -236,6 +245,17 @@ if step == "run":
     F("POST", "/requests", {"client_id": nr, "name": "Tạp hoá Mới", "owner_name": "Chị Hoa", "phone": "0912345678", "address": "Số 1 Hàng Bạc", "tax_code": None, "outlet_type_id": tp,
                             "route_id": t1, "weekday": wd, "lat": 21.0286, "lng": 105.8543, "note": None})
     F("POST", f"/requests/{nr}/photos", {"client_id": U(), "file_name": "a.png", "data": png()})
+    # Ảnh mặt tiền (315): chụp khi ở điểm → thuộc điểm bán, không tính ảnh lần ghé; gửi lại không trùng
+    fp = U()
+    f1 = F("POST", f"/visits/{c5}/outlet-photo", {"client_id": fp, "file_name": "mat-tien.png", "data": png()})["id"]
+    check(F("POST", f"/visits/{c5}/outlet-photo", {"client_id": fp, "file_name": "mat-tien.png", "data": png()})["id"] == f1, "gửi lại ảnh mặt tiền: không lưu trùng")
+    F("POST", f"/visits/{c5}/outlet-photo", {"client_id": U(), "file_name": "x.png", "data": base64.b64encode(b"khong phai anh").decode()}, expect=400)
+    check([x["id"] for x in F("GET", f"/outlets/{kh1}")["photos"]] == [f1], "điện thoại: điểm bán KH1 có 1 ảnh mặt tiền")
+    check(sql(f"select count(*) from attachments a join dms_visits v on v.id = a.dms_visit_id where v.client_id = '{c5}'") == "1", "ảnh mặt tiền không tính vào ảnh lần ghé")
+    check(raw(f"/dms/field/outlets/{kh1}/photos/{f1}", TK["t381nv"]) == (200, "image/png"), "nhân viên mở ảnh mặt tiền điểm bán trong tuyến")
+    check(raw(f"/dms/field/outlets/{kh2}/photos/{f1}", TK["t381nv"])[0] == 404, "ảnh không thuộc điểm bán: 404")
+    check(raw(f"/dms/field/outlets/{kh4}/photos/{f1}", TK["t381nv"])[0] == 403, "điểm bán ngoài tuyến: 403")
+    check(raw(f"/attachments/{f1}/content", TK["t381nv"])[0] == 403, "nhân viên không mở qua đường dẫn tệp của văn phòng")
     F("POST", "/requests", {"client_id": U(), "name": "x", "owner_name": None, "phone": None, "address": None, "tax_code": None, "outlet_type_id": None, "route_id": 999999,
                             "weekday": None, "lat": None, "lng": None, "note": None}, expect=400)
     rj = U()
@@ -258,6 +278,18 @@ if step == "run":
              f"join dms_route_outlets ro on ro.partner_id = p.id where p.id = {ap['partner_id']}")
     check(nw == "KH5|t|t|t|3", f"duyệt điểm bán mới: khách hàng KH5, khu vực Hà Nội, thêm vào tuyến cuối thứ tự: {nw}")
     call("POST", f"/dms/requests/{new['id']}/approve", {"code": "KH6"}, expect=409, tok=GS)
+    op = call("GET", f"/dms/outlets/{ap['partner_id']}/attachments", tok=GS)
+    check(len(op["files"]) == 1 and not op["can_add"], "duyệt điểm mới: ảnh đề xuất thành ảnh mặt tiền; giám sát chỉ xem")
+    F("POST", f"/requests/{nr}/photos", {"client_id": U(), "file_name": "b.png", "data": png()})
+    gl = {o["code"]: o["photos"] for o in call("GET", "/dms/outlets", tok=GS)}
+    check(gl.get("KH5") == 2 and gl.get("KH1") == 1, f"ảnh tới sau khi duyệt vào thẳng điểm bán; danh sách điểm bán đếm ảnh: {gl}")
+    check(next(x for x in call("GET", "/dms/requests", tok=GS) if x["id"] == new["id"])["photos"] == 2, "đề xuất đã duyệt vẫn đếm ảnh (của điểm bán)")
+    call("GET", f"/dms/outlets/{kh1}/attachments", expect=403, tok=X)
+    check(raw(f"/attachments/{f1}/content", X)[0] == 403 and raw(f"/attachments/{f1}/content", GS)[0] == 200, "ảnh mặt tiền theo khu vực phụ trách: ngoài khu vực 403")
+    check(call("GET", f"/dms/outlets/{kh1}/attachments")["can_add"], "người thiết lập thêm được ảnh")
+    call("GET", "/dms/outlets/999999999/attachments", expect=404)
+    big = call("GET", "/attachments/usage")
+    check(any(x["kind"] == "dms_outlet" for x in big["by_owner"]), "thống kê dung lượng tệp có nhóm điểm bán")
     cq = next(r for r in rq if r["kind"] == "coords")
     call("POST", f"/dms/requests/{cq['id']}/approve", {}, tok=GS)
     check(sql(f"select lat || ',' || lng from dms_outlets where partner_id = {kh2}") == "21.030100,105.850500", "duyệt đổi toạ độ KH2")

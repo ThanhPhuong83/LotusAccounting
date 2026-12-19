@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 19/12/2026 — Ảnh mặt tiền điểm bán (315)
+- Việc 2 trong mục 3 (6 việc còn thiếu của DMS). CSDL 315: `attachments.dms_outlet_id`, chuyển ảnh đề xuất điểm mới đã duyệt sang điểm bán.
+- Máy chủ: chủ tệp `dms_outlet` (Domain/Attachments.cs, thêm `IdColumn`), AttachmentEndpoints, DmsStore (phạm vi khu vực, giới hạn 30 ảnh), DmsEndpoints (đếm ảnh, duyệt đề xuất chuyển ảnh), DmsFieldEndpoints (`POST /visits/{cid}/outlet-photo`, `GET /outlets/{id}/photos/{id}`, ảnh tới sau khi đề xuất đã duyệt vào thẳng điểm bán).
+- Web: DmsScreens (cột Ảnh mặt tiền, hộp Sửa, hộp đề xuất đã duyệt), BanApp (chụp, xem ảnh), Attachments.tsx, ban.css; hướng dẫn sales/dms-outlets. Kịch bản t381–t385, ảnh erp-381…385, vite.config nhận địa chỉ qua `ERP_API` / `ERP_WEB`.
+- Kiểm thử: dotnet test 2046 đạt; tsc; guides-check 397/397; t381 0 không đạt (thêm 16 kiểm tra ảnh mặt tiền); ảnh ui/erp-381 0 không đạt, không lỗi trang; đã dọn T381.
+
 ## 19/12/2026 — Báo cáo bán vào / bán ra nhà phân phối
 - Người dùng: "làm 1 và 3 trước" — mục 3 gồm 6 việc (báo cáo bán ra NPP, ảnh mặt tiền, tồn chuẩn → gợi ý số đặt, đề nghị giá chờ duyệt + ngưỡng, xác nhận giao tại điểm như SAP + phiếu trả, chặn vượt ngân sách khuyến mại có quyền vượt — người dùng chọn các phương án khuyên dùng). Việc này là việc đầu, không đổi CSDL.
 - Máy chủ: `GET /dms/npp-report` (DmsNppEndpoints; by = distributor / item / outlet; lọc khu vực phụ trách). Bán vào = HD − TL (net_vnd, số lượng không trừ TL chỉ giảm giá); bán ra = dòng đơn thứ cấp đã giao trong kỳ theo số giao (chia theo tỷ lệ như quyết toán); tồn từ `dms_npp_stock`.

@@ -3,7 +3,7 @@ import { Check, MapPin, Pencil, Plus, RefreshCw, Save, Trash2, X } from 'lucide-
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, type ComboOption } from '../../components/inputs';
 import { Dialog, Empty, confirmDialog, toast } from '../../components/ui';
-import { AttachmentPanel } from '../../components/Attachments';
+import { AttachmentPanel, AttachmentsDialog, FileCountCell } from '../../components/Attachments';
 import { del, errorText, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
 import { drillTo } from '../../lib/drill';
@@ -25,7 +25,7 @@ type Route = { id: number; code: string; name: string; area_id: number | null; a
 type RouteOutlet = { partner_id: number; weekday: number; freq: string; seq: number; code?: string; name?: string };
 type Outlet = { id: number; code: string; name: string; address: string | null; phone: string | null; contact_person: string | null; tax_code: string | null; outlet_type_id: number | null;
   outlet_type: string | null; channel_id: number | null; channel_code: string | null; area_id: number | null; area_name: string | null; lat: number | null; lng: number | null;
-  opening_hours: string | null; status: string; schedule: string | null; last_visit: string | null; visits_30d: number; orders_30d: number };
+  opening_hours: string | null; status: string; schedule: string | null; last_visit: string | null; visits_30d: number; orders_30d: number; photos: number };
 type Req = { id: number; kind: 'new' | 'coords'; status: string; created_at: string; user_name: string; partner_id: number | null; partner_code: string | null; name: string; owner_name: string | null;
   phone: string | null; address: string | null; tax_code: string | null; outlet_type_id: number | null; outlet_type: string | null; area_id: number | null; area_name: string | null;
   route_id: number | null; route_code: string | null; weekday: number | null; lat: number | null; lng: number | null; old_lat: number | null; old_lng: number | null; note: string | null;
@@ -335,12 +335,14 @@ function OutletsTab() {
   const [rows, load] = useLoad<Outlet[]>('/dms/outlets', { ...(areaId ? { areaId: String(areaId) } : {}), ...(routeId ? { routeId: String(routeId) } : {}), ...(status ? { status } : {}) });
   const [sel, setSel] = useState<Outlet | null>(null);
   const [editing, setEditing] = useState<Outlet | 'new' | null>(null);
+  const [photosOf, setPhotosOf] = useState<Outlet | null>(null);
   const canEdit = can('dms.manage');
   const cols = useMemo<Column<Outlet>[]>(() => [
     { key: 'code', title: 'Mã KH', width: 90 }, { key: 'name', title: 'Điểm bán', width: 220 }, { key: 'address', title: 'Địa chỉ', width: 240 }, { key: 'phone', title: 'Điện thoại', width: 110 },
     { key: 'outlet_type', title: 'Loại', width: 110 }, { key: 'channel_code', title: 'Kênh', width: 80 }, { key: 'area_name', title: 'Khu vực', width: 130 },
     { key: 'schedule', title: 'Tuyến, ngày ghé', width: 170, value: (r) => (r.schedule ?? '').replace(/ T(\d|CN)/g, (_, d) => ` ${d === 'CN' ? 'CN' : `T${d}`}`) },
     { key: 'lat', title: 'Vị trí', width: 70, value: (r) => (r.lat != null ? '✓' : ''), render: (r) => { const u = mapUrl(r.lat, r.lng); return u ? <a href={u} target="_blank" rel="noreferrer"><MapPin size={14} /></a> : <span className="muted">—</span>; } },
+    { key: 'photos', title: 'Ảnh mặt tiền', type: 'number', width: 90, render: (r) => <FileCountCell count={r.photos} onOpen={() => setPhotosOf(r)} /> },
     { key: 'last_visit', title: 'Ghé gần nhất', type: 'date', width: 100 }, { key: 'visits_30d', title: 'Lần ghé 30 ngày', type: 'number', width: 100 },
     { key: 'orders_30d', title: 'Đơn 30 ngày', type: 'money', width: 120 }, { key: 'status', title: 'Tình trạng', width: 90, value: (r) => (r.status === 'active' ? 'Đang bán' : 'Ngừng') },
   ], []);
@@ -357,6 +359,7 @@ function OutletsTab() {
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => canEdit && setEditing(r)}
         storageKey="sales/dms-outlets/list" exportName="Diem ban" emptyText="Chưa có điểm bán" />
       {editing && <OutletDialog row={editing === 'new' ? null : editing} areas={areas ?? []} onClose={() => setEditing(null)} onDone={() => { setEditing(null); setSel(null); void load(); }} />}
+      {photosOf && <AttachmentsDialog voucherId={photosOf.id} owner="dms_outlet" title={`${photosOf.code} · ${photosOf.name}`} onClose={() => setPhotosOf(null)} onChanged={() => void load()} />}
     </>
   );
 }
@@ -392,6 +395,7 @@ function OutletDialog({ row, areas, onClose, onDone }: { row: Outlet | null; are
         <label className="fld span3"><span>Giờ mở cửa</span><input className="inp" value={f.opening_hours} maxLength={100} onChange={(e) => setF({ ...f, opening_hours: e.target.value })} placeholder="vd 6h–21h, nghỉ trưa 12h–13h30" /></label>
       </div>
       <p className="muted small">Toạ độ để trống thì lần ghé đầu tiên lấy vị trí của nhân viên làm toạ độ điểm bán. Sau đó nhân viên đề nghị cập nhật vị trí, người phụ trách khu vực duyệt. Kênh ghi lên dòng đơn đặt tại điểm (mã thống kê) để xem doanh số theo kênh.</p>
+      {row && <><h4>Ảnh mặt tiền</h4><AttachmentPanel voucherId={row.id} owner="dms_outlet" title={false} /></>}
     </Dialog>
   );
 }
@@ -464,7 +468,9 @@ function RequestDialog({ row, onClose, onDone }: { row: Req; onClose: () => void
         </div>
       )}
       {pending && <label className="fld"><span>Ghi chú duyệt / lý do từ chối</span><input className="inp" value={f.note} maxLength={500} onChange={(e) => setF({ ...f, note: e.target.value })} data-testid="dms-req-note" /></label>}
-      <AttachmentPanel voucherId={row.id} owner="dms_request" />
+      {row.kind === 'new' && row.status === 'approved' && row.partner_id
+        ? <><div className="muted small">Ảnh gửi kèm đề xuất đã thành ảnh mặt tiền của điểm bán.</div><AttachmentPanel voucherId={row.partner_id} owner="dms_outlet" /></>
+        : <AttachmentPanel voucherId={row.id} owner="dms_request" />}
     </Dialog>
   );
 }

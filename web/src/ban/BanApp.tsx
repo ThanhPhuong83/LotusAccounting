@@ -5,6 +5,7 @@ import '../styles/ban.css';
 import { getSession, subscribeSession, can } from '../lib/session';
 import { Login } from '../screens/Login';
 import { ToastHost } from '../components/ui';
+import { getBlob } from '../lib/api';
 import { call, compress, directions, enqueue, flush, inWorkHours, loadCache, position, queueSize, saveCache, send, uuid } from './banApi';
 
 // ================================================================ Bán hàng hiện trường trên điện thoại (310, /#/ban): tài khoản người dùng có quyền dms.field
@@ -22,14 +23,15 @@ type Detail = { outlet: Outlet & { tax_code: string | null; opening_hours: strin
   debt: { balance: number; overdue: number; max_days_overdue: number; limit: number | null };
   orders: { order_no: string; order_date: string; delivery_date: string | null; total_amount: number; status: string }[];
   usual: { item_id: number; code: string; name: string; unit: string; quantity: number; orders: number }[];
-  last_visits: { visit_date: string; result: string | null; reason: string | null; user_name: string }[] };
+  last_visits: { visit_date: string; result: string | null; reason: string | null; user_name: string }[];
+  photos?: { id: number; uploaded_at: string }[] };
 type CatItem = { id: number; code: string; name: string; unit: string; barcode: string | null; vat_rate: number; price: number; units: { unit: string; factor: number }[] };
 type Line = { item_id: number; quantity: number; uom: string | null };
 type QLine = { item_id: number; code: string; name: string; unit: string; quantity: number; unit_price: number; amount: number; discount: number; vat: number; gift: boolean; price_list: string | null };
 type Quote = { lines: QLine[]; applied: { code: string; name: string }[]; stopped?: { code: string; name: string }[]; goods: number; discount: number; vat: number; total: number };
 type Visit = { cid: string; partner_id: number; name: string; at: string;
   order: { cid: string; no?: string | null; total?: number; hold?: string | null; queued?: boolean; invoice?: string | null; einvoice?: string | null; einvoice_error?: string | null } | null;
-  photos: number; stock: number; collected: number; coords?: boolean; surveys?: number[]; returns?: number; displays?: number[] };
+  photos: number; stock: number; collected: number; coords?: boolean; front?: boolean; surveys?: number[]; returns?: number; displays?: number[] };
 type SQuestion = { id: number; text: string; kind: 'choice' | 'multi' | 'number' | 'price' | 'text' | 'photo'; options: string[]; required: boolean };
 type Survey = { id: number; code: string; name: string; once: boolean; note: string | null; outlets: number[]; questions: SQuestion[] };
 type RLine = { item_id: number; quantity: number; lot_no: string; reason: string };
@@ -231,6 +233,24 @@ function OutletsView({ tick, onOpen }: Ctx & { onOpen: (o: Outlet) => void }) {
   );
 }
 
+/** Ảnh mặt tiền (315): chỉ tải khi có mạng; bấm để xem to. */
+function FrontPhoto({ partnerId, p }: { partnerId: number; p: { id: number; uploaded_at: string } }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    let live = true, made: string | null = null;
+    getBlob(`/dms/field/outlets/${partnerId}/photos/${p.id}`).then((b) => { if (live) { made = URL.createObjectURL(b); setUrl(made); } }, () => { /* mất mạng: không hiện ảnh */ });
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [partnerId, p.id]);
+  if (!url) return null;
+  return (
+    <>
+      <button className="bn-thumb" onClick={() => setBig(true)} aria-label={`Xem ảnh mặt tiền ngày ${dmy(p.uploaded_at)}`} data-testid="bn-front"><img src={url} alt="" /></button>
+      {big && <button className="bn-photo-big" onClick={() => setBig(false)} aria-label="Đóng ảnh" data-testid="bn-front-big"><img src={url} alt={`Ảnh mặt tiền ngày ${dmy(p.uploaded_at)}`} /><span>Chụp ngày {dmy(p.uploaded_at)} — bấm để đóng</span></button>}
+    </>
+  );
+}
+
 function OutletView({ o, tick, visit, onCheckin, onBack }: Ctx & { o: Outlet; onCheckin: () => void; onBack: () => void }) {
   const [d, err] = useData<Detail>(`/outlets/${o.id}`, `outlet.${o.id}`, tick);
   const here = visit?.partner_id === o.id;
@@ -244,6 +264,7 @@ function OutletView({ o, tick, visit, onCheckin, onBack }: Ctx & { o: Outlet; on
       </div>
       {!d ? <div className="xg-muted">{err || 'Đang tải…'}</div> : (
         <>
+          {(d.photos ?? []).length > 0 && <div className="bn-thumbs">{(d.photos ?? []).map((p) => <FrontPhoto key={p.id} partnerId={o.id} p={p} />)}</div>}
           <div className="kh-item" data-testid="bn-debt">
             <b>Công nợ: {money(d.debt.balance)}</b>
             {d.debt.overdue > 0 && <div className="bn-bad">Quá hạn {money(d.debt.overdue)} ({d.debt.max_days_overdue} ngày)</div>}
@@ -308,6 +329,7 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
   const [outNote, setOutNote] = useState('');
   const [working, setWorking] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const front = useRef<HTMLInputElement>(null);
   const base = `/visits/${visit.cid}`;
   const work = inWorkHours(me.settings.work_from, me.settings.work_to);
   useEffect(() => { saveCache(`draft.${visit.cid}`, lines); setQuote(null); }, [lines, visit.cid]);
@@ -321,6 +343,12 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
     const r = await send(`${base}/photos`, { client_id: uuid(), file_name: `anh-${Date.now()}.jpg`, data }, `Ảnh ${visit.name}`);
     setVisit({ ...visit, photos: visit.photos + 1 }); afterSend();
     say(r.queued ? 'Đã lưu ảnh, sẽ gửi khi có mạng.' : 'Đã gửi ảnh.');
+  });
+  const frontPhoto = (f: File | undefined) => f && run(async () => {
+    const data = await compress(f);
+    const r = await send(`${base}/outlet-photo`, { client_id: uuid(), file_name: `mat-tien-${Date.now()}.jpg`, data }, `Ảnh mặt tiền ${visit.name}`);
+    setVisit({ ...visit, front: true }); afterSend();
+    say(r.queued ? 'Đã lưu ảnh mặt tiền, sẽ gửi khi có mạng.' : 'Đã gửi ảnh mặt tiền.');
   });
   const doQuote = () => run(async () => { setQuote(await call<Quote>('/quote', { partner_id: visit.partner_id, lines: valid })); });
   const doOrder = () => run(async () => {
@@ -374,6 +402,7 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
     <div className="kh-col" data-testid="bn-visit">
       <div className="kh-top"><h2>{visit.name}</h2><div className="xg-muted bn-small">Vào điểm lúc {hm(visit.at)}{visit.photos ? ` · ${visit.photos} ảnh` : ''}{visit.collected ? ` · đã thu ${money(visit.collected)}` : ''}</div></div>
       <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void photo(e.target.files?.[0]); e.target.value = ''; }} data-testid="bn-photo-file" />
+      <input ref={front} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void frontPhoto(e.target.files?.[0]); e.target.value = ''; }} data-testid="bn-front-file" />
       <div className="bn-grid">
         <button className="xg-btn" onClick={() => file.current?.click()} data-testid="bn-photo">Chụp ảnh{visit.photos ? ` (${visit.photos})` : ''}</button>
         {van && (!visit.order || visit.order.invoice) && <button className={`xg-btn ${panel === 'sale' ? 'xg-primary' : ''}`} onClick={() => setPanel('sale')} data-testid="bn-p-sale">{visit.order?.invoice ? 'Đã bán' : 'Bán trên xe'}</button>}
@@ -475,6 +504,7 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
           <option value="">— Lý do không đặt hàng —</option>{me.reasons.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>}
         <input className="xg-input" value={outNote} maxLength={500} onChange={(e) => setOutNote(e.target.value)} placeholder="Ghi chú lần ghé" />
         <button className="xg-btn xg-go xg-big" disabled={working} onClick={() => void doOut()} data-testid="bn-checkout">Ra điểm</button>
+        <button className="xg-btn xg-sm" disabled={working} onClick={() => front.current?.click()} data-testid="bn-front-btn">{visit.front ? 'Đã chụp ảnh mặt tiền ✓ (chụp thêm)' : 'Chụp ảnh mặt tiền điểm bán'}</button>
         {work && !visit.coords && <button className="xg-btn xg-sm" disabled={working || !online} onClick={() => void doCoords()} data-testid="bn-coords">Vị trí điểm bán sai? Đề nghị cập nhật theo vị trí hiện tại</button>}
       </div>
     </div>

@@ -11,10 +11,10 @@ public sealed record AttachmentKind(string Extension, string ContentType, string
 /// Chủ của tệp đính kèm (078): chứng từ, đơn hàng / báo giá, tài sản, khế ước vay, đối tượng, đề nghị thu / chi (080). Route = đường dẫn API
 /// (<c>/{Route}/{id}/attachments</c>), Column = cột khoá ngoại ở bảng attachments, NameSql = biểu thức tên hiển thị trên bảng chủ,
 /// {0} = bí danh bảng (khai báo trong mã nên ghép được vào SQL). Xem / thêm theo quyền của màn chủ; chỉ chứng từ bị khoá theo kỳ khoá sổ.
-/// FrozenSql (nếu có) = điều kiện trên bảng chủ khiến bộ tệp bị khoá (chỉ xem), FrozenMessage = lý do báo người dùng.
+/// IdColumn = cột khoá chính của bảng chủ. FrozenSql (nếu có) = điều kiện trên bảng chủ khiến bộ tệp bị khoá (chỉ xem), FrozenMessage = lý do báo người dùng.
 /// </summary>
 public sealed record AttachmentOwner(string Kind, string Route, string Column, string Table, string Label, string ViewPerm, string EditPerm, string NameSql,
-    string? FrozenSql = null, string? FrozenMessage = null)
+    string? FrozenSql = null, string? FrozenMessage = null, string IdColumn = "id")
 {
     public bool PeriodLocked => Kind == "voucher";
 
@@ -74,14 +74,19 @@ public static class AttachmentOwners
         Perm.DmsManage, "'Đề xuất ' || coalesce({0}.name, (select p.name from partners p where p.id = {0}.partner_id))",
         "{0}.status <> 'pending'", "Đề xuất đã duyệt / từ chối — chỉ xem tệp.");
 
-    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection, CloseTask, Bom, Ncr, DmsVisit, DmsRequest];
+    /// <summary>Điểm bán (315): ảnh mặt tiền — nhân viên chụp khi đang ở điểm, hoặc chuyển từ đề xuất điểm mới khi duyệt; văn phòng thêm / xoá.</summary>
+    public static readonly AttachmentOwner DmsOutlet = new("dms_outlet", "dms/outlets", "dms_outlet_id", "dms_outlets", "điểm bán", Perm.DmsView, Perm.DmsManage,
+        "'Điểm bán ' || (select p.code || ' — ' || p.name from partners p where p.id = {0}.partner_id)", IdColumn: "partner_id");
+
+    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection, CloseTask, Bom, Ncr, DmsVisit, DmsRequest, DmsOutlet];
 
     public static AttachmentOwner ByKind(string kind)
         => All.FirstOrDefault(o => o.Kind == kind) ?? throw new ErpException("Loại chủ tệp đính kèm không hợp lệ.");
 
     /// <summary>Chủ của một tệp theo các cột khoá ngoại (đúng một cột có giá trị — ràng buộc attachments_one_owner).</summary>
     public static (AttachmentOwner Owner, long Id) Of(long? voucherId, int? orderId, int? assetId, int? loanId, int? partnerId, int? cashRequestId = null,
-        int? jobId = null, int? qcInspectionId = null, int? closeTaskId = null, int? bomId = null, int? ncrId = null, long? dmsVisitId = null, int? dmsRequestId = null)
+        int? jobId = null, int? qcInspectionId = null, int? closeTaskId = null, int? bomId = null, int? ncrId = null, long? dmsVisitId = null, int? dmsRequestId = null,
+        int? dmsOutletId = null)
         => voucherId is long v ? (Voucher, v)
          : orderId is int o ? (Order, o)
          : assetId is int a ? (Asset, a)
@@ -95,6 +100,7 @@ public static class AttachmentOwners
          : ncrId is int n ? (Ncr, n)
          : dmsVisitId is long dv ? (DmsVisit, dv)
          : dmsRequestId is int dr ? (DmsRequest, dr)
+         : dmsOutletId is int dt ? (DmsOutlet, dt)
          : throw new ErpException("Tệp đính kèm không có chủ.");
 
     /// <summary>SQL loại chủ của dòng attachments (bí danh {alias}) — dùng cho thống kê dung lượng.</summary>

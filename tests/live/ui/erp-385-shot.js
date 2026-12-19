@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
   const errs = [];
   let ok = true;
   const say = (cond, msg) => { console.log((cond ? 'OK  ' : 'BAD ') + msg); if (!cond) ok = false; };
-  const E = 'http://localhost:5180';
+  const E = process.env.ERP_WEB ?? 'http://localhost:5180';
   const flat = (s) => s.replace(/\s+/g, ' ');
   const login = async (p, user, pass) => {
     await p.goto(E); await p.waitForTimeout(800);

@@ -5,7 +5,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 # gần nhất, đơn tại điểm bán → đơn thứ cấp (giá, khuyến mại, ngân sách, gửi lại), cổng nhà phân phối (chỉ dữ liệu mình, xác nhận, giao theo số thực, huỷ), nhận hàng từ hoá đơn /
 # phiếu trả lại của đơn vị, tồn số lượng, kiểm kê, gợi ý đặt hàng → đơn bán nháp, thưởng trưng bày qua nhà phân phối, bảng đối chiếu hỗ trợ → trừ trên hoá đơn, huỷ.
 # Chạy: python tests/live/t385.py run | clean. Đơn vị T385.
-B = "http://localhost:5190/api"
+B = os.environ.get("ERP_API", "http://localhost:5190") + "/api"
 H = {"X-Company-Id": "1"}
 SP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state385.json")
 PSQL = "C:/Program Files/PostgreSQL/17/bin/psql.exe"

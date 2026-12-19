@@ -7,7 +7,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 # điện thoại chụp trưng bày (cần ảnh, hàng thiếu, gửi lại không trùng), chấm đạt / không đạt (không tự chấm, người không phụ trách), thưởng tháng (tháng chưa hết, đủ lần đạt)
 # → trừ vào hoá đơn bán kế tiếp (chứng từ giảm giá chia theo thuế suất, gắn hoá đơn, chặn sửa / xoá, huỷ quyết toán) hoặc tặng hàng (đơn bán nháp hàng giá 0).
 # Chạy: python tests/live/t383.py run | clean. Đơn vị T383.
-B = "http://localhost:5190/api"
+B = os.environ.get("ERP_API", "http://localhost:5190") + "/api"
 H = {"X-Company-Id": "1"}
 SP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state383.json")
 PSQL = "C:/Program Files/PostgreSQL/17/bin/psql.exe"

@@ -1616,7 +1616,7 @@ Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuy�
 - [[sales/price-lists]], [[sales/promotions]] — giá và khuyến mại áp cho đơn đặt tại điểm bán.`;
 
 g['sales/dms-outlets'] = `# Màn này dùng để làm gì
-Danh sách điểm bán (khách hàng có thêm loại, kênh, khu vực, toạ độ, giờ mở cửa) và duyệt đề xuất của nhân viên: điểm bán mới, đổi vị trí điểm bán.
+Danh sách điểm bán (khách hàng có thêm loại, kênh, khu vực, toạ độ, giờ mở cửa, ảnh mặt tiền) và duyệt đề xuất của nhân viên: điểm bán mới, đổi vị trí điểm bán.
 
 # Trước khi bắt đầu
 - Phân hệ Bán hàng hiện trường đã bật; khu vực, loại điểm bán đã khai ở [[sales/dms-setup]].
@@ -1627,10 +1627,11 @@ Danh sách điểm bán (khách hàng có thêm loại, kênh, khu vực, toạ 
 2. Bấm Thêm từ khách hàng: tìm khách hàng chưa là điểm bán, chọn loại, kênh, khu vực, toạ độ (để trống thì lần ghé đầu tiên lấy vị trí của nhân viên), giờ mở cửa. Bấm Lưu.
 3. Chọn dòng, bấm Sửa để đổi các thông tin trên; Ngừng thì điểm không còn trong lịch ghé, không vào điểm được.
 4. Cột Vị trí: bấm biểu tượng để xem trên bản đồ.
+5. Cột Ảnh mặt tiền: bấm để xem ảnh; người có quyền thiết lập thêm, xoá ảnh (cũng có ở hộp Sửa).
 
 # Duyệt đề xuất
 1. Thẻ Đề xuất chờ duyệt: chọn dòng, bấm Xem, duyệt.
-2. Điểm bán mới: nhập Mã khách hàng (bắt buộc), sửa tên, địa chỉ, điện thoại… nếu cần, chọn khu vực, tuyến, thứ ghé, tần suất. Bấm Duyệt — phần mềm tạo khách hàng, điểm bán và thêm vào cuối lịch ghé của thứ đó.
+2. Điểm bán mới: nhập Mã khách hàng (bắt buộc), sửa tên, địa chỉ, điện thoại… nếu cần, chọn khu vực, tuyến, thứ ghé, tần suất. Bấm Duyệt — phần mềm tạo khách hàng, điểm bán và thêm vào cuối lịch ghé của thứ đó; ảnh gửi kèm đề xuất thành ảnh mặt tiền của điểm bán.
 3. Đổi vị trí: so vị trí đang có với vị trí đề nghị (bấm để mở bản đồ), bấm Duyệt để cập nhật toạ độ.
 4. Không đồng ý: nhập lý do, bấm Từ chối. Nhân viên thấy kết quả ở mục Lịch sử trên điện thoại.
 
@@ -1639,6 +1640,7 @@ Danh sách điểm bán (khách hàng có thêm loại, kênh, khu vực, toạ 
 - Cột Có thể trùng: khách hàng cùng số điện thoại / mã số thuế, hoặc điểm bán trong vòng 30 m — kiểm tra trước khi duyệt.
 - Mã khách hàng không trùng; đề xuất đã xử lý không duyệt lại, không thêm ảnh.
 - Vĩ độ, kinh độ nhập cả hai hoặc để trống cả hai.
+- Mỗi điểm bán tối đa 30 ảnh mặt tiền; nhân viên đang ở điểm chụp bằng nút Chụp ảnh mặt tiền điểm bán trên điện thoại, và xem 6 ảnh gần nhất khi mở điểm bán. Ảnh này không tính là ảnh của lần ghé và không bị xoá theo số ngày giữ dữ liệu lần ghé.
 
 # Liên quan
 - [[sales/dms-setup]], [[sales/dms-visits]], [[sales/customers]].`;

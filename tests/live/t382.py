@@ -7,7 +7,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 # chỉ tiêu tháng (điểm có mua, hàng trọng điểm, doanh số theo chỉ tiêu CRM), độ phủ, ghé cùng chấm điểm (phạm vi khu vực), kết quả khảo sát,
 # đề nghị trả hàng → lập phiếu trả lại rồi gắn / từ chối; người không phụ trách khu vực không thấy.
 # Chạy: python tests/live/t382.py run | clean. Đơn vị T382.
-B = "http://localhost:5190/api"
+B = os.environ.get("ERP_API", "http://localhost:5190") + "/api"
 H = {"X-Company-Id": "1"}
 SP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state382.json")
 PSQL = "C:/Program Files/PostgreSQL/17/bin/psql.exe"

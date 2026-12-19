@@ -16,10 +16,10 @@ public static class AttachmentEndpoints
     private sealed record FileRow(long Id, string FileName, string ContentType, int SizeBytes, int? UploadedBy, string? UploadedByName, DateTime UploadedAt);
 
     private sealed record FileOwnerRow(long? VoucherId, int? OrderId, int? AssetId, int? LoanId, int? PartnerId, int? CashRequestId, int? JobId, string FileName, int? UploadedBy,
-        int? QcInspectionId = null, int? CloseTaskId = null, int? BomId = null, int? NcrId = null, long? DmsVisitId = null, int? DmsRequestId = null)
+        int? QcInspectionId = null, int? CloseTaskId = null, int? BomId = null, int? NcrId = null, long? DmsVisitId = null, int? DmsRequestId = null, int? DmsOutletId = null)
     {
         public (AttachmentOwner Owner, long Id) Owner
-            => AttachmentOwners.Of(VoucherId, OrderId, AssetId, LoanId, PartnerId, CashRequestId, JobId, QcInspectionId, CloseTaskId, BomId, NcrId, DmsVisitId, DmsRequestId);
+            => AttachmentOwners.Of(VoucherId, OrderId, AssetId, LoanId, PartnerId, CashRequestId, JobId, QcInspectionId, CloseTaskId, BomId, NcrId, DmsVisitId, DmsRequestId, DmsOutletId);
     }
 
     private sealed record OwnerRow(string Label, DateTime? PostingDate, bool Frozen);
@@ -27,7 +27,7 @@ public static class AttachmentEndpoints
     /// <summary>Phạm vi dữ liệu (164): tệp của chứng từ / đơn hàng / đề nghị theo phạm vi của chủ; chủ khác (tài sản, khế ước…) chỉ người không giới hạn.</summary>
     private static async Task ScopeAsync(HttpContext ctx, IDbConnection conn, IDbTransaction? tx, AttachmentOwner o, long id)
     {
-        if (o.Column is "dms_visit_id" or "dms_request_id")
+        if (o.Column is "dms_visit_id" or "dms_request_id" or "dms_outlet_id")
         {
             // Bán hàng hiện trường: giới hạn theo khu vực phụ trách (310), không theo phạm vi dữ liệu.
             await DmsStore.EnsureOwnerAreaAsync(ctx, conn, tx, o.Column, id);
@@ -205,7 +205,7 @@ public static class AttachmentEndpoints
                            o0.voucher_type, o1.kind as order_kind
                     from attachments a
                     left join users u on u.id = a.uploaded_by
-                    {string.Join("\n", owners.Select((o, i) => $"left join {o.Table} o{i} on o{i}.id = a.{o.Column}"))}
+                    {string.Join("\n", owners.Select((o, i) => $"left join {o.Table} o{i} on o{i}.{o.IdColumn} = a.{o.Column}"))}
                     where a.company_id = @companyId
                 ) x where owner_kind = any(@kinds)
                 order by size_bytes desc, id limit 50
@@ -267,7 +267,7 @@ public static class AttachmentEndpoints
         var date = o.PeriodLocked ? "t.posting_date::timestamp" : "null::timestamp";
         var row = await conn.QuerySingleOrDefaultAsync<OwnerRow>(
             $"""select {o.NameOf("t")} as "Label", {date} as "PostingDate", {o.FrozenOf("t")} as "Frozen" from {o.Table} t """
-            + $"where t.id = @id and t.company_id = @companyId{(forUpdate ? " for update" : "")}",
+            + $"where t.{o.IdColumn} = @id and t.company_id = @companyId{(forUpdate ? " for update" : "")}",
             new { id, companyId }, tx);
         return row ?? throw new ErpException($"Không tìm thấy {o.Label}.", 404);
     }
@@ -295,7 +295,8 @@ public static class AttachmentEndpoints
                select voucher_id as "VoucherId", order_id as "OrderId", asset_id as "AssetId", loan_id as "LoanId", partner_id as "PartnerId",
                       cash_request_id as "CashRequestId", job_id as "JobId", file_name as "FileName", uploaded_by as "UploadedBy",
                       qc_inspection_id as "QcInspectionId", close_task_id as "CloseTaskId", bom_id as "BomId", ncr_id as "NcrId",
-                      dms_visit_id as "DmsVisitId", dms_request_id as "DmsRequestId"
+                      dms_visit_id as "DmsVisitId", dms_request_id as "DmsRequestId",
+                      dms_outlet_id as "DmsOutletId"
                from attachments where id = @id and company_id = @companyId
                """, new { id, companyId }, tx)
            ?? throw new ErpException("Không tìm thấy tệp đính kèm.", 404);

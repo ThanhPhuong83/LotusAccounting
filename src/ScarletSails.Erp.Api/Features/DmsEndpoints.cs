@@ -297,7 +297,8 @@ public static class DmsEndpoints
                        (select max(v.visit_date) from dms_visits v where v.partner_id = p.id) as last_visit,
                        (select count(*) from dms_visits v where v.partner_id = p.id and v.visit_date >= current_date - 30)::int as visits_30d,
                        (select coalesce(sum(x.total_amount * x.exchange_rate), 0) from orders x where x.partner_id = p.id and x.kind = 'SO' and x.status <> 'cancelled'
-                          and x.order_date >= current_date - 30) as orders_30d
+                          and x.order_date >= current_date - 30) as orders_30d,
+                       (select count(*) from attachments t where t.dms_outlet_id = p.id)::int as photos
                 from dms_outlets o join partners p on p.id = o.partner_id left join dms_outlet_types t on t.id = o.outlet_type_id left join stat_codes ch on ch.id = o.channel_id
                 left join dms_areas a on a.id = o.area_id
                 where o.company_id = @c and {AreaFilter("o", null)} and (@areaId::int is null or o.area_id = @areaId)
@@ -359,7 +360,8 @@ public static class DmsEndpoints
                 select q.id, q.kind, q.status, q.created_at, coalesce(nullif(u.full_name, ''), u.username) as user_name, q.partner_id, p.code as partner_code,
                        coalesce(q.name, p.name) as name, q.owner_name, q.phone, q.address, q.tax_code, q.outlet_type_id, t.name as outlet_type, q.area_id, a.name as area_name,
                        q.route_id, r.code as route_code, q.weekday, q.lat, q.lng, o.lat as old_lat, o.lng as old_lng, q.note, q.decision_note, q.decided_at,
-                       coalesce(nullif(d.full_name, ''), d.username) as decided_by_name, (select count(*) from attachments x where x.dms_request_id = q.id)::int as photos
+                       coalesce(nullif(d.full_name, ''), d.username) as decided_by_name, (select count(*) from attachments x
+                          where x.dms_request_id = q.id or q.kind = 'new' and q.status = 'approved' and x.dms_outlet_id = q.partner_id)::int as photos
                 from dms_outlet_requests q join users u on u.id = q.user_id left join partners p on p.id = q.partner_id left join dms_outlets o on o.partner_id = q.partner_id
                 left join dms_outlet_types t on t.id = q.outlet_type_id left join dms_areas a on a.id = q.area_id left join dms_routes r on r.id = q.route_id
                 left join users d on d.id = q.decided_by
@@ -448,6 +450,8 @@ public static class DmsEndpoints
                         values (@rid, @partnerId, @wd, @freq, coalesce((select max(seq) from dms_route_outlets where route_id = @rid and weekday = @wd), 0) + 1)
                         """, new { rid, partnerId, wd, freq }, tx);
                 }
+                // Ảnh mặt tiền gửi kèm đề xuất thành ảnh của điểm bán (315).
+                await conn.ExecuteAsync("update attachments set dms_outlet_id = @partnerId, dms_request_id = null where dms_request_id = @id", new { partnerId, id }, tx);
                 await Audit.WriteAsync(conn, tx, companyId, userId, "create", "partners", partnerId, $"Điểm bán mới {code} {name} (đề xuất #{id})");
             }
             await conn.ExecuteAsync("""

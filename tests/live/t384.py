@@ -6,7 +6,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 # hết hàng trên xe, hạn mức nợ, phát hành hoá đơn điện tử thử nghiệm), thu tiền, quyết toán cuối ngày (đếm đủ, tiền), văn phòng xác nhận (trả về kho, chênh lệch → biên bản
 # kiểm kê), huỷ xác nhận, chặn bán sau quyết toán.
 # Chạy: python tests/live/t384.py run | clean. Đơn vị T384.
-B = "http://localhost:5190/api"
+B = os.environ.get("ERP_API", "http://localhost:5190") + "/api"
 H = {"X-Company-Id": "1"}
 SP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state384.json")
 PSQL = "C:/Program Files/PostgreSQL/17/bin/psql.exe"
