@@ -1043,6 +1043,8 @@ public static class TradeEndpoints
                 new { oid, companyId }, tx);
             if (existing.Kind is null) throw new ErpException("Không tìm thấy đơn hàng.", 404);
             if (existing.Kind != kind) throw new ErpException("Không được đổi loại đơn.");
+            if (kind == "SO" && status != "cancelled" && await conn.ExecuteScalarAsync<bool>("select dms_price_pending(@oid)", new { oid }, tx))
+                throw new ErpException("Đơn có giá đề nghị chờ duyệt — duyệt hoặc từ chối ở màn Ghé thăm, đơn hiện trường, thẻ Giá đề nghị rồi mới sửa đơn.", 409);
             var invoiced = await conn.ExecuteScalarAsync<bool>("""
                     select exists(select 1 from trade_lines t join order_lines ol on ol.id = t.order_line_id where ol.order_id = @oid)
                     """, new { oid }, tx);

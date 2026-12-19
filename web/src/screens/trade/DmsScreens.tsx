@@ -13,11 +13,12 @@ import { CatalogScreen, type CatalogSpec } from '../CatalogScreen';
 import { openVoucher } from '../cash/CashScreens';
 import { useLoad } from '../inventory/WmsScreens';
 import { OutletParDialog, ParLevelsTab } from './DmsParLevels';
+import { PriceRequestsTab } from './DmsPriceRequests';
 
 // ================================================================ Bán hàng hiện trường (310): thiết lập, điểm bán và duyệt đề xuất, lần ghé và tiền thu chờ nộp
 
 type Settings = { checkin_radius_m: number; radius_block: boolean; photo_required: boolean; work_from: string; work_to: string; cash_account: string; warehouse_id: number | null;
-  delivery_days: number; retention_days: number | null; can_manage: boolean };
+  delivery_days: number; retention_days: number | null; price_request: boolean; price_tolerance: number; can_manage: boolean };
 type Area = { id: number; code: string; name: string; parent_id: number | null; parent_code: string | null; supervisor_user_id: number | null; supervisor_name: string | null;
   stat_code_id: number | null; stat_code: string | null; is_active: boolean; outlets: number; routes: number };
 type DUser = { id: number; username: string; full_name: string | null };
@@ -101,13 +102,16 @@ function OptionsTab() {
   const [f, setF] = useState<Settings | null>(null);
   const accounts = useCatalog('accounts');
   const warehouses = useCatalog('warehouses');
-  useEffect(() => setF(s), [s]);
+  const [tolerance, setTolerance] = useState('0');
+  useEffect(() => { setF(s); if (s) setTolerance(String(Number(s.price_tolerance)).replace('.', ',')); }, [s]);
   if (!f) return <div className="pad muted">Đang tải…</div>;
   const ro = !f.can_manage;
   const cashOpts = accounts.filter((a) => a.code.startsWith('111') && a.is_active).map((a) => ({ value: a.code, code: a.code, label: a.name }));
   const whOpts = warehouses.filter((w) => w.is_active).map((w) => ({ value: String(w.id), code: w.code, label: w.name }));
   async function save() {
-    try { await put('/dms/settings', f); toast('Đã lưu tuỳ chọn.'); void load(); } catch (e) { toast(errorText(e), 'error'); }
+    const tol = Number(String(tolerance).trim().replace(',', '.') || 0);
+    if (!Number.isFinite(tol) || tol < 0 || tol > 100) { toast('Ngưỡng lệch giá từ 0 đến 100%.', 'error'); return; }
+    try { await put('/dms/settings', { ...f, price_tolerance: tol }); toast('Đã lưu tuỳ chọn.'); void load(); } catch (e) { toast(errorText(e), 'error'); }
   }
   return (
     <div className="pad" style={{ maxWidth: 860 }}>
@@ -127,8 +131,10 @@ function OptionsTab() {
         <label className="fld"><span>Kho xuất mặc định</span><Combo value={f.warehouse_id ? String(f.warehouse_id) : null} options={whOpts} allowClear disabled={ro} onChange={(v) => setF({ ...f, warehouse_id: v ? Number(v) : null })} id="dms-wh" /></label>
         <label className="fld"><span>Ngày giao sau ngày đặt</span><input className="inp" inputMode="numeric" disabled={ro} value={f.delivery_days} onChange={(e) => setF({ ...f, delivery_days: Number(e.target.value.replace(/\D/g, '')) })} /></label>
         <label className="fld"><span>TK tiền mặt của phiếu thu</span><Combo value={f.cash_account} options={cashOpts} disabled={ro} onChange={(v) => v && setF({ ...f, cash_account: v })} id="dms-cash" /></label>
+        <label className="fld-check span2"><input type="checkbox" disabled={ro} checked={f.price_request} onChange={(e) => setF({ ...f, price_request: e.target.checked })} data-testid="dms-price-request" /> Cho nhân viên đề nghị giá khác giá quy định (kèm lý do)</label>
+        <label className="fld"><span>Lệch giá không phải duyệt (%)</span><input className="inp" inputMode="decimal" disabled={ro || !f.price_request} value={tolerance} onChange={(e) => setTolerance(e.target.value)} data-testid="dms-tolerance" /></label>
       </div>
-      <p className="muted small">Đơn đặt tại điểm bán: giá theo bảng giá của khách (không có thì giá chung, giá bán của mặt hàng), khuyến mại đang chạy tự áp — nhân viên không sửa giá, không bỏ khuyến mại. Đơn qua kiểm tra hạn mức nợ và quy trình duyệt như đơn lập ở văn phòng: bị chặn thì lưu nháp kèm lý do. Kho của tuyến thay kho mặc định. Tiền thu lập phiếu thu nháp (Nợ TK tiền mặt / Có 131), thủ quỹ ghi sổ khi nhận tiền ở màn Ghé thăm, đơn hiện trường.</p>
+      <p className="muted small">Đơn đặt tại điểm bán: giá theo bảng giá của khách (không có thì giá chung, giá bán của mặt hàng), khuyến mại đang chạy tự áp. Giá đề nghị lệch quá ngưỡng (0% = mọi mức lệch) thì đơn để nháp chờ người phụ trách khu vực duyệt ở màn Ghé thăm, thẻ Giá đề nghị. Đơn qua kiểm tra hạn mức nợ và quy trình duyệt như đơn lập ở văn phòng: bị chặn thì lưu nháp kèm lý do. Kho của tuyến thay kho mặc định. Tiền thu lập phiếu thu nháp (Nợ TK tiền mặt / Có 131), thủ quỹ ghi sổ khi nhận tiền ở màn Ghé thăm, đơn hiện trường.</p>
       {!ro && <button className="btn btn-primary" onClick={() => void save()} data-testid="dms-opts-save"><Save size={14} /> Lưu tuỳ chọn</button>}
     </div>
   );
@@ -483,16 +489,17 @@ function RequestDialog({ row, onClose, onDone }: { row: Req; onClose: () => void
 // ---------------------------------------------------------------- Ghé thăm, đơn hiện trường, tiền thu chờ nộp
 
 export function DmsVisitsScreen() {
-  const [tab, setTab] = useState<'visits' | 'cash' | 'returns'>('visits');
+  const [tab, setTab] = useState<'visits' | 'prices' | 'cash' | 'returns'>('visits');
   if (!moduleOn('dms')) return off();
   return (
     <div className="split">
       <div className="toolbar"><div className="seg">
         <button className={tab === 'visits' ? 'on' : ''} onClick={() => setTab('visits')} data-testid="dms-tab-visits">Lần ghé</button>
+        <button className={tab === 'prices' ? 'on' : ''} onClick={() => setTab('prices')} data-testid="dms-tab-prices">Giá đề nghị</button>
         <button className={tab === 'cash' ? 'on' : ''} onClick={() => setTab('cash')} data-testid="dms-tab-cash">Tiền thu chờ nộp</button>
         <button className={tab === 'returns' ? 'on' : ''} onClick={() => setTab('returns')} data-testid="dms-tab-returns">Đề nghị trả hàng</button>
       </div></div>
-      {tab === 'visits' ? <VisitsTab /> : tab === 'cash' ? <CashTab /> : <ReturnsTab />}
+      {tab === 'visits' ? <VisitsTab /> : tab === 'prices' ? <PriceRequestsTab /> : tab === 'cash' ? <CashTab /> : <ReturnsTab />}
     </div>
   );
 }

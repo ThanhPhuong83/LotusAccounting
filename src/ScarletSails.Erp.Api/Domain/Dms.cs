@@ -228,6 +228,13 @@ public static class DmsRules
         return need <= 0 ? 0 : decimal.Ceiling(need * 1000) / 1000;
     }
 
+    /// <summary>
+    /// Giá đề nghị có phải chờ duyệt không (317): lệch giá quy định (sau chiết khấu / khuyến mại, trước thuế) theo cả hai chiều quá ngưỡng % của đơn vị;
+    /// ngưỡng 0 = mọi mức lệch. Mặt hàng chưa có giá quy định thì luôn chờ duyệt.
+    /// </summary>
+    public static bool PriceNeedsApproval(decimal listPrice, decimal price, decimal tolerancePct)
+        => listPrice <= 0 || Math.Abs(price - listPrice) * 100 > tolerancePct * listPrice;
+
     public static string? VanReturnProblem(string code, decimal system, decimal counted, decimal ret)
     {
         if (ret < 0 || decimal.Round(ret, 3) != ret) return $"{code}: số trả về kho không âm, tối đa 3 số lẻ.";

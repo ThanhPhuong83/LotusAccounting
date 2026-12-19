@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 19/12/2026 — Đề nghị giá tại điểm bán
+- Điện thoại bán hàng: dòng đơn có nút "Đề nghị giá khác" — nhập giá (chưa thuế) và lý do; tính đơn hiện giá quy định để so. Lệch quá ngưỡng của đơn vị thì đơn để nháp chờ duyệt; nhân viên được báo khi duyệt / từ chối.
+- Màn Ghé thăm, đơn hiện trường có thẻ Giá đề nghị: người phụ trách khu vực xem giá quy định, mức lệch, lý do rồi duyệt (đơn mở theo giá đó, qua hạn mức nợ và quy trình phê duyệt) hoặc từ chối (huỷ đơn). Chuông báo số đơn chờ duyệt.
+- Thiết lập › Tuỳ chọn: cho / không cho đề nghị giá, mức lệch % không phải duyệt (mặc định 0 = mọi mức lệch đều phải duyệt).
+
 ## 19/12/2026 — Tồn chuẩn, gợi ý số đặt từ hàng trên kệ
 - Thiết lập bán hàng hiện trường có thẻ Tồn chuẩn: mức hàng cần có trên kệ theo loại điểm bán; màn Điểm bán có nút Tồn chuẩn riêng cho từng điểm (0 = không cần mặt hàng đó).
 - Điện thoại, mục Hàng trên kệ: liệt kê sẵn mặt hàng có tồn chuẩn, nhập số đếm thì hiện gợi ý đặt = tồn chuẩn − số đếm; một nút lưu và đưa các mặt hàng gợi ý vào đơn (sửa được, số đã nhập trong đơn giữ nguyên). Hết hàng phải nhập 0 — ô để trống là chưa đếm, không gửi.

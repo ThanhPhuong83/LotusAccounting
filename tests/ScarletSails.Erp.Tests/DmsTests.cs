@@ -223,4 +223,15 @@ public class DmsTests
         Assert.Equal(4m, DmsRules.NppSuggest(60, 30, 7, 5, 5));
         Assert.Throws<ArgumentException>(() => DmsRules.NppSuggest(1, 0, 7, 0, 0));
     }
+
+    [Theory]
+    [InlineData(10000, 10000, 0, false)]
+    [InlineData(10000, 9999.99, 0, true)]
+    [InlineData(10000, 9500, 5, false)]
+    [InlineData(10000, 9499, 5, true)]
+    [InlineData(10000, 10500, 5, false)]
+    [InlineData(10000, 10501, 5, true)]
+    [InlineData(0, 100, 100, true)]
+    public void Price_request_needs_approval_over_tolerance(decimal list, decimal price, decimal tolerance, bool expected)
+        => Assert.Equal(expected, DmsRules.PriceNeedsApproval(list, price, tolerance));
 }

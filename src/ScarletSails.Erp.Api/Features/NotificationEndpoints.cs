@@ -137,6 +137,18 @@ public static class NotificationEndpoints
                 $"{Money(r.Amount)} đ — {r.Step}" + (r.By is null ? "" : $", {r.By} gửi") + (r.Overdue ? ", đã quá hạn duyệt" : ""), 1, r.Since, "overview/approvals")));
         });
 
+        // Giá đề nghị tại điểm bán (317) chờ duyệt, thuộc khu vực mình phụ trách.
+        await Try("dms-prices", ctx.User.HasPerm(Perm.DmsView), async () =>
+        {
+            var areas = await DmsStore.VisibleAreasAsync(ctx, conn);
+            var (n, at) = await conn.QuerySingleAsync<(int, DateTime?)>("""
+                select count(*)::int, max(q.created_at) from dms_price_requests q left join dms_outlets ol on ol.partner_id = q.partner_id
+                left join dms_visits v on v.id = q.visit_id left join dms_routes r on r.id = v.route_id
+                where q.company_id = @companyId and q.status = 'pending' and q.user_id <> @userId and (@areas::int[] is null or ol.area_id = any(@areas) or r.area_id = any(@areas))
+                """, new { companyId, userId, areas });
+            if (n > 0) items.Add(new Item("dms-prices", "me", "warn", $"{n} đơn có giá đề nghị chờ duyệt", "Ghé thăm, đơn hiện trường › Giá đề nghị", n, at, "sales/dms-visits"));
+        });
+
         // Kết quả những gì mình gửi duyệt, do người khác quyết định.
         await Try("approval-results", ctx.User.HasPerm(Perm.VoucherView), async () =>
         {

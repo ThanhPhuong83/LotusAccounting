@@ -7,7 +7,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record DmsSettingsInput(int CheckinRadiusM, bool RadiusBlock, bool PhotoRequired, string? WorkFrom, string? WorkTo, string? CashAccount, int? WarehouseId,
-    int DeliveryDays, int? RetentionDays);
+    int DeliveryDays, int? RetentionDays, bool? PriceRequest = null, decimal? PriceTolerance = null);
 public sealed record DmsAreaInput(string? Code, string? Name, int? ParentId, int? SupervisorUserId, int? StatCodeId, bool IsActive = true);
 public sealed record DmsRouteOutletInput(int PartnerId, int Weekday, string? Freq, int Seq);
 public sealed record DmsRouteInput(string? Code, string? Name, int? AreaId, int? UserId, int? SalespersonId, int? WarehouseId, bool IsActive, List<DmsRouteOutletInput>? Outlets);
@@ -61,6 +61,7 @@ public static class DmsEndpoints
             {
                 checkin_radius_m = s.CheckinRadiusM, radius_block = s.RadiusBlock, photo_required = s.PhotoRequired, work_from = s.WorkFrom.ToString(@"hh\:mm"),
                 work_to = s.WorkTo.ToString(@"hh\:mm"), cash_account = s.CashAccount, warehouse_id = s.WarehouseId, delivery_days = s.DeliveryDays, retention_days = s.RetentionDays,
+                price_request = s.PriceRequest, price_tolerance = s.PriceTolerance,
                 can_manage = ctx.User.HasPerm(Perm.DmsManage),
             });
         }).RequirePerm(Perm.DmsView);
@@ -71,6 +72,7 @@ public static class DmsEndpoints
             if (i.CheckinRadiusM is < 10 or > 5000) throw new ErpException("Khoảng cách cho phép từ 10 đến 5.000 m.");
             if (i.DeliveryDays is < 0 or > 30) throw new ErpException("Số ngày giao từ 0 đến 30.");
             if (i.RetentionDays is int rd && rd is < 30 or > 3650) throw new ErpException("Thời hạn lưu vị trí, ảnh từ 30 đến 3.650 ngày (trống = giữ mãi).");
+            if (i.PriceTolerance is decimal pt && (pt is < 0 or > 100 || decimal.Round(pt, 2) != pt)) throw new ErpException("Ngưỡng lệch giá từ 0 đến 100%, tối đa 2 số lẻ.");
             var from = Time(i.WorkFrom, "Giờ làm từ");
             var to = Time(i.WorkTo, "Giờ làm đến");
             if (to <= from) throw new ErpException("Giờ làm đến phải sau giờ làm từ.");
@@ -83,14 +85,15 @@ public static class DmsEndpoints
             if (i.WarehouseId is int wh && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @wh and company_id = @companyId and is_active)", new { wh, companyId }, tx))
                 throw new ErpException("Kho xuất không thuộc đơn vị.");
             await conn.ExecuteAsync("""
-                insert into dms_settings(company_id, checkin_radius_m, radius_block, photo_required, work_from, work_to, cash_account, warehouse_id, delivery_days, retention_days, updated_by, updated_at)
-                values (@companyId, @CheckinRadiusM, @RadiusBlock, @PhotoRequired, @from::time, @to::time, @cash, @WarehouseId, @DeliveryDays, @RetentionDays, @u, now())
+                insert into dms_settings(company_id, checkin_radius_m, radius_block, photo_required, work_from, work_to, cash_account, warehouse_id, delivery_days, retention_days, price_request, price_tolerance, updated_by, updated_at)
+                values (@companyId, @CheckinRadiusM, @RadiusBlock, @PhotoRequired, @from::time, @to::time, @cash, @WarehouseId, @DeliveryDays, @RetentionDays, coalesce(@PriceRequest, true), coalesce(@PriceTolerance, 0), @u, now())
                 on conflict (company_id) do update set checkin_radius_m = excluded.checkin_radius_m, radius_block = excluded.radius_block, photo_required = excluded.photo_required,
                     work_from = excluded.work_from, work_to = excluded.work_to, cash_account = excluded.cash_account, warehouse_id = excluded.warehouse_id,
-                    delivery_days = excluded.delivery_days, retention_days = excluded.retention_days, updated_by = excluded.updated_by, updated_at = now()
-                """, new { companyId, i.CheckinRadiusM, i.RadiusBlock, i.PhotoRequired, from = from.ToString(@"hh\:mm"), to = to.ToString(@"hh\:mm"), cash, i.WarehouseId, i.DeliveryDays, i.RetentionDays, u = ctx.UserId() }, tx);
+                    delivery_days = excluded.delivery_days, retention_days = excluded.retention_days,
+                    price_request = coalesce(@PriceRequest, dms_settings.price_request), price_tolerance = coalesce(@PriceTolerance, dms_settings.price_tolerance), updated_by = excluded.updated_by, updated_at = now()
+                """, new { companyId, i.CheckinRadiusM, i.RadiusBlock, i.PhotoRequired, from = from.ToString(@"hh\:mm"), to = to.ToString(@"hh\:mm"), cash, i.WarehouseId, i.DeliveryDays, i.RetentionDays, i.PriceRequest, i.PriceTolerance, u = ctx.UserId() }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "dms_settings", companyId,
-                $"Khoảng cách {i.CheckinRadiusM} m{(i.RadiusBlock ? " (chặn)" : "")}, giờ làm {from:hh\\:mm}–{to:hh\\:mm}, TK {cash}");
+                $"Khoảng cách {i.CheckinRadiusM} m{(i.RadiusBlock ? " (chặn)" : "")}, giờ làm {from:hh\\:mm}–{to:hh\\:mm}, TK {cash}{(i.PriceRequest is null ? "" : i.PriceRequest == false ? ", không cho đề nghị giá" : $", đề nghị giá ngưỡng {i.PriceTolerance ?? 0:0.##}%")}");
             await tx.CommitAsync();
             return Results.Ok();
         }).RequirePerm(Perm.DmsManage);

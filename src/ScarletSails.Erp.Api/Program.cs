@@ -369,6 +369,7 @@ DmsEndpoints.Map(api);
 DmsFieldEndpoints.Map(api);
 DmsMonitorEndpoints.Map(api);
 DmsParEndpoints.Map(api);
+DmsPriceEndpoints.Map(api);
 DmsSurveyEndpoints.Map(api);
 DmsDisplayEndpoints.Map(api);
 DmsVanEndpoints.Map(api);

@@ -46,6 +46,7 @@ public static class DmsFieldEndpoints
                 {
                     checkin_radius_m = s.CheckinRadiusM, radius_block = s.RadiusBlock, photo_required = s.PhotoRequired,
                     work_from = s.WorkFrom.ToString(@"hh\:mm"), work_to = s.WorkTo.ToString(@"hh\:mm"), delivery_days = s.DeliveryDays,
+                    price_request = s.PriceRequest, price_tolerance = s.PriceTolerance,
                 },
                 routes = await conn.QueryAsync("""
                     select r.id, r.code, r.name, a.name as area_name, (select count(distinct partner_id) from dms_route_outlets x where x.route_id = r.id)::int as outlets
@@ -61,6 +62,11 @@ public static class DmsFieldEndpoints
                 cash_holding = await conn.ExecuteScalarAsync<decimal>("""
                     select coalesce(sum(c.amount), 0) from dms_collections c join vouchers x on x.id = c.voucher_id
                     where c.company_id = @companyId and c.user_id = @userId and x.status = 'draft'
+                    """, new { companyId, userId }),
+                // Giá đề nghị vừa được duyệt / từ chối (3 ngày) — điện thoại báo cho nhân viên đến khi bấm đã xem.
+                price_news = await conn.QueryAsync("""
+                    select q.id, p.name, q.status, q.decision_note, o.order_no from dms_price_requests q join partners p on p.id = q.partner_id join orders o on o.id = q.order_id
+                    where q.company_id = @companyId and q.user_id = @userId and q.status in ('approved', 'rejected') and q.decided_at >= now() - interval '3 days' order by q.decided_at desc limit 20
                     """, new { companyId, userId }),
                 pending_requests = await conn.ExecuteScalarAsync<int>(
                     "select count(*)::int from dms_outlet_requests where company_id = @companyId and user_id = @userId and status = 'pending'", new { companyId, userId }),
@@ -154,6 +160,8 @@ public static class DmsFieldEndpoints
                     join items i on i.id = o.item_id
                     group by i.id order by count(distinct (o.src, o.id)) desc, sum(o.quantity) desc limit 10
                     """, new { companyId, partnerId }),
+                // Đề nghị giá (317): theo tuỳ chọn đơn vị; điểm bán của nhà phân phối theo giá quy định.
+                can_ask_price = (await DmsStore.SettingsAsync(conn, null, companyId)).PriceRequest && await DmsStore.DistributorForAsync(conn, null, partnerId) is null,
                 // Tồn chuẩn (316): mức riêng của điểm bán, không có thì mức của loại điểm bán; 0 = không cần mặt hàng đó.
                 par = (await DmsParEndpoints.RowsAsync(conn, null, companyId, null, partnerId, activeOnly: true)).Select(x => new { item_id = x.ItemId, x.Code, x.Name, x.Unit, qty = x.OwnPar ?? x.TypePar ?? 0 })
                     .Where(x => x.qty > 0),
@@ -331,6 +339,9 @@ public static class DmsFieldEndpoints
             // Điểm bán thuộc nhà phân phối (314): đơn thứ cấp gửi nhà phân phối giao, không phải đơn bán của đơn vị.
             if (await DmsStore.DistributorForAsync(conn, tx, v.PartnerId) is { } npp)
             {
+                // Nhà phân phối bán theo giá đơn vị quy định: đơn vị không duyệt thay giá bán của nhà phân phối.
+                if ((i.Lines ?? []).Any(l => l.Price is not null))
+                    throw new ErpException($"Điểm bán thuộc nhà phân phối {npp.Name} — không đề nghị giá riêng, bỏ giá đề nghị rồi đặt lại.");
                 var n = await DmsStore.CreateNppOrderAsync(conn, tx, companyId, userId, npp.Id, npp.Name, v.PartnerId, v.VisitDate, i.DeliveryDate, s.DeliveryDays, i.Lines ?? [],
                     DmsStore.Clean(i.Note, 300, "Ghi chú"));
                 await conn.ExecuteAsync("update dms_visits set npp_order_id = @OrderId, order_client_id = @c, order_hold = null, result = 'order', reason_id = null where id = @Id",
@@ -629,6 +640,13 @@ public static class DmsFieldEndpoints
                     from dms_returns q join partners p on p.id = q.partner_id left join vouchers x on x.id = q.voucher_id
                     where q.company_id = @companyId and q.user_id = @userId and (q.status = 'pending' or q.decided_at >= now() - interval '7 days') order by q.created_at desc limit 50
                     """, new { companyId, userId }),
+                prices = await conn.QueryAsync("""
+                    select q.id, p.name, q.status, q.decision_note, o.order_no, q.created_at,
+                           (select string_agg(i.name || ': ' || trim_scale(l.price)::text || ' (quy định ' || trim_scale(l.list_price)::text || ')', '; ' order by l.line_no)
+                            from dms_price_request_lines l join items i on i.id = l.item_id where l.request_id = q.id) as lines
+                    from dms_price_requests q join partners p on p.id = q.partner_id join orders o on o.id = q.order_id
+                    where q.company_id = @companyId and q.user_id = @userId and (q.status = 'pending' or q.created_at >= now() - interval '7 days') order by q.created_at desc limit 50
+                    """, new { companyId, userId }),
                 holding = await conn.QueryAsync("""
                     select c.id, p.name, c.amount, x.voucher_no, x.voucher_date, c.created_at from dms_collections c join vouchers x on x.id = c.voucher_id join partners p on p.id = c.partner_id
                     where c.company_id = @companyId and c.user_id = @userId and x.status = 'draft' order by c.created_at
@@ -653,7 +671,7 @@ public static class DmsFieldEndpoints
         {
             item_id = l.ItemId, code = l.Code, name = l.Name, unit = l.Uom ?? l.Unit, quantity = l.UomQuantity ?? l.Quantity, unit_price = l.UomPrice ?? l.UnitPrice,
             amount = l.Amount, discount_rate = l.DiscountRate, discount = l.Discount, vat_rate = l.VatRate, vat = l.Vat, promotion_id = l.PromotionId, gift = l.Gift,
-            price_list = l.PriceList,
+            price_list = l.PriceList, ask = l.Ask is null ? null : new { list_price = l.Ask.ListPrice, price = l.Ask.Price },
         }),
         applied = p.Applied, stopped = p.Stopped ?? [], goods = p.Goods, discount = p.Discount, vat = p.Vat, total = p.Total,
     };

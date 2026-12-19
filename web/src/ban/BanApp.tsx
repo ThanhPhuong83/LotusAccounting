@@ -12,7 +12,8 @@ import { call, compress, directions, enqueue, flush, inWorkHours, loadCache, pos
 
 type Opt = { id: number; code: string; name: string };
 type Me = { user: { id: number; name: string }; company: string; today: string;
-  settings: { checkin_radius_m: number; radius_block: boolean; photo_required: boolean; work_from: string; work_to: string; delivery_days: number };
+  settings: { checkin_radius_m: number; radius_block: boolean; photo_required: boolean; work_from: string; work_to: string; delivery_days: number; price_request?: boolean; price_tolerance?: number };
+  price_news?: { id: number; name: string; status: string; decision_note: string | null; order_no: string }[];
   routes: { id: number; code: string; name: string; area_name: string | null; outlets: number }[]; reasons: Opt[]; outlet_types: Opt[];
   open_visit: { client_id: string; partner_id: number; partner_name: string; checkin_at: string; order_id: number | null } | null; cash_holding: number; pending_requests: number };
 type Outlet = { id: number; code: string; name: string; address: string | null; phone: string | null; contact_person?: string | null; lat: number | null; lng: number | null; outlet_type?: string | null; schedule?: string | null };
@@ -24,13 +25,14 @@ type Detail = { outlet: Outlet & { tax_code: string | null; opening_hours: strin
   orders: { order_no: string; order_date: string; delivery_date: string | null; total_amount: number; status: string }[];
   usual: { item_id: number; code: string; name: string; unit: string; quantity: number; orders: number }[];
   last_visits: { visit_date: string; result: string | null; reason: string | null; user_name: string }[];
-  photos?: { id: number; uploaded_at: string }[]; par?: Par[] };
+  photos?: { id: number; uploaded_at: string }[]; par?: Par[]; can_ask_price?: boolean };
 /** Tồn chuẩn của điểm bán (316): gợi ý số đặt = tồn chuẩn − số đếm trên kệ. */
 type Par = { item_id: number; code: string; name: string; unit: string; qty: number };
 type Shelf = { item_id: number; quantity: string };
 type CatItem = { id: number; code: string; name: string; unit: string; barcode: string | null; vat_rate: number; price: number; units: { unit: string; factor: number }[] };
-type Line = { item_id: number; quantity: number; uom: string | null };
-type QLine = { item_id: number; code: string; name: string; unit: string; quantity: number; unit_price: number; amount: number; discount: number; vat: number; gift: boolean; price_list: string | null };
+/** price / reason: giá đề nghị (317) — đơn giá cuối trước thuế theo đơn vị của dòng; undefined = theo giá quy định. */
+type Line = { item_id: number; quantity: number; uom: string | null; price?: string; reason?: string };
+type QLine = { item_id: number; code: string; name: string; unit: string; quantity: number; unit_price: number; amount: number; discount: number; vat: number; gift: boolean; price_list: string | null; ask?: { list_price: number; price: number } | null };
 type Quote = { lines: QLine[]; applied: { code: string; name: string }[]; stopped?: { code: string; name: string }[]; goods: number; discount: number; vat: number; total: number };
 type Visit = { cid: string; partner_id: number; name: string; at: string;
   order: { cid: string; no?: string | null; total?: number; hold?: string | null; queued?: boolean; invoice?: string | null; einvoice?: string | null; einvoice_error?: string | null } | null;
@@ -53,6 +55,8 @@ const hm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('vi-V
 const dmy = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
 /** Số gõ trên điện thoại: dấu phẩy hoặc chấm là dấu thập phân. */
 const qty = (s: string) => Number(s.replace(',', '.'));
+/** Giá gõ trên điện thoại: bỏ dấu chấm ngăn nghìn (8.500), dấu phẩy là thập phân (8500,5). */
+const askPrice = (s: string) => Number((/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s.trim()) ? s.replace(/\./g, '') : s).replace(',', '.'));
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const normCatalog = (c: CatItem[] | null) => (c ?? []).map((x) => ({ ...x, units: Array.isArray(x.units) ? x.units : [] }));
 const ORDER_STATUS: Record<string, string> = { draft: 'Nháp', open: 'Đã đặt', done: 'Đã giao', cancelled: 'Đã huỷ' };
@@ -85,6 +89,7 @@ function Phone() {
   const setSurveys = useCallback((v: Survey[]) => { setSurveysState(v); saveCache('surveys', v); }, []);
   const [displays, setDisplays] = useState<Disp[]>(() => loadCache<Disp[]>('displays') ?? []);
   const [van, setVan] = useState<VanInfo | null>(() => loadCache<VanInfo>('van'));
+  const [seen, setSeen] = useState<number[]>(() => loadCache<number[]>('price.seen') ?? []);
   const busy = useRef(false);
   const timer = useRef<number>(0);
   const setVisit = useCallback((v: Visit | null) => { setVisitState(v); saveCache('visit', v); }, []);
@@ -147,6 +152,7 @@ function Phone() {
   }
 
   if (!me) return <div className="xg bn xg-setup"><h1>Đang kết nối…</h1>{!online && <p>Chưa kết nối được máy chủ. Kiểm tra mạng.</p>}</div>;
+  const news = (me.price_news ?? []).filter((n) => !seen.includes(n.id));
   const ctx = { me, say, catalog, visit, setVisit, afterSend, tick, online, surveys, setSurveys, displays, van: van?.van ? van : null };
   return (
     <div className="xg kh bn">
@@ -156,6 +162,11 @@ function Phone() {
       </header>
       {msg && <div className={msg.bad ? 'xg-toast xg-bad' : 'xg-toast'} data-testid="bn-msg">{msg.text}</div>}
       {visit && view.kind !== 'visit' && <button className="bn-banner" onClick={() => setView({ kind: 'visit' })} data-testid="bn-open-visit">Đang ở điểm <b>{visit.name}</b> từ {hm(visit.at)} — mở ›</button>}
+      {news.length > 0 && view.kind !== 'visit' && (
+        <div className="bn-news" data-testid="bn-price-news">
+          {news.map((n) => <div key={n.id} className={n.status === 'rejected' ? 'bn-bad' : ''}>{n.status === 'rejected' ? `Giá đề nghị bị từ chối, đơn ${n.order_no} của ${n.name} đã huỷ` : `Giá đề nghị đã duyệt: đơn ${n.order_no} của ${n.name}`}{n.decision_note ? ` — ${n.decision_note}` : ''}</div>)}
+          <button className="xg-btn xg-sm" onClick={() => { const ids = [...seen, ...news.map((n) => n.id)].slice(-200); setSeen(ids); saveCache('price.seen', ids); }} data-testid="bn-price-seen">Đã xem</button>
+        </div>)}
       <main className="xg-main kh-main bn-main">
         {view.kind === 'today' ? <TodayView {...ctx} onOpen={(o) => setView({ kind: 'outlet', o })} />
           : view.kind === 'outlets' ? <OutletsView {...ctx} onOpen={(o) => setView({ kind: 'outlet', o })} />
@@ -299,22 +310,43 @@ function ItemPicker({ catalog, onPick, testid }: { catalog: CatItem[]; onPick: (
   );
 }
 
-function LinesEditor({ catalog, lines, setLines, testid }: { catalog: CatItem[]; lines: Line[]; setLines: (l: Line[]) => void; testid: string }) {
+function LinesEditor({ catalog, lines, setLines, testid, ask = false }: { catalog: CatItem[]; lines: Line[]; setLines: (l: Line[]) => void; testid: string; ask?: boolean }) {
   const byId = useMemo(() => new Map(catalog.map((i) => [i.id, i])), [catalog]);
   const set = (k: number, p: Partial<Line>) => setLines(lines.map((l, i) => (i === k ? { ...l, ...p } : l)));
   return (
     <div className="kh-col">
       {lines.map((l, k) => { const it = byId.get(l.item_id); return (
-        <div key={l.item_id} className="kh-line" data-testid={`${testid}-line-${it?.code}`}>
+        <div key={l.item_id}><div className="kh-line" data-testid={`${testid}-line-${it?.code}`}>
           <span className="grow bn-small">{it ? `${it.code} · ${it.name}` : l.item_id}</span>
           <input className="xg-input bn-qty" inputMode="decimal" value={l.quantity || ''} onChange={(e) => set(k, { quantity: Number(e.target.value.replace(',', '.')) || 0 })} data-testid={`${testid}-qty-${it?.code}`} />
           {it && it.units.length > 0 ? (
-            <select className="xg-input bn-uom" value={l.uom ?? ''} onChange={(e) => set(k, { uom: e.target.value || null })}>
+            <select className="xg-input bn-uom" value={l.uom ?? ''} onChange={(e) => set(k, { uom: e.target.value || null, price: l.price === undefined ? undefined : '' })}>
               <option value="">{it.unit}</option>{it.units.map((u) => <option key={u.unit} value={u.unit}>{u.unit}</option>)}</select>
           ) : <span className="bn-small">{it?.unit}</span>}
           <button className="xg-btn xg-sm" onClick={() => setLines(lines.filter((_, i) => i !== k))} aria-label="Bỏ dòng">✕</button>
+        </div>
+        {ask && (l.price === undefined
+          ? <button className="bn-link" onClick={() => set(k, { price: '', reason: '' })} data-testid={`${testid}-ask-${it?.code}`}>Đề nghị giá khác</button>
+          : <div className="bn-ask">
+              <input className="xg-input" inputMode="decimal" value={l.price} onChange={(e) => set(k, { price: e.target.value.replace(/[^\d.,]/g, '') })} placeholder={`Giá / ${l.uom ?? it?.unit ?? ''}, chưa thuế`} aria-label="Giá đề nghị" data-testid={`${testid}-price-${it?.code}`} />
+              <input className="xg-input" value={l.reason ?? ''} maxLength={300} onChange={(e) => set(k, { reason: e.target.value })} placeholder="Lý do (bắt buộc)" aria-label="Lý do đề nghị giá" data-testid={`${testid}-reason-${it?.code}`} />
+              <button className="xg-btn xg-sm" onClick={() => set(k, { price: undefined, reason: undefined })}>Bỏ giá đề nghị</button>
+            </div>)}
         </div>); })}
       <ItemPicker catalog={catalog} testid={`${testid}-pick`} onPick={(i) => !lines.some((l) => l.item_id === i.id) && setLines([...lines, { item_id: i.id, quantity: 1, uom: null }])} />
+    </div>
+  );
+}
+
+/** Giá đề nghị trong đơn tính: so với giá quy định, có phải chờ duyệt không (cùng công thức với máy chủ). */
+function AskNote({ quote, tolerance }: { quote: Quote; tolerance: number }) {
+  const asks = quote.lines.filter((l) => l.ask);
+  if (asks.length === 0) return null;
+  const wait = asks.some((l) => Number(l.ask!.list_price) <= 0 || Math.abs(l.ask!.price - l.ask!.list_price) * 100 > tolerance * l.ask!.list_price);
+  return (
+    <div className="bn-small" data-testid="bn-quote-ask">
+      {asks.map((l) => <div key={l.item_id}>{l.name}: đề nghị {money(l.ask!.price)}, giá quy định {Number(l.ask!.list_price) > 0 ? money(l.ask!.list_price) : 'chưa có'}</div>)}
+      <b className={wait ? 'bn-bad' : ''}>{wait ? 'Đơn sẽ chờ duyệt giá.' : 'Trong ngưỡng cho phép, không phải chờ duyệt.'}</b>
     </div>
   );
 }
@@ -345,7 +377,18 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
   useEffect(() => { saveCache(`draft.${visit.cid}`, lines); setQuote(null); }, [lines, visit.cid]);
   const byId = useMemo(() => new Map(catalog.map((i) => [i.id, i])), [catalog]);
   const estimate = lines.reduce((s, l) => { const it = byId.get(l.item_id); const f = it?.units.find((u) => u.unit === l.uom)?.factor ?? 1; return s + (it ? it.price * f * l.quantity * (1 + it.vat_rate / 100) : 0); }, 0);
+  const canAsk = !!me.settings.price_request && !!detail?.can_ask_price;
   const valid = lines.filter((l) => l.quantity > 0);
+  /** Dòng gửi máy chủ; giá đề nghị chưa nhập đủ giá, lý do thì báo. */
+  const body = () => valid.map((l) => {
+    const line = { item_id: l.item_id, quantity: l.quantity, uom: l.uom };
+    if (!canAsk || l.price === undefined) return line;
+    const name = byId.get(l.item_id)?.name ?? '';
+    const price = askPrice(l.price);
+    if (!(price > 0)) throw new Error(`${name}: nhập giá đề nghị hoặc bấm Bỏ giá đề nghị.`);
+    if (!(l.reason ?? '').trim()) throw new Error(`${name}: nhập lý do đề nghị giá.`);
+    return { ...line, price, reason: (l.reason ?? '').trim() };
+  });
 
   async function run(fn: () => Promise<void>) { if (working) return; setWorking(true); try { await fn(); } catch (e) { say((e as Error).message, true); } finally { setWorking(false); } }
   const photo = (f: File | undefined) => f && run(async () => {
@@ -360,12 +403,12 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
     setVisit({ ...visit, front: true }); afterSend();
     say(r.queued ? 'Đã lưu ảnh mặt tiền, sẽ gửi khi có mạng.' : 'Đã gửi ảnh mặt tiền.');
   });
-  const doQuote = () => run(async () => { setQuote(await call<Quote>('/quote', { partner_id: visit.partner_id, lines: valid })); });
+  const doQuote = () => run(async () => { setQuote(await call<Quote>('/quote', { partner_id: visit.partner_id, lines: body() })); });
   const doOrder = () => run(async () => {
     if (valid.length === 0) throw new Error('Chưa có mặt hàng nào.');
     const cid = visit.order?.cid || uuid();
     const r = await send<{ order_no: string; total: number; status: string; hold: string | null; distributor?: string | null }>(`${base}/order`,
-      { client_id: cid, lines: valid, delivery_date: delivery || null, note: note.trim() || null }, `Đơn ${visit.name}`);
+      { client_id: cid, lines: body(), delivery_date: delivery || null, note: note.trim() || null }, `Đơn ${visit.name}`);
     if (r.queued) { setVisit({ ...visit, order: { cid, queued: true } }); say('Mất mạng — đơn sẽ gửi khi có mạng (giá chốt theo máy chủ).'); }
     else { setVisit({ ...visit, order: { cid, no: r.data.order_no, total: r.data.total, hold: r.data.hold } }); say(r.data.hold ? `Đơn ${r.data.order_no} chờ xử lý: ${r.data.hold}` : r.data.distributor ? `Đã đặt đơn ${r.data.order_no} — gửi nhà phân phối ${r.data.distributor} giao.` : `Đã đặt đơn ${r.data.order_no}.`, !!r.data.hold); }
     saveCache(`draft.${visit.cid}`, null); afterSend();
@@ -375,7 +418,7 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
     if (valid.length === 0) throw new Error('Chưa có mặt hàng nào.');
     if (!window.confirm(`Bán và lập hoá đơn cho ${visit.name}?`)) return;
     const cid = visit.order?.cid || uuid();
-    const r = await call<Sale>(`${base}/sale`, { client_id: cid, lines: valid, note: note.trim() || null });
+    const r = await call<Sale>(`${base}/sale`, { client_id: cid, lines: body(), note: note.trim() || null });
     setVisit({ ...visit, order: { cid, no: r.order_no, total: Number(r.total), invoice: r.invoice_no, einvoice: r.einvoice_no, einvoice_error: r.einvoice_error } });
     saveCache(`draft.${visit.cid}`, null); afterSend();
     setAmount(String(Math.round(Number(r.total))));
@@ -444,10 +487,11 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
         </div>
       ) : (
         <div className="kh-col">
-          <LinesEditor catalog={catalog} lines={lines} setLines={setLines} testid="bn-order" />
+          <LinesEditor catalog={catalog} lines={lines} setLines={setLines} testid="bn-order" ask={canAsk} />
           {quote ? (
             <div className="kh-item" data-testid="bn-quote">
               {quote.lines.map((l, i) => <div key={i} className="kh-line bn-small"><span className="grow">{l.gift ? '🎁 ' : ''}{l.name}</span><span>{num(l.quantity)} {l.unit} × {money(l.unit_price)}</span><b>{money(l.amount - l.discount)}</b></div>)}
+              <AskNote quote={quote} tolerance={Number(me.settings.price_tolerance ?? 0)} />
               {quote.applied.length > 0 && <div className="bn-small">Khuyến mại: {quote.applied.map((a) => a.name || a.code).join('; ')}</div>}
               {(quote.stopped ?? []).length > 0 && <div className="bn-small bn-bad" data-testid="bn-quote-stopped">Hết ngân sách, không áp: {(quote.stopped ?? []).map((a) => a.name || a.code).join('; ')}</div>}
               <div className="bn-small">Tiền hàng {money(quote.goods)}{quote.discount ? ` · giảm ${money(quote.discount)}` : ''} · thuế {money(quote.vat)}</div>
@@ -473,7 +517,7 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
       ) : (
         <div className="kh-col" data-testid="bn-sale">
           <div className="xg-muted bn-small">Bán hàng có sẵn trên xe {van?.van?.code}: lập hoá đơn bán ngay, xuất kho xe. Giá, khuyến mại như đặt hàng. Cần có mạng.</div>
-          <LinesEditor catalog={catalog} lines={lines} setLines={setLines} testid="bn-sale" />
+          <LinesEditor catalog={catalog} lines={lines} setLines={setLines} testid="bn-sale" ask={canAsk} />
           {valid.length > 0 && <div className="bn-small" data-testid="bn-sale-stock">Trên xe: {valid.map((l) => { const it = byId.get(l.item_id); return `${it?.code ?? l.item_id} ${num(vanQty.get(l.item_id) ?? 0)} ${it?.unit ?? ''}`; }).join(' · ')}</div>}
           {quote ? (
             <div className="kh-item" data-testid="bn-sale-quote">
@@ -726,7 +770,9 @@ function NewOutletView({ me, say, afterSend, onDone }: Ctx & { onDone: () => voi
 
 type History = { visits: (VisitRow & { code: string; name: string; reason: string | null; distance_m: number | null; photos: number; collected: number; surveys: number })[];
   holding: { id: number; name: string; amount: number; voucher_no: string; voucher_date: string }[]; requests: { id: number; kind: string; name: string; status: string; decision_note: string | null }[];
-  returns?: { id: number; name: string; status: string; decision_note: string | null; voucher_no: string | null; lines: string | null }[] };
+  returns?: { id: number; name: string; status: string; decision_note: string | null; voucher_no: string | null; lines: string | null }[];
+  prices?: { id: number; name: string; status: string; decision_note: string | null; order_no: string; lines: string | null }[] };
+const PRICE: Record<string, string> = { pending: 'Chờ duyệt', auto: 'Trong ngưỡng', approved: 'Đã duyệt', rejected: 'Từ chối', cancelled: 'Đơn đã huỷ' };
 const RET: Record<string, string> = { pending: 'Chờ xử lý', done: 'Đã lập phiếu', rejected: 'Từ chối' };
 const REQ: Record<string, string> = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
 
@@ -748,6 +794,8 @@ function HistoryView({ tick, me }: Ctx) {
             {Number(v.collected) > 0 ? ` · thu ${money(v.collected)}` : ''}{v.photos ? ` · ${v.photos} ảnh` : ''}{v.surveys ? ` · ${v.surveys} khảo sát` : ''}</div>
           {v.order_hold && <div className="bn-bad bn-small">{v.order_hold}</div>}
         </div>))}
+      {(h.prices ?? []).length > 0 && <h3>Giá đề nghị</h3>}
+      {(h.prices ?? []).map((r) => <div key={r.id} className="kh-line bn-small" data-testid={`bn-price-${r.order_no}`}><span className="grow">{r.order_no} · {r.name}: {r.lines}</span><b>{PRICE[r.status] ?? r.status}</b>{r.decision_note ? ` — ${r.decision_note}` : ''}</div>)}
       {(h.returns ?? []).length > 0 && <h3>Đề nghị trả hàng</h3>}
       {(h.returns ?? []).map((r) => <div key={r.id} className="kh-line bn-small" data-testid={`bn-ret-${r.id}`}><span className="grow">{r.name}: {r.lines}</span><b>{RET[r.status] ?? r.status}</b>{r.voucher_no ? ` ${r.voucher_no}` : ''}{r.decision_note ? ` — ${r.decision_note}` : ''}</div>)}
       {h.requests.length > 0 && <h3>Đề xuất của bạn</h3>}

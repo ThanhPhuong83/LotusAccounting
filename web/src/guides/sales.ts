@@ -1590,7 +1590,7 @@ Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuy�
 - Nhân viên bán hàng ghi trên đơn là đối tượng đánh dấu nhân viên ở [[sales/customers]] hoặc danh mục đối tượng.
 
 # Các bước thiết lập
-1. Thẻ Tuỳ chọn: khoảng cách cho phép khi vào điểm (mặc định 200 m), chặn hay chỉ ghi lại khi xa hơn, giờ làm, bắt buộc ảnh, số ngày giữ vị trí / ảnh; kho xuất mặc định, ngày giao sau ngày đặt, TK tiền mặt của phiếu thu. Bấm Lưu tuỳ chọn.
+1. Thẻ Tuỳ chọn: khoảng cách cho phép khi vào điểm (mặc định 200 m), chặn hay chỉ ghi lại khi xa hơn, giờ làm, bắt buộc ảnh, số ngày giữ vị trí / ảnh; kho xuất mặc định, ngày giao sau ngày đặt, TK tiền mặt của phiếu thu; có cho nhân viên đề nghị giá khác giá quy định không và mức lệch (%) không phải duyệt (0 = mọi mức lệch đều phải duyệt). Bấm Lưu tuỳ chọn.
 2. Thẻ Khu vực: thêm khu vực theo cây (Thuộc khu vực), chọn Người phụ trách và Mã thống kê (ghi lên dòng đơn khi điểm bán không gắn kênh).
 3. Thẻ Loại điểm bán, Lý do không đặt hàng: khai danh mục cho nhân viên chọn trên điện thoại.
 4. Thẻ Tuyến, lịch ghé: Thêm tuyến, chọn Khu vực, Nhân viên (tài khoản đăng nhập điện thoại), NV bán hàng ghi trên đơn, Kho xuất. Phần Lịch ghé: Thêm điểm, chọn điểm bán, thứ, tần suất (hằng tuần, tuần lẻ / chẵn, tuần 1–4 của tháng) và thứ tự đi. Bấm Lưu.
@@ -1604,6 +1604,7 @@ Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuy�
 - Người phụ trách, nhân viên của tuyến phải là người dùng đang hoạt động được vào đơn vị.
 - Lịch ghé chỉ gồm khách hàng đã là điểm bán; một điểm không lặp lại cùng thứ trong một tuyến.
 - Khu vực, tuyến đã có điểm bán / lần ghé / đề xuất thì không xoá được — bỏ chọn Đang dùng.
+- Ngưỡng lệch giá từ 0 đến 100%, tính theo cả hai chiều (thấp hơn và cao hơn giá quy định); mặt hàng chưa có giá quy định thì luôn phải duyệt.
 - Tồn chuẩn chỉ khai cho hàng hoá, thành phẩm; mức của loại điểm bán lớn hơn 0, tối đa 300 mặt hàng.
 
 # Lưu ý
@@ -1613,7 +1614,7 @@ Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuy�
 
 # Liên quan
 - [[sales/dms-outlets]] — điểm bán, duyệt đề xuất của nhân viên.
-- [[sales/dms-visits]] — lần ghé, đơn hiện trường, tiền thu chờ nộp, đề nghị trả hàng.
+- [[sales/dms-visits]] — lần ghé, đơn hiện trường, giá đề nghị, tiền thu chờ nộp, đề nghị trả hàng.
 - [[sales/dms-monitor]], [[sales/dms-kpi]], [[sales/dms-surveys]] — giám sát, chỉ số, khảo sát.
 - [[sales/price-lists]], [[sales/promotions]] — giá và khuyến mại áp cho đơn đặt tại điểm bán.`;
 
@@ -1652,7 +1653,7 @@ Danh sách điểm bán (khách hàng có thêm loại, kênh, khu vực, toạ 
 - [[sales/dms-setup]], [[sales/dms-visits]], [[sales/customers]].`;
 
 g['sales/dms-visits'] = `# Màn này dùng để làm gì
-Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ảnh, hàng trên kệ, chụp trưng bày, đơn đặt hoặc hoá đơn bán trên xe, tiền thu, khảo sát, lý do không đặt), tiền nhân viên đã thu tại điểm bán chờ nộp thủ quỹ, và đề nghị trả hàng nhân viên ghi tại điểm bán.
+Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ảnh, hàng trên kệ, chụp trưng bày, đơn đặt hoặc hoá đơn bán trên xe, tiền thu, khảo sát, lý do không đặt), giá nhân viên đề nghị chờ duyệt, tiền nhân viên đã thu tại điểm bán chờ nộp thủ quỹ, và đề nghị trả hàng nhân viên ghi tại điểm bán.
 
 # Trước khi bắt đầu
 - Tuyến, lịch ghé đã khai ở [[sales/dms-setup]]; nhân viên dùng ứng dụng điện thoại /#/ban.
@@ -1662,6 +1663,11 @@ Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ản
 1. Thẻ Lần ghé: chọn khoảng ngày (tối đa 3 tháng), lọc nhân viên, tuyến. Dòng tóm tắt cho số lần ghé, số đơn (gồm đơn gửi nhà phân phối), doanh số.
 2. Cột Ghi chú vị trí: ngoài lịch (ghé điểm không có trong lịch hôm đó), xa … m (vào điểm ngoài khoảng cách cho phép), ghi vị trí lần đầu, ngoài giờ làm, không có vị trí (điện thoại từ chối).
 3. Chọn dòng, bấm Chi tiết: dòng đơn (giá, khuyến mại, hàng tặng), hàng trên kệ (số đếm, tồn chuẩn lúc đếm, số thiếu), câu trả lời khảo sát, đề nghị trả hàng, tiền thu, ảnh chụp tại điểm; bấm số đơn để mở [[sales/orders]]; đơn gửi nhà phân phối (số bắt đầu bằng NPP) mở [[sales/dms-npp]] của nhà phân phối đó.
+
+# Giá đề nghị
+1. Thẻ Giá đề nghị: các đơn nhân viên đặt với giá khác giá quy định, kèm lý do. Lệch quá ngưỡng ở [[sales/dms-setup]] thì đơn để nháp, tình trạng Chờ duyệt; trong ngưỡng thì đơn mở luôn, ghi lại ở tình trạng Trong ngưỡng.
+2. Chọn dòng, bấm Xem, duyệt: xem giá quy định (đã trừ chiết khấu, khuyến mại), giá đề nghị, mức lệch, lý do và cả đơn.
+3. Bấm Duyệt giá: đơn mở theo giá đề nghị, rồi qua hạn mức nợ và quy trình phê duyệt như đơn thường (còn bị chặn thì phần mềm báo lý do). Bấm Từ chối, huỷ đơn: phải nhập lý do, đơn bị huỷ. Nhân viên thấy kết quả khi mở điện thoại.
 
 # Tiền thu chờ nộp
 1. Thẻ Tiền thu chờ nộp: các khoản nhân viên thu, mỗi khoản một phiếu thu nháp (Nợ TK tiền mặt / Có 131 khách hàng). Dòng trên cùng cho số đang giữ của từng nhân viên.
@@ -1682,10 +1688,12 @@ Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ản
 - Đơn đặt tại điểm bán đi qua kiểm tra hạn mức nợ và quy trình duyệt như đơn lập ở văn phòng: bị chặn thì đơn lưu nháp, cột Đơn chờ xử lý ghi lý do; thuộc quy trình duyệt thì tự gửi duyệt.
 - Điểm bán thuộc khu vực của nhà phân phối ([[sales/dms-distributors]]): đơn đặt tại điểm bán chuyển cho nhà phân phối giao (giá, khuyến mại tính như trên; không qua hạn mức nợ, quy trình duyệt, tồn kho của đơn vị), không lập đơn bán của đơn vị; điện thoại báo tên nhà phân phối. Điểm bán này không bán trên xe của đơn vị.
 - Ghi sổ phiếu thu theo kỳ khoá sổ và quy trình duyệt phiếu thu như ở màn chứng từ.
+- Đơn có giá chờ duyệt: không mở, không sửa, không lập phiếu giao hàng, hoá đơn được cho đến khi duyệt; huỷ đơn thì đề nghị giá huỷ theo.
 - Gắn phiếu: phải là phiếu hàng bán bị trả lại của chính điểm bán, chưa gắn đề nghị khác. Phiếu đã gắn bị xoá thì đề nghị hiện "Phiếu đã bị xoá" và gắn lại được.
 
 # Lưu ý
-- Giá trên đơn do máy chủ tính theo bảng giá của khách và khuyến mại đang chạy; nhân viên không sửa giá, không bỏ khuyến mại trên điện thoại. Muốn sửa đơn thì sửa ở [[sales/orders]].
+- Giá trên đơn do máy chủ tính theo bảng giá của khách và khuyến mại đang chạy; nhân viên không bỏ được khuyến mại trên điện thoại, muốn giá khác thì đề nghị kèm lý do (thẻ Giá đề nghị). Muốn sửa đơn thì sửa ở [[sales/orders]].
+- Giá đề nghị là đơn giá cuối trước thuế: dòng đó không cộng thêm chiết khấu, khuyến mại, hàng tặng. Người đề nghị không tự duyệt giá của mình. Từ chối thì đơn bị huỷ, nhân viên đặt lại ở lần ghé khác.
 - Ảnh và toạ độ lần ghé quá số ngày giữ (Thiết lập › Tuỳ chọn) được tác vụ nền xoá.
 
 # Liên quan

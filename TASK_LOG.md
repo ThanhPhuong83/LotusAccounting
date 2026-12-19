@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 19/12/2026 — Đề nghị giá tại điểm bán, chờ duyệt + ngưỡng (317)
+- Việc 4 trong mục 3 (người dùng chọn: chờ duyệt + ngưỡng %, mặc định 0). CSDL 317: `dms_settings.price_request / price_tolerance`, `dms_price_requests`, `dms_price_request_lines`, trigger chặn mở đơn / lập chứng từ khi còn giá chờ duyệt, huỷ đơn → huỷ đề nghị.
+- Tự chốt: giá đề nghị = đơn giá cuối trước thuế (dòng không cộng chiết khấu / khuyến mại / hàng tặng); lệch tính hai chiều; mặt hàng chưa có giá luôn phải duyệt; từ chối = huỷ đơn; không tự duyệt; điểm bán của nhà phân phối và bán trên xe (khi phải chờ duyệt) không dùng.
+- Máy chủ: DmsPriceEndpoints.cs (mới), DmsStore (PriceAsync, CreateOrderAsync, OpenHeldOrderAsync), DmsFieldEndpoints, DmsEndpoints, TradeEndpoints (chặn sửa đơn), NotificationEndpoints, Domain/Dms.cs (`PriceNeedsApproval`), Program.cs.
+- Web: DmsPriceRequests.tsx (mới), DmsScreens, BanApp, ban.css; hướng dẫn sales/dms-setup, sales/dms-visits. Kịch bản t386, ui/erp-386 (mới).
+- Kiểm thử: dotnet test 2053 đạt; tsc; guides-check 397/397; t386 0 không đạt; ảnh ui/erp-386 0 không đạt, không lỗi trang.
+
 ## 19/12/2026 — Tồn chuẩn, gợi ý số đặt từ hàng trên kệ (316)
 - Việc 3 trong mục 3 (người dùng chọn: gợi ý = tồn chuẩn − tồn kệ). CSDL 316: `dms_par_levels`, `dms_visit_stock.par_qty`.
 - Máy chủ: Features/DmsParEndpoints.cs (mới: `GET / PUT /dms/par-levels`), DmsFieldEndpoints (chi tiết điểm bán trả `par`; lưu hàng trên kệ ghi tồn chuẩn lúc đếm), DmsEndpoints (chi tiết lần ghé), Program.cs.

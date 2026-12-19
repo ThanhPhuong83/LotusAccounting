@@ -18,13 +18,19 @@ public sealed class DmsSettings
     public int? WarehouseId { get; set; }
     public int DeliveryDays { get; set; } = 1;
     public int? RetentionDays { get; set; }
+    public bool PriceRequest { get; set; } = true;
+    public decimal PriceTolerance { get; set; }
 }
 
-public sealed record DmsLineInput(int ItemId, decimal Quantity, string? Uom = null);
+/// <param name="Price">Giá đề nghị (317): đơn giá cuối trước thuế theo đơn vị của dòng — thay bảng giá, dòng không cộng chiết khấu / khuyến mại.</param>
+public sealed record DmsLineInput(int ItemId, decimal Quantity, string? Uom = null, decimal? Price = null, string? Reason = null);
+
+/// <summary>Giá đề nghị của một dòng: giá quy định (sau chiết khấu / khuyến mại, trước thuế, theo đơn vị của dòng) và giá nhân viên đề nghị.</summary>
+public sealed record DmsPriceAsk(decimal ListPrice, decimal Price, string Reason);
 
 /// <summary>Dòng đơn tính ở máy chủ: giá theo bảng giá (hoặc giá bán của mặt hàng), khuyến mại tự áp, hàng tặng giá 0.</summary>
 public sealed record DmsPricedLine(int ItemId, string Code, string Name, string Unit, decimal Quantity, decimal UnitPrice, decimal Amount, decimal? DiscountRate,
-    decimal Discount, decimal? VatRate, decimal Vat, int? PromotionId, bool Gift, string? PriceList, string? Uom, decimal? UomQuantity, decimal? UomPrice);
+    decimal Discount, decimal? VatRate, decimal Vat, int? PromotionId, bool Gift, string? PriceList, string? Uom, decimal? UomQuantity, decimal? UomPrice, DmsPriceAsk? Ask = null);
 
 public sealed record DmsPricing(List<DmsPricedLine> Lines, List<object> Applied, decimal Goods, decimal Discount, decimal Vat, decimal Total, List<object>? Stopped = null);
 
@@ -37,9 +43,12 @@ public static class DmsStore
     public static async Task<DmsSettings> SettingsAsync(IDbConnection conn, IDbTransaction? tx, int companyId)
         => await conn.QuerySingleOrDefaultAsync<DmsSettings>("""
                select checkin_radius_m as "CheckinRadiusM", radius_block as "RadiusBlock", photo_required as "PhotoRequired", work_from::interval as "WorkFrom",
-                      work_to::interval as "WorkTo", cash_account as "CashAccount", warehouse_id as "WarehouseId", delivery_days as "DeliveryDays", retention_days as "RetentionDays"
+                      work_to::interval as "WorkTo", cash_account as "CashAccount", warehouse_id as "WarehouseId", delivery_days as "DeliveryDays", retention_days as "RetentionDays",
+                      price_request as "PriceRequest", price_tolerance as "PriceTolerance"
                from dms_settings where company_id = @companyId
                """, new { companyId }, tx) ?? new DmsSettings();
+
+    public static string? Cut(string? s, int max) => s is null || s.Length <= max ? s : s[..(max - 1)] + "…";
 
     public static string? Clean(string? s, int max, string label)
     {
@@ -137,6 +146,23 @@ public static class DmsStore
     {
         if (input.Count == 0) throw new ErpException("Đơn chưa có mặt hàng.");
         if (input.Count > 200) throw new ErpException("Một đơn tối đa 200 dòng.");
+        // Giá đề nghị: giá quy định lấy từ lần tính không có đề nghị; trùng giá quy định thì coi như không đề nghị.
+        var asks = new Dictionary<int, DmsPriceAsk>();
+        if (input.Any(l => l.Price is not null))
+        {
+            var std = await PriceAsync(conn, tx, companyId, partnerId, date, input.Select(l => l with { Price = null, Reason = null }).ToList());
+            for (var i = 0; i < input.Count; i++)
+            {
+                if (input[i].Price is not decimal ask) continue;
+                var row = $"Dòng {i + 1} ({std.Lines[i].Code})";
+                if (ask <= 0 || ask > 1_000_000_000_000m || decimal.Round(ask, 2) != ask) throw new ErpException($"{row}: giá đề nghị phải lớn hơn 0, tối đa 2 số lẻ.");
+                var sl = std.Lines[i];
+                var list = decimal.Round((sl.Amount - sl.Discount) / (sl.UomQuantity ?? sl.Quantity), 2, MidpointRounding.AwayFromZero);
+                if (ask == list) continue;
+                asks[i] = new(list, ask, Clean(input[i].Reason, 300, "Lý do") ?? throw new ErpException($"{row}: nhập lý do đề nghị giá."));
+            }
+            if (asks.Count == 0) return std;
+        }
         var ids = input.Select(l => l.ItemId).Distinct().ToArray();
         var items = (await conn.QueryAsync<(int Id, string Code, string Name, string Unit, decimal? SalePrice, decimal? VatRate, int? GroupId, bool IsActive, string ItemType)>("""
             select id, code, name, unit, sale_price, vat_rate, group_id, is_active, item_type from items where company_id = @companyId and id = any(@ids)
@@ -170,8 +196,9 @@ public static class DmsStore
               and x.item_id = any(@ids)
             """, new { companyId, partnerId, date = date.Date, ids }, tx))
             .ToLookup(r => r.ItemId, r => new PriceCandidate(r.ListId, r.ListCode, r.PartnerId, r.ValidFrom, r.MinQty, r.Price, r.DiscountRate, r.Spec));
-        var priced = lines.Select(l =>
+        var priced = lines.Select((l, k) =>
         {
+            if (asks.TryGetValue(k, out var a)) return (l, Price: l.Uom is null ? a.Price : decimal.Round(a.Price / l.Factor, 2, MidpointRounding.AwayFromZero), Disc: (decimal?)null, List: (string?)null);
             var best = TradeRules.PickPrice(cands[l.ItemId], partnerId, l.BaseQty);
             return (l, Price: best?.Price ?? items[l.ItemId].SalePrice ?? 0, Disc: best?.DiscountRate is > 0 ? best.DiscountRate : (decimal?)null, List: best?.ListCode);
         }).ToList();
@@ -180,7 +207,7 @@ public static class DmsStore
         var promos = await PromotionStore.CandidatesAsync(conn, tx, companyId, partnerId, date, lockBudget: tx is not null);
         var noPromo = await PromotionStore.NoPromotionItemsAsync(conn, tx, companyId, ids);
         var promo = PromotionRules.Apply(promos, priced.Select((p, k) => new PromotionRules.Line(k, p.l.ItemId, items[p.l.ItemId].GroupId, p.l.BaseQty, p.Price,
-            noPromo.Contains(p.l.ItemId))).ToList());
+            noPromo.Contains(p.l.ItemId) || asks.ContainsKey(k))).ToList());
         var discByIndex = promo.Discounts.ToDictionary(d => d.Index);
 
         static decimal M(decimal v) => decimal.Round(v, 0, MidpointRounding.AwayFromZero);
@@ -189,7 +216,7 @@ public static class DmsStore
         {
             var (l, price, listDisc, list) = priced[k];
             var it = items[l.ItemId];
-            var uomPrice = l.Uom is null ? (decimal?)null : decimal.Round(price * l.Factor, 2, MidpointRounding.AwayFromZero);
+            var uomPrice = l.Uom is null ? (decimal?)null : asks.TryGetValue(k, out var ask) ? ask.Price : decimal.Round(price * l.Factor, 2, MidpointRounding.AwayFromZero);
             var amount = l.Uom is null ? M(l.BaseQty * price) : M(l.UomQty!.Value * uomPrice!.Value);
             decimal? rate = listDisc;
             int? promoId = null;
@@ -202,7 +229,7 @@ public static class DmsStore
             }
             else disc = rate is decimal r ? M(amount * r / 100) : 0;
             var vat = it.VatRate is decimal v && v > 0 ? M((amount - disc) * v / 100) : 0;
-            result.Add(new(l.ItemId, it.Code, it.Name, it.Unit, l.BaseQty, price, amount, rate, disc, it.VatRate, vat, promoId, false, list, l.Uom, l.UomQty, uomPrice));
+            result.Add(new(l.ItemId, it.Code, it.Name, it.Unit, l.BaseQty, price, amount, rate, disc, it.VatRate, vat, promoId, false, list, l.Uom, l.UomQty, uomPrice, asks.GetValueOrDefault(k)));
         }
         if (promo.Gifts.Count > 0)
         {
@@ -228,6 +255,7 @@ public static class DmsStore
     public static async Task<OrderResult> CreateOrderAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, string userName,
         Visit v, RouteHit? route, DmsSettings s, IReadOnlyList<DmsLineInput> input, DateTime? deliveryDate, string? note)
     {
+        if (!s.PriceRequest && input.Any(l => l.Price is not null)) throw new ErpException("Đơn vị không cho đề nghị giá khi đặt tại điểm bán.");
         var p = await PriceAsync(conn, tx, companyId, v.PartnerId, v.VisitDate, input);
         var delivery = (deliveryDate ?? v.VisitDate.AddDays(s.DeliveryDays)).Date;
         if (delivery < v.VisitDate.Date) throw new ErpException("Ngày giao không được trước ngày đặt.");
@@ -242,6 +270,18 @@ public static class DmsStore
         OrderInput Make(string status) => new("SO", null, v.VisitDate, delivery, v.PartnerId, desc, status, lines, SalespersonId: route?.SalespersonId);
         string? hold = null;
         int orderId;
+        var asked = p.Lines.Where(l => l.Ask is not null).ToList();
+        var waiting = asked.Where(l => DmsRules.PriceNeedsApproval(l.Ask!.ListPrice, l.Ask.Price, s.PriceTolerance)).ToList();
+        if (waiting.Count > 0)
+        {
+            // Chờ duyệt giá (317): đơn để nháp; hạn mức nợ, quy trình phê duyệt kiểm khi giá được duyệt.
+            orderId = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, userId, null, Make("draft"));
+            await SavePriceRequestAsync(conn, tx, companyId, userId, v, orderId, asked, "pending");
+            var vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+            hold = Cut("Giá đề nghị chờ duyệt: " + string.Join("; ", waiting.Select(l => string.Create(vi, $"{l.Code} {l.Ask!.Price:#,0.##} ({(l.Ask.ListPrice > 0 ? $"quy định {l.Ask.ListPrice.ToString("#,0.##", vi)}" : "chưa có giá quy định")})"))) + ".", 500);
+            var w = await conn.QuerySingleAsync<(string No, decimal Total, string Status)>("select order_no, total_amount, status from orders where id = @orderId", new { orderId }, tx);
+            return new(orderId, w.No, w.Total, w.Status, hold, null);
+        }
         await tx.SaveAsync("dms_order");
         try
         {
@@ -254,6 +294,7 @@ public static class DmsStore
             hold = ex.Message;
             orderId = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, userId, null, Make("draft"));
         }
+        if (asked.Count > 0) await SavePriceRequestAsync(conn, tx, companyId, userId, v, orderId, asked, "auto");
         long? requestId = null;
         var d = await ApprovalEndpoints.LoadDocAsync(conn, tx, companyId, null, null, orderId: orderId);
         if (await ApprovalEndpoints.RuleForAsync(conn, tx, companyId, d) is int)
@@ -263,6 +304,48 @@ public static class DmsStore
         }
         var o = await conn.QuerySingleAsync<(string No, decimal Total, string Status)>("select order_no, total_amount, status from orders where id = @orderId", new { orderId }, tx);
         return new(orderId, o.No, o.Total, o.Status, hold, requestId);
+    }
+
+    private static async Task SavePriceRequestAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, Visit v, int orderId, List<DmsPricedLine> asked, string status)
+    {
+        var id = await conn.ExecuteScalarAsync<int>("""
+            insert into dms_price_requests(company_id, order_id, visit_id, user_id, partner_id, status) values (@companyId, @orderId, @Id, @userId, @PartnerId, @status) returning id
+            """, new { companyId, orderId, v.Id, userId, v.PartnerId, status }, tx);
+        for (var k = 0; k < asked.Count; k++)
+            await conn.ExecuteAsync("""
+                insert into dms_price_request_lines(request_id, line_no, item_id, quantity, uom, list_price, price, reason) values (@id, @n, @ItemId, @Qty, @Uom, @ListPrice, @Price, @Reason)
+                """, new { id, n = k + 1, asked[k].ItemId, Qty = asked[k].UomQuantity ?? asked[k].Quantity, asked[k].Uom, asked[k].Ask!.ListPrice, asked[k].Ask!.Price, asked[k].Ask!.Reason }, tx);
+    }
+
+    /// <summary>
+    /// Mở đơn nháp sau khi duyệt giá (317): vượt hạn mức nợ thì vẫn để nháp kèm lý do; đơn thuộc quy trình phê duyệt thì gửi duyệt (người gửi = nhân viên đặt).
+    /// Trả lý do còn chờ (null = đơn đã mở, không phải duyệt gì thêm).
+    /// </summary>
+    public static async Task<(string? Hold, long? ApprovalRequestId)> OpenHeldOrderAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, int orderId, int submitter)
+    {
+        var o = await conn.QuerySingleAsync<(int PartnerId, string No, string Status)>("select partner_id, order_no, status from orders where id = @orderId for update", new { orderId }, tx);
+        if (o.Status != "draft") throw new ErpException($"Đơn {o.No} không còn ở trạng thái nháp.", 409);
+        string? hold = null;
+        await tx.SaveAsync("dms_open");
+        try
+        {
+            await conn.ExecuteAsync("update orders set status = 'open', updated_by = @userId, updated_at = now() where id = @orderId", new { userId, orderId }, tx);
+            var rest = (await CreditEndpoints.OpenOrdersAsync(conn, companyId, o.PartnerId, null, orderId, tx)).GetValueOrDefault(o.PartnerId);
+            await CreditEndpoints.EnforceAsync(conn, tx, companyId, userId, false, false, o.PartnerId, rest, null, $"đơn bán {o.No}", orderId, rest);
+        }
+        catch (ErpException ex) when (ex.Status == 409)
+        {
+            await tx.RollbackAsync("dms_open");
+            hold = ex.Message;
+        }
+        long? requestId = null;
+        var d = await ApprovalEndpoints.LoadDocAsync(conn, tx, companyId, null, null, orderId: orderId);
+        if (await ApprovalEndpoints.RuleForAsync(conn, tx, companyId, d) is int)
+        {
+            requestId = await ApprovalEndpoints.SubmitAsync(conn, tx, companyId, submitter, d, "Đơn đặt tại điểm bán, giá đề nghị đã duyệt (bán hàng hiện trường)");
+            hold = (hold is null ? "" : hold + " ") + "Đơn chờ duyệt theo quy trình phê duyệt.";
+        }
+        return (hold, requestId);
     }
 
     /// <summary>Phiếu thu tiền mặt nháp (Nợ TK tiền mặt theo tuỳ chọn / Có 131 khách) — thủ quỹ ghi sổ khi nhân viên nộp tiền.</summary>
