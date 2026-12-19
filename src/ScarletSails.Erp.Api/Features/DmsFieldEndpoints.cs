@@ -53,7 +53,7 @@ public static class DmsFieldEndpoints
                     from dms_routes r left join dms_areas a on a.id = r.area_id
                     where r.company_id = @companyId and r.user_id = @userId and r.is_active order by r.code
                     """, new { companyId, userId }),
-                reasons = await conn.QueryAsync("select id, code, name from dms_reasons where company_id = @companyId and is_active order by code", new { companyId }),
+                reasons = await conn.QueryAsync("select id, code, name from dms_reasons where company_id = @companyId and kind = 'no_order' and is_active order by code", new { companyId }),
                 outlet_types = await conn.QueryAsync("select id, code, name from dms_outlet_types where company_id = @companyId and is_active order by code", new { companyId }),
                 open_visit = await conn.QuerySingleOrDefaultAsync("""
                     select v.client_id, v.partner_id, p.name as partner_name, v.checkin_at, coalesce(v.order_id, v.npp_order_id) as order_id from dms_visits v join partners p on p.id = v.partner_id
@@ -401,7 +401,7 @@ public static class DmsFieldEndpoints
                 throw new ErpException("Đơn vị yêu cầu chụp ít nhất một ảnh tại điểm bán trước khi ra điểm.", 409);
             if (v.OrderId is null && v.NppOrderId is null)
             {
-                if (i.ReasonId is not int rid || !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from dms_reasons where id = @rid and company_id = @companyId)", new { rid, companyId }, tx))
+                if (i.ReasonId is not int rid || !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from dms_reasons where id = @rid and company_id = @companyId and kind = 'no_order')", new { rid, companyId }, tx))
                     throw new ErpException("Không đặt hàng — chọn lý do trước khi ra điểm.");
             }
             var at = DmsRules.ActionTime(i.At, DateTimeOffset.UtcNow);

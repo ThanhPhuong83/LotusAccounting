@@ -8,10 +8,18 @@ export type PendingDelivery = {
   description: string | null; quantity: number; billed_qty: number; remaining_qty: number; uom: string | null; uom_factor: number | null;
   cost_amount: number; remaining_cost: number; order_unit_price: number | null; order_uom_price: number | null; order_uom: string | null;
   order_discount_rate: number | null; order_vat_rate: number | null; days: number;
+  /** Giao hàng điểm bán (318): 'assigned' = chờ người giao xác nhận, chưa lập hoá đơn được. */
+  pod_status?: 'assigned' | 'confirmed' | null;
 };
 
 export const loadPendingDeliveries = (partnerId: number | null, voucherId?: number | null) =>
   get<PendingDelivery[]>('/deliveries/pending', { partnerId, voucherId: voucherId ?? null });
+
+/** Phiếu giao đang chờ người giao xác nhận số khách nhận: câu báo (null = không có). */
+export function waitingPod(rows: PendingDelivery[]): string | null {
+  const no = [...new Set(rows.filter((r) => r.pod_status === 'assigned').map((r) => r.voucher_no))];
+  return no.length ? `Phiếu giao ${no.join(', ')} đang chờ người giao xác nhận số khách nhận — lập hoá đơn sau khi xác nhận, hoặc bỏ giao ở màn Giao hàng điểm bán.` : null;
+}
 
 /**
  * Dòng hoá đơn từ dòng phiếu giao: số lượng còn lại (theo đơn vị của phiếu giao nếu chia hết tới 3 số lẻ), giá theo dòng đơn hàng (cùng đơn vị),

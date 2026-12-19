@@ -41,6 +41,12 @@ public class SerialTests
     public void Same_day_receipt_comes_before_issue()
     {
         // Xuất lập trước (số chứng từ nhỏ hơn) nhưng cùng ngày với phiếu nhập: vẫn hợp lệ.
+        // Giao đi, mang về rồi giao lại trong cùng ngày (318); nhập mua hai lần vẫn báo lỗi.
+        var (e3, s3) = SerialRules.Walk("S1", [M(1, 1, SerialMoveKind.In, 1, type: "MH"), M(5, 2, SerialMoveKind.Out, 1, type: "XKGH"), M(5, 3, SerialMoveKind.In, 1, type: "NKGH"), M(5, 4, SerialMoveKind.Out, 1, type: "XKGH")]);
+        Assert.Null(e3); Assert.False(s3.InStock); Assert.NotNull(s3.LastSale);
+        var (e4, s4) = SerialRules.Walk("S1", [M(1, 1, SerialMoveKind.In, 1, type: "MH"), M(5, 2, SerialMoveKind.Out, 1, type: "HD"), M(5, 3, SerialMoveKind.In, 1, type: "TL")]);
+        Assert.Null(e4); Assert.True(s4.InStock); Assert.Null(s4.LastSale);
+        Assert.NotNull(SerialRules.Walk("S1", [M(1, 1, SerialMoveKind.In, 1, type: "MH"), M(5, 2, SerialMoveKind.In, 1, type: "NKGH")]).Error);
         Assert.Null(SerialRules.Walk("S1", [M(5, 9, SerialMoveKind.In, 1), M(5, 3, SerialMoveKind.Out, 1)]).Error);
     }
 

@@ -37,6 +37,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'inventory/serials': (s) => <ScanLine size={s} />,
   'sales/serials': (s) => <ScanLine size={s} />,
   'sales/dms-visits': (s) => <MonitorSmartphone size={s} />,
+  'sales/dms-deliveries': (s) => <PackageCheck size={s} />,
   'sales/dms-outlets': (s) => <MapPin size={s} />,
   'sales/dms-setup': (s) => <Route size={s} />,
   'sales/dms-monitor': (s) => <MapIcon size={s} />,

@@ -14,7 +14,7 @@ import { PeggingDialog } from '../costing/MrpAdvice';
 import '../../styles/plan.css';
 import { TRADE_TYPES, calcLine } from './tradeTypes';
 import { applyPromotions } from './promotions';
-import { lineFromDelivery, loadPendingDeliveries } from './deliveries';
+import { lineFromDelivery, loadPendingDeliveries, waitingPod } from './deliveries';
 import type { TradePrefill } from './TradeEditor';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
 import { BudgetNotice, saveWithBudgetOverride, useExpenseItems } from './BudgetNotice';
@@ -215,6 +215,8 @@ export function OrderScreen({ kind }: { kind: Kind }) {
       // Đơn bán: phần đã giao bằng phiếu giao hàng chưa lập hoá đơn → lấy từ phiếu giao (không xuất kho lại); phần chưa giao → xuất thẳng trên hoá đơn (141).
       const ids = new Set(d.lines.map((l) => l.id));
       const pend = sale ? (await loadPendingDeliveries(d.header.partner_id)).filter((p) => p.order_line_id && ids.has(p.order_line_id)) : [];
+      const wait = waitingPod(pend);
+      if (wait) return toast(wait, 'error');
       const done = (l: Line) => (sale && l.delivered_qty != null ? shippedQty(l) : billedQty(l));
       const remaining = d.lines.filter((l) => (l.quantity ?? 0) - done(l) > 0);
       const type = sale ? 'HD' : 'MH';

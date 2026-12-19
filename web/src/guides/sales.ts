@@ -187,13 +187,14 @@ Phiếu giao hàng: xuất kho giao cho khách khi chưa xuất hoá đơn (giao
 - Tháng đã khoá sổ thì không thêm / sửa / xoá — [[gl/periods]].
 - Phiếu đã lập hoá đơn: không sửa, bỏ ghi sổ, xoá được — xoá hoá đơn (hoặc bỏ dòng lập từ phiếu giao) trước.
 - Hoá đơn lập từ phiếu giao: phiếu phải đã ghi sổ, cùng khách, cùng mặt hàng, không vượt số đã giao chưa lập hoá đơn.
+- Phiếu của điểm bán đã phân người giao ([[sales/dms-deliveries]]): chưa xác nhận giao thì chưa lập hoá đơn được; xác nhận rồi thì hoá đơn chỉ lập theo số khách nhận, phiếu giao không sửa, bỏ ghi sổ, xoá được cho đến khi huỷ xác nhận.
 
 # Lưu ý
 ! Phiếu nháp chưa xuất kho và không lập hoá đơn được; nút Lập hoá đơn chỉ bật khi phiếu Đã ghi sổ.
 - Phiếu giao hàng cũng hiện trong danh sách [[inventory/issues]].
 
 # Liên quan
-- [[sales/invoices]], [[sales/orders]], [[inventory/stock-summary]].`;
+- [[sales/invoices]], [[sales/orders]], [[sales/dms-deliveries]], [[inventory/stock-summary]].`;
 
 g['sales/invoices'] = `# Màn này dùng để làm gì
 Lập hoá đơn bán hàng hoá, thành phẩm, dịch vụ: ghi doanh thu, thuế GTGT đầu ra, công nợ (hoặc tiền thu ngay), đồng thời xuất kho và tính giá vốn. Hoá đơn đã ghi sổ lên sổ cái, sổ chi tiết bán hàng, công nợ phải thu, bảng kê hoá đơn bán ra; phát hành hoá đơn điện tử ở [[sales/einvoices]].
@@ -1581,7 +1582,7 @@ Cấu hình hoá đơn điện tử của đơn vị: kết nối mặc định 
 - [[sales/einvoices]], [[sales/einvoice-registration]].`;
 
 g['sales/dms-setup'] = `# Màn này dùng để làm gì
-Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuyến, ghé điểm bán (cửa hàng, tạp hoá) theo lịch, đặt hàng và thu tiền trên điện thoại. Màn này khai tuỳ chọn chung, khu vực và người phụ trách, tuyến và lịch ghé, loại điểm bán, lý do không đặt hàng, tiêu chí ghé cùng, hàng trọng điểm, tồn chuẩn trên kệ. Nhân viên dùng ứng dụng điện thoại ở địa chỉ /#/ban (nút Mở ứng dụng điện thoại).
+Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuyến, ghé điểm bán (cửa hàng, tạp hoá) theo lịch, đặt hàng và thu tiền trên điện thoại. Màn này khai tuỳ chọn chung, khu vực và người phụ trách, tuyến và lịch ghé, loại điểm bán, lý do (không đặt hàng, giao thiếu), tiêu chí ghé cùng, hàng trọng điểm, tồn chuẩn trên kệ. Nhân viên dùng ứng dụng điện thoại ở địa chỉ /#/ban (nút Mở ứng dụng điện thoại).
 
 # Trước khi bắt đầu
 - Quản trị bật phân hệ Bán hàng hiện trường ở [[sys/modules]] (cần phân hệ Đơn hàng).
@@ -1590,9 +1591,9 @@ Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuy�
 - Nhân viên bán hàng ghi trên đơn là đối tượng đánh dấu nhân viên ở [[sales/customers]] hoặc danh mục đối tượng.
 
 # Các bước thiết lập
-1. Thẻ Tuỳ chọn: khoảng cách cho phép khi vào điểm (mặc định 200 m), chặn hay chỉ ghi lại khi xa hơn, giờ làm, bắt buộc ảnh, số ngày giữ vị trí / ảnh; kho xuất mặc định, ngày giao sau ngày đặt, TK tiền mặt của phiếu thu; có cho nhân viên đề nghị giá khác giá quy định không và mức lệch (%) không phải duyệt (0 = mọi mức lệch đều phải duyệt). Bấm Lưu tuỳ chọn.
+1. Thẻ Tuỳ chọn: khoảng cách cho phép khi vào điểm (mặc định 200 m), chặn hay chỉ ghi lại khi xa hơn, giờ làm, bắt buộc ảnh, số ngày giữ vị trí / ảnh; kho xuất mặc định, ngày giao sau ngày đặt, TK tiền mặt của phiếu thu; có cho nhân viên đề nghị giá khác giá quy định không và mức lệch (%) không phải duyệt (0 = mọi mức lệch đều phải duyệt); có bắt buộc ảnh khi xác nhận giao hàng không. Bấm Lưu tuỳ chọn.
 2. Thẻ Khu vực: thêm khu vực theo cây (Thuộc khu vực), chọn Người phụ trách và Mã thống kê (ghi lên dòng đơn khi điểm bán không gắn kênh).
-3. Thẻ Loại điểm bán, Lý do không đặt hàng: khai danh mục cho nhân viên chọn trên điện thoại.
+3. Thẻ Loại điểm bán: khai danh mục cho nhân viên chọn trên điện thoại. Thẻ Lý do: mỗi lý do chọn Dùng cho — Không đặt hàng khi ghé, hoặc Giao thiếu, khách không nhận (người giao chọn khi xác nhận giao hàng ở [[sales/dms-deliveries]]).
 4. Thẻ Tuyến, lịch ghé: Thêm tuyến, chọn Khu vực, Nhân viên (tài khoản đăng nhập điện thoại), NV bán hàng ghi trên đơn, Kho xuất. Phần Lịch ghé: Thêm điểm, chọn điểm bán, thứ, tần suất (hằng tuần, tuần lẻ / chẵn, tuần 1–4 của tháng) và thứ tự đi. Bấm Lưu.
 5. Thẻ Tiêu chí ghé cùng: các tiêu chí giám sát chấm khi đi cùng tuyến (vd chào hỏi, kiểm kệ, giới thiệu hàng mới), mỗi tiêu chí có điểm tối đa 1–100. Dùng ở [[sales/dms-monitor]].
 6. Thẻ Hàng trọng điểm: chọn mặt hàng ở ô tìm, bấm Lưu. Dùng cho chỉ tiêu "điểm mua hàng trọng điểm" và độ phủ từng mặt hàng ở [[sales/dms-kpi]].
@@ -1605,6 +1606,7 @@ Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuy�
 - Lịch ghé chỉ gồm khách hàng đã là điểm bán; một điểm không lặp lại cùng thứ trong một tuyến.
 - Khu vực, tuyến đã có điểm bán / lần ghé / đề xuất thì không xoá được — bỏ chọn Đang dùng.
 - Ngưỡng lệch giá từ 0 đến 100%, tính theo cả hai chiều (thấp hơn và cao hơn giá quy định); mặt hàng chưa có giá quy định thì luôn phải duyệt.
+- Lý do đã dùng thì không đổi được Dùng cho; thêm lý do mới và bỏ chọn Đang dùng ở lý do cũ.
 - Tồn chuẩn chỉ khai cho hàng hoá, thành phẩm; mức của loại điểm bán lớn hơn 0, tối đa 300 mặt hàng.
 
 # Lưu ý
@@ -1615,8 +1617,48 @@ Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuy�
 # Liên quan
 - [[sales/dms-outlets]] — điểm bán, duyệt đề xuất của nhân viên.
 - [[sales/dms-visits]] — lần ghé, đơn hiện trường, giá đề nghị, tiền thu chờ nộp, đề nghị trả hàng.
+- [[sales/dms-deliveries]] — phân người giao, xác nhận giao hàng.
 - [[sales/dms-monitor]], [[sales/dms-kpi]], [[sales/dms-surveys]] — giám sát, chỉ số, khảo sát.
 - [[sales/price-lists]], [[sales/promotions]] — giá và khuyến mại áp cho đơn đặt tại điểm bán.`;
+
+g['sales/dms-deliveries'] = `# Màn này dùng để làm gì
+Giao hàng cho điểm bán: phân phiếu giao hàng hoặc hoá đơn bán cho người giao; người giao xác nhận trên điện thoại số khách nhận, lý do giao thiếu, người nhận, ảnh; văn phòng xử lý phần khách không nhận.
+
+# Trước khi bắt đầu
+- Người giao có tài khoản với quyền "Giao hàng trên điện thoại" (khai ở [[sys/roles]], [[sys/users]]); mở /#/ban trên điện thoại. Tài khoản chỉ có quyền này thì chỉ thấy phần giao hàng.
+- Lý do giao thiếu đã khai ở [[sales/dms-setup]] › thẻ Lý do, Dùng cho Giao thiếu. Muốn bắt buộc chụp ảnh thì chọn ở thẻ Tuỳ chọn.
+- Quyền: xem bán hàng hiện trường để phân người giao (khu vực mình phụ trách); lập và ghi sổ chứng từ để nhập lại kho; thiết lập bán hàng hiện trường để huỷ xác nhận.
+
+# Phân người giao
+1. Thẻ Chờ phân người giao: phiếu giao hàng ([[sales/deliveries]]) chưa lập hoá đơn và hoá đơn bán kiêm xuất kho ([[sales/invoices]]) của điểm bán, đã ghi sổ. Chứng từ khách tự lấy thì để nguyên, không phải phân.
+2. Đánh dấu các chứng từ (hoặc Chọn hết), bấm Giao cho…, chọn Người giao, Ngày giao, ghi chú, bấm Giao.
+3. Đổi người giao: thẻ Đang giao, chọn dòng, bấm Bỏ giao, rồi phân lại.
+
+# Người giao xác nhận trên điện thoại
+1. Mục Giao hàng: danh sách phải giao, địa chỉ, nút Chỉ đường, Gọi.
+2. Mở điểm giao: số Khách nhận điền sẵn bằng số giao, theo đơn vị tính trên chứng từ. Khách nhận thiếu thì sửa số (không nhận thì ghi 0) và chọn lý do.
+3. Nhập tên người nhận, bấm Chụp ảnh (biên nhận có chữ ký, hàng hỏng), bấm Xác nhận đã giao. Mất mạng vẫn xác nhận được, điện thoại gửi khi có mạng.
+
+# Xử lý phần khách không nhận
+1. Thẻ Giao thiếu: các lần giao khách nhận thiếu chưa xử lý (chuông cũng báo). Chọn dòng, bấm Xem, xử lý.
+2. Phiếu giao hàng: chọn Ngày nhập lại, với hàng theo serial thì đánh dấu serial mang về, bấm Nhập lại kho phần thiếu. Phần mềm lập và ghi sổ phiếu nhập kho (Nợ TK hàng tồn kho / Có 157) theo giá vốn của phiếu giao, về đúng kho, vị trí, lô. Sau đó lập hoá đơn theo số khách nhận như thường.
+3. Hoá đơn bán: phần thiếu thành đề nghị trả hàng ở [[sales/dms-visits]] › Đề nghị trả hàng; lập phiếu hàng bán bị trả lại rồi gắn vào đề nghị.
+
+# Phần mềm tự kiểm tra
+- Phiếu giao đang chờ xác nhận thì chưa lập hoá đơn được. Đã xác nhận thì hoá đơn không vượt số khách nhận.
+- Số khách nhận không quá số giao; thiếu thì phải có lý do; gửi lại khi mất mạng không ghi trùng.
+- Phần nhập lại kho không tính là đã giao: đơn bán còn phải giao phần này. Tính lại giá xuất kho thì phiếu nhập lại theo giá vốn mới của phiếu giao.
+- Chứng từ đã xác nhận giao: không sửa, bỏ ghi sổ, xoá được. Phiếu nhập lại chỉ bỏ bằng nút Huỷ nhập lại.
+- Huỷ xác nhận: phải huỷ nhập lại trước; phiếu giao đã lập hoá đơn, đề nghị trả hàng đã gắn phiếu thì không huỷ được.
+- Người phụ trách khu vực chỉ thấy điểm bán khu vực mình; người giao chỉ thấy việc giao cho mình.
+
+# Lưu ý
+! Hàng mất, vỡ trên đường không về kho: vẫn bấm Nhập lại kho phần thiếu để ra khỏi 157, rồi lập phiếu xuất kho ([[inventory/issues]]) ghi nhận thiệt hại hoặc bắt bồi thường theo quyết định của đơn vị.
+- Ảnh giao hàng là chứng cứ giao nhận, không bị xoá theo số ngày giữ dữ liệu lần ghé. Người giao gửi thêm ảnh được trong một ngày sau khi xác nhận.
+- Điện thoại không lấy vị trí khi giao hàng.
+
+# Liên quan
+- [[sales/deliveries]], [[sales/invoices]], [[sales/returns]], [[sales/dms-visits]], [[sales/dms-setup]].`;
 
 g['sales/dms-outlets'] = `# Màn này dùng để làm gì
 Danh sách điểm bán (khách hàng có thêm loại, kênh, khu vực, toạ độ, giờ mở cửa, ảnh mặt tiền) và duyệt đề xuất của nhân viên: điểm bán mới, đổi vị trí điểm bán.
@@ -1653,7 +1695,7 @@ Danh sách điểm bán (khách hàng có thêm loại, kênh, khu vực, toạ 
 - [[sales/dms-setup]], [[sales/dms-visits]], [[sales/customers]].`;
 
 g['sales/dms-visits'] = `# Màn này dùng để làm gì
-Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ảnh, hàng trên kệ, chụp trưng bày, đơn đặt hoặc hoá đơn bán trên xe, tiền thu, khảo sát, lý do không đặt), giá nhân viên đề nghị chờ duyệt, tiền nhân viên đã thu tại điểm bán chờ nộp thủ quỹ, và đề nghị trả hàng nhân viên ghi tại điểm bán.
+Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ảnh, hàng trên kệ, chụp trưng bày, đơn đặt hoặc hoá đơn bán trên xe, tiền thu, khảo sát, lý do không đặt), giá nhân viên đề nghị chờ duyệt, tiền nhân viên đã thu tại điểm bán chờ nộp thủ quỹ, và đề nghị trả hàng nhân viên ghi tại điểm bán hoặc sinh ra khi giao hoá đơn mà khách nhận thiếu.
 
 # Trước khi bắt đầu
 - Tuyến, lịch ghé đã khai ở [[sales/dms-setup]]; nhân viên dùng ứng dụng điện thoại /#/ban.
@@ -1675,7 +1717,7 @@ Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ản
 3. Đánh dấu Cả khoản đã ghi sổ để xem lại 30 ngày.
 
 # Đề nghị trả hàng
-1. Thẻ Đề nghị trả hàng: lọc Chờ xử lý / Đã lập phiếu / Từ chối. Cột Hàng trả ghi mặt hàng, số lượng, lô; ảnh hàng trả là ảnh của lần ghé.
+1. Thẻ Đề nghị trả hàng: lọc Chờ xử lý / Đã lập phiếu / Từ chối. Cột Hàng trả ghi mặt hàng, số lượng, lô. Cột Nguồn: Lần ghé (nhân viên ghi tại điểm bán) hoặc Giao thiếu HĐ … (khách không nhận đủ khi giao hoá đơn, xem [[sales/dms-deliveries]]); ảnh là ảnh của lần ghé hoặc lần giao đó.
 2. Chọn dòng, bấm Xem, xử lý: xem dòng hàng (lý do, giá bán gần nhất cho khách) và ảnh.
 3. Nhận hàng trả: bấm Lập phiếu hàng bán bị trả lại… — màn [[sales/returns]] mở với khách hàng và dòng hàng điền sẵn; chọn hoá đơn gốc, kho nhập, kiểm giá rồi lưu. Quay lại hộp đề nghị, chọn phiếu ở ô Phiếu trả lại đã lập, bấm Gắn phiếu đã lập.
 4. Không nhận: nhập lý do, bấm Từ chối. Nhân viên thấy kết quả ở mục Lịch sử trên điện thoại.
@@ -1697,7 +1739,7 @@ Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ản
 - Ảnh và toạ độ lần ghé quá số ngày giữ (Thiết lập › Tuỳ chọn) được tác vụ nền xoá.
 
 # Liên quan
-- [[sales/dms-setup]], [[sales/dms-outlets]], [[sales/dms-monitor]], [[sales/dms-vans]], [[sales/dms-npp]], [[sales/orders]], [[sales/returns]], [[cash/receipts]].`;
+- [[sales/dms-setup]], [[sales/dms-outlets]], [[sales/dms-deliveries]], [[sales/dms-monitor]], [[sales/dms-vans]], [[sales/dms-npp]], [[sales/orders]], [[sales/returns]], [[cash/receipts]].`;
 
 g['sales/dms-monitor'] = `# Màn này dùng để làm gì
 Giám sát bán hàng hiện trường trong ngày: bản đồ các điểm phải ghé của từng nhân viên (đã ghé, chưa ghé, ngoài tuyến, vào điểm xa điểm bán) và phiếu ghé cùng — giám sát đi cùng tuyến, chấm điểm nhân viên theo tiêu chí.

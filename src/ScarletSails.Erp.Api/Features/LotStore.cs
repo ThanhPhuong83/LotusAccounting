@@ -321,12 +321,12 @@ public sealed class DbLotGraph(IDbConnection conn, IDbTransaction? tx, int compa
         var ids = sales.Select(s => s.LineId).ToArray();
         var rows = await conn.QueryAsync<(long Sale, long Ret, decimal Q)>("""
             select h.id, r.id, r.quantity
-            from trade_lines r join vouchers rv on rv.id = r.voucher_id and rv.voucher_type = 'TL' and rv.status = 'posted' and not rv.price_only
+            from trade_lines r join vouchers rv on rv.id = r.voucher_id and (rv.voucher_type = 'TL' or rv.voucher_type = 'NK' and rv.is_delivery) and rv.status = 'posted' and not rv.price_only
             join trade_lines h on h.id = r.source_line_id
             where h.id = any(@ids) and r.warehouse_id is not null
             union all
             select h.delivery_line_id, r.id, r.quantity
-            from trade_lines r join vouchers rv on rv.id = r.voucher_id and rv.voucher_type = 'TL' and rv.status = 'posted' and not rv.price_only
+            from trade_lines r join vouchers rv on rv.id = r.voucher_id and (rv.voucher_type = 'TL' or rv.voucher_type = 'NK' and rv.is_delivery) and rv.status = 'posted' and not rv.price_only
             join trade_lines h on h.id = r.source_line_id
             where h.delivery_line_id = any(@ids) and r.warehouse_id is not null
             """, new { ids }, tx);
@@ -365,7 +365,7 @@ public sealed class DbLotGraph(IDbConnection conn, IDbTransaction? tx, int compa
             where t.id = any(@lids) and t.completion_id is null and (x.source_line_id is not null or x.source_opening_id is not null)
             union all
             select t.id, coalesce(h.source_line_id, d.source_line_id), coalesce(h.source_opening_id, d.source_opening_id), 'return', hv.voucher_no, h.id
-            from trade_lines t join vouchers tv on tv.id = t.voucher_id and tv.voucher_type = 'TL'
+            from trade_lines t join vouchers tv on tv.id = t.voucher_id and (tv.voucher_type = 'TL' or tv.voucher_type = 'NK' and tv.is_delivery)
             join trade_lines h on h.id = t.source_line_id join vouchers hv on hv.id = h.voucher_id
             left join trade_lines d on d.id = h.delivery_line_id
             where t.id = any(@lids)

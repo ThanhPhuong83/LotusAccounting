@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 19/12/2026 — Xác nhận giao hàng tại điểm bán
+- Màn mới "Giao hàng điểm bán": phân phiếu giao hàng, hoá đơn bán đã ghi sổ của điểm bán cho người giao (ngày giao, dặn dò); theo dõi đang giao, giao thiếu, đã xác nhận.
+- Điện thoại bán hàng: người giao (quyền mới "Giao hàng tại điểm bán", không cần tuyến bán hàng) thấy danh sách phải giao, ghi số khách thực nhận từng mặt hàng, lý do phần thiếu, người nhận, chụp ảnh biên nhận. Mất mạng vẫn ghi được, gửi bù khi có mạng.
+- Phiếu giao hàng giao thiếu: lập phiếu nhập lại kho phần khách không nhận (theo giá vốn phiếu giao, về đúng kho, lô, serial); hoá đơn lập từ phiếu giao lấy đúng số khách nhận, đơn bán còn lại phần chưa giao. Hoá đơn giao thiếu: tạo đề nghị trả hàng để lập phiếu hàng bán bị trả lại.
+- Phiếu giao đang chờ khách xác nhận thì chưa lập hoá đơn (văn phòng bỏ giao được). Chuông báo số lần giao thiếu chưa xử lý.
+- Thiết lập bán hàng hiện trường: tuỳ chọn bắt buộc ảnh khi xác nhận giao; lý do khai riêng cho "Không đặt hàng" và "Giao thiếu".
+
 ## 19/12/2026 — Đề nghị giá tại điểm bán
 - Điện thoại bán hàng: dòng đơn có nút "Đề nghị giá khác" — nhập giá (chưa thuế) và lý do; tính đơn hiện giá quy định để so. Lệch quá ngưỡng của đơn vị thì đơn để nháp chờ duyệt; nhân viên được báo khi duyệt / từ chối.
 - Màn Ghé thăm, đơn hiện trường có thẻ Giá đề nghị: người phụ trách khu vực xem giá quy định, mức lệch, lý do rồi duyệt (đơn mở theo giá đó, qua hạn mức nợ và quy trình phê duyệt) hoặc từ chối (huỷ đơn). Chuông báo số đơn chờ duyệt.

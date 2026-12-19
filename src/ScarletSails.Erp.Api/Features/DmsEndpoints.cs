@@ -7,7 +7,7 @@ using ScarletSails.Erp.Api.Infrastructure;
 namespace ScarletSails.Erp.Api.Features;
 
 public sealed record DmsSettingsInput(int CheckinRadiusM, bool RadiusBlock, bool PhotoRequired, string? WorkFrom, string? WorkTo, string? CashAccount, int? WarehouseId,
-    int DeliveryDays, int? RetentionDays, bool? PriceRequest = null, decimal? PriceTolerance = null);
+    int DeliveryDays, int? RetentionDays, bool? PriceRequest = null, decimal? PriceTolerance = null, bool? DeliveryPhoto = null);
 public sealed record DmsAreaInput(string? Code, string? Name, int? ParentId, int? SupervisorUserId, int? StatCodeId, bool IsActive = true);
 public sealed record DmsRouteOutletInput(int PartnerId, int Weekday, string? Freq, int Seq);
 public sealed record DmsRouteInput(string? Code, string? Name, int? AreaId, int? UserId, int? SalespersonId, int? WarehouseId, bool IsActive, List<DmsRouteOutletInput>? Outlets);
@@ -27,9 +27,20 @@ public static class DmsEndpoints
         [new("code", "Mã", Required: true, MaxLength: 30), new("name", "Tên loại điểm bán", Required: true, MaxLength: 200), new("is_active", "Đang dùng", FieldType.Bool)],
         "select id, code, name, is_active, (select count(*) from dms_outlets o where o.outlet_type_id = t.id)::int as outlets from dms_outlet_types t where company_id = @company_id order by code");
 
-    internal static readonly CrudSpec ReasonSpec = new("/reasons", "dms_reasons", "lý do không đặt hàng",
-        [new("code", "Mã", Required: true, MaxLength: 30), new("name", "Lý do", Required: true, MaxLength: 200), new("is_active", "Đang dùng", FieldType.Bool)],
-        "select id, code, name, is_active from dms_reasons where company_id = @company_id order by code");
+    internal static readonly CrudSpec ReasonSpec = new("/reasons", "dms_reasons", "lý do",
+        [new("code", "Mã", Required: true, MaxLength: 30), new("name", "Lý do", Required: true, MaxLength: 200), new("kind", "Dùng cho", MaxLength: 10), new("is_active", "Đang dùng", FieldType.Bool)],
+        "select id, code, name, kind, is_active from dms_reasons where company_id = @company_id order by kind desc, code",
+        async (conn, companyId, v) =>
+        {
+            // Dùng cho: no_order = không đặt hàng khi ghé, delivery = giao thiếu / khách không nhận (318). Không gửi: giữ loại đang có.
+            var cur = v.TryGetValue("id", out var id) ? await conn.ExecuteScalarAsync<string?>("select kind from dms_reasons where id = @id and company_id = @companyId", new { id = (int)id!, companyId }) : null;
+            var kind = v.GetValueOrDefault("kind") as string is { Length: > 0 } k ? k : cur ?? "no_order";
+            if (kind is not ("no_order" or "delivery")) throw new ErpException("Lý do dùng cho: không đặt hàng hoặc giao thiếu.");
+            if (cur is not null && cur != kind && await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from dms_visits where reason_id = @id) or exists(select 1 from dms_delivery_lines where reason_id = @id)", new { id = (int)id! }))
+                throw new ErpException("Lý do đã dùng — không đổi loại; thêm lý do mới và bỏ dùng lý do này.", 409);
+            v["kind"] = kind;
+        });
 
     private static TimeSpan Time(string? s, string label)
         => TimeSpan.TryParseExact(s?.Trim() ?? "", [@"hh\:mm", @"h\:mm"], CultureInfo.InvariantCulture, out var t) && t >= TimeSpan.Zero && t < TimeSpan.FromDays(1)
@@ -61,7 +72,7 @@ public static class DmsEndpoints
             {
                 checkin_radius_m = s.CheckinRadiusM, radius_block = s.RadiusBlock, photo_required = s.PhotoRequired, work_from = s.WorkFrom.ToString(@"hh\:mm"),
                 work_to = s.WorkTo.ToString(@"hh\:mm"), cash_account = s.CashAccount, warehouse_id = s.WarehouseId, delivery_days = s.DeliveryDays, retention_days = s.RetentionDays,
-                price_request = s.PriceRequest, price_tolerance = s.PriceTolerance,
+                price_request = s.PriceRequest, price_tolerance = s.PriceTolerance, delivery_photo = s.DeliveryPhoto,
                 can_manage = ctx.User.HasPerm(Perm.DmsManage),
             });
         }).RequirePerm(Perm.DmsView);
@@ -85,13 +96,14 @@ public static class DmsEndpoints
             if (i.WarehouseId is int wh && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warehouses where id = @wh and company_id = @companyId and is_active)", new { wh, companyId }, tx))
                 throw new ErpException("Kho xuất không thuộc đơn vị.");
             await conn.ExecuteAsync("""
-                insert into dms_settings(company_id, checkin_radius_m, radius_block, photo_required, work_from, work_to, cash_account, warehouse_id, delivery_days, retention_days, price_request, price_tolerance, updated_by, updated_at)
-                values (@companyId, @CheckinRadiusM, @RadiusBlock, @PhotoRequired, @from::time, @to::time, @cash, @WarehouseId, @DeliveryDays, @RetentionDays, coalesce(@PriceRequest, true), coalesce(@PriceTolerance, 0), @u, now())
+                insert into dms_settings(company_id, checkin_radius_m, radius_block, photo_required, work_from, work_to, cash_account, warehouse_id, delivery_days, retention_days, price_request, price_tolerance, delivery_photo, updated_by, updated_at)
+                values (@companyId, @CheckinRadiusM, @RadiusBlock, @PhotoRequired, @from::time, @to::time, @cash, @WarehouseId, @DeliveryDays, @RetentionDays, coalesce(@PriceRequest, true), coalesce(@PriceTolerance, 0), coalesce(@DeliveryPhoto, false), @u, now())
                 on conflict (company_id) do update set checkin_radius_m = excluded.checkin_radius_m, radius_block = excluded.radius_block, photo_required = excluded.photo_required,
                     work_from = excluded.work_from, work_to = excluded.work_to, cash_account = excluded.cash_account, warehouse_id = excluded.warehouse_id,
                     delivery_days = excluded.delivery_days, retention_days = excluded.retention_days,
-                    price_request = coalesce(@PriceRequest, dms_settings.price_request), price_tolerance = coalesce(@PriceTolerance, dms_settings.price_tolerance), updated_by = excluded.updated_by, updated_at = now()
-                """, new { companyId, i.CheckinRadiusM, i.RadiusBlock, i.PhotoRequired, from = from.ToString(@"hh\:mm"), to = to.ToString(@"hh\:mm"), cash, i.WarehouseId, i.DeliveryDays, i.RetentionDays, i.PriceRequest, i.PriceTolerance, u = ctx.UserId() }, tx);
+                    price_request = coalesce(@PriceRequest, dms_settings.price_request), price_tolerance = coalesce(@PriceTolerance, dms_settings.price_tolerance),
+                    delivery_photo = coalesce(@DeliveryPhoto, dms_settings.delivery_photo), updated_by = excluded.updated_by, updated_at = now()
+                """, new { companyId, i.CheckinRadiusM, i.RadiusBlock, i.PhotoRequired, from = from.ToString(@"hh\:mm"), to = to.ToString(@"hh\:mm"), cash, i.WarehouseId, i.DeliveryDays, i.RetentionDays, i.PriceRequest, i.PriceTolerance, i.DeliveryPhoto, u = ctx.UserId() }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "dms_settings", companyId,
                 $"Khoảng cách {i.CheckinRadiusM} m{(i.RadiusBlock ? " (chặn)" : "")}, giờ làm {from:hh\\:mm}–{to:hh\\:mm}, TK {cash}{(i.PriceRequest is null ? "" : i.PriceRequest == false ? ", không cho đề nghị giá" : $", đề nghị giá ngưỡng {i.PriceTolerance ?? 0:0.##}%")}");
             await tx.CommitAsync();

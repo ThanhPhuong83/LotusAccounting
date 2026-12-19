@@ -49,7 +49,7 @@ public static class LotEndpoints
         from lot_recall_customers c
         join trade_lines h on h.voucher_id = c.voucher_id and h.line_no = c.line_no
         join trade_lines r on r.source_line_id = h.id or exists(select 1 from trade_lines hh where hh.id = r.source_line_id and hh.delivery_line_id = h.id)
-        join vouchers rv on rv.id = r.voucher_id and rv.voucher_type = 'TL' and rv.status = 'posted' and not rv.price_only
+        join vouchers rv on rv.id = r.voucher_id and (rv.voucher_type = 'TL' or rv.voucher_type = 'NK' and rv.is_delivery) and rv.status = 'posted' and not rv.price_only
         where c.recall_id = any(@ids) and r.warehouse_id is not null
         group by c.id
         """;

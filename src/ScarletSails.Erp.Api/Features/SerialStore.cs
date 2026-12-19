@@ -158,7 +158,7 @@ public static class SerialStore
             {
                 var def = TradeTypes.Get(r.VoucherType);
                 var kind = def.Move switch { StockMove.In => SerialMoveKind.In, StockMove.Transfer => SerialMoveKind.Transfer, _ => SerialMoveKind.Out };
-                var type = r.VoucherType == "XK" && r.IsDelivery ? "XKGH" : r.VoucherType;
+                var type = r.VoucherType == "XK" && r.IsDelivery ? "XKGH" : r.VoucherType == "NK" && r.IsDelivery ? "NKGH" : r.VoucherType;
                 m = new SerialMove(r.PostingDate, r.VoucherId, $"{r.VoucherType} {r.VoucherNo} ngày {r.PostingDate.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}", kind, r.WarehouseId,
                     r.ToWarehouseId, type, r.PartnerId, r.WarrantyMonths);
             }

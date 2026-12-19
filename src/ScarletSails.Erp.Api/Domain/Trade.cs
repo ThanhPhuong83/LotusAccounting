@@ -238,6 +238,16 @@ public static class TradeRules
         => leftQty <= 0 ? 0 : quantity >= leftQty ? leftCost : Money(leftCost * quantity / leftQty);
 
     /// <summary>
+    /// Giá trị hàng giao không nhận nhập lại kho (318), tính dồn theo giá vốn dòng phiếu giao: phần của <paramref name="quantity"/> sau khi đã nhập lại
+    /// <paramref name="before"/>. Không phụ thuộc hoá đơn đã lập (tính lại giá xuất theo thứ tự nào cũng ra cùng số); nhập lại hết thì bằng toàn bộ giá vốn.
+    /// </summary>
+    public static decimal DeliveryReturnCost(decimal shippedQty, decimal shippedCost, decimal before, decimal quantity)
+    {
+        decimal Upto(decimal q) => shippedQty <= 0 || q <= 0 ? 0 : q >= shippedQty ? shippedCost : Money(q * shippedCost / shippedQty);
+        return Upto(before + quantity) - Upto(before);
+    }
+
+    /// <summary>
     /// Kiểm và tính tiền một dòng hàng (thành tiền, chiết khấu, thuế, TK dòng).
     /// decimals: số lẻ của tiền theo loại tiền chứng từ (VND 0, USD 2…). Số quy đổi VND điền sau bằng <see cref="Convert"/>.
     /// </summary>

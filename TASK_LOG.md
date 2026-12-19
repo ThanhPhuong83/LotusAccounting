@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 19/12/2026 — Xác nhận giao hàng tại điểm bán (318)
+- Việc 5 trong mục 3 (người dùng chọn: như SAP + phiếu trả). CSDL 318: `dms_settings.delivery_photo`, `dms_reasons.kind`, `dms_deliveries`, `dms_delivery_lines`, `attachments.dms_delivery_id`, `dms_returns.delivery_id` (visit_id cho trống), hàm `dms_delivery_accepted`, `trade_order_qty` trừ phần nhập lại.
+- Tự chốt: phần khách không nhận của phiếu giao hàng nhập lại bằng phiếu nhập kho riêng (Nợ TK hàng tồn kho / Có 157 theo giá vốn phiếu giao), không sửa phiếu giao đã ghi sổ; phiếu đang chờ xác nhận thì chưa lập hoá đơn; chỉ chứng từ của điểm bán; không lấy vị trí khi giao; ảnh giao hàng không xoá theo thời hạn lưu ảnh lần ghé; quyền riêng `dms.deliver`; hàng mất / vỡ vẫn nhập lại rồi xuất ghi nhận thiệt hại.
+- Máy chủ: DmsDeliveryEndpoints.cs (mới), TradeService (phiếu nhập lại, chặn lập hoá đơn khi chờ, khoá phiếu giao), DeliveryEndpoints, LotStore / LotEndpoints, SerialStore / Domain/Serials.cs (giao → nhập lại → giao lại cùng ngày), QcStore, AttachmentEndpoints, DmsStore, DmsEndpoints, DmsFieldEndpoints, DmsSurveyEndpoints, NotificationEndpoints, SystemEndpoints, Security.cs, Program.cs, Domain (Trade, Attachments, AppModules).
+- Web: DmsDeliveries.tsx, ban/DeliverView.tsx, ban/banFormat.ts (mới), BanApp, banApi, Attachments, DmsScreens, deliveries.ts, OrderScreen, TradeScreen, DeliveryPickDialog, registry, ProcessFlow, screenIcons; hướng dẫn sales/dms-deliveries (mới), dms-setup, deliveries, dms-visits. Kịch bản t387, ui/erp-387 (mới).
+- Kiểm thử: dotnet test 2059 đạt; tsc; guides-check 398/398; t387 0 không đạt; ảnh ui/erp-387 0 không đạt, không lỗi trang (có thử mất mạng); chạy lại t183, t187, t199, t206, t240, t284, t361 0 không đạt.
+
 ## 19/12/2026 — Đề nghị giá tại điểm bán, chờ duyệt + ngưỡng (317)
 - Việc 4 trong mục 3 (người dùng chọn: chờ duyệt + ngưỡng %, mặc định 0). CSDL 317: `dms_settings.price_request / price_tolerance`, `dms_price_requests`, `dms_price_request_lines`, trigger chặn mở đơn / lập chứng từ khi còn giá chờ duyệt, huỷ đơn → huỷ đề nghị.
 - Tự chốt: giá đề nghị = đơn giá cuối trước thuế (dòng không cộng chiết khấu / khuyến mại / hàng tặng); lệch tính hai chiều; mặt hàng chưa có giá luôn phải duyệt; từ chối = huỷ đơn; không tự duyệt; điểm bán của nhà phân phối và bán trên xe (khi phải chờ duyệt) không dùng.

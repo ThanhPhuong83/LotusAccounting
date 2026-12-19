@@ -20,8 +20,9 @@ public static class DeliveryEndpoints
             return Results.Ok(await conn.QueryAsync("""
                 select t.id as delivery_line_id, v.id as voucher_id, v.voucher_no, v.voucher_date, v.partner_id, coalesce(v.partner_name, p.name) as partner_name,
                        o.order_no, t.order_line_id, t.item_id, i.code as item_code, i.name as item_name, i.unit, t.warehouse_id, t.description,
-                       t.quantity, coalesce(b.billed, 0) as billed_qty, t.quantity - coalesce(b.billed, 0) as remaining_qty,
-                       t.uom, t.uom_factor, t.cost_amount, t.cost_amount - coalesce(b.billed_cost, 0) as remaining_cost,
+                       t.quantity, coalesce(b.billed, 0) as billed_qty, dms_delivery_accepted(t.id, t.quantity) - coalesce(b.billed, 0) as remaining_qty,
+                       t.uom, t.uom_factor, t.cost_amount, t.cost_amount - coalesce(b.billed_cost, 0) - coalesce(bk.cost, 0) as remaining_cost,
+                       (select dd.status from dms_deliveries dd where dd.voucher_id = v.id) as pod_status,
                        ol.unit_price as order_unit_price, ol.uom_price as order_uom_price, ol.uom as order_uom, ol.discount_rate as order_discount_rate,
                        ol.vat_rate as order_vat_rate, (@d::date - v.voucher_date) as days, v.currency
                 from trade_lines t
@@ -35,9 +36,13 @@ public static class DeliveryEndpoints
                     from trade_lines x join vouchers xv on xv.id = x.voucher_id
                     where x.delivery_line_id = t.id and (@voucherId::bigint is null or x.voucher_id <> @voucherId)
                 ) b on true
-                where v.company_id = @companyId and v.is_delivery and v.status = 'posted' and v.voucher_date <= @d::date
+                left join lateral (
+                    select sum(x.cost_amount) as cost from trade_lines x join vouchers xv on xv.id = x.voucher_id
+                    where x.source_line_id = t.id and xv.voucher_type = 'NK' and xv.is_delivery and xv.status = 'posted'
+                ) bk on true
+                where v.company_id = @companyId and v.is_delivery and v.voucher_type = 'XK' and v.status = 'posted' and v.voucher_date <= @d::date
                   and (@partnerId::int is null or v.partner_id = @partnerId)
-                  and t.quantity - coalesce(b.billed, 0) > 0
+                  and dms_delivery_accepted(t.id, t.quantity) - coalesce(b.billed, 0) > 0
                 order by v.voucher_date, v.voucher_no, t.line_no
                 """, new { companyId = ctx.CompanyId(), partnerId, voucherId, d }));
         }).RequirePerm(Perm.VoucherView);

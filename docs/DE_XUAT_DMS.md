@@ -140,6 +140,13 @@ Cách chia tuyến, lịch ghé theo tần suất, đặt hàng trước – gia
 - Báo cáo **Bán vào, bán ra nhà phân phối** (`sales/dms-npp-report`, bổ sung 19/12): theo nhà phân phối / mặt hàng / điểm bán — bán vào (hoá đơn − trả lại / giảm giá, chưa thuế), bán ra (đơn đã giao theo số giao), tồn đầu / nhận / trả / bán / tặng / lệch kiểm kê / tồn cuối, số ngày đủ bán.
 - Khác đề xuất: trả hỗ trợ bằng tiền hoặc nhận hoá đơn dịch vụ của nhà phân phối chưa làm (chờ kế toán đơn vị xác nhận); nhà phân phối dùng màn web của phần mềm (không có ứng dụng riêng), không đồng bộ phần mềm kế toán của nhà phân phối; tồn nhà phân phối không theo lô.
 
+## Xác nhận giao hàng tại điểm bán (migration 318)
+
+- Màn **Giao hàng điểm bán** (`sales/dms-deliveries`): thẻ Chờ phân người giao (phiếu giao hàng, hoá đơn bán đã ghi sổ của điểm bán trong khu vực phụ trách) → chọn người giao (quyền `dms.deliver`), ngày giao, dặn dò; thẻ Đang giao, Giao thiếu, Đã xác nhận. Phiếu giao đang chờ xác nhận thì chưa lập hoá đơn; văn phòng bỏ giao, huỷ xác nhận được.
+- Điện thoại: danh sách phải giao (chỉ đường, gọi), số khách nhận từng dòng (mặc định nhận đủ), lý do phần thiếu, người nhận, ảnh biên nhận (tuỳ chọn bắt buộc); mất mạng thì gửi bù. Người chỉ giao hàng không cần tuyến bán hàng. Không lấy vị trí khi giao.
+- Giao thiếu trên **phiếu giao hàng** (chưa có hoá đơn): lập phiếu nhập kho phần không nhận, Nợ TK hàng tồn kho / Có 157 theo giá vốn phiếu giao, đúng kho, lô, serial; hoá đơn lấy theo số khách nhận; đơn bán còn lại phần chưa giao để giao tiếp. Hàng mất, vỡ trên đường vẫn nhập lại rồi lập phiếu xuất ghi nhận thiệt hại.
+- Giao thiếu trên **hoá đơn đã lập**: tạo đề nghị trả hàng (màn Ghé thăm, đơn hiện trường › Đề nghị trả hàng) để lập phiếu hàng bán bị trả lại.
+
 ## Chưa làm trong đề xuất này
 
 - Tự xếp tuyến tối ưu theo khoảng cách; nhận diện ảnh kệ hàng tự động.

@@ -78,7 +78,11 @@ public static class AttachmentOwners
     public static readonly AttachmentOwner DmsOutlet = new("dms_outlet", "dms/outlets", "dms_outlet_id", "dms_outlets", "điểm bán", Perm.DmsView, Perm.DmsManage,
         "'Điểm bán ' || (select p.code || ' — ' || p.name from partners p where p.id = {0}.partner_id)", IdColumn: "partner_id");
 
-    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection, CloseTask, Bom, Ncr, DmsVisit, DmsRequest, DmsOutlet];
+    /// <summary>Giao hàng điểm bán (318): ảnh người giao chụp khi xác nhận (biên nhận có chữ ký, hàng hỏng); văn phòng thêm / xoá.</summary>
+    public static readonly AttachmentOwner DmsDelivery = new("dms_delivery", "dms/deliveries", "dms_delivery_id", "dms_deliveries", "lần giao hàng", Perm.DmsView, Perm.DmsManage,
+        "'Giao hàng ' || (select v.voucher_no from vouchers v where v.id = {0}.voucher_id)");
+
+    public static readonly AttachmentOwner[] All = [Voucher, Order, Asset, Loan, Partner, CashRequest, Job, QcInspection, CloseTask, Bom, Ncr, DmsVisit, DmsRequest, DmsOutlet, DmsDelivery];
 
     public static AttachmentOwner ByKind(string kind)
         => All.FirstOrDefault(o => o.Kind == kind) ?? throw new ErpException("Loại chủ tệp đính kèm không hợp lệ.");
@@ -86,7 +90,7 @@ public static class AttachmentOwners
     /// <summary>Chủ của một tệp theo các cột khoá ngoại (đúng một cột có giá trị — ràng buộc attachments_one_owner).</summary>
     public static (AttachmentOwner Owner, long Id) Of(long? voucherId, int? orderId, int? assetId, int? loanId, int? partnerId, int? cashRequestId = null,
         int? jobId = null, int? qcInspectionId = null, int? closeTaskId = null, int? bomId = null, int? ncrId = null, long? dmsVisitId = null, int? dmsRequestId = null,
-        int? dmsOutletId = null)
+        int? dmsOutletId = null, int? dmsDeliveryId = null)
         => voucherId is long v ? (Voucher, v)
          : orderId is int o ? (Order, o)
          : assetId is int a ? (Asset, a)
@@ -101,6 +105,7 @@ public static class AttachmentOwners
          : dmsVisitId is long dv ? (DmsVisit, dv)
          : dmsRequestId is int dr ? (DmsRequest, dr)
          : dmsOutletId is int dt ? (DmsOutlet, dt)
+         : dmsDeliveryId is int dd ? (DmsDelivery, dd)
          : throw new ErpException("Tệp đính kèm không có chủ.");
 
     /// <summary>SQL loại chủ của dòng attachments (bí danh {alias}) — dùng cho thống kê dung lượng.</summary>

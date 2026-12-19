@@ -19,6 +19,7 @@ public class AttachmentOwnerTests
         Assert.Equal((AttachmentOwners.DmsVisit, 14L), AttachmentOwners.Of(null, null, null, null, null, dmsVisitId: 14));
         Assert.Equal((AttachmentOwners.DmsRequest, 15L), AttachmentOwners.Of(null, null, null, null, null, dmsRequestId: 15));
         Assert.Equal((AttachmentOwners.DmsOutlet, 16L), AttachmentOwners.Of(null, null, null, null, null, dmsOutletId: 16));
+        Assert.Equal((AttachmentOwners.DmsDelivery, 17L), AttachmentOwners.Of(null, null, null, null, null, dmsDeliveryId: 17));
         Assert.Throws<ErpException>(() => AttachmentOwners.Of(null, null, null, null, null));
     }
 

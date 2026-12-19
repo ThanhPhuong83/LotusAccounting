@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import '../styles/xuong.css';
 import '../styles/kho.css';
 import '../styles/ban.css';
-import { getSession, subscribeSession, can } from '../lib/session';
+import { getSession, subscribeSession, can, currentCompany } from '../lib/session';
 import { Login } from '../screens/Login';
 import { ToastHost } from '../components/ui';
 import { getBlob } from '../lib/api';
 import { call, compress, directions, enqueue, flush, inWorkHours, loadCache, position, queueSize, saveCache, send, uuid } from './banApi';
+import { dmy, hm, money, num, qty, type Say } from './banFormat';
+import { DeliverView, DriverPhone } from './DeliverView';
 
 // ================================================================ Bán hàng hiện trường trên điện thoại (310, /#/ban): tài khoản người dùng có quyền dms.field
 
@@ -42,19 +44,12 @@ type Survey = { id: number; code: string; name: string; once: boolean; note: str
 type RLine = { item_id: number; quantity: number; lot_no: string; reason: string };
 type Disp = { reg_id: number; partner_id: number; program: string; level: string; facings: number; position: string | null; month_checks: number; last_result: string | null;
   items: { id: number; code: string; name: string }[] };
-type View = { kind: 'today' } | { kind: 'outlets' } | { kind: 'outlet'; o: Outlet } | { kind: 'visit' } | { kind: 'new' } | { kind: 'history' } | { kind: 'van' };
+type View = { kind: 'today' } | { kind: 'outlets' } | { kind: 'outlet'; o: Outlet } | { kind: 'visit' } | { kind: 'new' } | { kind: 'history' } | { kind: 'van' } | { kind: 'deliver' };
 type VanStock = { item_id: number; code: string; name: string; unit: string; quantity: number };
 type VanInfo = { van: { id: number; code: string; name: string; plate_no: string | null; einvoice: boolean } | null; stock?: VanStock[]; sales?: number; collected?: number;
   settlement?: { id: number; status: 'submitted' | 'done'; cash_counted: number; note: string | null } | null; counted?: { item_id: number; counted_qty: number }[] };
 type Sale = { order_id: number; order_no: string; invoice_id: number; invoice_no: string; total: number; einvoice_status: string | null; einvoice_no: string | null; lookup_code: string | null; einvoice_error: string | null };
-type Say = (t: string, bad?: boolean) => void;
 
-const money = (v: number | null | undefined) => Number(v ?? 0).toLocaleString('vi-VN', { maximumFractionDigits: 0 });
-const num = (v: number | null | undefined) => Number(v ?? 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
-const hm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '');
-const dmy = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
-/** Số gõ trên điện thoại: dấu phẩy hoặc chấm là dấu thập phân. */
-const qty = (s: string) => Number(s.replace(',', '.'));
 /** Giá gõ trên điện thoại: bỏ dấu chấm ngăn nghìn (8.500), dấu phẩy là thập phân (8500,5). */
 const askPrice = (s: string) => Number((/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s.trim()) ? s.replace(/\./g, '') : s).replace(',', '.'));
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -68,7 +63,8 @@ export function BanApp() {
     <>
       {!session ? <Login />
         : !session.companyId ? <div className="xg bn xg-setup"><h1>Chưa có đơn vị</h1><p>Tài khoản chưa được gán đơn vị nào. Liên hệ quản trị.</p></div>
-        : !can('dms.field') ? <div className="xg bn xg-setup"><h1>Chưa có quyền</h1><p>Tài khoản chưa có quyền Bán hàng hiện trường trên điện thoại (dms.field). Liên hệ quản trị.</p>
+        : !can('dms.field') && can('dms.deliver') ? <DriverPhone key={`${session.user.id}-${session.companyId}`} userName={session.user.full_name || session.user.username} company={currentCompany()?.name ?? ''} />
+        : !can('dms.field') ? <div className="xg bn xg-setup"><h1>Chưa có quyền</h1><p>Tài khoản chưa có quyền Bán hàng hiện trường trên điện thoại (dms.field) hoặc Giao hàng trên điện thoại (dms.deliver). Liên hệ quản trị.</p>
             <a className="xg-btn" href="/#/">Về trang làm việc</a></div>
         : <Phone key={`${session.user.id}-${session.companyId}`} />}
       <ToastHost />
@@ -174,10 +170,11 @@ function Phone() {
           : view.kind === 'visit' ? (visit ? <VisitView {...ctx} visit={visit} onDone={() => setView({ kind: 'today' })} /> : <div className="xg-muted">Chưa vào điểm nào.</div>)
           : view.kind === 'new' ? <NewOutletView {...ctx} onDone={() => setView({ kind: 'history' })} />
           : view.kind === 'van' ? <VanView key={`${van?.settlement?.id ?? 0}-${van?.settlement?.status ?? ''}`} {...ctx} />
+          : view.kind === 'deliver' ? <DeliverView say={say} tick={tick} afterSend={afterSend} />
           : <HistoryView {...ctx} />}
       </main>
       <nav className="bn-nav">
-        {([['today', 'Hôm nay'], ['outlets', 'Điểm bán'], ['new', 'Điểm mới'], ['history', 'Lịch sử'], ...(van?.van ? [['van', 'Xe']] as const : [])] as const).map(([k, t]) => (
+        {([['today', 'Hôm nay'], ['outlets', 'Điểm bán'], ['new', 'Điểm mới'], ['history', 'Lịch sử'], ...(van?.van ? [['van', 'Xe']] as const : []), ...(can('dms.deliver') ? [['deliver', 'Giao hàng']] as const : [])] as const).map(([k, t]) => (
           <button key={k} className={view.kind === k ? 'on' : ''} onClick={() => setView({ kind: k })} data-testid={`bn-nav-${k}`}>{t}</button>))}
       </nav>
     </div>

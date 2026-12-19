@@ -1,7 +1,7 @@
 import { ApiError, api } from '../lib/api';
 import { getSession } from '../lib/session';
 
-// ================================================================ Bán hàng hiện trường trên điện thoại (310): gọi /dms/field bằng tài khoản người dùng, hàng đợi khi mất mạng
+// ================================================================ Bán hàng hiện trường trên điện thoại (310): gọi /dms/field (giao hàng 318: /dms/deliver) bằng tài khoản người dùng, hàng đợi khi mất mạng
 
 const key = (k: string) => { const s = getSession(); return `erp.ban.${s?.user.id ?? 0}.${s?.companyId ?? 0}.${k}`; };
 
@@ -9,7 +9,7 @@ export const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-x
 
 /** background: lượt tự hỏi định kỳ — máy chủ không tính là người dùng thao tác. */
 export const call = <T,>(path: string, body?: unknown, background = false): Promise<T> =>
-  api<T>('/dms/field' + path, body === undefined ? { headers: background ? { 'X-Background': '1' } : {} } : { method: 'POST', body });
+  api<T>((path.startsWith('/deliver') ? '/dms' : '/dms/field') + path, body === undefined ? { headers: background ? { 'X-Background': '1' } : {} } : { method: 'POST', body });
 
 type Item = { id: string; path: string; body: unknown; label: string };
 const read = (): Item[] => { try { return JSON.parse(localStorage.getItem(key('queue')) ?? '[]'); } catch { return []; } };

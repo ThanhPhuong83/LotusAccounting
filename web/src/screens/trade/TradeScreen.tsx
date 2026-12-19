@@ -9,7 +9,7 @@ import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtMoney, isoYearStart, VOUCHER_STATUS } from '../../lib/format';
 import { can } from '../../lib/session';
 import { loadCatalog } from '../../lib/catalog';
-import { lineFromDelivery, loadPendingDeliveries } from './deliveries';
+import { lineFromDelivery, loadPendingDeliveries, waitingPod } from './deliveries';
 import { TradeEditor, type TradePrefill } from './TradeEditor';
 import { printTrade, printWarranty } from './printTrade';
 import { promptFxBookRecalc } from '../system/FxBookRecalcDialog';
@@ -128,6 +128,8 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
       const [pend, items] = await Promise.all([loadPendingDeliveries(r.partner_id), loadCatalog('items')]);
       const mine = pend.filter((p) => p.voucher_id === r.id);
       if (mine.length === 0) return toast(`Phiếu giao ${r.voucher_no} đã lập hoá đơn đủ.`, 'error');
+      const wait = waitingPod(mine);
+      if (wait) return toast(wait, 'error');
       const prefill: TradePrefill = {
         head: {
           partner_id: r.partner_id, partner_name: r.partner_name ?? '', description: `Bán hàng theo phiếu giao ${r.voucher_no}`,

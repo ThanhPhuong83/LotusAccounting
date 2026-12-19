@@ -148,4 +148,15 @@ public class TradeRulesTests
         Assert.Equal(67m, TradeRules.CostOf(2, avg, 3, 100));
         Assert.Equal(33m, TradeRules.CostOf(1, avg, 1, 33));
     }
+
+    [Theory]
+    // 3 hộp giá vốn 100 đồng nhập lại từng hộp: cộng đúng 100, không lệch do làm tròn.
+    [InlineData(3, 100, 0, 1, 33)]
+    [InlineData(3, 100, 1, 1, 34)]
+    [InlineData(3, 100, 2, 1, 33)]
+    [InlineData(3, 100, 0, 3, 100)]
+    [InlineData(48, 288000, 0, 12, 72000)]
+    [InlineData(5, 0, 0, 2, 0)]
+    public void Delivery_return_cost_is_cumulative(decimal shipped, decimal cost, decimal before, decimal quantity, decimal expected)
+        => Assert.Equal(expected, TradeRules.DeliveryReturnCost(shipped, cost, before, quantity));
 }

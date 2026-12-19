@@ -25,19 +25,56 @@ public static class SerialRules
     /// Kiểm chuỗi biến động của một serial: phải nhập trước khi xuất / chuyển, không nhập lại khi đang ở kho, xuất / chuyển đúng kho đang giữ.
     /// Trả về lỗi (null = hợp lệ) và tình trạng cuối.
     /// </summary>
+    /// <remarks>Hàng giao đi rồi mang về / bán rồi khách trả lại trong cùng ngày: thứ tự nhập trước xuất không đúng thực tế — tìm thứ tự hợp lệ trong ngày đó.</remarks>
     public static (string? Error, SerialState State) Walk(string serial, IEnumerable<SerialMove> moves)
+    {
+        var list = moves.ToList();
+        var first = WalkOrdered(serial, Ordered(list));
+        if (first.Error is null || !list.Any(IsReturn)) return first;
+        var order = new List<SerialMove>();
+        (bool In, int? Wh) at = (false, null);
+        foreach (var day in Ordered(list).GroupBy(m => m.Date))
+        {
+            var group = day.ToList();
+            var seq = group.Count <= 10 && group.Any(IsReturn) ? Feasible(group, at) : group;
+            if (seq is null) return first;
+            foreach (var m in seq) at = After(m);
+            order.AddRange(seq);
+        }
+        var again = WalkOrdered(serial, order);
+        return again.Error is null ? again : first;
+    }
+
+    private static (bool In, int? Wh) After(SerialMove m)
+        => m.Kind switch { SerialMoveKind.In => (true, m.Wh), SerialMoveKind.Transfer => (true, m.ToWh), _ => (false, null) };
+
+    /// <summary>Thứ tự hợp lệ của các biến động trong một ngày từ tình trạng đầu ngày (thử theo thứ tự mặc định trước); không có thì null.</summary>
+    private static List<SerialMove>? Feasible(List<SerialMove> left, (bool In, int? Wh) at)
+    {
+        if (left.Count == 0) return [];
+        foreach (var m in left)
+        {
+            if (m.Kind == SerialMoveKind.In ? at.In : !at.In || m.Wh != at.Wh) continue;
+            if (Feasible([.. left.Where(x => !ReferenceEquals(x, m))], After(m)) is { } rest) return [m, .. rest];
+        }
+        return null;
+    }
+
+    private static bool IsReturn(SerialMove m) => m.Kind == SerialMoveKind.In && m.VoucherType is "TL" or "NKGH";
+
+    private static (string? Error, SerialState State) WalkOrdered(string serial, IEnumerable<SerialMove> moves)
     {
         bool inStock = false;
         int? wh = null;
         SerialMove? last = null, lastSale = null;
-        foreach (var m in Ordered(moves))
+        foreach (var m in moves)
         {
             switch (m.Kind)
             {
                 case SerialMoveKind.In:
                     if (inStock) return ($"Serial {serial} đang ở kho — {m.Doc} không nhập lại được (đã nhập ở {last!.Doc}).", new(inStock, wh, last, lastSale));
                     inStock = true; wh = m.Wh;
-                    if (m.VoucherType == "TL") lastSale = null;   // khách trả lại: hết theo dõi lần bán trước
+                    if (m.VoucherType is "TL" or "NKGH") lastSale = null;   // khách trả lại: hết theo dõi lần bán trước
                     break;
                 case SerialMoveKind.Out:
                 case SerialMoveKind.Transfer:

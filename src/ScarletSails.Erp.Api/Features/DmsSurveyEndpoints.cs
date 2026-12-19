@@ -117,13 +117,13 @@ public static class DmsSurveyEndpoints
             await using var conn = await db.OpenAsync();
             var areas = await DmsStore.VisibleAreasAsync(ctx, conn);
             return Results.Ok(await conn.QueryAsync($"""
-                select q.id, q.created_at, v.visit_date, q.visit_id, coalesce(nullif(u.full_name, ''), u.username) as user_name, q.partner_id, p.code as partner_code,
+                select q.id, q.created_at, coalesce(v.visit_date, q.created_at::date) as visit_date, q.visit_id, q.delivery_id, dv.voucher_id as delivery_voucher_id, dx.voucher_no as delivery_voucher_no, coalesce(nullif(u.full_name, ''), u.username) as user_name, q.partner_id, p.code as partner_code,
                        p.name as partner_name, a.name as area_name, q.note, q.status, q.voucher_id, x.voucher_no, x.status as voucher_status, q.decision_note, q.decided_at,
                        coalesce(nullif(d.full_name, ''), d.username) as decided_by_name,
                        (select string_agg(i.code || ' × ' || trim_scale(l.quantity)::text || coalesce(' (lô ' || l.lot_no || ')', ''), '; ' order by l.line_no)
                         from dms_return_lines l join items i on i.id = l.item_id where l.return_id = q.id) as lines,
-                       (select count(*) from attachments t where t.dms_visit_id = q.visit_id)::int as photos
-                from dms_returns q join dms_visits v on v.id = q.visit_id join users u on u.id = q.user_id join partners p on p.id = q.partner_id
+                       (select count(*) from attachments t where t.dms_visit_id = q.visit_id or t.dms_delivery_id = q.delivery_id)::int as photos
+                from dms_returns q left join dms_visits v on v.id = q.visit_id left join dms_deliveries dv on dv.id = q.delivery_id left join vouchers dx on dx.id = dv.voucher_id join users u on u.id = q.user_id join partners p on p.id = q.partner_id
                 left join dms_outlets ot on ot.partner_id = q.partner_id left join dms_areas a on a.id = ot.area_id left join dms_routes r on r.id = v.route_id
                 left join vouchers x on x.id = q.voucher_id left join users d on d.id = q.decided_by
                 where q.company_id = @c and {AreaFilter} and (@status::text is null or q.status = @status)
@@ -205,7 +205,7 @@ public static class DmsSurveyEndpoints
     {
         var q = await conn.QuerySingleOrDefaultAsync<ReturnRow>($"""
             select q.id as "Id", q.partner_id as "PartnerId", q.status as "Status", q.voucher_id as "VoucherId", q.created_at as "CreatedAt", o.area_id as "AreaId", r.area_id as "RouteArea"
-            from dms_returns q join dms_visits v on v.id = q.visit_id left join dms_outlets o on o.partner_id = q.partner_id left join dms_routes r on r.id = v.route_id
+            from dms_returns q left join dms_visits v on v.id = q.visit_id left join dms_outlets o on o.partner_id = q.partner_id left join dms_routes r on r.id = v.route_id
             where q.id = @id and q.company_id = @c {(edit ? "for update of q" : "")}
             """, new { id, c = ctx.CompanyId() }, tx) ?? throw new ErpException("Không tìm thấy đề nghị trả hàng.", 404);
         var areas = await DmsStore.VisibleAreasAsync(ctx, conn, tx);

@@ -12,7 +12,7 @@ import { can } from '../lib/session';
 // Máy chủ kiểm lại loại / nội dung / dung lượng; chỉ PDF và ảnh xem trực tiếp, XML / văn bản xem dạng chữ.
 
 /** Chủ của tệp (máy chủ: AttachmentOwners) — đường dẫn API, quyền thêm tệp, tên gọi trong thông báo. */
-export type AttachOwner = 'voucher' | 'order' | 'asset' | 'loan' | 'partner' | 'cash_request' | 'job' | 'qc' | 'close_task' | 'bom' | 'ncr' | 'dms_visit' | 'dms_request' | 'dms_outlet';
+export type AttachOwner = 'voucher' | 'order' | 'asset' | 'loan' | 'partner' | 'cash_request' | 'job' | 'qc' | 'close_task' | 'bom' | 'ncr' | 'dms_visit' | 'dms_request' | 'dms_outlet' | 'dms_delivery';
 const OWNERS: Record<AttachOwner, { path: string; perm: string; label: string }> = {
   voucher: { path: '/vouchers', perm: 'voucher.edit', label: 'chứng từ' },
   order: { path: '/orders', perm: 'voucher.edit', label: 'đơn hàng' },
@@ -28,6 +28,7 @@ const OWNERS: Record<AttachOwner, { path: string; perm: string; label: string }>
   dms_visit: { path: '/dms/visits', perm: 'dms.manage', label: 'lần ghé điểm bán' },
   dms_request: { path: '/dms/requests', perm: 'dms.manage', label: 'đề xuất điểm bán' },
   dms_outlet: { path: '/dms/outlets', perm: 'dms.manage', label: 'điểm bán' },
+  dms_delivery: { path: '/dms/deliveries', perm: 'dms.manage', label: 'lần giao hàng' },
 };
 export const ownerLabel = (o: AttachOwner) => OWNERS[o].label;
 const filesPath = (o: AttachOwner, id: number) => `${OWNERS[o].path}/${id}/attachments`;

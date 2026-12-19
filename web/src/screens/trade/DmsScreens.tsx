@@ -6,7 +6,7 @@ import { Dialog, Empty, confirmDialog, toast } from '../../components/ui';
 import { AttachmentPanel, AttachmentsDialog, FileCountCell } from '../../components/Attachments';
 import { del, errorText, post, put } from '../../lib/api';
 import { useCatalog } from '../../lib/catalog';
-import { drillTo } from '../../lib/drill';
+import { drillTo, takeDrill } from '../../lib/drill';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
 import { can, moduleOn } from '../../lib/session';
 import { CatalogScreen, type CatalogSpec } from '../CatalogScreen';
@@ -18,7 +18,7 @@ import { PriceRequestsTab } from './DmsPriceRequests';
 // ================================================================ Bán hàng hiện trường (310): thiết lập, điểm bán và duyệt đề xuất, lần ghé và tiền thu chờ nộp
 
 type Settings = { checkin_radius_m: number; radius_block: boolean; photo_required: boolean; work_from: string; work_to: string; cash_account: string; warehouse_id: number | null;
-  delivery_days: number; retention_days: number | null; price_request: boolean; price_tolerance: number; can_manage: boolean };
+  delivery_days: number; retention_days: number | null; price_request: boolean; price_tolerance: number; delivery_photo: boolean; can_manage: boolean };
 type Area = { id: number; code: string; name: string; parent_id: number | null; parent_code: string | null; supervisor_user_id: number | null; supervisor_name: string | null;
   stat_code_id: number | null; stat_code: string | null; is_active: boolean; outlets: number; routes: number };
 type DUser = { id: number; username: string; full_name: string | null };
@@ -60,10 +60,12 @@ const outletTypeCatalog: CatalogSpec = {
   columns: [{ key: 'code', title: 'Mã', width: 100 }, { key: 'name', title: 'Loại điểm bán', width: 260 }, { key: 'outlets', title: 'Số điểm bán', type: 'number', width: 100 }, { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 }],
   fields: [{ key: 'code', label: 'Mã', required: true }, { key: 'name', label: 'Loại điểm bán', required: true, span: 2 }, { key: 'is_active', label: 'Đang dùng', type: 'bool' }],
 };
+const REASON_KINDS: Record<string, string> = { no_order: 'Không đặt hàng khi ghé', delivery: 'Giao thiếu, khách không nhận' };
 const reasonCatalog: CatalogSpec = {
-  key: 'dms-reasons', title: 'Lý do không đặt hàng', endpoint: '/dms/reasons', editPerm: 'dms.manage', defaults: { is_active: true },
-  columns: [{ key: 'code', title: 'Mã', width: 100 }, { key: 'name', title: 'Lý do', width: 320 }, { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 }],
-  fields: [{ key: 'code', label: 'Mã', required: true }, { key: 'name', label: 'Lý do', required: true, span: 2 }, { key: 'is_active', label: 'Đang dùng', type: 'bool' }],
+  key: 'dms-reasons', title: 'Lý do', endpoint: '/dms/reasons', editPerm: 'dms.manage', defaults: { is_active: true, kind: 'no_order' },
+  columns: [{ key: 'code', title: 'Mã', width: 100 }, { key: 'name', title: 'Lý do', width: 320 }, { key: 'kind', title: 'Dùng cho', width: 160, value: (r) => REASON_KINDS[String(r.kind)] ?? '' }, { key: 'is_active', title: 'Đang dùng', type: 'bool', width: 84 }],
+  fields: [{ key: 'code', label: 'Mã', required: true }, { key: 'name', label: 'Lý do', required: true, span: 2 },
+    { key: 'kind', label: 'Dùng cho', type: 'select', required: true, options: async () => Object.entries(REASON_KINDS).map(([value, label]) => ({ value, label })) }, { key: 'is_active', label: 'Đang dùng', type: 'bool' }],
 };
 
 const criteriaCatalog: CatalogSpec = {
@@ -72,7 +74,7 @@ const criteriaCatalog: CatalogSpec = {
   fields: [{ key: 'code', label: 'Mã', required: true }, { key: 'name', label: 'Tiêu chí', required: true, span: 2 }, { key: 'max_score', label: 'Điểm tối đa (1–100)', type: 'int', required: true }, { key: 'is_active', label: 'Đang dùng', type: 'bool' }],
 };
 
-const SETUP_TABS = [['opts', 'Tuỳ chọn'], ['areas', 'Khu vực'], ['routes', 'Tuyến, lịch ghé'], ['types', 'Loại điểm bán'], ['reasons', 'Lý do không đặt hàng'],
+const SETUP_TABS = [['opts', 'Tuỳ chọn'], ['areas', 'Khu vực'], ['routes', 'Tuyến, lịch ghé'], ['types', 'Loại điểm bán'], ['reasons', 'Lý do'],
   ['coach', 'Tiêu chí ghé cùng'], ['focus', 'Hàng trọng điểm'], ['par', 'Tồn chuẩn']] as const;
 
 export function DmsSetupScreen() {
@@ -135,6 +137,11 @@ function OptionsTab() {
         <label className="fld"><span>Lệch giá không phải duyệt (%)</span><input className="inp" inputMode="decimal" disabled={ro || !f.price_request} value={tolerance} onChange={(e) => setTolerance(e.target.value)} data-testid="dms-tolerance" /></label>
       </div>
       <p className="muted small">Đơn đặt tại điểm bán: giá theo bảng giá của khách (không có thì giá chung, giá bán của mặt hàng), khuyến mại đang chạy tự áp. Giá đề nghị lệch quá ngưỡng (0% = mọi mức lệch) thì đơn để nháp chờ người phụ trách khu vực duyệt ở màn Ghé thăm, thẻ Giá đề nghị. Đơn qua kiểm tra hạn mức nợ và quy trình duyệt như đơn lập ở văn phòng: bị chặn thì lưu nháp kèm lý do. Kho của tuyến thay kho mặc định. Tiền thu lập phiếu thu nháp (Nợ TK tiền mặt / Có 131), thủ quỹ ghi sổ khi nhận tiền ở màn Ghé thăm, đơn hiện trường.</p>
+      <h4>Giao hàng</h4>
+      <div className="form-grid">
+        <label className="fld-check span3"><input type="checkbox" disabled={ro} checked={f.delivery_photo} onChange={(e) => setF({ ...f, delivery_photo: e.target.checked })} data-testid="dms-delivery-photo" /> Bắt buộc chụp ít nhất một ảnh khi xác nhận giao hàng (biên nhận có chữ ký, hàng hỏng)</label>
+      </div>
+      <p className="muted small">Phân người giao, xem xác nhận ở màn Giao hàng điểm bán. Khách nhận thiếu thì người giao phải chọn lý do — khai ở thẻ Lý do, dùng cho Giao thiếu.</p>
       {!ro && <button className="btn btn-primary" onClick={() => void save()} data-testid="dms-opts-save"><Save size={14} /> Lưu tuỳ chọn</button>}
     </div>
   );
@@ -489,7 +496,7 @@ function RequestDialog({ row, onClose, onDone }: { row: Req; onClose: () => void
 // ---------------------------------------------------------------- Ghé thăm, đơn hiện trường, tiền thu chờ nộp
 
 export function DmsVisitsScreen() {
-  const [tab, setTab] = useState<'visits' | 'prices' | 'cash' | 'returns'>('visits');
+  const [tab, setTab] = useState<'visits' | 'prices' | 'cash' | 'returns'>(() => takeDrill<{ tab?: 'returns' }>('sales/dms-visits')?.tab ?? 'visits');
   if (!moduleOn('dms')) return off();
   return (
     <div className="split">
@@ -612,7 +619,7 @@ function CashTab() {
 
 // ---------------------------------------------------------------- Đề nghị trả hàng tại điểm bán (311)
 
-type Ret = { id: number; created_at: string; visit_date: string; visit_id: number; user_name: string; partner_id: number; partner_code: string; partner_name: string; area_name: string | null;
+type Ret = { id: number; created_at: string; visit_date: string; visit_id: number | null; delivery_id: number | null; delivery_voucher_no: string | null; user_name: string; partner_id: number; partner_code: string; partner_name: string; area_name: string | null;
   note: string | null; status: string; voucher_id: number | null; voucher_no: string | null; voucher_status: string | null; decision_note: string | null; decided_at: string | null;
   decided_by_name: string | null; lines: string | null; photos: number };
 
@@ -624,7 +631,8 @@ function ReturnsTab() {
   const cols = useMemo<Column<Ret>[]>(() => [
     { key: 'created_at', title: 'Ghi lúc', width: 130, value: (r) => fmtDateTime(r.created_at) }, { key: 'user_name', title: 'Nhân viên', width: 140 },
     { key: 'partner_name', title: 'Điểm bán', width: 200 }, { key: 'area_name', title: 'Khu vực', width: 110 }, { key: 'lines', title: 'Hàng trả', width: 300 },
-    { key: 'note', title: 'Ghi chú', width: 160 }, { key: 'photos', title: 'Ảnh lần ghé', type: 'number', width: 76 },
+    { key: 'source', title: 'Nguồn', width: 150, value: (r) => (r.delivery_id ? `Giao thiếu HĐ ${r.delivery_voucher_no ?? ''}` : 'Lần ghé') },
+    { key: 'note', title: 'Ghi chú', width: 160 }, { key: 'photos', title: 'Ảnh', type: 'number', width: 76 },
     { key: 'status', title: 'Tình trạng', width: 110, value: (r) => (r.status === 'done' && !r.voucher_id ? 'Phiếu đã bị xoá' : RET_STATUS[r.status] ?? r.status), cellClass: (r) => (r.status === 'done' && !r.voucher_id ? 'text-warn' : undefined) },
     { key: 'voucher_no', title: 'Phiếu trả lại', width: 100 }, { key: 'decision_note', title: 'Ghi chú xử lý', width: 160 },
   ], []);
@@ -652,7 +660,7 @@ function ReturnDialog({ row, onClose, onDone }: { row: Ret; onClose: () => void;
   const [err, setErr] = useState('');
   function makeVoucher() {
     if (!d) return;
-    const desc = `Hàng trả lại tại điểm bán — đề nghị #${row.id} của ${row.user_name} ngày ${fmtDate(row.visit_date)}`;
+    const desc = row.delivery_id ? `Hàng khách không nhận khi giao hoá đơn ${row.delivery_voucher_no ?? ''} — đề nghị #${row.id}` : `Hàng trả lại tại điểm bán — đề nghị #${row.id} của ${row.user_name} ngày ${fmtDate(row.visit_date)}`;
     drillTo('sales/returns', { prefill: { head: { partner_id: row.partner_id, partner_name: row.partner_name, description: desc },
       lines: d.lines.map((l) => ({ item_id: l.item_id, quantity: Number(l.quantity), unit_price: l.last_price == null ? null : Number(l.last_price),
         description: [l.lot_no ? `lô ${l.lot_no}` : '', l.reason ?? ''].filter(Boolean).join(' — ') || null })) } });
@@ -687,7 +695,7 @@ function ReturnDialog({ row, onClose, onDone }: { row: Ret; onClose: () => void;
           <label className="fld"><span>Ghi chú / lý do từ chối</span><input className="inp" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} data-testid="dms-ret-note" /></label>
         </div>
       </>}
-      <AttachmentPanel voucherId={row.visit_id} owner="dms_visit" />
+      {row.delivery_id ? <AttachmentPanel voucherId={row.delivery_id} owner="dms_delivery" /> : <AttachmentPanel voucherId={row.visit_id} owner="dms_visit" />}
     </Dialog>
   );
 }

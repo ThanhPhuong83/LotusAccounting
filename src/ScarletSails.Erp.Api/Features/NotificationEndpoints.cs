@@ -149,6 +149,19 @@ public static class NotificationEndpoints
             if (n > 0) items.Add(new Item("dms-prices", "me", "warn", $"{n} đơn có giá đề nghị chờ duyệt", "Ghé thăm, đơn hiện trường › Giá đề nghị", n, at, "sales/dms-visits"));
         });
 
+        // Giao hàng (318): khách nhận thiếu, phần thiếu chưa nhập lại kho (hoá đơn bán: chờ ở Trả hàng).
+        await Try("dms-deliveries", ctx.User.HasPerm(Perm.DmsView), async () =>
+        {
+            var areas = await DmsStore.VisibleAreasAsync(ctx, conn);
+            var (n, at) = await conn.QuerySingleAsync<(int, DateTime?)>("""
+                select count(*)::int, max(d.confirmed_at) from dms_deliveries d join vouchers v on v.id = d.voucher_id left join dms_outlets ol on ol.partner_id = v.partner_id
+                where d.company_id = @companyId and d.status = 'confirmed' and (@areas::int[] is null or ol.area_id = any(@areas))
+                  and exists(select 1 from dms_delivery_lines l where l.delivery_id = d.id and l.received < l.shipped)
+                  and case when v.voucher_type = 'XK' then d.return_voucher_id is null else exists(select 1 from dms_returns q where q.delivery_id = d.id and (q.status = 'pending' or q.status = 'done' and q.voucher_id is null)) end
+                """, new { companyId, areas });
+            if (n > 0) items.Add(new Item("dms-deliveries", "me", "warn", $"{n} lần giao hàng khách nhận thiếu, chưa xử lý phần thiếu", "Giao hàng điểm bán › Giao thiếu", n, at, "sales/dms-deliveries"));
+        });
+
         // Kết quả những gì mình gửi duyệt, do người khác quyết định.
         await Try("approval-results", ctx.User.HasPerm(Perm.VoucherView), async () =>
         {

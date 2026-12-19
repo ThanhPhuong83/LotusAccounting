@@ -15,7 +15,7 @@ export function DeliveryPickDialog({ partnerId, voucherId, taken, onPick, onClos
     loadPendingDeliveries(partnerId, voucherId).then((r) => {
       const list = r.filter((x) => !taken.includes(x.delivery_line_id));
       setRows(list);
-      setChosen(new Set(list.map((x) => x.delivery_line_id)));
+      setChosen(new Set(list.filter((x) => x.pod_status !== 'assigned').map((x) => x.delivery_line_id)));
     }, (e) => { toast(errorText(e), 'error'); setRows([]); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partnerId, voucherId]);
@@ -33,8 +33,8 @@ export function DeliveryPickDialog({ partnerId, voucherId, taken, onPick, onClos
           <tbody>
             {rows.map((r) => (
               <tr key={r.delivery_line_id}>
-                <td><input type="checkbox" checked={chosen.has(r.delivery_line_id)} onChange={() => toggle(r.delivery_line_id)} /></td>
-                <td>{r.voucher_no}</td><td>{fmtDate(r.voucher_date)}</td><td>{r.order_no ?? ''}</td><td>{r.item_code} – {r.item_name}</td>
+                <td><input type="checkbox" disabled={r.pod_status === 'assigned'} title={r.pod_status === 'assigned' ? 'Đang chờ người giao xác nhận số khách nhận' : undefined} checked={chosen.has(r.delivery_line_id)} onChange={() => toggle(r.delivery_line_id)} /></td>
+                <td>{r.voucher_no}{r.pod_status === 'assigned' ? <div className="muted small">chờ xác nhận giao</div> : null}</td><td>{fmtDate(r.voucher_date)}</td><td>{r.order_no ?? ''}</td><td>{r.item_code} – {r.item_name}</td>
                 <td className="num">{fmtMoney(Number(r.quantity), 3)} {r.unit}</td><td className="num">{fmtMoney(Number(r.billed_qty), 3)}</td>
                 <td className="num"><b>{fmtMoney(Number(r.remaining_qty), 3)}</b></td><td className="num">{r.days}</td>
               </tr>

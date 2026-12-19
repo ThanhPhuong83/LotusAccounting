@@ -12,7 +12,7 @@ namespace ScarletSails.Erp.Api.Features;
 /// </summary>
 public static class QcStore
 {
-    private sealed record Head(string Type, bool PriceOnly, int? PartnerId, DateTime Date, bool Supplier, bool Production);
+    private sealed record Head(string Type, bool PriceOnly, int? PartnerId, DateTime Date, bool Supplier, bool Production, bool Delivery);
 
     private sealed record Existing(int Id, int LineNo, int ItemId, string Status);
 
@@ -25,6 +25,7 @@ public static class QcStore
     {
         "MH" when s.Purchase => "MH",
         "TL" when !h.PriceOnly && s.Return => "TL",
+        "NK" when h.Delivery => s.Return ? "TL" : null,   // hàng giao không nhận nhập lại (318)
         "NK" when h.Production => s.Production ? "SX" : null,
         "NK" when h.PartnerId is not null && h.Supplier && s.Receipt => "NK",
         _ => null,
@@ -45,7 +46,7 @@ public static class QcStore
                    coalesce(p.is_supplier, false) as "Supplier",
                    (v.production_order_id is not null
                     or exists(select 1 from period_jobs j where j.voucher2_id = v.id and j.job = 'costing')
-                    or exists(select 1 from assembly_orders a where a.in_voucher_id = v.id)) as "Production"
+                    or exists(select 1 from assembly_orders a where a.in_voucher_id = v.id)) as "Production", v.is_delivery as "Delivery"
             from vouchers v left join partners p on p.id = v.partner_id where v.id = @voucherId
             """, new { voucherId }, tx);
         if (h is null) return;
