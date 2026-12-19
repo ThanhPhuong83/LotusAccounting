@@ -310,7 +310,7 @@ tfoot .dg-total td { top: auto; bottom: 0; }
 .dlg-title { font-size: 15px; font-weight: 600; display: flex; align-items: center; }
 .dlg-body { padding: 16px 18px; overflow: auto; }
 .dlg-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--panel-soft); border-radius: 0 0 10px 10px; }
-.confirm-text { line-height: 1.55; }
+.confirm-text { line-height: 1.55; white-space: pre-line; }
 
 /* ---------- Form chứng từ ---------- */
 .voucher-body { padding: 14px 16px; }

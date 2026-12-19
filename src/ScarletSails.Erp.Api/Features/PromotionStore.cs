@@ -39,37 +39,50 @@ public static class PromotionStore
 
     /// <summary>
     /// Tiền giảm (VND) và số hàng tặng đã dùng của chương trình <c>pr</c>: dòng đơn đặt hàng bán chưa huỷ + dòng hoá đơn bán không lập từ đơn
-    /// (hoá đơn lập từ đơn đã tính ở đơn) + dòng đơn thứ cấp của nhà phân phối chưa huỷ (314). Dòng giá 0 là hàng tặng.
+    /// + phần dòng hoá đơn lập từ đơn ưu đãi nhiều hơn dòng đơn (đơn không có khuyến mại, sửa tăng trên hoá đơn, đơn đã huỷ) + dòng đơn thứ cấp của
+    /// nhà phân phối chưa huỷ (314). Dòng giá 0 là hàng tặng. <paramref name="exclude"/>: bỏ phần của chứng từ đang sửa (@exOrder, @exVoucher, @exOrderLines).
     /// </summary>
-    internal static string UsedAmount(bool exclude) => exclude ? UsedAmountSql.Replace("o.status <> 'cancelled'", "o.status <> 'cancelled' and o.id <> coalesce(@exOrder, 0)")
-        .Replace("t.order_line_id is null", "t.order_line_id is null and v.id <> coalesce(@exVoucher, 0)") : UsedAmountSql;
-    internal static string UsedGift(bool exclude) => exclude ? UsedGiftSql.Replace("o.status <> 'cancelled'", "o.status <> 'cancelled' and o.id <> coalesce(@exOrder, 0)")
-        .Replace("t.order_line_id is null", "t.order_line_id is null and v.id <> coalesce(@exVoucher, 0)") : UsedGiftSql;
-
-    internal const string UsedAmountSql = """
+    internal static string UsedAmount(bool exclude) => $"""
         (coalesce((select sum(round(coalesce(ol.discount_amount, 0) * coalesce(o.exchange_rate, 1))) from order_lines ol join orders o on o.id = ol.order_id
-                   where ol.promotion_id = pr.id and o.kind = 'SO' and o.status <> 'cancelled' and ol.unit_price > 0), 0)
+                   where ol.promotion_id = pr.id and o.kind = 'SO' and o.status <> 'cancelled' and ol.unit_price > 0{(exclude ? ExOrder : "")}), 0)
          + coalesce((select sum(round(coalesce(t.discount_amount, 0) * v.exchange_rate)) from trade_lines t join vouchers v on v.id = t.voucher_id
-                     where t.promotion_id = pr.id and v.voucher_type = 'HD' and t.order_line_id is null and t.unit_price > 0), 0)
+                     where t.promotion_id = pr.id and v.voucher_type = 'HD' and t.order_line_id is null and t.unit_price > 0{(exclude ? ExVoucher : "")}), 0)
+         + coalesce((select sum(round(x.excess * x.rate)) from (
+                         select sum(coalesce(t.discount_amount, 0)) - max(case when o.status <> 'cancelled' and ol.promotion_id = pr.id and ol.unit_price > 0
+                                                                              then coalesce(ol.discount_amount, 0) else 0 end) as excess,
+                                max(coalesce(o.exchange_rate, 1)) as rate, count(*) * max(case when o.currency = 'VND' then 1 else 0.01 end) as rounding
+                         from trade_lines t join vouchers v on v.id = t.voucher_id join order_lines ol on ol.id = t.order_line_id join orders o on o.id = ol.order_id
+                         where t.promotion_id = pr.id and v.voucher_type = 'HD' and t.unit_price > 0{(exclude ? ExOrder + ExVoucher : "")}
+                         group by ol.id) x
+                     where x.excess > x.rounding), 0)
          + coalesce((select sum(nl.discount) from dms_npp_order_lines nl join dms_npp_orders n on n.id = nl.order_id
                      where nl.promotion_id = pr.id and n.status <> 'cancelled' and not nl.gift), 0))
         """;
 
-    internal const string UsedGiftSql = """
+    internal static string UsedGift(bool exclude) => $"""
         (coalesce((select sum(ol.quantity) from order_lines ol join orders o on o.id = ol.order_id
-                   where ol.promotion_id = pr.id and o.kind = 'SO' and o.status <> 'cancelled' and ol.unit_price = 0), 0)
+                   where ol.promotion_id = pr.id and o.kind = 'SO' and o.status <> 'cancelled' and ol.unit_price = 0{(exclude ? ExOrder : "")}), 0)
          + coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
-                     where t.promotion_id = pr.id and v.voucher_type = 'HD' and t.order_line_id is null and t.unit_price = 0), 0)
+                     where t.promotion_id = pr.id and v.voucher_type = 'HD' and t.order_line_id is null and t.unit_price = 0{(exclude ? ExVoucher : "")}), 0)
+         + coalesce((select sum(greatest(x.excess, 0)) from (
+                         select sum(t.quantity) - max(case when o.status <> 'cancelled' and ol.promotion_id = pr.id and ol.unit_price = 0 then ol.quantity else 0 end) as excess
+                         from trade_lines t join vouchers v on v.id = t.voucher_id join order_lines ol on ol.id = t.order_line_id join orders o on o.id = ol.order_id
+                         where t.promotion_id = pr.id and v.voucher_type = 'HD' and t.unit_price = 0{(exclude ? ExOrder + ExVoucher : "")}
+                         group by ol.id) x), 0)
          + coalesce((select sum(nl.quantity) from dms_npp_order_lines nl join dms_npp_orders n on n.id = nl.order_id
                      where nl.promotion_id = pr.id and n.status <> 'cancelled' and nl.gift), 0))
         """;
 
+    private const string ExOrder = " and o.id <> coalesce(@exOrder, 0) and not ol.id = any(@exOrderLines)";
+    private const string ExVoucher = " and v.id <> coalesce(@exVoucher, 0)";
+
     /// <summary>
     /// Chương trình áp được; <paramref name="lockBudget"/>: khoá các chương trình có ngân sách (lập đơn trong giao dịch — hai đơn cùng lúc không vượt ngân sách).
-    /// <paramref name="exOrder"/> / <paramref name="exVoucher"/>: đơn / hoá đơn đang sửa — phần của chính nó không tính vào số đã dùng (áp lại tính từ đầu).
+    /// <paramref name="exOrder"/> / <paramref name="exVoucher"/> / <paramref name="exOrderLines"/>: đơn / hoá đơn đang sửa,
+    /// dòng đơn mà hoá đơn đang lập lấy hàng — phần của chính nó không tính vào số đã dùng (áp lại tính từ đầu).
     /// </summary>
     public static async Task<List<PromotionRules.Promo>> CandidatesAsync(IDbConnection conn, IDbTransaction? tx, int companyId, int? partnerId, DateTime date, bool lockBudget = false,
-        int? exOrder = null, long? exVoucher = null)
+        int? exOrder = null, long? exVoucher = null, long[]? exOrderLines = null)
     {
         if (lockBudget)
             await conn.ExecuteAsync("""
@@ -88,7 +101,7 @@ public static class PromotionStore
               and (pr.partner_group_id is null or pr.partner_group_id = ctx.group_id)
               and {TargetMatch("pr")}
               and not coalesce(gi.no_promotion, false)
-            """, new { companyId, partnerId, d = date.Date, exOrder, exVoucher }, tx)).ToList();
+            """, new { companyId, partnerId, d = date.Date, exOrder, exVoucher, exOrderLines = exOrderLines ?? [] }, tx)).ToList();
     }
 
     /// <summary>Mặt hàng không được khuyến mại trong danh sách.</summary>

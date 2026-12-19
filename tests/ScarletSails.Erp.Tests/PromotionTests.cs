@@ -74,6 +74,24 @@ public class PromotionTests
         Assert.Equal(3, Assert.Single(g.Stopped).GiftQty);
     }
 
+    [Theory]
+    [InlineData(1000, 900, 1150, 0, 150)]     // lần lưu làm vượt
+    [InlineData(1000, 900, 1000, 0, null)]    // vừa đủ
+    [InlineData(1000, 1200, 1200, 0, null)]   // đã vượt từ trước, không dùng thêm
+    [InlineData(1000, 1200, 1100, 0, null)]   // giảm bớt
+    [InlineData(1000, 1200, 1201, 0, 201)]    // đã vượt, dùng thêm
+    [InlineData(1000, 900, 1002, 2, null)]    // chênh làm tròn từng dòng
+    [InlineData(null, 0, 5000, 0, null)]      // không có ngân sách
+    public void Over_budget_only_when_this_save_adds_usage(int? budget, int before, int after, int tolerance, int? expected)
+        => Assert.Equal((decimal?)expected, OverBudget(budget, before, after, tolerance));
+
+    [Fact]
+    public void Budget_tolerance_follows_line_count_and_currency()
+    {
+        Assert.Equal(3, BudgetTolerance(3, 1));
+        Assert.Equal(500, BudgetTolerance(2, 25_000));
+    }
+
     [Fact]
     public void Items_not_allowed_for_promotion_are_ignored()
     {

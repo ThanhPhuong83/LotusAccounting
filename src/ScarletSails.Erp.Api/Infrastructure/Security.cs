@@ -54,6 +54,7 @@ public static class Perm
     public const string SubcontractApprove = "subcontract.approve";
     public const string CloseManage = "close.manage";
     public const string BudgetOverride = "budget.override";
+    public const string PromoOverride = "promo.override";
     public const string DmsField = "dms.field";
     public const string DmsView = "dms.view";
     public const string DmsManage = "dms.manage";
@@ -61,7 +62,7 @@ public static class Perm
     public const string DmsDeliver = "dms.deliver";
 
     public static readonly string[] All =
-        [SysAdmin, CatView, CatEdit, VoucherView, VoucherEdit, VoucherPost, ReportView, ReportDesign, PeriodLock, BudgetEdit, CrmView, CrmEdit, CrmAll, EInvoiceIssue, AiUse, AiInsights, AiAdmin, AiAgent, CreditOverride, CashApprove, PaymentRelease, RebateEdit, RebateApprove, BomApprove, PlanApprove, QcEdit, QcApprove, RecallEdit, RecallApprove, MaintenanceEdit, MaintenanceApprove, SubcontractEdit, SubcontractApprove, CloseManage, BudgetOverride, DmsField, DmsView, DmsManage, DmsNpp, DmsDeliver];
+        [SysAdmin, CatView, CatEdit, VoucherView, VoucherEdit, VoucherPost, ReportView, ReportDesign, PeriodLock, BudgetEdit, CrmView, CrmEdit, CrmAll, EInvoiceIssue, AiUse, AiInsights, AiAdmin, AiAgent, CreditOverride, CashApprove, PaymentRelease, RebateEdit, RebateApprove, BomApprove, PlanApprove, QcEdit, QcApprove, RecallEdit, RecallApprove, MaintenanceEdit, MaintenanceApprove, SubcontractEdit, SubcontractApprove, CloseManage, BudgetOverride, PromoOverride, DmsField, DmsView, DmsManage, DmsNpp, DmsDeliver];
 }
 
 /// <summary>PBKDF2-SHA256, dạng lưu: pbkdf2$vòng$salt$hash (base64).</summary>

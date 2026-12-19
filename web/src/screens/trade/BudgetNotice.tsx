@@ -76,7 +76,7 @@ export async function saveWithBudgetOverride<T>(send: (reason: string | null) =>
   try {
     return await send(null);
   } catch (e) {
-    if (e instanceof ApiError && e.status === 409 && e.message.includes('Vượt ngân sách') && can('budget.override')) {
+    if (e instanceof ApiError && e.status === 409 && e.message.includes('Vượt ngân sách') && !e.message.includes('Vượt ngân sách khuyến mại') && can('budget.override')) {
       const reason = await promptText(<>{e.message}<br /><br />Vẫn lưu vượt ngân sách? Lý do và người vượt được ghi nhật ký.</>,
         { title: 'Vượt ngân sách', okText: 'Vượt ngân sách và lưu', label: 'Lý do vượt ngân sách', minLength: 10, danger: true });
       if (reason) return await send(reason);

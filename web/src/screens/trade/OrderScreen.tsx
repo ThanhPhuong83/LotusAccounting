@@ -13,7 +13,7 @@ import { can, moduleOn } from '../../lib/session';
 import { PeggingDialog } from '../costing/MrpAdvice';
 import '../../styles/plan.css';
 import { TRADE_TYPES, calcLine } from './tradeTypes';
-import { applyPromotions } from './promotions';
+import { applyPromotions, saveWithPromoOverride } from './promotions';
 import { lineFromDelivery, loadPendingDeliveries, waitingPod } from './deliveries';
 import type { TradePrefill } from './TradeEditor';
 import { CreditNotice, saveWithCreditOverride } from './CreditNotice';
@@ -180,8 +180,8 @@ export function OrderScreen({ kind }: { kind: Kind }) {
 
   async function changeStatus(r: Row, s: Status) {
     try {
-      await saveWithBudgetOverride((budget_override_reason) => saveWithCreditOverride((credit_override) =>
-        put(`/orders/${r.id}/status`, { status: s, budget_override_reason, credit_override })));
+      await saveWithPromoOverride((promo_override) => saveWithBudgetOverride((budget_override_reason) => saveWithCreditOverride((credit_override) =>
+        put(`/orders/${r.id}/status`, { status: s, budget_override_reason, credit_override, promo_override }))));
       toast('Đã cập nhật trạng thái.');
       load(r.id);
     } catch (e) {
@@ -748,10 +748,10 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
     };
     setBusy(true);
     try {
-      const r = await saveWithBudgetOverride((budget_override_reason) => saveWithCreditOverride((credit_override) => {
-        const b = { ...body, credit_override, budget_override_reason };
+      const r = await saveWithPromoOverride((promo_override) => saveWithBudgetOverride((budget_override_reason) => saveWithCreditOverride((credit_override) => {
+        const b = { ...body, credit_override, budget_override_reason, promo_override };
         return id === null ? post<{ id: number }>('/orders', b) : put<{ id: number }>(`/orders/${id}`, b);
-      }));
+      })));
       if (id === null && prefill?.opportunity_id) await post(`/crm/opportunities/${prefill.opportunity_id}/link-order`, { order_id: r.id });
       await finishPending(r.id, pending, 'order');
       toast(prefill?.opportunity_id ? (quote ? 'Đã lưu báo giá và gắn vào cơ hội bán hàng.' : 'Đã lưu đơn và gắn vào cơ hội bán hàng.') : prefill?.source_order_no ? `Đã lập đơn từ ${rfq || kind === 'PO' ? 'báo giá NCC' : 'báo giá'} ${prefill.source_order_no}.` : quote || req || rfq ? `Đã lưu ${M.noun}.` : 'Đã lưu đơn.');

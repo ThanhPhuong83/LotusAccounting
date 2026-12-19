@@ -17,8 +17,8 @@ public sealed record OrderLineInput(int ItemId, string? Description, decimal Qua
 public sealed record OrderInput(string Kind, string? OrderNo, DateTime OrderDate, DateTime? DeliveryDate, int PartnerId,
     string? Description, string? Status, List<OrderLineInput> Lines, string? Currency = null, decimal? ExchangeRate = null, bool CreditOverride = false,
     DateTime? ValidUntil = null, int? SalespersonId = null, int? SourceOrderId = null, int? ContractId = null, int? RequestId = null,
-    string? BudgetOverrideReason = null);
-public sealed record OrderStatusInput(string Status, string? BudgetOverrideReason = null, bool CreditOverride = false);
+    string? BudgetOverrideReason = null, bool PromoOverride = false);
+public sealed record OrderStatusInput(string Status, string? BudgetOverrideReason = null, bool CreditOverride = false, bool PromoOverride = false);
 
 /// <summary>Bán hàng, mua hàng, kho: danh mục hàng/kho, tồn đầu kỳ, chứng từ hàng hoá, đơn hàng, báo cáo kho.</summary>
 public static class TradeEndpoints
@@ -599,7 +599,7 @@ public static class TradeEndpoints
             RequirePostPerm(ctx, input.Post);
             DataScopeGuard.Input(ctx, input);
             var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
-                post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), null, input with { Post = post }, CreditCheck(ctx, input), enforceBins: true),
+                post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), null, input with { Post = post }, CreditCheck(ctx, input), enforceBins: true, PromoOk(ctx, input.PromoOverride)),
                 id => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), id, true, CreditCheck(ctx, input)), logs.CreateLogger("Approval"));
             return Results.Ok(new { id = r.Id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();
@@ -610,7 +610,7 @@ public static class TradeEndpoints
             DataScopeGuard.Input(ctx, input);
             await DataScopeGuard.VoucherAsync(ctx, db, id);
             var r = await ApprovalEndpoints.SaveWithAutoSubmitAsync(db, ctx.CompanyId(), ctx.UserId(), input.Post,
-                post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), id, input with { Post = post }, CreditCheck(ctx, input), enforceBins: true),
+                post => svc.SaveAsync(ctx.CompanyId(), ctx.UserId(), id, input with { Post = post }, CreditCheck(ctx, input), enforceBins: true, PromoOk(ctx, input.PromoOverride)),
                 vid => svc.SetPostedAsync(ctx.CompanyId(), ctx.UserId(), vid, true, CreditCheck(ctx, input)), logs.CreateLogger("Approval"));
             return Results.Ok(new { id = r.Id, approval = r.RequestId is null ? null : new { request_id = r.RequestId, status = r.Status, posted = r.Posted, message = r.Message } });
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();
@@ -811,14 +811,14 @@ public static class TradeEndpoints
         {
             await DataScopeGuard.OrderInputAsync(ctx, db, null, input);
             return Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), null, input, ctx.User.HasPerm(Perm.CreditOverride),
-                BudgetOverride.Of(ctx, input.BudgetOverrideReason)) });
+                BudgetOverride.Of(ctx, input.BudgetOverrideReason), PromoOk(ctx, input.PromoOverride)) });
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         g.MapPut("/{id:int}", async (HttpContext ctx, Db db, int id, OrderInput input) =>
         {
             await DataScopeGuard.OrderInputAsync(ctx, db, id, input);
             return Results.Ok(new { id = await SaveOrder(db, ctx.CompanyId(), ctx.UserId(), id, input, ctx.User.HasPerm(Perm.CreditOverride),
-                BudgetOverride.Of(ctx, input.BudgetOverrideReason)) });
+                BudgetOverride.Of(ctx, input.BudgetOverrideReason), PromoOk(ctx, input.PromoOverride)) });
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();
 
         g.MapPut("/{id:int}/status", async (HttpContext ctx, Db db, int id, OrderStatusInput input) =>
@@ -833,10 +833,16 @@ public static class TradeEndpoints
             var kind = cur.Kind ?? throw new ErpException("Không tìm thấy đơn hàng.", 404);
             // Kiểm soát ngân sách (165): mở lại / chuyển nháp sang đang thực hiện đề nghị mua, đơn mua làm phát sinh cam kết.
             var gate = kind is "PR" or "PO" ? await BudgetControlService.BeginAsync(conn, tx, ctx.CompanyId()) : null;
+            // Ngân sách khuyến mại: mở lại đơn bán đã huỷ thì khuyến mại trên đơn tính lại vào số đã dùng.
+            var promoIds = kind == "SO" && cur.Status == "cancelled" && status != "cancelled"
+                ? (await conn.QueryAsync<int?>("select promotion_id from order_lines where order_id = @id", new { id }, tx)).ToList() : [];
+            var promoGate = await PromotionBudgetGate.BeginAsync(conn, tx, ctx.CompanyId(), promoIds);
             // Đổi tay: không còn là đơn tự hoàn thành (303) — chứng từ sau đó không tự đổi trạng thái đơn này nữa, trừ khi mở lại rồi đủ.
             await conn.ExecuteAsync("update orders set status = @status, auto_done = false, updated_by = @u, updated_at = now() where id = @id", new { status, id, u = ctx.UserId() }, tx);
             // Huỷ / mở lại đơn mua theo đề nghị → đề nghị tính lại đã đặt mua đủ hay chưa (142).
             await RefreshRequestAsync(conn, tx, await conn.ExecuteScalarAsync<int?>("select request_id from orders where id = @id and kind = 'PO'", new { id }, tx));
+            if (promoGate is not null)
+                await promoGate.EnforceAsync(conn, tx, ctx.CompanyId(), ctx.UserId(), PromoOk(ctx, input.PromoOverride), $"đơn bán {cur.OrderNo}", promoIds.Count);
             // Hạn mức nợ: đơn bán chuyển sang Đang thực hiện (nháp / huỷ / xong → mở) làm tăng nợ dự kiến — kiểm như khi lưu đơn.
             // Chỉ tính phần chưa lập hoá đơn (phần đã lập nằm trong dư nợ 131, cộng cả đơn là tính hai lần).
             if (kind == "SO" && status == "open" && cur.Status != "open")
@@ -909,11 +915,15 @@ public static class TradeEndpoints
             ? (c, t, vid) => CreditEndpoints.EnforceInvoiceAsync(c, t, ctx.CompanyId(), ctx.UserId(), ctx.User.HasPerm(Perm.CreditOverride), input.CreditOverride, vid)
             : null;
 
-    private static async Task<int> SaveOrder(Db db, int companyId, int userId, int? id, OrderInput input, bool canOverride = false, BudgetOverride? budget = null)
+    /// <summary>Lưu vượt ngân sách khuyến mại: người dùng đã chọn duyệt vượt và có quyền.</summary>
+    private static bool PromoOk(HttpContext ctx, bool requested) => requested && ctx.User.HasPerm(Perm.PromoOverride);
+
+    private static async Task<int> SaveOrder(Db db, int companyId, int userId, int? id, OrderInput input, bool canOverride = false, BudgetOverride? budget = null,
+        bool promoOverride = false)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
-        var orderId = await SaveOrderInTx(conn, tx, companyId, userId, id, input, canOverride, budget);
+        var orderId = await SaveOrderInTx(conn, tx, companyId, userId, id, input, canOverride, budget, promoOverride);
         await tx.CommitAsync();
         return orderId;
     }
@@ -921,7 +931,7 @@ public static class TradeEndpoints
     /// <summary>Lưu đơn hàng / báo giá trong giao dịch của bên gọi (không commit).</summary>
     // Kiểm phân hệ ngay ở đây: agent, hoạch định, so sánh báo giá cũng lập đơn qua hàm này.
     internal static async Task<int> SaveOrderInTx(Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, int companyId, int userId, int? id,
-        OrderInput input, bool canOverride = false, BudgetOverride? budget = null)
+        OrderInput input, bool canOverride = false, BudgetOverride? budget = null, bool promoOverride = false)
     {
         var kind = NormalizeKind(input.Kind);
         await ModuleEndpoints.EnsureOnAsync(conn, companyId, AppModules.Orders, tx);
@@ -933,6 +943,8 @@ public static class TradeEndpoints
         if (input.DeliveryDate is DateTime dd && dd.Date < input.OrderDate.Date) throw new ErpException("Ngày giao không được trước ngày đặt.");
         var validUntil = kind is "QT" or "RQ" ? input.ValidUntil?.Date : null;
         if (validUntil is DateTime vu && vu < input.OrderDate.Date) throw new ErpException("Hạn hiệu lực báo giá không được trước ngày báo giá.");
+        // Ngân sách khuyến mại: khoá chương trình trước khi ghi, kiểm sau khi ghi dòng đơn.
+        var promoGate = kind == "SO" && status != "cancelled" ? await PromotionBudgetGate.BeginAsync(conn, tx, companyId, input.Lines.Select(l => l.PromotionId)) : null;
         var sale = kind is "SO" or "QT";
         var salesperson = sale ? input.SalespersonId : null;
         var contractId = kind is "SO" or "PO" ? input.ContractId : null;
@@ -1072,6 +1084,7 @@ public static class TradeEndpoints
                     """, new { orderNo, d = input.OrderDate.Date, dd = input.DeliveryDate?.Date, p = input.PartnerId,
                         desc = input.Description?.Trim(), status, salesperson, contractId, userId, oid }, tx);
                 if (gate is not null) await gate.EnforceAsync(conn, tx, companyId, userId, new BudgetDocRef(kind, oid), budget);
+                if (promoGate is not null) await promoGate.EnforceAsync(conn, tx, companyId, userId, promoOverride, $"đơn bán {orderNo}", lines.Count, rate);
                 return oid;
             }
             await conn.ExecuteAsync("""
@@ -1125,6 +1138,7 @@ public static class TradeEndpoints
             await RefreshRequestAsync(conn, tx, requestId);
             if (previousRequest != requestId) await RefreshRequestAsync(conn, tx, previousRequest);
         }
+        if (promoGate is not null) await promoGate.EnforceAsync(conn, tx, companyId, userId, promoOverride, $"đơn bán {orderNo}", lines.Count, rate);
         if (kind == "SO" && status == "open")
         {
             var exposure = decimal.Round((totals.goods - totals.disc + totals.vat) * rate, 0);

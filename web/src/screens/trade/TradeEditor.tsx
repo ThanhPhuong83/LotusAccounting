@@ -10,7 +10,7 @@ import { fmtDate, fmtMoney, isoToday } from '../../lib/format';
 import { can, moduleOn } from '../../lib/session';
 import { amountInWords } from '../../lib/amountInWords';
 import { printTrade } from './printTrade';
-import { applyPromotions as applyPromotionsTo } from './promotions';
+import { applyPromotions as applyPromotionsTo, saveWithPromoOverride } from './promotions';
 import { useExpenseItems } from './BudgetNotice';
 import { TRADE_TYPES, calcImport, calcLine, calcMaterialTax, calcSaleTax, importOverrides, materialTaxOverrides, saleTaxOverrides, type TradeCost, type TradeDetail, type TradeLine, type TradeType } from './tradeTypes';
 import { SourcePicker, sourceQty, type SourceRow } from './SourcePicker';
@@ -504,7 +504,7 @@ export function TradeEditor(props: {
       const r = await applyPromotionsTo(lines, head.partner_id, head.voucher_date, (item_id, quantity, promotion_id, code) => ({
         ...emptyLine(defaultWh), item_id, quantity, unit_price: 0, auto_price: false, vat_rate: itemOf(item_id)?.vat_rate ?? null,
         description: `Hàng tặng — ${code}`, promotion_id, promotion_code: code,
-      }), head.currency, rate, { voucher_id: props.id });
+      }), head.currency, rate, { voucher_id: props.id, order_line_ids: lines.flatMap((l) => (l.order_line_id ? [l.order_line_id] : [])) });
       setLines(r.lines);
       toast(r.message);
     } catch (e) {
@@ -678,10 +678,10 @@ export function TradeEditor(props: {
     };
     setBusy(true);
     try {
-      const r = await saveWithCreditOverride((credit_override) => {
-        const b = { ...body, credit_override };
+      const r = await saveWithPromoOverride((promo_override) => saveWithCreditOverride((credit_override) => {
+        const b = { ...body, credit_override, promo_override };
         return props.id === null ? post<SavedWithApproval>('/trade-vouchers', b) : put<SavedWithApproval>(`/trade-vouchers/${props.id}`, b);
-      });
+      }));
       toast(r.approval?.message ?? (postIt ? 'Đã lưu và ghi sổ.' : 'Đã lưu nháp.'));
       await finishPending(r.id, newFiles);
       props.onSaved(r.id);

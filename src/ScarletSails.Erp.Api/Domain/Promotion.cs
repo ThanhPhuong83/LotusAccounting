@@ -44,6 +44,13 @@ public static class PromotionRules
         };
     }
 
+    /// <summary>Chênh làm tròn cho phép khi so ngân sách tiền: mỗi dòng 1 đồng, ngoại tệ 0,01 đơn vị nguyên tệ quy đổi (không dưới 1 đồng).</summary>
+    public static decimal BudgetTolerance(int lines, decimal rate) => lines * Math.Max(1m, Math.Round(rate * 0.01m, 0, MidpointRounding.AwayFromZero));
+
+    /// <summary>Phần vượt ngân sách do lần lưu này: null khi không có ngân sách, không vượt, hoặc lần lưu không làm tăng số đã dùng.</summary>
+    public static decimal? OverBudget(decimal? budget, decimal before, decimal after, decimal tolerance)
+        => budget is decimal b && after > b + tolerance && after > before ? after - b : null;
+
     private static decimal Benefit(Promo p, List<Line> elig)
         => p.Kind == "percent" ? elig.Sum(l => Money(l.Amount * p.DiscountRate!.Value / 100)) : Math.Min(p.DiscountAmount ?? 0, elig.Sum(l => l.Amount));
 

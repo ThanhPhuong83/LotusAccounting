@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 19/12/2026 — Chặn vượt ngân sách khuyến mại khi sửa tay
+- Việc 6 (cuối) trong mục 3 (người dùng chọn: chặn, có quyền vượt). Không đổi CSDL.
+- Máy chủ: Features/PromotionBudgetGate.cs (mới: khoá chương trình, so số đã dùng trước / sau khi ghi, cùng giao dịch), PromotionStore (số đã dùng tính phần hoá đơn từ đơn ưu đãi hơn đơn), Domain/Promotion.cs (`OverBudget`, `BudgetTolerance`), TradeEndpoints (lưu đơn, đổi trạng thái), TradeService (lưu hoá đơn — mọi đường lập), PromotionEndpoints (`order_line_ids`), quyền `promo.override`.
+- Web: promotions.ts (`saveWithPromoOverride`), OrderScreen, TradeEditor, BudgetNotice, app.css (hộp xác nhận xuống dòng); hướng dẫn chương trình khuyến mại. Kịch bản t388, ui/erp-388 (mới).
+- Tự chốt: chặn cả khi lưu nháp (nháp cũng tính vào số đã dùng); ghi sổ chứng từ đã lưu không kiểm lại; chênh làm tròn 1 đồng mỗi dòng không coi là vượt; nhập hàng loạt, trợ lý AI, đơn từ điện thoại không vượt được.
+- Kiểm thử: dotnet test 2067 đạt; tsc; guides-check 398/398; t388, t383, t384, t385, t386, t126, t291 0 không đạt; ảnh ui/erp-388 0 không đạt, không lỗi trang.
+
 ## 19/12/2026 — Xác nhận giao hàng tại điểm bán (318)
 - Việc 5 trong mục 3 (người dùng chọn: như SAP + phiếu trả). CSDL 318: `dms_settings.delivery_photo`, `dms_reasons.kind`, `dms_deliveries`, `dms_delivery_lines`, `attachments.dms_delivery_id`, `dms_returns.delivery_id` (visit_id cho trống), hàm `dms_delivery_accepted`, `trade_order_qty` trừ phần nhập lại.
 - Tự chốt: phần khách không nhận của phiếu giao hàng nhập lại bằng phiếu nhập kho riêng (Nợ TK hàng tồn kho / Có 157 theo giá vốn phiếu giao), không sửa phiếu giao đã ghi sổ; phiếu đang chờ xác nhận thì chưa lập hoá đơn; chỉ chứng từ của điểm bán; không lấy vị trí khi giao; ảnh giao hàng không xoá theo thời hạn lưu ảnh lần ghé; quyền riêng `dms.deliver`; hàng mất / vỡ vẫn nhập lại rồi xuất ghi nhận thiệt hại.

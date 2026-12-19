@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 19/12/2026 — Chặn vượt ngân sách khuyến mại khi lưu
+- Đơn bán, hoá đơn bán sửa tay ưu đãi (tăng chiết khấu, tăng hàng tặng) hoặc mở lại đơn đã huỷ làm chương trình khuyến mại vượt ngân sách thì không lưu được, kể cả lưu nháp; phần mềm báo chương trình, ngân sách, số đã dùng, số vượt. Hai người lưu cùng lúc cũng không vượt được.
+- Quyền mới "Lưu đơn bán, hoá đơn bán vượt ngân sách chương trình khuyến mại": người có quyền được hỏi Duyệt vượt rồi lưu, lần duyệt ghi nhật ký của chương trình. Chứng từ đã vượt từ trước vẫn sửa được nếu không dùng thêm.
+- Ngân sách đã dùng tính thêm ưu đãi trên hoá đơn lập từ đơn khi cao hơn đơn (trước đây không tính). Áp khuyến mại trên hoá đơn lập từ đơn không còn báo hết ngân sách do tính cả phần của chính đơn đó.
+
 ## 19/12/2026 — Xác nhận giao hàng tại điểm bán
 - Màn mới "Giao hàng điểm bán": phân phiếu giao hàng, hoá đơn bán đã ghi sổ của điểm bán cho người giao (ngày giao, dặn dò); theo dõi đang giao, giao thiếu, đã xác nhận.
 - Điện thoại bán hàng: người giao (quyền mới "Giao hàng tại điểm bán", không cần tuyến bán hàng) thấy danh sách phải giao, ghi số khách thực nhận từng mặt hàng, lý do phần thiếu, người nhận, chụp ảnh biên nhận. Mất mạng vẫn ghi được, gửi bù khi có mạng.

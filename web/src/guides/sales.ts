@@ -761,7 +761,7 @@ Khai chương trình khuyến mại bán hàng: chiết khấu %, giảm tiền 
 - Số lượng mua tối thiểu, Tiền hàng tối thiểu (đ): cộng trên các dòng hàng trong phạm vi của chứng từ.
 - Loại ưu đãi: Chiết khấu % (ô Chiết khấu (%)); Giảm tiền trên hoá đơn (ô Số tiền giảm, chia cho các dòng theo tiền hàng); Tặng hàng (Hàng tặng, Số lượng tặng, Mua mỗi — vd mua 10 tặng 1: Mua mỗi 10, Số lượng tặng 1; trống = tặng một lần).
 - Kênh (mã thống kê), Khu vực bán hàng (gồm khu vực con), Loại điểm bán: trống = mọi khách. Kênh lấy theo kênh của điểm bán, điểm bán không có kênh thì theo mã thống kê của khu vực. Đã chọn một trong ba ô thì khách chưa là điểm bán không được áp.
-- Ngân sách tiền giảm (chiết khấu %, giảm tiền) hoặc Ngân sách hàng tặng (số lượng): trống = không giới hạn. Đã dùng = cộng trên đơn bán chưa huỷ và hoá đơn bán không lập từ đơn; cột Ngân sách còn trong lưới.
+- Ngân sách tiền giảm (chiết khấu %, giảm tiền) hoặc Ngân sách hàng tặng (số lượng): trống = không giới hạn. Đã dùng = cộng trên đơn bán chưa huỷ (kể cả nháp), hoá đơn bán không lập từ đơn, phần ưu đãi hoá đơn lập từ đơn cho nhiều hơn đơn, và đơn gửi nhà phân phối; cột Ngân sách còn trong lưới.
 - Số thông báo / đăng ký khuyến mại, Ngày thông báo: số văn bản thông báo / đăng ký với Sở Công Thương nếu chương trình phải thông báo / đăng ký.
 - Ghi chú.
 
@@ -772,6 +772,7 @@ Khai chương trình khuyến mại bán hàng: chiết khấu %, giảm tiền 
 - Mặt hàng đánh dấu Không được khuyến mại ở danh mục mặt hàng không được tính vào điều kiện, không được giảm, không được tặng.
 - Chương trình đủ điều kiện nhưng số giảm / số lượng tặng vượt ngân sách còn lại thì không áp; phần mềm báo "Hết ngân sách, không áp". Áp lại trên chính đơn / hoá đơn đã lưu thì phần đã dùng của chứng từ đó không tính.
 - Bấm Áp khuyến mại lần nữa thì bỏ ưu đãi đã áp và tính lại; dòng vẫn sửa tay được.
+- Sửa tay ưu đãi trên đơn bán, hoá đơn bán (tăng chiết khấu, tăng số hàng tặng) hoặc mở lại đơn đã huỷ làm số đã dùng vượt ngân sách thì không lưu được — kể cả lưu nháp; phần mềm báo chương trình, ngân sách, số đã dùng và số vượt. Người có quyền "Lưu đơn bán, hoá đơn bán vượt ngân sách chương trình khuyến mại" (Hệ thống › Vai trò) được hỏi Duyệt vượt và vẫn lưu được, lần duyệt ghi nhật ký của chương trình. Chứng từ cũ đã vượt vẫn sửa được nếu không dùng thêm ngân sách.
 
 # Phần mềm tự kiểm tra
 - Đến ngày không trước Từ ngày; điều kiện tối thiểu không âm.

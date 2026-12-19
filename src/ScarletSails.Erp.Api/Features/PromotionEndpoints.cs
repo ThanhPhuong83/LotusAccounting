@@ -8,7 +8,8 @@ namespace ScarletSails.Erp.Api.Features;
 public sealed record PromoLineInput(int ItemId, decimal Quantity, decimal UnitPrice);
 /// <param name="Currency">Loại tiền chứng từ (trống = VND); ngoại tệ: đơn giá theo nguyên tệ × Rate để xét điều kiện / giảm tiền (VND), số giảm đổi lại nguyên tệ.</param>
 /// <param name="OrderId">Đơn / báo giá đang sửa; <paramref name="VoucherId"/>: hoá đơn đang sửa — phần đã dùng ngân sách của chính chứng từ không tính (312).</param>
-public sealed record PromoApplyInput(int? PartnerId, DateTime Date, List<PromoLineInput>? Lines, string? Currency = null, decimal? Rate = null, int? OrderId = null, long? VoucherId = null);
+public sealed record PromoApplyInput(int? PartnerId, DateTime Date, List<PromoLineInput>? Lines, string? Currency = null, decimal? Rate = null, int? OrderId = null, long? VoucherId = null,
+    long[]? OrderLineIds = null);
 
 /// <summary>Chương trình khuyến mại (C6): danh mục, áp vào hoá đơn bán (gợi ý chiết khấu / hàng tặng), báo cáo doanh số theo chương trình.</summary>
 public static class PromotionEndpoints
@@ -46,8 +47,8 @@ public static class PromotionEndpoints
                gi.code as gift_item_code, gi.name as gift_item_name, p.gift_qty, p.per_qty, p.note, p.is_active,
                p.channel_id, sc.code as channel_code, sc.name as channel_name, p.area_id, da.code as area_code, da.name as area_name,
                p.outlet_type_id, ot.name as outlet_type_name, p.budget_amount, p.budget_gift_qty, p.notice_no, p.notice_date,
-               case when p.budget_amount is null then null else {PromotionStore.UsedAmountSql.Replace("pr.", "p.")} end as budget_used,
-               case when p.budget_gift_qty is null then null else {PromotionStore.UsedGiftSql.Replace("pr.", "p.")} end as gift_used
+               case when p.budget_amount is null then null else {PromotionStore.UsedAmount(false).Replace("pr.", "p.")} end as budget_used,
+               case when p.budget_gift_qty is null then null else {PromotionStore.UsedGift(false).Replace("pr.", "p.")} end as gift_used
         from promotions p left join partner_groups pg on pg.id = p.partner_group_id left join items i on i.id = p.item_id
         left join item_groups ig on ig.id = p.item_group_id left join items gi on gi.id = p.gift_item_id
         left join stat_codes sc on sc.id = p.channel_id left join dms_areas da on da.id = p.area_id left join dms_outlet_types ot on ot.id = p.outlet_type_id
@@ -101,7 +102,7 @@ public static class PromotionEndpoints
             await using var conn = await db.OpenAsync();
             var decimals = currency == "VND" ? 0 : await conn.ExecuteScalarAsync<int?>("select decimals from currencies where code = @currency", new { currency })
                 ?? throw new ErpException($"Không có loại tiền {currency}.");
-            var promos = await PromotionStore.CandidatesAsync(conn, null, companyId, i.PartnerId, i.Date, exOrder: i.OrderId, exVoucher: i.VoucherId);
+            var promos = await PromotionStore.CandidatesAsync(conn, null, companyId, i.PartnerId, i.Date, exOrder: i.OrderId, exVoucher: i.VoucherId, exOrderLines: i.OrderLineIds);
             var ids = input.Select(l => l.ItemId).Distinct().ToArray();
             var groups = (await conn.QueryAsync<(int Id, int? Group, bool No)>("select id, group_id, no_promotion from items where company_id = @companyId and id = any(@ids)",
                 new { companyId, ids })).ToDictionary(x => x.Id);

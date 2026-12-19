@@ -1,5 +1,19 @@
-import { post } from '../../lib/api';
+import { confirmDialog } from '../../components/ui';
+import { ApiError, post } from '../../lib/api';
 import { fmtMoney } from '../../lib/format';
+import { can } from '../../lib/session';
+
+/** Lưu; nếu máy chủ chặn vì vượt ngân sách khuyến mại (409) và người dùng có quyền duyệt vượt thì hỏi rồi gửi lại với promo_override. */
+export async function saveWithPromoOverride<T>(send: (override: boolean) => Promise<T>): Promise<T> {
+  try {
+    return await send(false);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409 && e.message.includes('Vượt ngân sách khuyến mại') && can('promo.override')
+      && (await confirmDialog(`${e.message}\n\nDuyệt vượt ngân sách khuyến mại và vẫn lưu? Lần duyệt được ghi nhật ký.`, { okText: 'Duyệt vượt', danger: true })))
+      return await send(true);
+    throw e;
+  }
+}
 
 /** Dòng hàng có thể áp khuyến mại (hoá đơn bán, đơn đặt hàng, báo giá). */
 export type PromoLine = {
@@ -21,13 +35,13 @@ type ApplyResult = {
  */
 export async function applyPromotions<T extends PromoLine>(lines: T[], partnerId: number | null, date: string | null,
   gift: (itemId: number, quantity: number, promotionId: number, code: string) => T, currency = 'VND', rate = 1,
-  self?: { order_id?: number | null; voucher_id?: number | null }): Promise<{ lines: T[]; message: string }> {
+  self?: { order_id?: number | null; voucher_id?: number | null; order_line_ids?: number[] }): Promise<{ lines: T[]; message: string }> {
   const base = lines
     .filter((l) => !(l.promotion_id && Number(l.unit_price) === 0))
     .map((l) => (l.promotion_id ? { ...l, promotion_id: null, promotion_code: null, discount_rate: null, discount_amount: null } : l));
   const buy = base.filter((l) => l.item_id && Number(l.quantity) > 0);
   const r = await post<ApplyResult>('/promotions/apply', {
-    partner_id: partnerId, date, currency, rate, order_id: self?.order_id ?? null, voucher_id: self?.voucher_id ?? null, lines: buy.map((l) => ({ item_id: l.item_id, quantity: Number(l.quantity), unit_price: Number(l.unit_price ?? 0) })),
+    partner_id: partnerId, date, currency, rate, order_id: self?.order_id ?? null, voucher_id: self?.voucher_id ?? null, order_line_ids: self?.order_line_ids ?? null, lines: buy.map((l) => ({ item_id: l.item_id, quantity: Number(l.quantity), unit_price: Number(l.unit_price ?? 0) })),
   });
   const code = new Map(r.applied.map((a) => [a.promotion_id, a.code]));
   const next = base.map((l) => {

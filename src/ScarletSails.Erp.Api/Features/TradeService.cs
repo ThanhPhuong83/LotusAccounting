@@ -45,7 +45,8 @@ public sealed record TradeInput(
     int? MaintenanceOrderId = null,
     bool Recovery = false,
     string? CustomsType = null,
-    bool Redeliver = false)
+    bool Redeliver = false,
+    bool PromoOverride = false)
 {
     /// <summary>Phiếu của lệnh điều chuyển giữa nhà máy (270), chỉ mã nguồn đặt: được dùng kho hàng đi đường.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -69,19 +70,20 @@ public sealed class TradeService(Db db)
     private static readonly VoucherTypeDef Journal = VoucherTypes.Get("PK");
 
     /// <param name="beforeCommit">Kiểm thêm trong cùng giao dịch trước khi lưu hẳn (vd hạn mức nợ khi ghi sổ hoá đơn bán).</param>
+    /// <param name="promoOverride">Người dùng có quyền promo.override đã chọn lưu vượt ngân sách khuyến mại (bên gọi kiểm quyền; không đọc từ input).</param>
     public async Task<long> SaveAsync(int companyId, int userId, long? id, TradeInput input,
-        Func<NpgsqlConnection, NpgsqlTransaction, long, Task>? beforeCommit = null, bool enforceBins = false)
+        Func<NpgsqlConnection, NpgsqlTransaction, long, Task>? beforeCommit = null, bool enforceBins = false, bool promoOverride = false)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
-        var voucherId = await SaveCheckedInTxAsync(conn, tx, companyId, userId, id, input, beforeCommit, enforceBins);
+        var voucherId = await SaveCheckedInTxAsync(conn, tx, companyId, userId, id, input, beforeCommit, enforceBins, promoOverride);
         await tx.CommitAsync();
         return voucherId;
     }
 
     /// <summary>Đủ các kiểm tra của <see cref="SaveAsync"/> trong giao dịch của bên gọi (không commit) — trợ lý AI chạy thử sửa hoá đơn rồi huỷ (221).</summary>
     internal async Task<long> SaveCheckedInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long? id, TradeInput input,
-        Func<NpgsqlConnection, NpgsqlTransaction, long, Task>? beforeCommit = null, bool enforceBins = false)
+        Func<NpgsqlConnection, NpgsqlTransaction, long, Task>? beforeCommit = null, bool enforceBins = false, bool promoOverride = false)
     {
         if (id is long existing)
         {
@@ -91,7 +93,7 @@ public sealed class TradeService(Db db)
         }
         var oldLots = id is long ex ? await LotKeys(conn, tx, ex) : ([], []);
         var oldSerials = id is long ex2 ? await SerialStore.IdsAsync(conn, tx, ex2) : [];
-        var voucherId = await SaveCoreAsync(conn, tx, companyId, userId, id, input, enforceBins);
+        var voucherId = await SaveCoreAsync(conn, tx, companyId, userId, id, input, enforceBins, promoOverride);
         await EnsureLotBalances(conn, tx, companyId, oldLots, await LotKeys(conn, tx, voucherId));
         await SerialStore.EnsureAsync(conn, tx, companyId, voucherId, oldSerials);
         if (beforeCommit is not null) await beforeCommit(conn, tx, voucherId);
@@ -440,11 +442,13 @@ public sealed class TradeService(Db db)
     // ------------------------------------------------------------------
 
     private async Task<long> SaveCoreAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long? id, TradeInput input,
-        bool enforceBins = false)
+        bool enforceBins = false, bool promoOverride = false)
     {
         // Đơn của các dòng cũ (sửa chứng từ thay dòng): xét lại trạng thái tự hoàn thành sau khi lưu (303).
         var oldOrders = id is long prev ? await OrderStatusSync.OrdersOfVoucherAsync(conn, tx, prev) : [];
         var def = TradeTypes.Get(input.VoucherType);
+        // Ngân sách khuyến mại: khoá chương trình trước khi ghi, kiểm sau khi ghi dòng hoá đơn.
+        var promoGate = def.Code == "HD" ? await PromotionBudgetGate.BeginAsync(conn, tx, companyId, (input.Lines ?? []).Select(l => l.PromotionId)) : null;
         // Giảm giá hàng bán (114): hàng bán bị trả lại đánh dấu chỉ giảm giá — không kho, không dòng hoá đơn gốc.
         if (input.PriceOnly && def.Code is not ("TL" or "CP"))
             throw new ErpException("Chỉ chứng từ hàng bán bị trả lại (giảm giá hàng bán) hoặc chi phí mua hàng (giảm giá hàng mua) mới đánh dấu giảm giá được.");
@@ -835,6 +839,8 @@ public sealed class TradeService(Db db)
                 """, new { voucherId, lineNo = i + 1, description = Clean(c.Description), account = c.Account!.Trim(), partnerId = c.PartnerId,
                     amount = amountVnd, vatRate = c.VatRate, vatAmount = vatVnd, amountFc, vatFc }, tx);
         }
+
+        if (promoGate is not null) await promoGate.EnforceAsync(conn, tx, companyId, userId, promoOverride, $"hoá đơn {voucherNo}", lines.Count, rate);
 
         await RebuildAsync(conn, tx, companyId, userId, voucherId, input.Post, null, replacedPairs);
         await OrderStatusSync.SyncAsync(conn, tx, oldOrders);
