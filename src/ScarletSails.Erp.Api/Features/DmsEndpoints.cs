@@ -526,7 +526,7 @@ public static class DmsEndpoints
             return Results.Ok(new
             {
                 stock = await conn.QueryAsync("""
-                    select i.code, i.name, i.unit, s.quantity from dms_visit_stock s join items i on i.id = s.item_id where s.visit_id = @id order by i.code
+                    select i.code, i.name, i.unit, s.quantity, s.par_qty from dms_visit_stock s join items i on i.id = s.item_id where s.visit_id = @id order by i.code
                     """, new { id }),
                 order_lines = await conn.QueryAsync("""
                     select i.code, i.name, coalesce(l.uom, i.unit) as unit, coalesce(nullif(l.uom_qty, 0), l.quantity) as quantity, coalesce(nullif(l.uom_price, 0), l.unit_price) as unit_price,

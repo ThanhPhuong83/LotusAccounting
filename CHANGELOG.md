@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 19/12/2026 — Tồn chuẩn, gợi ý số đặt từ hàng trên kệ
+- Thiết lập bán hàng hiện trường có thẻ Tồn chuẩn: mức hàng cần có trên kệ theo loại điểm bán; màn Điểm bán có nút Tồn chuẩn riêng cho từng điểm (0 = không cần mặt hàng đó).
+- Điện thoại, mục Hàng trên kệ: liệt kê sẵn mặt hàng có tồn chuẩn, nhập số đếm thì hiện gợi ý đặt = tồn chuẩn − số đếm; một nút lưu và đưa các mặt hàng gợi ý vào đơn (sửa được, số đã nhập trong đơn giữ nguyên). Hết hàng phải nhập 0 — ô để trống là chưa đếm, không gửi.
+- Chi tiết lần ghé: hàng trên kệ hiện thêm tồn chuẩn lúc đếm và số thiếu.
+
 ## 19/12/2026 — Ảnh mặt tiền điểm bán
 - Điểm bán có ảnh mặt tiền: nhân viên chụp trên điện thoại khi đang ở điểm (nút "Chụp ảnh mặt tiền điểm bán"), mở điểm bán thấy các ảnh gần nhất. Văn phòng xem ở cột Ảnh mặt tiền của màn Điểm bán, người có quyền thiết lập thêm, xoá.
 - Duyệt điểm bán mới: ảnh gửi kèm đề xuất thành ảnh mặt tiền của điểm bán (các đề xuất đã duyệt trước đây cũng được chuyển).

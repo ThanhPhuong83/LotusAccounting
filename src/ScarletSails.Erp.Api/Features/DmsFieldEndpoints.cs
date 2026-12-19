@@ -154,6 +154,9 @@ public static class DmsFieldEndpoints
                     join items i on i.id = o.item_id
                     group by i.id order by count(distinct (o.src, o.id)) desc, sum(o.quantity) desc limit 10
                     """, new { companyId, partnerId }),
+                // Tồn chuẩn (316): mức riêng của điểm bán, không có thì mức của loại điểm bán; 0 = không cần mặt hàng đó.
+                par = (await DmsParEndpoints.RowsAsync(conn, null, companyId, null, partnerId, activeOnly: true)).Select(x => new { item_id = x.ItemId, x.Code, x.Name, x.Unit, qty = x.OwnPar ?? x.TypePar ?? 0 })
+                    .Where(x => x.qty > 0),
                 photos = await conn.QueryAsync("select id, uploaded_at from attachments where dms_outlet_id = @partnerId and content_type like 'image/%' order by uploaded_at desc, id desc limit 6",
                     new { partnerId }),
                 last_visits = await conn.QueryAsync("""
@@ -268,8 +271,10 @@ public static class DmsFieldEndpoints
             if (await conn.ExecuteScalarAsync<int>("select count(*)::int from items where company_id = @companyId and id = any(@ids)", new { companyId, ids }, tx) != ids.Length)
                 throw new ErpException("Mặt hàng không thuộc đơn vị.");
             await conn.ExecuteAsync("delete from dms_visit_stock where visit_id = @Id", new { v.Id }, tx);
+            var par = (await DmsParEndpoints.RowsAsync(conn, tx, companyId, null, v.PartnerId, activeOnly: false)).ToDictionary(x => x.ItemId, x => x.OwnPar ?? x.TypePar);
             foreach (var l in lines)
-                await conn.ExecuteAsync("insert into dms_visit_stock(visit_id, item_id, quantity) values (@Id, @ItemId, @Quantity)", new { v.Id, l.ItemId, l.Quantity }, tx);
+                await conn.ExecuteAsync("insert into dms_visit_stock(visit_id, item_id, quantity, par_qty) values (@Id, @ItemId, @Quantity, @Par)",
+                    new { v.Id, l.ItemId, l.Quantity, Par = par.GetValueOrDefault(l.ItemId) }, tx);
             await tx.CommitAsync();
             return Results.Ok(new { lines = lines.Count });
         }).RequirePerm(Perm.DmsField);

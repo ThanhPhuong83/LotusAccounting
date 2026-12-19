@@ -1581,7 +1581,7 @@ Cấu hình hoá đơn điện tử của đơn vị: kết nối mặc định 
 - [[sales/einvoices]], [[sales/einvoice-registration]].`;
 
 g['sales/dms-setup'] = `# Màn này dùng để làm gì
-Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuyến, ghé điểm bán (cửa hàng, tạp hoá) theo lịch, đặt hàng và thu tiền trên điện thoại. Màn này khai tuỳ chọn chung, khu vực và người phụ trách, tuyến và lịch ghé, loại điểm bán, lý do không đặt hàng, tiêu chí ghé cùng, hàng trọng điểm. Nhân viên dùng ứng dụng điện thoại ở địa chỉ /#/ban (nút Mở ứng dụng điện thoại).
+Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuyến, ghé điểm bán (cửa hàng, tạp hoá) theo lịch, đặt hàng và thu tiền trên điện thoại. Màn này khai tuỳ chọn chung, khu vực và người phụ trách, tuyến và lịch ghé, loại điểm bán, lý do không đặt hàng, tiêu chí ghé cùng, hàng trọng điểm, tồn chuẩn trên kệ. Nhân viên dùng ứng dụng điện thoại ở địa chỉ /#/ban (nút Mở ứng dụng điện thoại).
 
 # Trước khi bắt đầu
 - Quản trị bật phân hệ Bán hàng hiện trường ở [[sys/modules]] (cần phân hệ Đơn hàng).
@@ -1596,6 +1596,7 @@ Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuy�
 4. Thẻ Tuyến, lịch ghé: Thêm tuyến, chọn Khu vực, Nhân viên (tài khoản đăng nhập điện thoại), NV bán hàng ghi trên đơn, Kho xuất. Phần Lịch ghé: Thêm điểm, chọn điểm bán, thứ, tần suất (hằng tuần, tuần lẻ / chẵn, tuần 1–4 của tháng) và thứ tự đi. Bấm Lưu.
 5. Thẻ Tiêu chí ghé cùng: các tiêu chí giám sát chấm khi đi cùng tuyến (vd chào hỏi, kiểm kệ, giới thiệu hàng mới), mỗi tiêu chí có điểm tối đa 1–100. Dùng ở [[sales/dms-monitor]].
 6. Thẻ Hàng trọng điểm: chọn mặt hàng ở ô tìm, bấm Lưu. Dùng cho chỉ tiêu "điểm mua hàng trọng điểm" và độ phủ từng mặt hàng ở [[sales/dms-kpi]].
+7. Thẻ Tồn chuẩn: chọn Loại điểm bán, thêm mặt hàng ở ô tìm, nhập mức hàng cần có trên kệ (đơn vị tính chính), bấm Lưu. Khi ghé, nhân viên đếm hàng trên kệ, điện thoại gợi ý số đặt = tồn chuẩn − số đếm. Điểm bán cần mức khác thì khai ở [[sales/dms-outlets]].
 
 # Phần mềm tự kiểm tra
 - Khoảng cách cho phép 10–5.000 m; giờ làm đến phải sau giờ làm từ; TK tiền mặt phải là tài khoản 111x đang dùng.
@@ -1603,6 +1604,7 @@ Thiết lập bán hàng hiện trường: nhân viên thị trường đi tuy�
 - Người phụ trách, nhân viên của tuyến phải là người dùng đang hoạt động được vào đơn vị.
 - Lịch ghé chỉ gồm khách hàng đã là điểm bán; một điểm không lặp lại cùng thứ trong một tuyến.
 - Khu vực, tuyến đã có điểm bán / lần ghé / đề xuất thì không xoá được — bỏ chọn Đang dùng.
+- Tồn chuẩn chỉ khai cho hàng hoá, thành phẩm; mức của loại điểm bán lớn hơn 0, tối đa 300 mặt hàng.
 
 # Lưu ý
 ! Vị trí chỉ lấy khi nhân viên bấm vào điểm, ra điểm hoặc đề nghị cập nhật vị trí, và chỉ trong giờ làm — không theo dõi liên tục. Vị trí là dữ liệu cá nhân theo pháp luật bảo vệ dữ liệu cá nhân: thông báo cho nhân viên mục đích lấy vị trí khi giao tài khoản và đặt số ngày giữ phù hợp.
@@ -1628,6 +1630,10 @@ Danh sách điểm bán (khách hàng có thêm loại, kênh, khu vực, toạ 
 3. Chọn dòng, bấm Sửa để đổi các thông tin trên; Ngừng thì điểm không còn trong lịch ghé, không vào điểm được.
 4. Cột Vị trí: bấm biểu tượng để xem trên bản đồ.
 5. Cột Ảnh mặt tiền: bấm để xem ảnh; người có quyền thiết lập thêm, xoá ảnh (cũng có ở hộp Sửa).
+
+# Tồn chuẩn riêng của điểm bán
+1. Chọn dòng điểm bán, bấm Tồn chuẩn riêng. Cột Theo loại điểm bán là mức khai ở [[sales/dms-setup]].
+2. Nhập cột Riêng điểm này: để trống thì dùng mức theo loại; nhập 0 thì điểm này không cần mặt hàng đó (không gợi ý). Thêm mặt hàng khác ở ô tìm. Bấm Lưu.
 
 # Duyệt đề xuất
 1. Thẻ Đề xuất chờ duyệt: chọn dòng, bấm Xem, duyệt.
@@ -1655,7 +1661,7 @@ Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ản
 # Xem lần ghé
 1. Thẻ Lần ghé: chọn khoảng ngày (tối đa 3 tháng), lọc nhân viên, tuyến. Dòng tóm tắt cho số lần ghé, số đơn (gồm đơn gửi nhà phân phối), doanh số.
 2. Cột Ghi chú vị trí: ngoài lịch (ghé điểm không có trong lịch hôm đó), xa … m (vào điểm ngoài khoảng cách cho phép), ghi vị trí lần đầu, ngoài giờ làm, không có vị trí (điện thoại từ chối).
-3. Chọn dòng, bấm Chi tiết: dòng đơn (giá, khuyến mại, hàng tặng), hàng trên kệ, câu trả lời khảo sát, đề nghị trả hàng, tiền thu, ảnh chụp tại điểm; bấm số đơn để mở [[sales/orders]]; đơn gửi nhà phân phối (số bắt đầu bằng NPP) mở [[sales/dms-npp]] của nhà phân phối đó.
+3. Chọn dòng, bấm Chi tiết: dòng đơn (giá, khuyến mại, hàng tặng), hàng trên kệ (số đếm, tồn chuẩn lúc đếm, số thiếu), câu trả lời khảo sát, đề nghị trả hàng, tiền thu, ảnh chụp tại điểm; bấm số đơn để mở [[sales/orders]]; đơn gửi nhà phân phối (số bắt đầu bằng NPP) mở [[sales/dms-npp]] của nhà phân phối đó.
 
 # Tiền thu chờ nộp
 1. Thẻ Tiền thu chờ nộp: các khoản nhân viên thu, mỗi khoản một phiếu thu nháp (Nợ TK tiền mặt / Có 131 khách hàng). Dòng trên cùng cho số đang giữ của từng nhân viên.

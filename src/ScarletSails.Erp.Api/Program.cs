@@ -368,6 +368,7 @@ WmsDeviceEndpoints.Map(api);
 DmsEndpoints.Map(api);
 DmsFieldEndpoints.Map(api);
 DmsMonitorEndpoints.Map(api);
+DmsParEndpoints.Map(api);
 DmsSurveyEndpoints.Map(api);
 DmsDisplayEndpoints.Map(api);
 DmsVanEndpoints.Map(api);

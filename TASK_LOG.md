@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 19/12/2026 — Tồn chuẩn, gợi ý số đặt từ hàng trên kệ (316)
+- Việc 3 trong mục 3 (người dùng chọn: gợi ý = tồn chuẩn − tồn kệ). CSDL 316: `dms_par_levels`, `dms_visit_stock.par_qty`.
+- Máy chủ: Features/DmsParEndpoints.cs (mới: `GET / PUT /dms/par-levels`), DmsFieldEndpoints (chi tiết điểm bán trả `par`; lưu hàng trên kệ ghi tồn chuẩn lúc đếm), DmsEndpoints (chi tiết lần ghé), Program.cs.
+- Web: screens/trade/DmsParLevels.tsx (mới), DmsScreens (thẻ Tồn chuẩn, nút Tồn chuẩn riêng, chi tiết lần ghé), BanApp (hàng trên kệ, gợi ý, đưa vào đơn); hướng dẫn sales/dms-setup, sales/dms-outlets, sales/dms-visits.
+- Kiểm thử: dotnet test 2046 đạt; tsc; guides-check 397/397; t381 0 không đạt (thêm kiểm tra tồn chuẩn); ảnh ui/erp-381 0 không đạt, không lỗi trang; đã dọn T381.
+
 ## 19/12/2026 — Ảnh mặt tiền điểm bán (315)
 - Việc 2 trong mục 3 (6 việc còn thiếu của DMS). CSDL 315: `attachments.dms_outlet_id`, chuyển ảnh đề xuất điểm mới đã duyệt sang điểm bán.
 - Máy chủ: chủ tệp `dms_outlet` (Domain/Attachments.cs, thêm `IdColumn`), AttachmentEndpoints, DmsStore (phạm vi khu vực, giới hạn 30 ảnh), DmsEndpoints (đếm ảnh, duyệt đề xuất chuyển ảnh), DmsFieldEndpoints (`POST /visits/{cid}/outlet-photo`, `GET /outlets/{id}/photos/{id}`, ảnh tới sau khi đề xuất đã duyệt vào thẳng điểm bán).

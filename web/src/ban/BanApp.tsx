@@ -24,7 +24,10 @@ type Detail = { outlet: Outlet & { tax_code: string | null; opening_hours: strin
   orders: { order_no: string; order_date: string; delivery_date: string | null; total_amount: number; status: string }[];
   usual: { item_id: number; code: string; name: string; unit: string; quantity: number; orders: number }[];
   last_visits: { visit_date: string; result: string | null; reason: string | null; user_name: string }[];
-  photos?: { id: number; uploaded_at: string }[] };
+  photos?: { id: number; uploaded_at: string }[]; par?: Par[] };
+/** Tồn chuẩn của điểm bán (316): gợi ý số đặt = tồn chuẩn − số đếm trên kệ. */
+type Par = { item_id: number; code: string; name: string; unit: string; qty: number };
+type Shelf = { item_id: number; quantity: string };
 type CatItem = { id: number; code: string; name: string; unit: string; barcode: string | null; vat_rate: number; price: number; units: { unit: string; factor: number }[] };
 type Line = { item_id: number; quantity: number; uom: string | null };
 type QLine = { item_id: number; code: string; name: string; unit: string; quantity: number; unit_price: number; amount: number; discount: number; vat: number; gift: boolean; price_list: string | null };
@@ -48,6 +51,8 @@ const money = (v: number | null | undefined) => Number(v ?? 0).toLocaleString('v
 const num = (v: number | null | undefined) => Number(v ?? 0).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
 const hm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '');
 const dmy = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
+/** Số gõ trên điện thoại: dấu phẩy hoặc chấm là dấu thập phân. */
+const qty = (s: string) => Number(s.replace(',', '.'));
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const normCatalog = (c: CatItem[] | null) => (c ?? []).map((x) => ({ ...x, units: Array.isArray(x.units) ? x.units : [] }));
 const ORDER_STATUS: Record<string, string> = { draft: 'Nháp', open: 'Đã đặt', done: 'Đã giao', cancelled: 'Đã huỷ' };
@@ -294,7 +299,7 @@ function ItemPicker({ catalog, onPick, testid }: { catalog: CatItem[]; onPick: (
   );
 }
 
-function LinesEditor({ catalog, lines, setLines, units, testid }: { catalog: CatItem[]; lines: Line[]; setLines: (l: Line[]) => void; units: boolean; testid: string }) {
+function LinesEditor({ catalog, lines, setLines, testid }: { catalog: CatItem[]; lines: Line[]; setLines: (l: Line[]) => void; testid: string }) {
   const byId = useMemo(() => new Map(catalog.map((i) => [i.id, i])), [catalog]);
   const set = (k: number, p: Partial<Line>) => setLines(lines.map((l, i) => (i === k ? { ...l, ...p } : l)));
   return (
@@ -303,13 +308,13 @@ function LinesEditor({ catalog, lines, setLines, units, testid }: { catalog: Cat
         <div key={l.item_id} className="kh-line" data-testid={`${testid}-line-${it?.code}`}>
           <span className="grow bn-small">{it ? `${it.code} · ${it.name}` : l.item_id}</span>
           <input className="xg-input bn-qty" inputMode="decimal" value={l.quantity || ''} onChange={(e) => set(k, { quantity: Number(e.target.value.replace(',', '.')) || 0 })} data-testid={`${testid}-qty-${it?.code}`} />
-          {units && it && it.units.length > 0 ? (
+          {it && it.units.length > 0 ? (
             <select className="xg-input bn-uom" value={l.uom ?? ''} onChange={(e) => set(k, { uom: e.target.value || null })}>
               <option value="">{it.unit}</option>{it.units.map((u) => <option key={u.unit} value={u.unit}>{u.unit}</option>)}</select>
           ) : <span className="bn-small">{it?.unit}</span>}
           <button className="xg-btn xg-sm" onClick={() => setLines(lines.filter((_, i) => i !== k))} aria-label="Bỏ dòng">✕</button>
         </div>); })}
-      <ItemPicker catalog={catalog} testid={`${testid}-pick`} onPick={(i) => !lines.some((l) => l.item_id === i.id) && setLines([...lines, { item_id: i.id, quantity: units ? 1 : 0, uom: null }])} />
+      <ItemPicker catalog={catalog} testid={`${testid}-pick`} onPick={(i) => !lines.some((l) => l.item_id === i.id) && setLines([...lines, { item_id: i.id, quantity: 1, uom: null }])} />
     </div>
   );
 }
@@ -320,7 +325,12 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
   const displaysLeft = myDisplays.filter((d) => !(visit.displays ?? []).includes(d.reg_id));
   const mySurveys = surveys.filter((x) => x.outlets.includes(visit.partner_id) && !(visit.surveys ?? []).includes(x.id));
   const [lines, setLines] = useState<Line[]>(() => loadCache<Line[]>(`draft.${visit.cid}`) ?? []);
-  const [stock, setStock] = useState<Line[]>([]);
+  const [stock, setStock] = useState<Shelf[] | null>(() => loadCache<Shelf[]>(`shelf.${visit.cid}`));
+  const [detail] = useData<Detail>(`/outlets/${visit.partner_id}`, `outlet.${visit.partner_id}`, 0);
+  const par = useMemo(() => detail?.par ?? [], [detail]);
+  // Hàng trên kệ: liệt kê sẵn mặt hàng có tồn chuẩn; ô để trống = chưa đếm (không gửi, không gợi ý).
+  const shelf = useMemo(() => [...(stock ?? []), ...par.filter((p) => !(stock ?? []).some((s) => s.item_id === p.item_id)).map((p) => ({ item_id: p.item_id, quantity: '' }))], [stock, par]);
+  const setShelf = (l: Shelf[]) => { setStock(l); saveCache(`shelf.${visit.cid}`, l); };
   const [quote, setQuote] = useState<Quote | null>(null);
   const [delivery, setDelivery] = useState(() => { const d = new Date(); d.setDate(d.getDate() + me.settings.delivery_days); return isoDay(d); });
   const [note, setNote] = useState('');
@@ -373,9 +383,21 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
     setPanel('collect');
   });
   const vanQty = useMemo(() => new Map((van?.stock ?? []).map((x) => [x.item_id, Number(x.quantity)])), [van]);
-  const doStock = () => run(async () => {
-    const r = await send(`${base}/stock`, { lines: stock.map((l) => ({ item_id: l.item_id, quantity: l.quantity })) }, `Hàng trên kệ ${visit.name}`);
-    setVisit({ ...visit, stock: stock.length }); afterSend(); say(r.queued ? 'Đã ghi, sẽ gửi khi có mạng.' : 'Đã lưu hàng trên kệ.'); setPanel(null);
+  const suggest = (l: Shelf) => { const p = par.find((x) => x.item_id === l.item_id); return p && l.quantity.trim() ? Math.max(0, Math.round((Number(p.qty) - qty(l.quantity)) * 1000) / 1000) : 0; };
+  const suggested = shelf.filter((l) => suggest(l) > 0);
+  const doStock = (toOrder: boolean) => run(async () => {
+    const counted = shelf.filter((l) => l.quantity.trim());
+    if (counted.length === 0) throw new Error('Nhập số đếm trên kệ (hết hàng thì nhập 0).');
+    if (counted.some((l) => !(qty(l.quantity) >= 0))) throw new Error('Số đếm trên kệ không hợp lệ.');
+    const r = await send(`${base}/stock`, { lines: counted.map((l) => ({ item_id: l.item_id, quantity: qty(l.quantity) })) }, `Hàng trên kệ ${visit.name}`);
+    setVisit({ ...visit, stock: counted.length }); afterSend();
+    if (!toOrder) { say(r.queued ? 'Đã ghi, sẽ gửi khi có mạng.' : 'Đã lưu hàng trên kệ.'); setPanel(null); return; }
+    // Chỉ thêm mặt hàng chưa có trong đơn: số nhân viên đã nhập giữ nguyên.
+    const add = suggested.filter((l) => !valid.some((x) => x.item_id === l.item_id));
+    setLines([...valid, ...add.map((l) => ({ item_id: l.item_id, quantity: suggest(l), uom: null }))]);
+    const kept = suggested.length - add.length;
+    say(`Đã lưu hàng trên kệ, thêm ${add.length} mặt hàng gợi ý vào đơn${kept ? `; ${kept} mặt hàng đã có trong đơn giữ nguyên số` : ''}.`);
+    setPanel(van ? 'sale' : 'order');
   });
   const doCollect = () => run(async () => {
     const v = Number(amount.replace(/\D/g, ''));
@@ -395,7 +417,7 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
     if (me.settings.photo_required && visit.photos === 0) throw new Error('Đơn vị yêu cầu chụp ít nhất một ảnh trước khi ra điểm.');
     const pos = work ? await position() : null;
     const r = await send(`${base}/checkout`, { lat: pos?.lat ?? null, lng: pos?.lng ?? null, at: new Date().toISOString(), reason_id: visit.order ? null : reason, note: outNote.trim() || null }, `Ra điểm ${visit.name}`);
-    setVisit(null); afterSend(); say(r.queued ? 'Đã ra điểm, sẽ gửi khi có mạng.' : 'Đã ra điểm.'); onDone();
+    saveCache(`shelf.${visit.cid}`, null); setVisit(null); afterSend(); say(r.queued ? 'Đã ra điểm, sẽ gửi khi có mạng.' : 'Đã ra điểm.'); onDone();
   });
 
   return (
@@ -422,7 +444,7 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
         </div>
       ) : (
         <div className="kh-col">
-          <LinesEditor catalog={catalog} lines={lines} setLines={setLines} units testid="bn-order" />
+          <LinesEditor catalog={catalog} lines={lines} setLines={setLines} testid="bn-order" />
           {quote ? (
             <div className="kh-item" data-testid="bn-quote">
               {quote.lines.map((l, i) => <div key={i} className="kh-line bn-small"><span className="grow">{l.gift ? '🎁 ' : ''}{l.name}</span><span>{num(l.quantity)} {l.unit} × {money(l.unit_price)}</span><b>{money(l.amount - l.discount)}</b></div>)}
@@ -451,7 +473,7 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
       ) : (
         <div className="kh-col" data-testid="bn-sale">
           <div className="xg-muted bn-small">Bán hàng có sẵn trên xe {van?.van?.code}: lập hoá đơn bán ngay, xuất kho xe. Giá, khuyến mại như đặt hàng. Cần có mạng.</div>
-          <LinesEditor catalog={catalog} lines={lines} setLines={setLines} units testid="bn-sale" />
+          <LinesEditor catalog={catalog} lines={lines} setLines={setLines} testid="bn-sale" />
           {valid.length > 0 && <div className="bn-small" data-testid="bn-sale-stock">Trên xe: {valid.map((l) => { const it = byId.get(l.item_id); return `${it?.code ?? l.item_id} ${num(vanQty.get(l.item_id) ?? 0)} ${it?.unit ?? ''}`; }).join(' · ')}</div>}
           {quote ? (
             <div className="kh-item" data-testid="bn-sale-quote">
@@ -471,9 +493,18 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
 
       {panel === 'stock' && (
         <div className="kh-col">
-          <div className="xg-muted bn-small">Số lượng còn trên kệ của điểm bán (theo đơn vị tính chính).</div>
-          <LinesEditor catalog={catalog} lines={stock} setLines={setStock} units={false} testid="bn-stock" />
-          <button className="xg-btn xg-primary" disabled={working} onClick={() => void doStock()} data-testid="bn-stock-save">Lưu hàng trên kệ</button>
+          <div className="xg-muted bn-small">Số lượng còn trên kệ của điểm bán (theo đơn vị tính chính). Hết hàng nhập 0, để trống là chưa đếm.</div>
+          {shelf.map((l) => { const it = byId.get(l.item_id) ?? par.find((p) => p.item_id === l.item_id); const p = par.find((x) => x.item_id === l.item_id); const s = suggest(l); return (
+            <div key={l.item_id} className="kh-line" data-testid={`bn-stock-line-${it?.code}`}>
+              <span className="grow bn-small">{it ? `${it.code} · ${it.name}` : l.item_id}{p && <span className="xg-muted"><br />Tồn chuẩn {num(p.qty)}{s > 0 ? <b> → gợi ý đặt {num(s)}</b> : ''}</span>}</span>
+              <input className="xg-input bn-qty" inputMode="decimal" value={l.quantity} aria-label={`Số trên kệ ${it?.code ?? ''}`} onChange={(e) => setShelf(shelf.map((x) => (x.item_id === l.item_id ? { ...x, quantity: e.target.value.replace(/[^\d.,]/g, '') } : x)))} data-testid={`bn-stock-qty-${it?.code}`} />
+              <span className="bn-small">{it?.unit}</span>
+            </div>); })}
+          <ItemPicker catalog={catalog} testid="bn-stock-pick" onPick={(i) => !shelf.some((l) => l.item_id === i.id) && setShelf([...shelf, { item_id: i.id, quantity: '' }])} />
+          <div className="xg-row">
+            <button className="xg-btn grow" disabled={working} onClick={() => void doStock(false)} data-testid="bn-stock-save">Lưu hàng trên kệ</button>
+            {!visit.order && suggested.length > 0 && <button className="xg-btn xg-primary grow" disabled={working} onClick={() => void doStock(true)} data-testid="bn-stock-order">Lưu, thêm {suggested.length} mặt hàng gợi ý vào đơn</button>}
+          </div>
         </div>
       )}
 

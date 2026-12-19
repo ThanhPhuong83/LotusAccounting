@@ -12,6 +12,7 @@ import { can, moduleOn } from '../../lib/session';
 import { CatalogScreen, type CatalogSpec } from '../CatalogScreen';
 import { openVoucher } from '../cash/CashScreens';
 import { useLoad } from '../inventory/WmsScreens';
+import { OutletParDialog, ParLevelsTab } from './DmsParLevels';
 
 // ================================================================ Bán hàng hiện trường (310): thiết lập, điểm bán và duyệt đề xuất, lần ghé và tiền thu chờ nộp
 
@@ -71,7 +72,7 @@ const criteriaCatalog: CatalogSpec = {
 };
 
 const SETUP_TABS = [['opts', 'Tuỳ chọn'], ['areas', 'Khu vực'], ['routes', 'Tuyến, lịch ghé'], ['types', 'Loại điểm bán'], ['reasons', 'Lý do không đặt hàng'],
-  ['coach', 'Tiêu chí ghé cùng'], ['focus', 'Hàng trọng điểm']] as const;
+  ['coach', 'Tiêu chí ghé cùng'], ['focus', 'Hàng trọng điểm'], ['par', 'Tồn chuẩn']] as const;
 
 export function DmsSetupScreen() {
   const [tab, setTab] = useState<(typeof SETUP_TABS)[number][0]>('opts');
@@ -90,6 +91,7 @@ export function DmsSetupScreen() {
       {tab === 'reasons' && <CatalogScreen spec={reasonCatalog} />}
       {tab === 'coach' && <CatalogScreen spec={criteriaCatalog} />}
       {tab === 'focus' && <FocusItemsTab />}
+      {tab === 'par' && <ParLevelsTab />}
     </div>
   );
 }
@@ -335,6 +337,7 @@ function OutletsTab() {
   const [rows, load] = useLoad<Outlet[]>('/dms/outlets', { ...(areaId ? { areaId: String(areaId) } : {}), ...(routeId ? { routeId: String(routeId) } : {}), ...(status ? { status } : {}) });
   const [sel, setSel] = useState<Outlet | null>(null);
   const [editing, setEditing] = useState<Outlet | 'new' | null>(null);
+  const [parOf, setParOf] = useState<Outlet | null>(null);
   const [photosOf, setPhotosOf] = useState<Outlet | null>(null);
   const canEdit = can('dms.manage');
   const cols = useMemo<Column<Outlet>[]>(() => [
@@ -354,11 +357,13 @@ function OutletsTab() {
         <select className="inp" value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 120 }}><option value="active">Đang bán</option><option value="inactive">Ngừng</option><option value="">Tất cả</option></select>
         <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditing('new')} data-testid="dms-outlet-new"><Plus size={14} /> Thêm từ khách hàng</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={() => sel && setEditing(sel)} data-testid="dms-outlet-edit"><Pencil size={14} /> Sửa</button>
+        <button className="btn" disabled={!sel} onClick={() => sel && setParOf(sel)} data-testid="dms-outlet-par">Tồn chuẩn riêng</button>
         <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => canEdit && setEditing(r)}
         storageKey="sales/dms-outlets/list" exportName="Diem ban" emptyText="Chưa có điểm bán" />
       {editing && <OutletDialog row={editing === 'new' ? null : editing} areas={areas ?? []} onClose={() => setEditing(null)} onDone={() => { setEditing(null); setSel(null); void load(); }} />}
+      {parOf && <OutletParDialog outlet={parOf} onClose={() => setParOf(null)} />}
       {photosOf && <AttachmentsDialog voucherId={photosOf.id} owner="dms_outlet" title={`${photosOf.code} · ${photosOf.name}`} onClose={() => setPhotosOf(null)} onChanged={() => void load()} />}
     </>
   );
@@ -536,7 +541,7 @@ function VisitsTab() {
 }
 
 function VisitDialog({ row, onClose }: { row: Visit; onClose: () => void }) {
-  const [d] = useLoad<{ stock: { code: string; name: string; unit: string; quantity: number }[];
+  const [d] = useLoad<{ stock: { code: string; name: string; unit: string; quantity: number; par_qty: number | null }[];
     order_lines: { code: string; name: string; unit: string; quantity: number; unit_price: number; amount: number; discount_amount: number; vat_amount: number; promotion: string | null }[];
     collections: { id: number; amount: number; note: string | null; voucher_id: number | null; voucher_no: string | null; status: string | null }[];
     surveys: { code: string; name: string; seq: number; text: string; kind: string; value_text: string | null; value_num: number | null; attachment_id: number | null }[];
@@ -554,7 +559,9 @@ function VisitDialog({ row, onClose }: { row: Visit; onClose: () => void }) {
         {row.order_hold && <div className="text-warn small">{row.order_hold}</div>}</div>}
       {d && d.order_lines.length > 0 && <table className="tbl small"><thead><tr><th>Mặt hàng</th><th>ĐVT</th><th className="num">SL</th><th className="num">Đơn giá</th><th className="num">Thành tiền</th><th className="num">Giảm</th><th>Khuyến mại</th></tr></thead>
         <tbody>{d.order_lines.map((l, i) => <tr key={i}><td>{l.code} · {l.name}</td><td>{l.unit}</td><td className="num">{fmtMoney(l.quantity, 3)}</td><td className="num">{fmtMoney(l.unit_price)}</td><td className="num">{fmtMoney(l.amount)}</td><td className="num">{fmtMoney(l.discount_amount)}</td><td>{l.promotion}</td></tr>)}</tbody></table>}
-      {d && d.stock.length > 0 && <><h4>Hàng trên kệ</h4><table className="tbl small"><tbody>{d.stock.map((s, i) => <tr key={i}><td>{s.code} · {s.name}</td><td className="num">{fmtMoney(s.quantity, 3)} {s.unit}</td></tr>)}</tbody></table></>}
+      {d && d.stock.length > 0 && <><h4>Hàng trên kệ</h4><table className="tbl small" data-testid="dms-visit-stock"><thead><tr><th>Mặt hàng</th><th>ĐVT</th><th className="num">Trên kệ</th><th className="num">Tồn chuẩn</th><th className="num">Thiếu</th></tr></thead>
+        <tbody>{d.stock.map((s, i) => <tr key={i}><td>{s.code} · {s.name}</td><td>{s.unit}</td><td className="num">{fmtMoney(s.quantity, 3)}</td><td className="num">{s.par_qty == null ? '' : fmtMoney(s.par_qty, 3)}</td>
+          <td className="num">{s.par_qty != null && s.par_qty > s.quantity ? fmtMoney(s.par_qty - s.quantity, 3) : ''}</td></tr>)}</tbody></table></>}
       {d && d.surveys.length > 0 && <><h4>Khảo sát</h4><table className="tbl small" data-testid="dms-visit-surveys"><tbody>{d.surveys.map((a, i) => (
         <tr key={i}><td>{a.code}</td><td>{a.seq}. {a.text}</td><td>{a.value_num != null ? fmtMoney(a.value_num, 3) : a.attachment_id ? 'ảnh (xem ảnh lần ghé bên dưới)' : a.value_text}</td></tr>))}</tbody></table></>}
       {d && d.returns.length > 0 && <><h4>Đề nghị trả hàng</h4><table className="tbl small" data-testid="dms-visit-returns"><tbody>{d.returns.map((r, i) => (

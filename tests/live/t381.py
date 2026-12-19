@@ -256,6 +256,25 @@ if step == "run":
     check(raw(f"/dms/field/outlets/{kh2}/photos/{f1}", TK["t381nv"])[0] == 404, "ảnh không thuộc điểm bán: 404")
     check(raw(f"/dms/field/outlets/{kh4}/photos/{f1}", TK["t381nv"])[0] == 403, "điểm bán ngoài tuyến: 403")
     check(raw(f"/attachments/{f1}/content", TK["t381nv"])[0] == 403, "nhân viên không mở qua đường dẫn tệp của văn phòng")
+    # Tồn chuẩn (316): theo loại điểm bán, riêng từng điểm (0 = không cần); ghi lại mức lúc đếm
+    PAR = lambda body, **k: call("PUT", "/dms/par-levels", body, **k)
+    PAR({"outlet_type_id": tp, "partner_id": None, "lines": [{"item_id": ia, "par_qty": 24}, {"item_id": ib, "par_qty": 10}]})
+    PAR({"outlet_type_id": tp, "partner_id": None, "lines": [{"item_id": ia, "par_qty": 0}]}, expect=400)
+    PAR({"outlet_type_id": tp, "partner_id": None, "lines": [{"item_id": ia, "par_qty": 1}, {"item_id": ia, "par_qty": 2}]}, expect=400)
+    PAR({"outlet_type_id": tp, "partner_id": kh1, "lines": []}, expect=400)
+    PAR({"outlet_type_id": None, "partner_id": kh4, "lines": []}, expect=404)
+    PAR({"outlet_type_id": None, "partner_id": kh2, "lines": [{"item_id": ia, "par_qty": 15}, {"item_id": ib, "par_qty": 0}]})
+    PAR({"outlet_type_id": tp, "partner_id": None, "lines": []}, expect=403, tok=TK["t381gs"])
+    pr = {r["code"]: (N(r["type_par"]), r["own_par"] and N(r["own_par"])) for r in call("GET", f"/dms/par-levels?partnerId={kh2}", tok=TK["t381gs"])}
+    check(pr == {"A": (24, 15), "B": (10, 0)}, f"tồn chuẩn KH2: theo loại và riêng {pr}")
+    call("GET", f"/dms/par-levels?partnerId={kh3}", expect=403, tok=TK["t381gs"])
+    fp1 = {x["code"]: N(x["qty"]) for x in F("GET", f"/outlets/{kh1}")["par"]}; fp2 = {x["code"]: N(x["qty"]) for x in F("GET", f"/outlets/{kh2}")["par"]}
+    check(fp1 == {"A": 24, "B": 10} and fp2 == {"A": 15}, f"điện thoại: tồn chuẩn KH1 theo loại, KH2 riêng (B = 0 không cần): {fp1} {fp2}")
+    F("POST", f"/visits/{c5}/stock", {"lines": [{"item_id": ia, "quantity": 4}, {"item_id": qua, "quantity": 1}]})
+    PAR({"outlet_type_id": tp, "partner_id": None, "lines": [{"item_id": ia, "par_qty": 30}, {"item_id": ib, "par_qty": 10}]})
+    v5 = sql(f"select id from dms_visits where client_id = '{c5}'")
+    sk = {x["code"]: x["par_qty"] and N(x["par_qty"]) for x in call("GET", f"/dms/visits/{v5}", tok=TK["t381gs"])["stock"]}
+    check(sk == {"A": 24, "QUA": None}, f"lần ghé giữ tồn chuẩn lúc đếm (24), đổi mức sau không đổi lần ghé cũ: {sk}")
     F("POST", "/requests", {"client_id": U(), "name": "x", "owner_name": None, "phone": None, "address": None, "tax_code": None, "outlet_type_id": None, "route_id": 999999,
                             "weekday": None, "lat": None, "lng": None, "note": None}, expect=400)
     rj = U()
