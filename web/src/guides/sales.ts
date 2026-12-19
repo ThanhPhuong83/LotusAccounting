@@ -1981,4 +1981,31 @@ Cổng làm việc của nhà phân phối: nhận đơn nhân viên đặt tạ
 # Liên quan
 - [[sales/dms-distributors]], [[sales/dms-visits]], [[sales/orders]], [[sales/invoices]].`;
 
+g['sales/dms-npp-report'] = `# Màn này dùng để làm gì
+So sánh hàng đơn vị bán vào nhà phân phối với hàng nhà phân phối bán ra cho điểm bán trong kỳ, kèm tồn của nhà phân phối và số ngày đủ bán — để phát hiện nhà phân phối ôm hàng, thiếu hàng, hoặc chưa xác nhận nhận hàng.
+
+# Trước khi bắt đầu
+- Nhà phân phối đã khai ở [[sales/dms-distributors]]; nhà phân phối xác nhận nhận hàng, giao đơn, kiểm kê ở [[sales/dms-npp]].
+- Cần quyền xem bán hàng hiện trường. Người phụ trách khu vực chỉ thấy nhà phân phối của khu vực mình.
+
+# Các bước thực hiện
+1. Chọn Từ, Đến (tối đa 1 năm), Xem theo, và Nhà phân phối nếu chỉ xem một nhà phân phối.
+2. Xem theo Nhà phân phối: bán vào, bán ra, tỷ lệ bán ra / bán vào, số đơn đã giao, số điểm mua, đơn chờ giao, đơn huỷ, hoá đơn chưa xác nhận nhận. Nhấp đúp một dòng để xem nhà phân phối đó theo mặt hàng.
+3. Xem theo Mặt hàng: số lượng và giá trị bán vào; tồn đầu, nhận, trả đơn vị, bán ra, tặng, lệch kiểm kê, tồn cuối; bán ra bình quân ngày và số ngày đủ bán.
+4. Xem theo Điểm bán: số đơn, giá trị bán ra, số mặt hàng, ngày giao gần nhất của từng điểm bán thuộc nhà phân phối.
+5. Xuất Excel bằng nút trên lưới.
+
+# Các ô / cột chính
+- Bán vào: hoá đơn bán của đơn vị cho nhà phân phối trừ phiếu hàng bán bị trả lại và chứng từ giảm giá, đã ghi sổ, ngày chứng từ trong kỳ, giá trị chưa thuế. Số lượng bán vào không trừ chứng từ chỉ giảm giá.
+- Bán ra: đơn của điểm bán nhà phân phối đã giao trong kỳ, theo số thực giao, sau giảm giá khuyến mại, chưa thuế. Hàng tặng chỉ tính số lượng.
+- Nhận / trả đơn vị / tồn: theo các lần nhà phân phối xác nhận nhận hàng, giao đơn và kiểm kê — hoá đơn chưa xác nhận nhận thì chưa vào tồn.
+- Đủ bán (ngày) = tồn cuối / (bán ra + tặng) bình quân ngày trong kỳ.
+
+# Lưu ý
+- Tồn và bán ra của nhà phân phối là số lượng để điều hành, không phải sổ sách của đơn vị; doanh thu của đơn vị xem ở báo cáo bán hàng.
+- Đơn chờ giao là số hiện tại, không theo kỳ.
+
+# Liên quan
+- [[sales/dms-distributors]], [[sales/dms-npp]], [[sales/dms-kpi]].`;
+
 export default g;

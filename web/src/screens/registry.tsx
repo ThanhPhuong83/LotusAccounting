@@ -104,7 +104,7 @@ import { DmsOutletsScreen, DmsSetupScreen, DmsVisitsScreen } from './trade/DmsSc
 import { DmsKpiScreen, DmsMonitorScreen, DmsSurveysScreen } from './trade/DmsMonitorScreens';
 import { DmsDisplayScreen } from './trade/DmsDisplayScreens';
 import { DmsVanScreen } from './trade/DmsVanScreens';
-import { DmsDistributorScreen, DmsNppPortalScreen } from './trade/DmsNppScreens';
+import { DmsDistributorScreen, DmsNppPortalScreen, DmsNppReportScreen } from './trade/DmsNppScreens';
 import { WmsPickScreen } from './inventory/WmsPickScreen';
 import { WmsBoardScreen } from './inventory/WmsBoardScreen';
 import { BomScreen } from './costing/BomScreen';
@@ -360,6 +360,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/dms-visits', title: 'Ghé thăm, đơn hiện trường', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms ban hang hien truong nhan vien thi truong ghe tham diem ban check in vao diem ra diem anh chup don dat tai diem ban thu tien tai diem ban tien thu cho nop thu quy ghi so phieu thu giam sat tuyen', render: () => <DmsVisitsScreen /> },
   { key: 'sales/dms-monitor', title: 'Giám sát bán hàng hiện trường', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms giam sat ban do vi tri nhan vien trong ngay da ghe chua ghe ngoai tuyen xa diem ban di cung tuyen ghe cung cham diem tieu chi huan luyen coaching', render: () => <DmsMonitorScreen /> },
   { key: 'sales/dms-kpi', title: 'Chỉ số bán hàng hiện trường', module: 'sales', group: 'Báo cáo', perm: 'dms.view', keywords: 'dms chi so kpi nhan vien tuyen khu vuc diem phai ghe da ghe dung tuyen don thanh cong doanh so mat hang moi don do phu diem mua moi gio vao diem dau ra diem cuoi chi tieu diem co mua hang trong diem', render: () => <DmsKpiScreen /> },
+  { key: 'sales/dms-npp-report', title: 'Bán vào, bán ra nhà phân phối', module: 'sales', group: 'Báo cáo', perm: 'dms.view', keywords: 'dms nha phan phoi npp sell in sell out ban vao ban ra ton nha phan phoi du ban ngay diem ban mua hang', render: () => <DmsNppReportScreen /> },
   { key: 'sales/dms-surveys', title: 'Khảo sát điểm bán', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms khao sat diem ban cau hoi mau khao sat gia doi thu khuyen mai doi thu trung bay anh ket qua khao sat', render: () => <DmsSurveysScreen /> },
   { key: 'sales/dms-display', title: 'Chương trình trưng bày', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms trung bay ke hang mat ke dang ky diem ban cham anh thuong trung bay tru hoa don tang hang', render: () => <DmsDisplayScreen /> },
   { key: 'sales/dms-vans', title: 'Xe bán hàng', module: 'sales', group: 'Nghiệp vụ', perm: 'dms.view', keywords: 'dms ban tren xe van sales xe hang xuat len xe quyet toan cuoi ngay ton xe tra ve kho', render: () => <DmsVanScreen /> },

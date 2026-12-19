@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 19/12/2026 — Báo cáo bán vào / bán ra nhà phân phối
+- Người dùng: "làm 1 và 3 trước" — mục 3 gồm 6 việc (báo cáo bán ra NPP, ảnh mặt tiền, tồn chuẩn → gợi ý số đặt, đề nghị giá chờ duyệt + ngưỡng, xác nhận giao tại điểm như SAP + phiếu trả, chặn vượt ngân sách khuyến mại có quyền vượt — người dùng chọn các phương án khuyên dùng). Việc này là việc đầu, không đổi CSDL.
+- Máy chủ: `GET /dms/npp-report` (DmsNppEndpoints; by = distributor / item / outlet; lọc khu vực phụ trách). Bán vào = HD − TL (net_vnd, số lượng không trừ TL chỉ giảm giá); bán ra = dòng đơn thứ cấp đã giao trong kỳ theo số giao (chia theo tỷ lệ như quyết toán); tồn từ `dms_npp_stock`.
+- Web: DmsNppReportScreen (sales/dms-npp-report, nhóm Báo cáo; nhấp đúp nhà phân phối → theo mặt hàng), registry / screenIcons / ProcessFlow / AppModules; hướng dẫn sales/dms-npp-report.
+- Kiểm thử: tsc; guides-check 397/397; t385 0 không đạt (thêm 5 kiểm tra báo cáo); ảnh ui/erp-385 0 không đạt, không lỗi trang; đã dọn T385.
+
 ## 19/12/2026 — Sửa: đơn thứ cấp ở màn Ghé thăm
 - Người dùng: "làm 1 và 3 trước" (mục 1 = lỗi phát hiện khi đánh giá DMS). Danh sách lần ghé trả `order_id` lấy từ `dms_visit_orders` (cả đơn thứ cấp) kèm `order_source`, `distributor_id / name`; web đếm đơn, hiện dòng đơn ở Chi tiết, số đơn NPP mở cổng nhà phân phối.
 - Tệp: Features/DmsEndpoints.cs, screens/trade/DmsScreens.tsx, guides/sales.ts (sales/dms-visits), tests/live/t385.py, tests/live/ui/erp-385-shot.js.

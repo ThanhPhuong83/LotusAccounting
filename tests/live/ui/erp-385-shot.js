@@ -89,6 +89,14 @@ const { chromium } = require('playwright');
   await p.locator('[data-testid=dms-visit-order]').click(); await p.waitForTimeout(2000);
   say(p.url().includes('sales/dms-npp') && (await p.inputValue('#npp-portal-dist')).includes('Quận 1'), 'bấm số đơn: mở cổng của NPP Quận 1');
 
+  // ---------------- báo cáo bán vào / bán ra
+  await p.goto(E + '/#/sales/dms-npp-report'); await p.waitForTimeout(1800);
+  say(flat(await p.locator('.dg-table').first().innerText()).includes('Nhà phân phối Quận 1'), 'báo cáo bán vào / bán ra: theo nhà phân phối');
+  await p.screenshot({ path: 'erp/erp-dms-npp-report.png' });
+  await p.locator('.dg-table').first().locator('text=Nhà phân phối Quận 1').first().dblclick(); await p.waitForTimeout(1500);
+  say(await p.inputValue('[data-testid=npp-rp-by]') === 'item' && flat(await p.locator('.dg-table').first().innerText()).includes('Sữa hộp A'), 'nhấp đúp: theo mặt hàng của NPP Quận 1');
+  await p.screenshot({ path: 'erp/erp-dms-npp-report-items.png' });
+
   // ---------------- người của nhà phân phối (chỉ dms.npp)
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const n = await ctx.newPage();

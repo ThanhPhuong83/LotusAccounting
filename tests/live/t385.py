@@ -224,6 +224,22 @@ if step == "run":
     mv = NP("GET", f"/moves?itemId={ia}&from={DD(-1)}&to={DD(0)}")
     check(sorted(m["kind"] for m in mv) == ["receipt", "return", "sale"], "thẻ tồn A: nhận, trả, bán")
 
+    # ---------------- báo cáo bán vào / bán ra
+    RP = lambda by, **k: call("GET", f"/dms/npp-report?from={DD(-1)}&to={DD(0)}&by={by}" + "".join(f"&{a}={b}" for a, b in k.items()), tok=KT)
+    rd = {x["code"]: x for x in RP("distributor")}
+    check(N(rd["NPP2"]["sell_in"]) == 680000 and N(rd["NPP2"]["sell_out"]) == 90000 and rd["NPP2"]["orders"] == 1 and rd["NPP2"]["outlets"] == 1
+          and rd["NPP1"]["cancelled"] == 1 and N(rd["NPP1"]["sell_out"]) == 0,
+          f"báo cáo theo NPP: NPP2 bán vào 400.000 + 320.000 − 40.000, bán ra A 10/12 × 108.000 = 90.000; NPP1 1 đơn huỷ ({rd['NPP2']['sell_in']}, {rd['NPP2']['sell_out']})")
+    ri = {x["code"]: x for x in RP("item", distributorId=d2)}
+    a_, b_ = ri["A"], ri["B"]
+    check((N(a_["sell_in_qty"]), N(a_["received"]), N(a_["returned"]), N(a_["sold"]), N(a_["closing"])) == (45, 50, 5, 10, 35)
+          and (N(b_["gift"]), N(b_["closing"])) == (1, 19) and N(a_["per_day"]) == 5 and N(a_["days_cover"]) == 7,
+          f"báo cáo theo mặt hàng NPP2: A bán vào 45, nhận 50, trả 5, bán 10, tồn 35, 5/ngày → đủ 7 ngày; B tặng 1, tồn 19 ({a_})")
+    ro = RP("outlet")
+    check([(x["code"], x["orders"], N(x["sell_out"])) for x in ro] == [("KH1", 1, 90000)], "báo cáo theo điểm bán: KH1 1 đơn 90.000")
+    call("GET", f"/dms/npp-report?from={DD(-1)}&to={DD(0)}&by=x", expect=400, tok=KT)
+    call("GET", f"/dms/npp-report?from={DD(-1)}&to={DD(0)}", expect=403, tok=TK["t385npp2"])
+
     # ---------------- kiểm kê
     NP("POST", "/counts", {"date": DD(1), "lines": [{"item_id": ia, "quantity": 33}], "note": None}, expect=400)
     k1c = NP("POST", "/counts", {"date": DD(0), "lines": [{"item_id": ia, "quantity": 33}, {"item_id": ib, "quantity": 19}], "note": "Kiểm cuối ngày"})

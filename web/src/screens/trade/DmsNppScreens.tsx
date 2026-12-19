@@ -551,3 +551,67 @@ function SuggestTab({ q, act }: TabProps) {
     </>
   );
 }
+
+// ---------------------------------------------------------------- báo cáo bán vào / bán ra nhà phân phối
+
+type RDist = { distributor_id: number; code: string; name: string; sell_in: number; sell_out: number; orders: number; outlets: number; open_orders: number; cancelled: number;
+  items_in_stock: number; received_docs: number; unreceived_docs: number };
+type RItem = { item_id: number; code: string; name: string; unit: string; sell_in_qty: number; sell_in: number; opening: number; received: number; returned: number; sold: number;
+  gift: number; sell_out: number; count_diff: number; closing: number; per_day: number; days_cover: number | null };
+type ROutlet = { distributor_id: number; distributor_name: string; partner_id: number; code: string; name: string; area_name: string | null; orders: number; sell_out: number;
+  items: number; last_delivered: string };
+
+export function DmsNppReportScreen() {
+  const [from, setFrom] = useState<string>(monthStart());
+  const [to, setTo] = useState<string>(isoToday());
+  const [by, setBy] = useState<'distributor' | 'item' | 'outlet'>('distributor');
+  const [distId, setDistId] = useState<string | null>(null);
+  const [dists] = useLoad<Dist[]>('/dms/distributors');
+  const [rows, load] = useLoad<unknown[]>(moduleOn('dms') ? '/dms/npp-report' : null, { from, to, by, ...(distId ? { distributorId: distId } : {}) });
+  const distCols = useMemo<Column<RDist>[]>(() => [
+    { key: 'code', title: 'Mã', width: 90 }, { key: 'name', title: 'Nhà phân phối', width: 220 },
+    { key: 'sell_in', title: 'Bán vào (chưa thuế)', type: 'money', width: 130, total: true }, { key: 'sell_out', title: 'Bán ra (chưa thuế)', type: 'money', width: 130, total: true },
+    { key: 'ratio', title: 'Bán ra / bán vào %', type: 'number', width: 110, decimals: 1, value: (r) => (Number(r.sell_in) > 0 ? (Number(r.sell_out) * 100) / Number(r.sell_in) : null) },
+    { key: 'orders', title: 'Đơn đã giao', type: 'number', width: 90, total: true }, { key: 'outlets', title: 'Điểm mua', type: 'number', width: 80, total: true },
+    { key: 'open_orders', title: 'Đơn chờ giao (hiện tại)', type: 'number', width: 110, total: true }, { key: 'cancelled', title: 'Đơn huỷ', type: 'number', width: 80, total: true },
+    { key: 'received_docs', title: 'Chứng từ đã nhận', type: 'number', width: 100 }, { key: 'unreceived_docs', title: 'Hoá đơn chưa xác nhận nhận', type: 'number', width: 120 },
+    { key: 'items_in_stock', title: 'Mặt hàng còn tồn', type: 'number', width: 100 },
+  ], []);
+  const itemCols = useMemo<Column<RItem>[]>(() => [
+    { key: 'code', title: 'Mã', width: 90 }, { key: 'name', title: 'Tên hàng', width: 200 }, { key: 'unit', title: 'ĐVT', width: 60 },
+    { key: 'sell_in_qty', title: 'SL bán vào', type: 'number', width: 90, total: true }, { key: 'sell_in', title: 'Bán vào (chưa thuế)', type: 'money', width: 120, total: true },
+    { key: 'opening', title: 'Tồn đầu', type: 'number', width: 80, total: true }, { key: 'received', title: 'Nhận', type: 'number', width: 80, total: true },
+    { key: 'returned', title: 'Trả đơn vị', type: 'number', width: 80, total: true }, { key: 'sold', title: 'SL bán ra', type: 'number', width: 90, total: true },
+    { key: 'gift', title: 'SL tặng', type: 'number', width: 80, total: true }, { key: 'sell_out', title: 'Bán ra (chưa thuế)', type: 'money', width: 120, total: true },
+    { key: 'count_diff', title: 'Lệch kiểm kê', type: 'number', width: 90, total: true }, { key: 'closing', title: 'Tồn cuối', type: 'number', width: 80, total: true },
+    { key: 'per_day', title: 'Bán ra / ngày', type: 'number', width: 90, decimals: 3 }, { key: 'days_cover', title: 'Đủ bán (ngày)', type: 'number', width: 90, decimals: 1 },
+  ], []);
+  const outletCols = useMemo<Column<ROutlet>[]>(() => [
+    { key: 'distributor_name', title: 'Nhà phân phối', width: 180 }, { key: 'code', title: 'Mã điểm bán', width: 100 }, { key: 'name', title: 'Điểm bán', width: 200 },
+    { key: 'area_name', title: 'Khu vực', width: 120 }, { key: 'orders', title: 'Đơn đã giao', type: 'number', width: 90, total: true },
+    { key: 'sell_out', title: 'Bán ra (chưa thuế)', type: 'money', width: 130, total: true }, { key: 'items', title: 'Số mặt hàng', type: 'number', width: 90 },
+    { key: 'last_delivered', title: 'Giao gần nhất', type: 'date', width: 100 },
+  ], []);
+  if (!moduleOn('dms')) return off();
+  const grid = (key: string) => ({ loading: !rows, storageKey: `sales/dms-npp-report/${key}`, exportName: 'Ban vao ban ra nha phan phoi', emptyText: 'Không có dữ liệu' });
+  return (
+    <div className="screen">
+      <div className="toolbar">
+        <label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="npp-rp-from" /></label>
+        <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="npp-rp-to" /></label>
+        <label className="tb-field">Xem theo <select className="inp" value={by} onChange={(e) => setBy(e.target.value as typeof by)} data-testid="npp-rp-by">
+          <option value="distributor">Nhà phân phối</option><option value="item">Mặt hàng</option><option value="outlet">Điểm bán</option></select></label>
+        <label className="tb-field">Nhà phân phối <div style={{ width: 240 }}><Combo value={distId} allowClear options={(dists ?? []).map((d) => ({ value: String(d.id), code: d.code, label: d.name }))}
+          onChange={setDistId} id="npp-rp-dist" /></div></label>
+        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+      </div>
+      {by === 'distributor' ? <DataGrid key="d" rows={(rows ?? []) as RDist[]} columns={distCols} rowKey={(r) => r.distributor_id} {...grid('distributor')}
+          onOpen={(r) => { setDistId(String(r.distributor_id)); setBy('item'); }} />
+        : by === 'item' ? <DataGrid key="i" rows={(rows ?? []) as RItem[]} columns={itemCols} rowKey={(r) => r.item_id} {...grid('item')} />
+        : <DataGrid key="o" rows={(rows ?? []) as ROutlet[]} columns={outletCols} rowKey={(r) => `${r.distributor_id}-${r.partner_id}`} {...grid('outlet')} />}
+      <p className="muted small pad">Bán vào: hoá đơn bán của đơn vị cho nhà phân phối trừ phiếu trả lại / giảm giá, đã ghi sổ, ngày chứng từ trong kỳ. Bán ra: đơn của điểm bán nhà phân phối đã giao
+        trong kỳ, theo số thực giao, sau giảm giá. Tồn: theo xác nhận nhận hàng, giao và kiểm kê của nhà phân phối — số lượng để điều hành, không phải sổ sách của đơn vị.
+        Nhấp đúp một nhà phân phối để xem theo mặt hàng.</p>
+    </div>
+  );
+}

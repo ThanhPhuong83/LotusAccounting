@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 19/12/2026 — Báo cáo bán vào, bán ra nhà phân phối
+- Báo cáo mới "Bán vào, bán ra nhà phân phối" (Bán hàng › Báo cáo): theo nhà phân phối (bán vào, bán ra, tỷ lệ, đơn đã giao, điểm mua, đơn chờ giao, đơn huỷ, hoá đơn chưa xác nhận nhận), theo mặt hàng (bán vào, tồn đầu, nhận, trả, bán ra, tặng, lệch kiểm kê, tồn cuối, số ngày đủ bán), theo điểm bán.
+
 ## 19/12/2026 — Sửa: đơn gửi nhà phân phối ở màn Ghé thăm
 - Màn "Ghé thăm, đơn hiện trường": đơn gửi nhà phân phối nay được đếm vào số đơn ở dòng tóm tắt; Chi tiết lần ghé hiện số đơn, tiền và nhà phân phối giao — bấm số đơn mở Cổng nhà phân phối của nhà phân phối đó.
 

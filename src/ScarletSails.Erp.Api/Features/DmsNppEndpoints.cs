@@ -413,6 +413,89 @@ public static class DmsNppEndpoints
             return Results.Ok(new { order_id = oid, order_no = no, total = p.Total });
         }).RequireAnyPerm(Perm.DmsNpp, Perm.DmsView);
 
+        // ---------------- báo cáo bán vào / bán ra (văn phòng): bán vào = hoá đơn bán − phiếu trả lại / giảm giá của đơn vị cho nhà phân phối (giá trị chưa thuế);
+        // bán ra = đơn thứ cấp đã giao trong kỳ (theo số giao, chưa thuế, sau giảm giá); tồn = sổ số lượng của nhà phân phối.
+        g.MapGet("/npp-report", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? by, int? distributorId) =>
+        {
+            var (f, t) = (from.Date, to.Date);
+            if (t < f) throw new ErpException("Đến ngày không được trước từ ngày.");
+            if ((t - f).TotalDays > 366) throw new ErpException("Xem tối đa 1 năm.");
+            var mode = by ?? "distributor";
+            if (mode is not ("distributor" or "item" or "outlet")) throw new ErpException("Cách xem không hợp lệ.");
+            await using var conn = await db.OpenAsync();
+            var areas = await DmsStore.VisibleAreasAsync(ctx, conn);
+            var days = (decimal)(t - f).TotalDays + 1;
+            var p = new { c = ctx.CompanyId(), f, t, areas, distributorId };
+            const string dist = """
+                dist as (select d.id, d.partner_id from dms_distributors d where d.company_id = @c and (@distributorId::int is null or d.id = @distributorId)
+                         and (@areas::int[] is null or exists(select 1 from dms_distributor_areas a where a.distributor_id = d.id and a.area_id = any(@areas)))),
+                sin as (select dist.id as distributor_id, tl.item_id,
+                               sum(case when v.voucher_type = 'HD' then tl.quantity when v.price_only then 0 else -tl.quantity end) as qty,
+                               sum(case when v.voucher_type = 'HD' then tl.net_vnd else -tl.net_vnd end) as amount
+                        from dist join vouchers v on v.partner_id = dist.partner_id join trade_lines tl on tl.voucher_id = v.id join items i on i.id = tl.item_id
+                        where v.company_id = @c and v.status = 'posted' and v.voucher_type in ('HD', 'TL') and v.voucher_date between @f::date and @t::date and i.item_type <> 'service'
+                        group by dist.id, tl.item_id),
+                sout as (select n.distributor_id, n.partner_id, n.id as order_id, l.item_id, l.gift, l.delivered_qty as qty,
+                                case when l.delivered_qty = l.quantity then l.amount - l.discount else round((l.amount - l.discount) * l.delivered_qty / l.quantity, 0) end as amount
+                         from dist join dms_npp_orders n on n.distributor_id = dist.id join dms_npp_order_lines l on l.order_id = n.id
+                         where n.status = 'delivered' and n.delivered_date between @f::date and @t::date and l.delivered_qty > 0)
+                """;
+            if (mode == "distributor")
+                return Results.Ok(await conn.QueryAsync($"""
+                    with {dist}
+                    select d.id as distributor_id, p.code, p.name,
+                           coalesce((select sum(amount) from sin where sin.distributor_id = d.id), 0) as sell_in,
+                           coalesce((select sum(amount) from sout where sout.distributor_id = d.id), 0) as sell_out,
+                           (select count(distinct order_id) from sout where sout.distributor_id = d.id)::int as orders,
+                           (select count(distinct partner_id) from sout where sout.distributor_id = d.id)::int as outlets,
+                           (select count(*) from dms_npp_orders n where n.distributor_id = d.id and n.status in ('new', 'confirmed'))::int as open_orders,
+                           (select count(*) from dms_npp_orders n where n.distributor_id = d.id and n.status = 'cancelled' and n.order_date between @f::date and @t::date)::int as cancelled,
+                           (select count(*) from (select item_id from dms_npp_stock s where s.distributor_id = d.id and s.move_date <= @t::date group by item_id having sum(quantity) > 0) x)::int as items_in_stock,
+                           (select count(*) from dms_npp_receipts r where r.distributor_id = d.id and r.received_date between @f::date and @t::date)::int as received_docs,
+                           (select count(*) from vouchers v where v.company_id = @c and v.partner_id = d.partner_id and v.status = 'posted' and v.voucher_type = 'HD'
+                              and v.voucher_date between @f::date and @t::date and not exists(select 1 from dms_npp_receipts r where r.voucher_id = v.id))::int as unreceived_docs
+                    from dist d join partners p on p.id = d.partner_id order by p.code
+                    """, p));
+            if (mode == "outlet")
+                return Results.Ok(await conn.QueryAsync($"""
+                    with {dist}
+                    select s.distributor_id, dp.name as distributor_name, s.partner_id, p.code, p.name, a.name as area_name,
+                           count(distinct s.order_id)::int as orders, sum(s.amount) as sell_out, count(distinct s.item_id) filter (where not s.gift)::int as items,
+                           max(n.delivered_date) as last_delivered
+                    from sout s join dms_npp_orders n on n.id = s.order_id join partners p on p.id = s.partner_id
+                    join dms_distributors d on d.id = s.distributor_id join partners dp on dp.id = d.partner_id
+                    left join dms_outlets o on o.partner_id = s.partner_id left join dms_areas a on a.id = o.area_id
+                    group by s.distributor_id, dp.name, s.partner_id, p.code, p.name, a.name order by sum(s.amount) desc, p.code
+                    """, p));
+            var rows = (await conn.QueryAsync<ItemRow>($"""
+                with {dist},
+                st as (select s.item_id, sum(s.quantity) filter (where s.move_date < @f::date) as opening,
+                              sum(s.quantity) filter (where s.move_date between @f::date and @t::date and s.kind = 'receipt') as received,
+                              -sum(s.quantity) filter (where s.move_date between @f::date and @t::date and s.kind = 'return') as returned,
+                              sum(s.quantity) filter (where s.move_date between @f::date and @t::date and s.kind = 'count') as count_diff,
+                              sum(s.quantity) as closing
+                       from dist join dms_npp_stock s on s.distributor_id = dist.id where s.move_date <= @t::date group by s.item_id),
+                si as (select item_id, sum(qty) as qty, sum(amount) as amount from sin group by item_id),
+                so as (select item_id, sum(qty) filter (where not gift) as sold, sum(qty) filter (where gift) as gift, sum(amount) as amount from sout group by item_id)
+                select i.id as "ItemId", i.code as "Code", i.name as "Name", i.unit as "Unit", coalesce(si.qty, 0) as "SellInQty", coalesce(si.amount, 0) as "SellIn",
+                       coalesce(st.opening, 0) as "Opening", coalesce(st.received, 0) as "Received", coalesce(st.returned, 0) as "Returned",
+                       coalesce(so.sold, 0) as "Sold", coalesce(so.gift, 0) as "Gift", coalesce(so.amount, 0) as "SellOut", coalesce(st.count_diff, 0) as "CountDiff",
+                       coalesce(st.closing, 0) as "Closing"
+                from items i left join si on si.item_id = i.id left join so on so.item_id = i.id left join st on st.item_id = i.id
+                where i.company_id = @c and (si.item_id is not null or so.item_id is not null or st.item_id is not null) order by i.code
+                """, p)).ToList();
+            return Results.Ok(rows.Select(r =>
+            {
+                var perDay = decimal.Round((r.Sold + r.Gift) / days, 3);
+                return new
+                {
+                    item_id = r.ItemId, code = r.Code, name = r.Name, unit = r.Unit, sell_in_qty = r.SellInQty, sell_in = r.SellIn, opening = r.Opening, received = r.Received,
+                    returned = r.Returned, sold = r.Sold, gift = r.Gift, sell_out = r.SellOut, count_diff = r.CountDiff, closing = r.Closing, per_day = perDay,
+                    days_cover = perDay > 0 ? decimal.Round(r.Closing / perDay, 1) : (decimal?)null,
+                };
+            }));
+        }).RequirePerm(Perm.DmsView);
+
         // ---------------- quyết toán hỗ trợ với nhà phân phối (văn phòng)
         g.MapGet("/npp-settlements", async (HttpContext ctx, Db db, DateTime from, DateTime to, int? distributorId) =>
         {
@@ -619,6 +702,24 @@ public static class DmsNppEndpoints
         public decimal Amount { get; set; }
         public decimal Discount { get; set; }
         public decimal Vat { get; set; }
+    }
+
+    private sealed class ItemRow
+    {
+        public int ItemId { get; set; }
+        public string Code { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Unit { get; set; } = "";
+        public decimal SellInQty { get; set; }
+        public decimal SellIn { get; set; }
+        public decimal Opening { get; set; }
+        public decimal Received { get; set; }
+        public decimal Returned { get; set; }
+        public decimal Sold { get; set; }
+        public decimal Gift { get; set; }
+        public decimal SellOut { get; set; }
+        public decimal CountDiff { get; set; }
+        public decimal Closing { get; set; }
     }
 
     private sealed class SLine
