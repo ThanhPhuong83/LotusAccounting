@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 19/12/2026 — Sửa: đơn thứ cấp ở màn Ghé thăm
+- Người dùng: "làm 1 và 3 trước" (mục 1 = lỗi phát hiện khi đánh giá DMS). Danh sách lần ghé trả `order_id` lấy từ `dms_visit_orders` (cả đơn thứ cấp) kèm `order_source`, `distributor_id / name`; web đếm đơn, hiện dòng đơn ở Chi tiết, số đơn NPP mở cổng nhà phân phối.
+- Tệp: Features/DmsEndpoints.cs, screens/trade/DmsScreens.tsx, guides/sales.ts (sales/dms-visits), tests/live/t385.py, tests/live/ui/erp-385-shot.js.
+- Kiểm thử: tsc; guides-check 396/396; t385 0 không đạt (thêm kiểm tra màn Ghé thăm); ảnh ui/erp-385 0 không đạt; hồi quy t381 0 không đạt; đã dọn.
+
 ## 19/12/2026 — Bán hàng hiện trường (DMS) đợt 3 phần nhà phân phối (314)
 - Người dùng: "Tiếp tối làm giữ chừng" — làm tiếp phần nhà phân phối đã dừng tối 18/12 (máy chủ + t385 xong, chưa commit).
 - CSDL 314: `dms_distributors`, `dms_distributor_areas`, `dms_distributor_users`, `dms_npp_orders` / `dms_npp_order_lines`, `dms_visits.npp_order_id`, `dms_npp_receipts`, `dms_npp_counts` / `dms_npp_count_lines`, `dms_npp_stock`, `dms_display_rewards.distributor_id`, `dms_npp_settlements` / `dms_npp_settlement_lines`, view `dms_visit_orders`.

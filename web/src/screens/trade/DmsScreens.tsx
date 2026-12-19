@@ -33,6 +33,7 @@ type Req = { id: number; kind: 'new' | 'coords'; status: string; created_at: str
 type Visit = { id: number; visit_date: string; user_id: number; user_name: string; route_code: string | null; partner_id: number; partner_code: string; partner_name: string; area_name: string | null;
   checkin_at: string; checkout_at: string | null; minutes: number | null; in_route: boolean; off_hours: boolean; off_site: boolean; distance_m: number | null; first_location: boolean;
   checkin_lat: number | null; checkin_lng: number | null; result: string | null; reason: string | null; note: string | null; order_id: number | null; order_no: string | null;
+  order_source: 'SO' | 'NPP' | null; distributor_id: number | null; distributor_name: string | null;
   total_amount: number | null; order_status: string | null; order_hold: string | null; photos: number; stock_lines: number; collected: number; surveys: number; returns: number };
 type Collection = { id: number; created_at: string; visit_date: string; user_id: number; user_name: string; partner_code: string; partner_name: string; amount: number; note: string | null;
   voucher_id: number | null; voucher_no: string | null; voucher_status: string | null; posting_date: string | null };
@@ -542,7 +543,8 @@ function VisitDialog({ row, onClose }: { row: Visit; onClose: () => void }) {
         {u && <> · vị trí vào điểm <a href={u} target="_blank" rel="noreferrer">xem bản đồ</a></>}{row.off_site ? <b className="text-warn"> · cách điểm bán {fmtMoney(row.distance_m)} m</b> : ''}
         {row.reason ? ` · không đặt hàng: ${row.reason}` : ''}{row.note ? ` · ${row.note}` : ''}
       </div>
-      {row.order_id && <div className="pad-v">Đơn <a href="#" onClick={(e) => { e.preventDefault(); drillTo('sales/orders', { open: row.order_id }); }} data-testid="dms-visit-order">{row.order_no}</a> · {fmtMoney(row.total_amount)} · {ORDER_STATUS[row.order_status ?? ''] ?? ''}
+      {row.order_id && <div className="pad-v">Đơn <a href="#" onClick={(e) => { e.preventDefault(); if (row.order_source === 'NPP') drillTo('sales/dms-npp', { distributor: row.distributor_id }); else drillTo('sales/orders', { open: row.order_id }); }}
+        data-testid="dms-visit-order">{row.order_no}</a> · {fmtMoney(row.total_amount)} · {ORDER_STATUS[row.order_status ?? ''] ?? ''}{row.order_source === 'NPP' ? ` · gửi nhà phân phối ${row.distributor_name ?? ''} giao` : ''}
         {row.order_hold && <div className="text-warn small">{row.order_hold}</div>}</div>}
       {d && d.order_lines.length > 0 && <table className="tbl small"><thead><tr><th>Mặt hàng</th><th>ĐVT</th><th className="num">SL</th><th className="num">Đơn giá</th><th className="num">Thành tiền</th><th className="num">Giảm</th><th>Khuyến mại</th></tr></thead>
         <tbody>{d.order_lines.map((l, i) => <tr key={i}><td>{l.code} · {l.name}</td><td>{l.unit}</td><td className="num">{fmtMoney(l.quantity, 3)}</td><td className="num">{fmtMoney(l.unit_price)}</td><td className="num">{fmtMoney(l.amount)}</td><td className="num">{fmtMoney(l.discount_amount)}</td><td>{l.promotion}</td></tr>)}</tbody></table>}

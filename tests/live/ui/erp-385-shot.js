@@ -80,6 +80,15 @@ const { chromium } = require('playwright');
   await p.locator('[data-testid=npp-od-undeliver]').click(); await agree(p);
   say(flat(await p.locator('.dg-table').first().innerText()).includes('Đã xác nhận'), 'huỷ giao: về Đã xác nhận');
 
+  // ---------------- màn Ghé thăm: đơn gửi nhà phân phối
+  await p.goto(E + '/#/sales/dms-visits'); await p.waitForTimeout(1800);
+  await p.locator('.dg-table').first().locator('text=Tạp hoá Hồng').last().click(); await p.waitForTimeout(300);
+  await p.locator('[data-testid=dms-visit-open]').click(); await p.waitForTimeout(1500);
+  say(flat(await p.locator('.dlg').last().innerText()).includes('gửi nhà phân phối Nhà phân phối Quận 1'), 'chi tiết lần ghé: đơn gửi nhà phân phối');
+  await p.screenshot({ path: 'erp/erp-dms-visit-npp.png' });
+  await p.locator('[data-testid=dms-visit-order]').click(); await p.waitForTimeout(2000);
+  say(p.url().includes('sales/dms-npp') && (await p.inputValue('#npp-portal-dist')).includes('Quận 1'), 'bấm số đơn: mở cổng của NPP Quận 1');
+
   // ---------------- người của nhà phân phối (chỉ dms.npp)
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   const n = await ctx.newPage();

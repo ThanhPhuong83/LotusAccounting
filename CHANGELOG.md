@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 19/12/2026 — Sửa: đơn gửi nhà phân phối ở màn Ghé thăm
+- Màn "Ghé thăm, đơn hiện trường": đơn gửi nhà phân phối nay được đếm vào số đơn ở dòng tóm tắt; Chi tiết lần ghé hiện số đơn, tiền và nhà phân phối giao — bấm số đơn mở Cổng nhà phân phối của nhà phân phối đó.
+
 ## 19/12/2026 — Bán qua nhà phân phối (DMS đợt 3)
 - Màn mới "Nhà phân phối": khai nhà phân phối (khách hàng của đơn vị), khu vực phụ trách, tài khoản của nhà phân phối, số ngày tồn an toàn. Điểm bán trong khu vực của nhà phân phối đặt hàng trên điện thoại thì đơn chuyển cho nhà phân phối giao (giá, khuyến mại như đặt hàng), không lập đơn bán của đơn vị.
 - Màn mới "Cổng nhà phân phối": nhà phân phối (quyền mới "Người của nhà phân phối") xác nhận, giao đơn của điểm bán (số thực giao, số hoá đơn của mình), huỷ / từ chối; xác nhận nhận hàng theo hoá đơn của đơn vị; xem tồn, kiểm kê; xem gợi ý đặt hàng theo bán bình quân và đặt hàng đơn vị (đơn bán nháp để văn phòng kiểm tra). Văn phòng xem được cổng của nhà phân phối trong khu vực mình.

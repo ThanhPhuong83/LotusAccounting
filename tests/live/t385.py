@@ -182,6 +182,9 @@ if step == "run":
     today = F("GET", "/today")
     nos = sorted(v["order_no"] for r in today["rows"] for v in r["visits"] if v["order_no"])
     check(len(nos) == 3 and today["orders"] == 3, f"hôm nay trên điện thoại: 3 lần ghé có đơn (gồm đơn thứ cấp) ({nos})")
+    vs = {v["partner_code"]: v for v in call("GET", f"/dms/visits?from={DD(0)}&to={DD(0)}", tok=KT)}
+    check(vs["KH1"]["order_id"] == r1["order_id"] and vs["KH1"]["order_source"] == "NPP" and vs["KH1"]["distributor_id"] == d2 and vs["KH3"]["order_source"] == "SO",
+          "màn Ghé thăm: lần ghé có đơn thứ cấp có số đơn, nguồn NPP, nhà phân phối (đếm vào số đơn)")
 
     # ---------------- cổng nhà phân phối: đơn
     o2 = NP("GET", f"/orders?from={DD(-1)}&to={DD(0)}")

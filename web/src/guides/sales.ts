@@ -1651,9 +1651,9 @@ Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ản
 - Ghi sổ phiếu thu cần quyền ghi sổ chứng từ.
 
 # Xem lần ghé
-1. Thẻ Lần ghé: chọn khoảng ngày (tối đa 3 tháng), lọc nhân viên, tuyến. Dòng tóm tắt cho số lần ghé, số đơn, doanh số.
+1. Thẻ Lần ghé: chọn khoảng ngày (tối đa 3 tháng), lọc nhân viên, tuyến. Dòng tóm tắt cho số lần ghé, số đơn (gồm đơn gửi nhà phân phối), doanh số.
 2. Cột Ghi chú vị trí: ngoài lịch (ghé điểm không có trong lịch hôm đó), xa … m (vào điểm ngoài khoảng cách cho phép), ghi vị trí lần đầu, ngoài giờ làm, không có vị trí (điện thoại từ chối).
-3. Chọn dòng, bấm Chi tiết: dòng đơn (giá, khuyến mại, hàng tặng), hàng trên kệ, câu trả lời khảo sát, đề nghị trả hàng, tiền thu, ảnh chụp tại điểm; bấm số đơn để mở [[sales/orders]] (đơn gửi nhà phân phối, số bắt đầu bằng NPP, xem ở [[sales/dms-npp]]).
+3. Chọn dòng, bấm Chi tiết: dòng đơn (giá, khuyến mại, hàng tặng), hàng trên kệ, câu trả lời khảo sát, đề nghị trả hàng, tiền thu, ảnh chụp tại điểm; bấm số đơn để mở [[sales/orders]]; đơn gửi nhà phân phối (số bắt đầu bằng NPP) mở [[sales/dms-npp]] của nhà phân phối đó.
 
 # Tiền thu chờ nộp
 1. Thẻ Tiền thu chờ nộp: các khoản nhân viên thu, mỗi khoản một phiếu thu nháp (Nợ TK tiền mặt / Có 131 khách hàng). Dòng trên cùng cho số đang giữ của từng nhân viên.

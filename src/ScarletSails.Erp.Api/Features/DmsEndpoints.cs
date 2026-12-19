@@ -491,7 +491,8 @@ public static class DmsEndpoints
                        p.name as partner_name, a.name as area_name, v.checkin_at, v.checkout_at,
                        case when v.checkout_at is not null then round(extract(epoch from v.checkout_at - v.checkin_at) / 60)::int end as minutes,
                        v.in_route, v.off_hours, v.off_site, v.distance_m, v.first_location, v.checkin_lat, v.checkin_lng, v.result, rs.name as reason, v.note,
-                       v.order_id, o.order_no, o.total_amount, o.status as order_status, v.order_hold,
+                       o.id as order_id, o.source as order_source, o.order_no, o.total_amount, o.status as order_status, v.order_hold,
+                       nd.id as distributor_id, np.name as distributor_name,
                        (select count(*) from attachments x where x.dms_visit_id = v.id)::int as photos,
                        (select count(*) from dms_visit_stock s where s.visit_id = v.id)::int as stock_lines,
                        (select coalesce(sum(c.amount), 0) from dms_collections c where c.visit_id = v.id) as collected,
@@ -499,6 +500,7 @@ public static class DmsEndpoints
                        (select count(*) from dms_returns x where x.visit_id = v.id)::int as returns
                 from dms_visits v join users u on u.id = v.user_id join partners p on p.id = v.partner_id left join dms_outlets ot on ot.partner_id = v.partner_id
                 left join dms_areas a on a.id = ot.area_id left join dms_routes r on r.id = v.route_id left join dms_reasons rs on rs.id = v.reason_id left join dms_visit_orders o on o.visit_id = v.id
+                left join dms_npp_orders nn on nn.id = v.npp_order_id left join dms_distributors nd on nd.id = nn.distributor_id left join partners np on np.id = nd.partner_id
                 where v.company_id = @c and v.visit_date between @fromDate::date and @toDate::date and {AreaFilter("ot", "r")}
                   and (@userId::int is null or v.user_id = @userId) and (@routeId::int is null or v.route_id = @routeId) and (@areaId::int is null or ot.area_id = @areaId)
                 order by v.visit_date desc, user_name, v.checkin_at limit 20000
