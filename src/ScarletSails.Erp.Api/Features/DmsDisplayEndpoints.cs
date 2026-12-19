@@ -270,9 +270,17 @@ public static class DmsDisplayEndpoints
                 if (r.Outcome != "pass") throw new ErpException($"{label}: chưa đủ {p.MinPasses} lần chấm đạt trong tháng ({r.Passes} đạt, {r.Pending} chờ chấm).");
                 var desc = $"Thưởng trưng bày {p.Code} tháng {i.Month}/{i.Year} — {r.LevelName}";
                 long? voucherId = null, invoiceId = null;
-                int? orderId = null;
+                int? orderId = null, nppId = null;
                 string doc;
-                if (p.Kind == "allowance")
+                // Điểm bán thuộc nhà phân phối (314): nhà phân phối trả thưởng cho điểm bán, đơn vị quyết toán lại với nhà phân phối (màn Nhà phân phối).
+                if (await DmsStore.DistributorForAsync(conn, tx, r.PartnerId) is { } npp)
+                {
+                    if (p.Kind == "allowance" && r.RewardAmount is null) throw new ErpException($"{label}: mức trưng bày chưa có số tiền thưởng.");
+                    if (p.Kind == "gift" && r.GiftItemId is null) throw new ErpException($"{label}: mức trưng bày chưa có hàng tặng.");
+                    nppId = npp.Id;
+                    doc = $"nhà phân phối {npp.Name} trả, quyết toán với nhà phân phối";
+                }
+                else if (p.Kind == "allowance")
                 {
                     var amount = r.RewardAmount ?? throw new ErpException($"{label}: mức trưng bày chưa có số tiền thưởng.");
                     var account = p.Account ?? throw new ErpException("Chương trình chưa chọn TK ghi Nợ khoản thưởng trừ trên hoá đơn.");
@@ -289,10 +297,10 @@ public static class DmsDisplayEndpoints
                     doc = "đơn " + await conn.ExecuteScalarAsync<string>("select order_no from orders where id = @orderId", new { orderId }, tx);
                 }
                 var rid = await conn.ExecuteScalarAsync<int>("""
-                    insert into dms_display_rewards(company_id, reg_id, year, month, passes, amount, gift_item_id, gift_qty, invoice_id, voucher_id, order_id, created_by)
-                    values (@companyId, @RegId, @Year, @Month, @Passes, @amount, @gift, @qty, @invoiceId, @voucherId, @orderId, @userId) returning id
+                    insert into dms_display_rewards(company_id, reg_id, year, month, passes, amount, gift_item_id, gift_qty, invoice_id, voucher_id, order_id, distributor_id, created_by)
+                    values (@companyId, @RegId, @Year, @Month, @Passes, @amount, @gift, @qty, @invoiceId, @voucherId, @orderId, @nppId, @userId) returning id
                     """, new { companyId, row.RegId, i.Year, i.Month, r.Passes, amount = p.Kind == "allowance" ? r.RewardAmount : null,
-                        gift = p.Kind == "gift" ? r.GiftItemId : null, qty = p.Kind == "gift" ? r.GiftQty : null, invoiceId, voucherId, orderId, userId }, tx);
+                        gift = p.Kind == "gift" ? r.GiftItemId : null, qty = p.Kind == "gift" ? r.GiftQty : null, invoiceId, voucherId, orderId, nppId, userId }, tx);
                 await Audit.WriteAsync(conn, tx, companyId, userId, "settle", "dms_display_reward", rid, $"{desc} — {label}: {doc}");
                 created.Add(new { reg_id = row.RegId, reward_id = rid, doc });
             }
@@ -309,6 +317,11 @@ public static class DmsDisplayEndpoints
                 select w.voucher_id, w.invoice_id, w.order_id, w.month, w.year, p.code from dms_display_rewards w join dms_display_regs g on g.id = w.reg_id
                 join dms_display_programs p on p.id = g.program_id where w.id = @id and w.company_id = @companyId for update of w
                 """, new { id, companyId }, tx) ?? throw new ErpException("Không tìm thấy lần quyết toán thưởng.", 404);
+            if (await conn.ExecuteScalarAsync<string?>("""
+                    select to_char(s.period_from, 'DD/MM/YYYY') || ' – ' || to_char(s.period_to, 'DD/MM/YYYY') from dms_npp_settlement_lines l
+                    join dms_npp_settlements s on s.id = l.settlement_id where l.reward_id = @id limit 1
+                    """, new { id }, tx) is { } st)
+                throw new ErpException($"Thưởng này đã vào bảng đối chiếu hỗ trợ nhà phân phối kỳ {st} — xoá / huỷ bảng đối chiếu đó trước.", 409);
             if (r.VoucherId is long vid)
             {
                 if (!ctx.User.HasPerm(Perm.VoucherPost)) throw new ErpException("Cần quyền ghi sổ chứng từ để huỷ chứng từ giảm giá.", 403);
@@ -440,6 +453,7 @@ public static class DmsDisplayEndpoints
         public string? OrderNo { get; set; }
         public decimal? SettledAmount { get; set; }
         public decimal? SettledGiftQty { get; set; }
+        public string? Distributor { get; set; }
     }
 
     /// <summary>Đăng ký có hiệu lực trong tháng: số lần chấm đạt / không đạt / chờ chấm của tháng, kết quả, thưởng đã quyết toán.</summary>
@@ -466,7 +480,11 @@ public static class DmsDisplayEndpoints
             group by r.id, pa.id, a.id, l.id, gi.id, p.id, w.id, tv.id, hv.id, od.id
             order by pa.code
             """, new { companyId, programId, year, month, first, last, areas }, tx)).ToList();
-        foreach (var r in rows) r.Outcome = DmsRules.DisplayOutcome(r.Passes, r.Pending, r.MinPasses);
+        foreach (var r in rows)
+        {
+            r.Outcome = DmsRules.DisplayOutcome(r.Passes, r.Pending, r.MinPasses);
+            r.Distributor = (await DmsStore.DistributorForAsync(conn, tx, r.PartnerId))?.Name;
+        }
         return rows;
     }
 
@@ -474,16 +492,16 @@ public static class DmsDisplayEndpoints
     /// Chứng từ giảm giá hàng bán (TL, chỉ giá) trừ thưởng trên hoá đơn bán đã ghi sổ của điểm bán: chia theo giá trị từng mặt hàng × thuế suất × vụ việc
     /// của hoá đơn, không vượt phần còn lại của từng thuế suất (đã trừ khoản giảm trừ khác trên hoá đơn đó); ngày chứng từ = ngày hoá đơn; Nợ TK của chương trình.
     /// </summary>
-    private static async Task<(long Id, string Doc)> AllowanceAsync(NpgsqlConnection conn, NpgsqlTransaction tx, TradeService trade, int companyId, int userId, int partnerId,
-        long invoiceId, DateTime first, decimal amount, string account, string desc)
+    internal static async Task<(long Id, string Doc)> AllowanceAsync(NpgsqlConnection conn, NpgsqlTransaction tx, TradeService trade, int companyId, int userId, int partnerId,
+        long invoiceId, DateTime first, decimal amount, string account, string desc, string periodLabel = "tháng thưởng", string partnerLabel = "điểm bán")
     {
         var hd = await conn.QuerySingleOrDefaultAsync<(string No, string Type, string Status, int? PartnerId, DateTime Date, string Currency)?>("""
             select voucher_no, voucher_type, status, partner_id, voucher_date::timestamp, currency from vouchers where id = @invoiceId and company_id = @companyId for update
             """, new { invoiceId, companyId }, tx) ?? throw new ErpException("Không tìm thấy hoá đơn bán.", 404);
         if (hd.Type != "HD" || hd.Status != "posted" || hd.PartnerId != partnerId)
-            throw new ErpException($"Hoá đơn {hd.No} không phải hoá đơn bán đã ghi sổ của chính điểm bán.");
+            throw new ErpException($"Hoá đơn {hd.No} không phải hoá đơn bán đã ghi sổ của chính {partnerLabel}.");
         if (hd.Currency != "VND") throw new ErpException($"Hoá đơn {hd.No} không lập bằng VND.");
-        if (hd.Date < first) throw new ErpException($"Hoá đơn {hd.No} ngày {hd.Date:dd/MM/yyyy} trước tháng thưởng — chọn hoá đơn từ tháng thưởng trở đi.");
+        if (hd.Date < first) throw new ErpException($"Hoá đơn {hd.No} ngày {hd.Date:dd/MM/yyyy} trước {periodLabel} — chọn hoá đơn từ {periodLabel} trở đi.");
         if (await conn.ExecuteScalarAsync<string?>("""
                 select status from einvoices where (voucher_id = @invoiceId or id in (select einvoice_id from einvoice_vouchers where voucher_id = @invoiceId))
                   and status not in ('cancelled', 'replaced') limit 1
@@ -502,7 +520,7 @@ public static class DmsDisplayEndpoints
         {
             var room = rate.Sum(x => x.Net) - used.GetValueOrDefault(rate.Key ?? -1);
             if (rate.Sum(x => x.Part) > room)
-                throw new ErpException($"Thưởng {FinancialReports.Fmt(amount)} vượt giá trị hàng hoá còn trừ được trên hoá đơn {hd.No} (thuế suất " +
+                throw new ErpException($"Số trừ {FinancialReports.Fmt(amount)} vượt giá trị hàng hoá còn trừ được trên hoá đơn {hd.No} (thuế suất " +
                                        $"{(rate.Key is decimal k ? k.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%" : "không chịu thuế")}: còn {FinancialReports.Fmt(room)}) — chọn hoá đơn khác.");
         }
         var names = (await conn.QueryAsync<(int Id, string Name)>("select id, name from items where id = any(@ids)", new { ids = groups.Select(x => x.ItemId).Distinct().ToArray() }, tx))

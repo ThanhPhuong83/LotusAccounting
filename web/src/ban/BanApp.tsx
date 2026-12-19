@@ -326,10 +326,10 @@ function VisitView({ me, say, catalog, visit, setVisit, afterSend, online, surve
   const doOrder = () => run(async () => {
     if (valid.length === 0) throw new Error('Chưa có mặt hàng nào.');
     const cid = visit.order?.cid || uuid();
-    const r = await send<{ order_no: string; total: number; status: string; hold: string | null }>(`${base}/order`,
+    const r = await send<{ order_no: string; total: number; status: string; hold: string | null; distributor?: string | null }>(`${base}/order`,
       { client_id: cid, lines: valid, delivery_date: delivery || null, note: note.trim() || null }, `Đơn ${visit.name}`);
     if (r.queued) { setVisit({ ...visit, order: { cid, queued: true } }); say('Mất mạng — đơn sẽ gửi khi có mạng (giá chốt theo máy chủ).'); }
-    else { setVisit({ ...visit, order: { cid, no: r.data.order_no, total: r.data.total, hold: r.data.hold } }); say(r.data.hold ? `Đơn ${r.data.order_no} chờ xử lý: ${r.data.hold}` : `Đã đặt đơn ${r.data.order_no}.`, !!r.data.hold); }
+    else { setVisit({ ...visit, order: { cid, no: r.data.order_no, total: r.data.total, hold: r.data.hold } }); say(r.data.hold ? `Đơn ${r.data.order_no} chờ xử lý: ${r.data.hold}` : r.data.distributor ? `Đã đặt đơn ${r.data.order_no} — gửi nhà phân phối ${r.data.distributor} giao.` : `Đã đặt đơn ${r.data.order_no}.`, !!r.data.hold); }
     saveCache(`draft.${visit.cid}`, null); afterSend();
   });
   // Bán trên xe (313): cần có mạng — máy chủ lập đơn + hoá đơn bán, xuất kho xe, phát hành hoá đơn điện tử nếu xe có ký hiệu.

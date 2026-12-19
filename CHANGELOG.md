@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 19/12/2026 — Bán qua nhà phân phối (DMS đợt 3)
+- Màn mới "Nhà phân phối": khai nhà phân phối (khách hàng của đơn vị), khu vực phụ trách, tài khoản của nhà phân phối, số ngày tồn an toàn. Điểm bán trong khu vực của nhà phân phối đặt hàng trên điện thoại thì đơn chuyển cho nhà phân phối giao (giá, khuyến mại như đặt hàng), không lập đơn bán của đơn vị.
+- Màn mới "Cổng nhà phân phối": nhà phân phối (quyền mới "Người của nhà phân phối") xác nhận, giao đơn của điểm bán (số thực giao, số hoá đơn của mình), huỷ / từ chối; xác nhận nhận hàng theo hoá đơn của đơn vị; xem tồn, kiểm kê; xem gợi ý đặt hàng theo bán bình quân và đặt hàng đơn vị (đơn bán nháp để văn phòng kiểm tra). Văn phòng xem được cổng của nhà phân phối trong khu vực mình.
+- Quyết toán hỗ trợ nhà phân phối: bảng đối chiếu theo kỳ gồm khuyến mại trên đơn đã giao và thưởng trưng bày nhà phân phối đã trả cho điểm bán; quyết toán trừ trên hoá đơn bán kế tiếp cho nhà phân phối (chứng từ giảm giá gắn hoá đơn), huỷ được.
+- Chương trình trưng bày: điểm bán thuộc nhà phân phối hiện "Qua NPP …", quyết toán thưởng không cần chọn hoá đơn. Chỉ số bán hàng hiện trường tính cả đơn gửi nhà phân phối.
+
 ## 18/12/2026 — Bán hàng trên xe (DMS đợt 3)
 - Màn mới "Xe bán hàng": khai xe (kho riêng của xe, kho nguồn, nhân viên giữ xe, ký hiệu hoá đơn điện tử); xuất hàng lên xe (phiếu chuyển kho ghi sổ, lô hạn gần xuất trước, bỏ lô hết hạn); xem chứng từ và tồn trên xe; quyết toán cuối ngày — xác nhận số trả về kho (phiếu chuyển về kho nguồn), chênh lệch đếm / sổ lập biên bản kiểm kê nháp; huỷ xác nhận được.
 - Điện thoại bán hàng: nút "Bán trên xe" — lập đơn và hoá đơn bán ngay từ hàng trên xe (giá, khuyến mại, hạn mức nợ như đặt hàng), phát hành hoá đơn điện tử nếu xe có ký hiệu, thu tiền điền sẵn tổng hoá đơn; mục "Xe": hàng trên xe, bán / thu hôm nay, đếm hàng và khai tiền mặt để nộp quyết toán.

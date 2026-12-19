@@ -50,9 +50,10 @@ export function currentCompany(): Company | null {
   return s.companies.find((c) => c.id === s.companyId) ?? null;
 }
 
+/** Có quyền; "a|b" = có một trong các quyền (màn dùng chung cho hai nhóm người, vd cổng nhà phân phối). */
 export function can(perm: string) {
   const u = current?.user;
-  return !!u && (u.is_admin || u.permissions.includes(perm));
+  return !!u && (u.is_admin || perm.split('|').some((p) => u.permissions.includes(p)));
 }
 
 /** Phạm vi dữ liệu đã nạp cho đơn vị đang làm việc (undefined = chưa nạp). */

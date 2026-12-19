@@ -1653,7 +1653,7 @@ Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ản
 # Xem lần ghé
 1. Thẻ Lần ghé: chọn khoảng ngày (tối đa 3 tháng), lọc nhân viên, tuyến. Dòng tóm tắt cho số lần ghé, số đơn, doanh số.
 2. Cột Ghi chú vị trí: ngoài lịch (ghé điểm không có trong lịch hôm đó), xa … m (vào điểm ngoài khoảng cách cho phép), ghi vị trí lần đầu, ngoài giờ làm, không có vị trí (điện thoại từ chối).
-3. Chọn dòng, bấm Chi tiết: dòng đơn (giá, khuyến mại, hàng tặng), hàng trên kệ, câu trả lời khảo sát, đề nghị trả hàng, tiền thu, ảnh chụp tại điểm; bấm số đơn để mở [[sales/orders]].
+3. Chọn dòng, bấm Chi tiết: dòng đơn (giá, khuyến mại, hàng tặng), hàng trên kệ, câu trả lời khảo sát, đề nghị trả hàng, tiền thu, ảnh chụp tại điểm; bấm số đơn để mở [[sales/orders]] (đơn gửi nhà phân phối, số bắt đầu bằng NPP, xem ở [[sales/dms-npp]]).
 
 # Tiền thu chờ nộp
 1. Thẻ Tiền thu chờ nộp: các khoản nhân viên thu, mỗi khoản một phiếu thu nháp (Nợ TK tiền mặt / Có 131 khách hàng). Dòng trên cùng cho số đang giữ của từng nhân viên.
@@ -1672,6 +1672,7 @@ Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ản
 - Chụp trưng bày (điểm bán đăng ký chương trình trưng bày) chấm ở [[sales/dms-display]].
 - Nhân viên giữ xe bán hàng ([[sales/dms-vans]]) có thêm nút Bán trên xe: lập đơn và hoá đơn bán ngay từ hàng trên xe (cần có mạng); lần ghé hiện số đơn như đặt hàng, hoá đơn ở [[sales/invoices]].
 - Đơn đặt tại điểm bán đi qua kiểm tra hạn mức nợ và quy trình duyệt như đơn lập ở văn phòng: bị chặn thì đơn lưu nháp, cột Đơn chờ xử lý ghi lý do; thuộc quy trình duyệt thì tự gửi duyệt.
+- Điểm bán thuộc khu vực của nhà phân phối ([[sales/dms-distributors]]): đơn đặt tại điểm bán chuyển cho nhà phân phối giao (giá, khuyến mại tính như trên; không qua hạn mức nợ, quy trình duyệt, tồn kho của đơn vị), không lập đơn bán của đơn vị; điện thoại báo tên nhà phân phối. Điểm bán này không bán trên xe của đơn vị.
 - Ghi sổ phiếu thu theo kỳ khoá sổ và quy trình duyệt phiếu thu như ở màn chứng từ.
 - Gắn phiếu: phải là phiếu hàng bán bị trả lại của chính điểm bán, chưa gắn đề nghị khác. Phiếu đã gắn bị xoá thì đề nghị hiện "Phiếu đã bị xoá" và gắn lại được.
 
@@ -1680,7 +1681,7 @@ Các lần ghé điểm bán của nhân viên (giờ vào / ra, vị trí, ản
 - Ảnh và toạ độ lần ghé quá số ngày giữ (Thiết lập › Tuỳ chọn) được tác vụ nền xoá.
 
 # Liên quan
-- [[sales/dms-setup]], [[sales/dms-outlets]], [[sales/dms-monitor]], [[sales/dms-vans]], [[sales/orders]], [[sales/returns]], [[cash/receipts]].`;
+- [[sales/dms-setup]], [[sales/dms-outlets]], [[sales/dms-monitor]], [[sales/dms-vans]], [[sales/dms-npp]], [[sales/orders]], [[sales/returns]], [[cash/receipts]].`;
 
 g['sales/dms-monitor'] = `# Màn này dùng để làm gì
 Giám sát bán hàng hiện trường trong ngày: bản đồ các điểm phải ghé của từng nhân viên (đã ghé, chưa ghé, ngoài tuyến, vào điểm xa điểm bán) và phiếu ghé cùng — giám sát đi cùng tuyến, chấm điểm nhân viên theo tiêu chí.
@@ -1824,7 +1825,8 @@ Chương trình trưng bày tại điểm bán: khai các mức trưng bày (s�
 3. Bấm Quyết toán thưởng đã chọn.
 - Trừ trên hoá đơn: phần mềm lập chứng từ giảm giá hàng bán, ghi sổ, ngày bằng ngày hoá đơn, Nợ TK của chương trình, chia tiền thưởng theo giá trị từng dòng (theo thuế suất) của hoá đơn và gắn vào hoá đơn đó — khi lập hoá đơn điện tử của hoá đơn, dòng giảm trừ lên cùng hoá đơn.
 - Tặng hàng: phần mềm lập đơn bán nháp có dòng hàng tặng giá 0; văn phòng giao hàng, lập hoá đơn theo hướng dẫn của kế toán.
-4. Huỷ quyết toán: bấm Huỷ quyết toán trên dòng — xoá chứng từ giảm giá; thưởng tặng hàng phải xoá / huỷ đơn bán trước.
+- Điểm bán thuộc nhà phân phối: cột Hoá đơn được trừ ghi "Qua NPP …", không chọn hoá đơn. Quyết toán chỉ ghi nhận thưởng — nhà phân phối trả cho điểm bán, đơn vị trừ lại cho nhà phân phối ở [[sales/dms-distributors]] › Quyết toán hỗ trợ.
+4. Huỷ quyết toán: bấm Huỷ quyết toán trên dòng — xoá chứng từ giảm giá; thưởng tặng hàng phải xoá / huỷ đơn bán trước; thưởng qua nhà phân phối đã vào bảng đối chiếu thì xoá / huỷ bảng đối chiếu trước.
 
 # Phần mềm tự kiểm tra
 - Mã chương trình không trùng; đến ngày không trước từ ngày; mức có thưởng lớn hơn 0 (tiền không lẻ) hoặc hàng tặng không phải dịch vụ.
@@ -1836,7 +1838,7 @@ Chương trình trưng bày tại điểm bán: khai các mức trưng bày (s�
 - Chứng từ giảm giá do quyết toán lập không sửa / xoá ở màn chứng từ; hoá đơn đang được trừ thưởng không xoá, bỏ ghi sổ được — huỷ quyết toán trước.
 
 # Lưu ý
-! Chi thưởng trưng bày bằng tiền mặt / chuyển khoản riêng, đối trừ với nhà phân phối chưa làm — cần kế toán đơn vị xác nhận cách hạch toán và chứng từ.
+! Chi thưởng trưng bày bằng tiền mặt / chuyển khoản riêng chưa làm — cần kế toán đơn vị xác nhận cách hạch toán và chứng từ.
 - Kết thúc đăng ký không được trước ngày chụp cuối cùng và trước cuối tháng đã quyết toán.
 
 # Liên quan
@@ -1881,6 +1883,7 @@ Bán hàng trên xe: mỗi xe là một kho riêng giao cho một nhân viên. �
 # Phần mềm tự kiểm tra
 - Kho xe, kho nguồn thuộc đơn vị, đang dùng, khác nhau, không quản lý vị trí, không phải kho gia công / đang đi đường; kho xe không dùng cho xe khác.
 - Hàng theo serial không xuất lên xe, không bán trên xe.
+- Điểm bán thuộc nhà phân phối ([[sales/dms-distributors]]) không bán trên xe — nhân viên đặt hàng để nhà phân phối giao.
 - Bán trên xe đi qua giá, khuyến mại, ngân sách khuyến mại, hạn mức nợ như đơn đặt tại điểm bán: đơn bị giữ (vượt hạn mức, cần duyệt) hoặc hoá đơn thuộc quy trình phê duyệt thì không bán — nhân viên đặt hàng thay.
 - Không bán quá tồn trên xe; mỗi lần ghé một đơn / hoá đơn; bấm gửi lại không lập trùng.
 - Xe đã xác nhận quyết toán ngày hôm nay thì không bán tiếp; đang ở điểm bán thì không nộp quyết toán; phải đếm đủ mặt hàng đang có trên xe.
@@ -1895,5 +1898,87 @@ Bán hàng trên xe: mỗi xe là một kho riêng giao cho một nhân viên. �
 - [[sales/dms-visits]] — lần ghé, tiền thu chờ nộp.
 - [[inventory/transfers]] — phiếu chuyển kho; [[inventory/stocktakes]] — kiểm kê kho xe.
 - [[sales/invoices]], [[sales/einvoices]].`;
+
+g['sales/dms-distributors'] = `# Màn này dùng để làm gì
+Khai các nhà phân phối độc lập: khách hàng mua hàng của đơn vị (hoá đơn bán của đơn vị) rồi giao cho điểm bán trong các khu vực mình phụ trách. Đơn nhân viên đặt tại điểm bán của nhà phân phối chuyển cho nhà phân phối giao. Thẻ Quyết toán hỗ trợ đối chiếu khuyến mại và thưởng trưng bày nhà phân phối đã trả cho điểm bán, trừ lại trên hoá đơn bán kế tiếp của đơn vị cho nhà phân phối.
+
+# Trước khi bắt đầu
+- Nhà phân phối là khách hàng ở danh mục đối tượng, không đồng thời là điểm bán ([[sales/dms-outlets]]).
+- Khu vực bán hàng đã khai ở [[sales/dms-setup]].
+- Người của nhà phân phối: tài khoản người dùng có quyền dms.npp, chỉ thấy dữ liệu nhà phân phối mình ở [[sales/dms-npp]].
+- Thêm / sửa nhà phân phối, lập bảng đối chiếu cần quyền thiết lập bán hàng hiện trường; quyết toán, huỷ quyết toán cần thêm quyền ghi sổ chứng từ.
+
+# Khai nhà phân phối
+1. Thẻ Nhà phân phối, bấm Thêm nhà phân phối, chọn khách hàng.
+2. Số ngày tồn an toàn (0–90) và Số ngày tính bán bình quân (7–180) — dùng cho gợi ý đặt hàng.
+3. Khu vực phụ trách: chọn khu vực, bấm Thêm. Điểm bán thuộc nhà phân phối của khu vực gần nhất (chính khu vực của điểm bán, rồi khu vực cha…).
+4. Người của nhà phân phối: chọn tài khoản, bấm Thêm. Bấm Lưu.
+5. Nhà phân phối đã có đơn / nhận hàng / kiểm kê / quyết toán thì không xoá, không đổi khách hàng — bỏ Đang dùng. Bỏ Đang dùng thì đơn mới của điểm bán không gửi nhà phân phối này nữa.
+6. Bấm Mở cổng nhà phân phối để xem đơn, tồn của nhà phân phối đang chọn.
+
+# Quyết toán hỗ trợ
+1. Thẻ Quyết toán hỗ trợ, bấm Lập bảng đối chiếu: chọn Nhà phân phối, Từ ngày, Đến ngày (phải trước hôm nay). Phần mềm gom các khoản chưa đối chiếu:
+- Giảm giá khuyến mại trên đơn đã giao trong kỳ, tính theo số thực giao.
+- Hàng tặng khuyến mại đã giao, tính theo giá bán của đơn vị cho nhà phân phối.
+- Thưởng trưng bày của điểm bán đã quyết toán qua nhà phân phối ([[sales/dms-display]]), tháng thưởng kết thúc trong kỳ.
+2. Nhấp đúp dòng để xem chi tiết từng khoản.
+3. Chọn Hoá đơn bán cho nhà phân phối được trừ (từ ngày đầu kỳ, đã ghi sổ, chưa lập hoá đơn điện tử) và TK ghi Nợ, bấm Quyết toán (trừ trên hoá đơn).
+- Phần mềm lập chứng từ giảm giá hàng bán, ghi sổ, ngày bằng ngày hoá đơn, chia theo thuế suất của hoá đơn, gắn vào hoá đơn đó — dòng giảm trừ lên cùng hoá đơn điện tử.
+4. Sai sót: mở bảng đối chiếu, bấm Huỷ quyết toán (xoá chứng từ giảm giá), rồi Xoá nếu cần lập lại.
+
+# Phần mềm tự kiểm tra
+- Mỗi khách hàng là một nhà phân phối; mỗi khu vực một nhà phân phối; mỗi tài khoản thuộc một nhà phân phối, không gán quản trị hệ thống.
+- Kỳ đối chiếu tối đa 1 năm; mỗi khoản chỉ vào một bảng đối chiếu; tổng bằng 0 thì không lập.
+- Số trừ không vượt giá trị còn trừ được theo từng thuế suất của hoá đơn.
+- Chứng từ giảm giá do quyết toán lập không sửa / xoá ở màn chứng từ; hoá đơn đang được trừ không xoá, bỏ ghi sổ được. Huỷ quyết toán bị chặn khi hoá đơn đã lập hoá đơn điện tử.
+- Đơn có khuyến mại đã vào bảng đối chiếu thì nhà phân phối không huỷ giao được.
+
+# Lưu ý
+! Trả hỗ trợ cho nhà phân phối bằng tiền, hoặc nhà phân phối xuất hoá đơn dịch vụ thay cho trừ trên hoá đơn, chưa làm trên màn này — hỏi kế toán đơn vị, lập chứng từ ở màn tiền / mua hàng.
+- Tồn và doanh số bán ra của nhà phân phối chỉ là số lượng để điều hành, không vào sổ sách của đơn vị.
+
+# Liên quan
+- [[sales/dms-npp]] — cổng nhà phân phối.
+- [[sales/dms-display]] — thưởng trưng bày; [[sales/promotions]] — khuyến mại.
+- [[sales/invoices]] — hoá đơn bán cho nhà phân phối.`;
+
+g['sales/dms-npp'] = `# Màn này dùng để làm gì
+Cổng làm việc của nhà phân phối: nhận đơn nhân viên đặt tại điểm bán, xác nhận, giao và ghi số hoá đơn của nhà phân phối; xác nhận nhận hàng theo hoá đơn của đơn vị; theo dõi tồn, kiểm kê; xem gợi ý và đặt hàng đơn vị. Người của nhà phân phối chỉ thấy nhà phân phối mình; văn phòng chọn nhà phân phối để xem.
+
+# Trước khi bắt đầu
+- Nhà phân phối, khu vực và người của nhà phân phối đã khai ở [[sales/dms-distributors]].
+- Người của nhà phân phối cần quyền dms.npp. Người văn phòng xem được nhà phân phối trong khu vực mình phụ trách; thao tác thay nhà phân phối cần quyền thiết lập bán hàng hiện trường.
+
+# Đơn của điểm bán
+1. Thẻ Đơn của điểm bán: lọc Trạng thái (mặc định Chờ xác nhận), khoảng ngày. Nhấp đúp hoặc chọn dòng, bấm Mở đơn.
+2. Bấm Xác nhận khi nhận đơn (không bắt buộc).
+3. Sau khi giao: sửa SL giao nếu giao thiếu, nhập Ngày giao, Số hoá đơn của nhà phân phối (nếu có), bấm Đã giao — tồn nhà phân phối giảm theo số giao.
+4. Không giao được: bấm Huỷ / từ chối, nhập lý do. Giao nhầm: mở đơn đã giao, bấm Huỷ giao — tồn được cộng lại.
+
+# Nhận hàng
+1. Thẻ Nhận hàng: hoá đơn bán, phiếu hàng bán bị trả lại của đơn vị cho nhà phân phối đã ghi sổ.
+2. Khi hàng về kho: chọn dòng, nhập Ngày nhận, bấm Xác nhận nhận hàng — tồn tăng (phiếu trả lại: tồn giảm). Nhầm thì bấm Bỏ xác nhận.
+
+# Tồn, kiểm kê
+1. Thẻ Tồn, kiểm kê: tồn từng mặt hàng đến ngày chọn (đã nhận, đã giao điểm bán, lệch kiểm kê).
+2. Bấm Kiểm kê, nhập Số đếm các mặt hàng đã đếm (để trống = không kiểm), bấm Ghi kiểm kê — chênh lệch với tồn sổ tới ngày kiểm được ghi vào tồn.
+3. Chỉ xoá được lần kiểm kê sau cùng.
+
+# Gợi ý đặt hàng
+1. Thẻ Gợi ý đặt hàng: Gợi ý = bán bình quân ngày × số ngày tồn an toàn − tồn − hàng đang về (hoá đơn chưa xác nhận nhận, đơn bán của đơn vị chưa xuất hoá đơn). Cột Đủ bán (ngày) tô đỏ khi ít hơn số ngày tồn an toàn.
+2. Sửa cột Đặt, chọn Ngày giao mong muốn, bấm Đặt hàng đơn vị — lập đơn đặt hàng bán nháp của đơn vị (giá theo bảng giá của nhà phân phối). Đơn vị kiểm tra ở [[sales/orders]] rồi giao, lập hoá đơn.
+
+# Phần mềm tự kiểm tra
+- Người của nhà phân phối không xem / thao tác được nhà phân phối khác.
+- Số giao không âm, không vượt số đặt; giao 0 cả đơn thì huỷ đơn thay vì giao. Ngày giao không trước ngày đặt, không sau hôm nay.
+- Mỗi chứng từ chỉ xác nhận nhận một lần; ngày nhận không trước ngày chứng từ. Chứng từ nhà phân phối đã xác nhận thì đơn vị không sửa / xoá / bỏ ghi sổ được — bỏ xác nhận trước.
+- Đơn có khuyến mại đã vào bảng đối chiếu hỗ trợ thì không huỷ giao được.
+- Nhà phân phối ngừng hoạt động thì không thao tác được.
+
+# Lưu ý
+- Hoá đơn cho điểm bán do nhà phân phối tự xuất trên hệ thống của mình; ghi số hoá đơn để đối chiếu. Tồn ở đây không vào sổ sách của đơn vị.
+
+# Liên quan
+- [[sales/dms-distributors]], [[sales/dms-visits]], [[sales/orders]], [[sales/invoices]].`;
 
 export default g;

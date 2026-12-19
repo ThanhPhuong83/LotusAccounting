@@ -64,6 +64,7 @@ public static class SystemEndpoints
         [Perm.DmsField] = "Bán hàng hiện trường trên điện thoại (/#/ban): ghé điểm bán trong tuyến của mình, chụp ảnh, kiểm hàng trên kệ, đặt hàng (giá, khuyến mại theo bảng), thu tiền (phiếu thu nháp), đề xuất điểm bán mới",
         [Perm.DmsView] = "Xem điểm bán, tuyến, lần ghé, đơn và tiền thu hiện trường; duyệt điểm bán mới / đổi toạ độ ở khu vực mình phụ trách (không có quyền thiết lập: chỉ khu vực mình phụ trách)",
         [Perm.DmsManage] = "Thiết lập bán hàng hiện trường: tuỳ chọn, khu vực, loại điểm bán, tuyến và lịch ghé, lý do không đặt hàng, thông tin điểm bán; xem và duyệt mọi khu vực",
+        [Perm.DmsNpp] = "Người của nhà phân phối: chỉ thấy dữ liệu nhà phân phối mình (gán ở màn Nhà phân phối) — đơn của điểm bán (xác nhận, giao, số hoá đơn), nhận hàng, tồn và kiểm kê, gợi ý đặt hàng",
     };
 
     public static void Map(RouteGroupBuilder api)

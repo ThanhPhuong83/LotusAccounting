@@ -52,7 +52,7 @@ public static class DmsMonitorEndpoints
                        v.checkin_lat as "CheckinLat", v.checkin_lng as "CheckinLng", v.distance_m as "DistanceM", v.in_route as "InRoute", v.off_site as "OffSite",
                        v.result as "Result", rs.name as "Reason", o.order_no as "OrderNo", case when o.status <> 'cancelled' then o.total_amount * o.exchange_rate end as "Amount"
                 from dms_visits v left join dms_outlets ot on ot.partner_id = v.partner_id left join dms_routes r on r.id = v.route_id
-                left join dms_reasons rs on rs.id = v.reason_id left join orders o on o.id = v.order_id
+                left join dms_reasons rs on rs.id = v.reason_id left join dms_visit_orders o on o.visit_id = v.id
                 where v.company_id = @companyId and v.visit_date = @day::date and {AreaFilter}
                   and (@userId::int is null or v.user_id = @userId)
                 order by v.checkin_at
@@ -210,16 +210,19 @@ public static class DmsMonitorEndpoints
                 select count(*)::int from dms_outlets o where o.company_id = @companyId and o.status = 'active' and (@areas::int[] is null or o.area_id = any(@areas))
                   and (@areaId::int is null or o.area_id = @areaId)
                 """, new { companyId, areas, areaId });
+            // Đơn của đơn vị và đơn thứ cấp của nhà phân phối (314) cho điểm bán đang hoạt động trong phạm vi.
             var rows = await conn.QueryAsync("""
+                with x as (
+                    select ord.partner_id, l.item_id, l.quantity from orders ord join order_lines l on l.order_id = ord.id join dms_outlets o on o.partner_id = ord.partner_id
+                    where ord.company_id = @companyId and ord.kind = 'SO' and ord.status <> 'cancelled' and ord.order_date between @fromDate::date and @toDate::date
+                      and l.unit_price > 0 and o.status = 'active' and (@areas::int[] is null or o.area_id = any(@areas)) and (@areaId::int is null or o.area_id = @areaId)
+                    union all
+                    select n.partner_id, l.item_id, l.quantity from dms_npp_orders n join dms_npp_order_lines l on l.order_id = n.id join dms_outlets o on o.partner_id = n.partner_id
+                    where n.company_id = @companyId and n.status <> 'cancelled' and n.order_date between @fromDate::date and @toDate::date
+                      and not l.gift and o.status = 'active' and (@areas::int[] is null or o.area_id = any(@areas)) and (@areaId::int is null or o.area_id = @areaId))
                 select i.id, i.code, i.name, i.unit,
-                       (select count(distinct ord.partner_id) from orders ord join order_lines l on l.order_id = ord.id join dms_outlets o on o.partner_id = ord.partner_id
-                        where ord.company_id = @companyId and ord.kind = 'SO' and ord.status <> 'cancelled' and ord.order_date between @fromDate::date and @toDate::date
-                          and l.item_id = i.id and l.unit_price > 0 and o.status = 'active' and (@areas::int[] is null or o.area_id = any(@areas))
-                          and (@areaId::int is null or o.area_id = @areaId))::int as outlets,
-                       (select coalesce(sum(l.quantity), 0) from orders ord join order_lines l on l.order_id = ord.id join dms_outlets o on o.partner_id = ord.partner_id
-                        where ord.company_id = @companyId and ord.kind = 'SO' and ord.status <> 'cancelled' and ord.order_date between @fromDate::date and @toDate::date
-                          and l.item_id = i.id and l.unit_price > 0 and o.status = 'active' and (@areas::int[] is null or o.area_id = any(@areas))
-                          and (@areaId::int is null or o.area_id = @areaId)) as quantity
+                       (select count(distinct x.partner_id) from x where x.item_id = i.id)::int as outlets,
+                       (select coalesce(sum(x.quantity), 0) from x where x.item_id = i.id) as quantity
                 from dms_focus_items f join items i on i.id = f.item_id where f.company_id = @companyId order by i.code
                 """, new { companyId, fromDate, toDate, areas, areaId });
             return Results.Ok(new { total, rows });
@@ -437,8 +440,9 @@ public static class DmsMonitorEndpoints
             select v.id as "Id", v.visit_date::timestamp as "Day", v.user_id as "UserId", v.route_id as "RouteId", v.partner_id as "PartnerId", ot.area_id as "AreaId",
                    v.in_route as "InRoute", v.checkin_at as "CheckinAt", v.checkout_at as "CheckoutAt",
                    (o.id is not null and o.status <> 'cancelled') as "Ordered", coalesce(case when o.status <> 'cancelled' then o.total_amount * o.exchange_rate end, 0) as "Amount",
-                   coalesce((select count(distinct l.item_id) from order_lines l where l.order_id = o.id and l.unit_price > 0), 0)::int as "Items"
-            from dms_visits v left join dms_outlets ot on ot.partner_id = v.partner_id left join dms_routes r on r.id = v.route_id left join orders o on o.id = v.order_id
+                   coalesce(case when o.source = 'SO' then (select count(distinct l.item_id) from order_lines l where l.order_id = o.id and l.unit_price > 0)
+                                 else (select count(distinct l.item_id) from dms_npp_order_lines l where l.order_id = o.id and not l.gift) end, 0)::int as "Items"
+            from dms_visits v left join dms_outlets ot on ot.partner_id = v.partner_id left join dms_routes r on r.id = v.route_id left join dms_visit_orders o on o.visit_id = v.id
             where v.company_id = @companyId and v.visit_date between @from::date and @to::date and {AreaFilter}
             """, new { companyId, from, to, areas })).ToList();
         var outlets = (await conn.QueryAsync<(int Id, int? AreaId)>("""
@@ -533,13 +537,18 @@ public static class DmsMonitorEndpoints
         var pids = ro.Select(x => x.PartnerId).Distinct().ToArray();
         var buyers = (await conn.QueryAsync<int>("""
             select distinct partner_id from orders where company_id = @companyId and kind = 'SO' and status <> 'cancelled' and order_date between @from::date and @to::date and partner_id = any(@pids)
+            union
+            select distinct partner_id from dms_npp_orders where company_id = @companyId and status <> 'cancelled' and order_date between @from::date and @to::date and partner_id = any(@pids)
             """, new { companyId, from, to, pids })).ToHashSet();
         var focusBuyers = (await conn.QueryAsync<int>("""
             select distinct o.partner_id from orders o join order_lines l on l.order_id = o.id join dms_focus_items f on f.item_id = l.item_id and f.company_id = o.company_id
             where o.company_id = @companyId and o.kind = 'SO' and o.status <> 'cancelled' and o.order_date between @from::date and @to::date and o.partner_id = any(@pids) and l.unit_price > 0
+            union
+            select distinct n.partner_id from dms_npp_orders n join dms_npp_order_lines l on l.order_id = n.id join dms_focus_items f on f.item_id = l.item_id and f.company_id = n.company_id
+            where n.company_id = @companyId and n.status <> 'cancelled' and n.order_date between @from::date and @to::date and n.partner_id = any(@pids) and not l.gift
             """, new { companyId, from, to, pids })).ToHashSet();
         var orderValue = (await conn.QueryAsync<(int UserId, decimal Amount)>("""
-            select v.user_id, coalesce(sum(o.total_amount * o.exchange_rate), 0) from dms_visits v join orders o on o.id = v.order_id
+            select v.user_id, coalesce(sum(o.total_amount * o.exchange_rate), 0) from dms_visits v join dms_visit_orders o on o.visit_id = v.id
             where v.company_id = @companyId and v.visit_date between @from::date and @to::date and o.status <> 'cancelled' and v.user_id = any(@users) group by v.user_id
             """, new { companyId, from, to, users })).ToDictionary(x => x.UserId, x => x.Amount);
         var rows = new List<object>();

@@ -302,7 +302,7 @@ function CheckDialog({ row, onClose, onDone }: { row: CheckRow; onClose: () => v
 type RewardRow = { reg_id: number; partner_id: number; partner_code: string; partner_name: string; area_name: string | null; level_name: string; facings: number; reward_amount: number | null;
   gift_item_id: number | null; gift_item_code: string | null; gift_qty: number | null; passes: number; fails: number; pending: number; min_passes: number; outcome: string;
   reward_id: number | null; voucher_id: number | null; voucher_no: string | null; invoice_id: number | null; invoice_no: string | null; order_id: number | null; order_no: string | null;
-  settled_amount: number | null; settled_gift_qty: number | null };
+  settled_amount: number | null; settled_gift_qty: number | null; distributor: string | null };
 type Inv = { id: number; voucher_no: string; voucher_date: string; room: number };
 
 function RewardsTab() {
@@ -323,7 +323,7 @@ function RewardsTab() {
   useEffect(() => { setPick({}); setInv({}); setInvOpts({}); }, [pid, year, month]);
   async function toggle(r: RewardRow, on: boolean) {
     setPick({ ...pick, [r.reg_id]: on });
-    if (on && prog?.reward_kind === 'allowance' && !invOpts[r.reg_id]) {
+    if (on && prog?.reward_kind === 'allowance' && !r.distributor && !invOpts[r.reg_id]) {
       try {
         const list = await get<Inv[]>('/dms/display-rewards/invoices', { partnerId: String(r.partner_id), year: String(year), month: String(month) });
         setInvOpts((x) => ({ ...x, [r.reg_id]: list }));
@@ -369,14 +369,15 @@ function RewardsTab() {
               <td className="num">{r.passes}</td><td className="num">{r.fails}</td><td className="num">{r.pending}</td>
               <td className={r.outcome === 'pass' ? '' : 'muted'}>{OUTCOME[r.outcome]}</td>
               <td className="num">{prog?.reward_kind === 'gift' ? `${r.gift_qty ?? ''} ${r.gift_item_code ?? ''}` : fmtMoney(r.reward_amount)}</td>
-              <td>{pick[r.reg_id] && prog?.reward_kind === 'allowance' && (
+              <td>{r.distributor ? <span className="muted">Qua NPP {r.distributor}</span> : pick[r.reg_id] && prog?.reward_kind === 'allowance' && (
                 <select className="inp" value={inv[r.reg_id] ?? ''} onChange={(e) => setInv({ ...inv, [r.reg_id]: Number(e.target.value) || null })} data-testid={`dms-rw-inv-${r.partner_code}`}>
                   <option value="">{(invOpts[r.reg_id] ?? []).length ? '— chọn hoá đơn —' : 'Chưa có hoá đơn trừ được'}</option>
                   {(invOpts[r.reg_id] ?? []).map((x) => <option key={x.id} value={x.id}>{x.voucher_no} · {fmtDate(x.voucher_date)} · còn {fmtMoney(x.room)}</option>)}</select>)}</td>
               <td>{r.voucher_id ? <a href="#" onClick={(e) => { e.preventDefault(); openVoucher('TL', r.voucher_id); }}>{r.voucher_no}</a> : null}
                 {r.invoice_no ? ` trừ trên ${r.invoice_no}` : ''}
                 {r.order_id ? <a href="#" onClick={(e) => { e.preventDefault(); drillTo('sales/orders', { open: r.order_id }); }}>đơn {r.order_no}</a> : null}
-                {r.reward_id && !r.voucher_id && !r.order_id ? <span className="text-warn">Đơn đã bị xoá</span> : null}</td>
+                {r.reward_id && !r.voucher_id && !r.order_id && r.distributor ? <span>Ghi nợ hỗ trợ cho NPP {r.distributor} — quyết toán ở màn Nhà phân phối</span> : null}
+                {r.reward_id && !r.voucher_id && !r.order_id && !r.distributor ? <span className="text-warn">Đơn đã bị xoá</span> : null}</td>
               <td>{r.reward_id && can('dms.manage') && <button className="btn btn-sm" onClick={() => void unsettle(r)} data-testid={`dms-rw-undo-${r.partner_code}`}>Huỷ quyết toán</button>}</td>
             </tr>))}</tbody>
         </table>

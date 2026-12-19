@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 19/12/2026 — Bán hàng hiện trường (DMS) đợt 3 phần nhà phân phối (314)
+- Người dùng: "Tiếp tối làm giữ chừng" — làm tiếp phần nhà phân phối đã dừng tối 18/12 (máy chủ + t385 xong, chưa commit).
+- CSDL 314: `dms_distributors`, `dms_distributor_areas`, `dms_distributor_users`, `dms_npp_orders` / `dms_npp_order_lines`, `dms_visits.npp_order_id`, `dms_npp_receipts`, `dms_npp_counts` / `dms_npp_count_lines`, `dms_npp_stock`, `dms_display_rewards.distributor_id`, `dms_npp_settlements` / `dms_npp_settlement_lines`, view `dms_visit_orders`.
+- Máy chủ: Features/DmsNppEndpoints.cs (mới: nhà phân phối, cổng /dms/npp, quyết toán hỗ trợ), DmsStore (`DistributorForAsync`, `CreateNppOrderAsync`), DmsFieldEndpoints (đơn → đơn thứ cấp, hàng hay mua / đơn gần đây gồm đơn thứ cấp), DmsVanEndpoints (chặn bán trên xe cho điểm bán của nhà phân phối), DmsMonitorEndpoints / DmsEndpoints (chỉ số, lần ghé qua `dms_visit_orders`), DmsDisplayEndpoints (thưởng qua nhà phân phối, `AllowanceAsync` dùng chung), PromotionStore (ngân sách gồm đơn thứ cấp), TradeService (chặn sửa / xoá), Domain/Dms.cs (`Prorate`, `NppSuggest`), quyền `dms.npp`, AppModules (2 màn mới).
+- Web: screens/trade/DmsNppScreens.tsx (mới: sales/dms-distributors — Nhà phân phối, Quyết toán hỗ trợ; sales/dms-npp — Đơn của điểm bán, Nhận hàng, Tồn / kiểm kê, Gợi ý đặt hàng; người NPP không đọc danh mục hàng nên chọn mặt hàng từ tồn / gợi ý), registry / screenIcons / ProcessFlow, session.ts (`can('a|b')`), DmsDisplayScreens (cột Qua NPP), BanApp (báo tên nhà phân phối). Hướng dẫn: mới sales/dms-distributors, sales/dms-npp; cập nhật sales/dms-visits, sales/dms-display, sales/dms-vans.
+- Kiểm thử: dotnet test 2046 đạt (thêm `Npp_prorate_by_delivered_quantity`, `Npp_suggest_order_quantity`); tsc; guides-check 396/396; t385 0 không đạt (sửa thứ tự xoá ở clean); ảnh ui/erp-385 0 không đạt, không lỗi trang (người chỉ có dms.npp: menu chỉ còn Cổng nhà phân phối + sơ đồ quy trình); hồi quy t381–t384 đều 0 không đạt. Đã dọn T381–T385.
+- Còn (TODO_AI): trả hỗ trợ nhà phân phối bằng tiền / hoá đơn dịch vụ — chờ kế toán xác nhận.
+
 ## 18/12/2026 — Bán hàng hiện trường (DMS) đợt 3 phần bán trên xe (313)
 - Người dùng: "làm tiếp đợt 3 DMS". Chia hai phần: bán trên xe (313, phần này); nhà phân phối (314, làm tiếp).
 - CSDL 313: `dms_vans` (kho xe duy nhất, kho nguồn, nhân viên giữ xe — một xe đang dùng mỗi người, ký hiệu hoá đơn điện tử), `dms_visits.van_id / invoice_id / einvoice_error`, `dms_van_settlements` (một quyết toán / xe / ngày, submitted → done, phiếu trả về, biên bản kiểm kê), `dms_van_settlement_lines`.

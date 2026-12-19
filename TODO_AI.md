@@ -26,9 +26,9 @@
 - [x] DMS đợt 1 (duyệt 18/12, migration 310): khu vực, điểm bán, tuyến / lịch ghé, điện thoại /#/ban (vào / ra điểm theo vị trí, ảnh, hàng trên kệ, đặt hàng, thu tiền, đề xuất điểm mới / đổi vị trí), duyệt, lần ghé, tiền thu chờ nộp — [đề xuất](docs/DE_XUAT_DMS.md) mục Kết quả đợt 1.
 - [x] DMS đợt 2 phần giám sát (migration 311): bản đồ trong ngày, ghé cùng chấm điểm, chỉ số theo nhân viên / tuyến / khu vực / ngày, chỉ tiêu tháng (điểm có mua, hàng trọng điểm, doanh số theo chỉ tiêu CRM), khảo sát, đề nghị trả hàng tại điểm — [đề xuất](docs/DE_XUAT_DMS.md) mục Kết quả đợt 2.
 - [x] DMS đợt 2 phần sau (migration 312): chương trình trưng bày (thưởng trừ vào hoá đơn kế tiếp / tặng hàng), khuyến mại / bảng giá theo kênh, khu vực, loại điểm bán, ngân sách, số thông báo, mặt hàng không khuyến mại — [đề xuất](docs/DE_XUAT_DMS.md) mục Kết quả đợt 2 (312).
-- [ ] DMS còn lại: chi thưởng trưng bày bằng tiền / đối trừ nhà phân phối (chờ kế toán xác nhận); ô ảnh mặt tiền riêng ở điểm bán, gợi ý số đặt từ hàng trên kệ (từ đợt 1).
+- [ ] DMS còn lại: chi thưởng trưng bày bằng tiền; trả hỗ trợ nhà phân phối bằng tiền / nhận hoá đơn dịch vụ của nhà phân phối (chờ kế toán xác nhận); tồn nhà phân phối theo lô; ô ảnh mặt tiền riêng ở điểm bán, gợi ý số đặt từ hàng trên kệ (từ đợt 1).
 - [x] DMS đợt 3 phần bán trên xe (migration 313): xe = kho riêng giao nhân viên, xuất lên xe (CK), bán tại điểm trên điện thoại (đơn + hoá đơn bán, hoá đơn điện tử theo ký hiệu của xe), quyết toán cuối ngày (trả về kho, chênh lệch → biên bản kiểm kê nháp) — [đề xuất](docs/DE_XUAT_DMS.md) mục Kết quả đợt 3.
-- [ ] DMS đợt 3 phần nhà phân phối (migration 314): nhà phân phối, đơn điểm bán chuyển nhà phân phối giao, tồn nhà phân phối (số lượng), gợi ý đặt hàng, quyết toán hỗ trợ trừ hoá đơn kế tiếp; trả bằng tiền / hoá đơn dịch vụ chờ kế toán xác nhận.
+- [x] DMS đợt 3 phần nhà phân phối (migration 314): nhà phân phối, đơn điểm bán chuyển nhà phân phối giao (cổng nhà phân phối, quyền dms.npp), nhận hàng, tồn nhà phân phối (số lượng), kiểm kê, gợi ý đặt hàng → đơn bán nháp, quyết toán hỗ trợ trừ hoá đơn kế tiếp — [đề xuất](docs/DE_XUAT_DMS.md) mục Kết quả đợt 3 (314).
 - [x] Bật, tắt phân hệ theo đơn vị (262).
 - [x] Kỹ thuật sản phẩm đợt 1: quản lý định mức (263), theo [đề xuất](docs/DE_XUAT_KY_THUAT_SAN_PHAM.md).
 - [x] Đợt 2: vật tư thay thế, hao hụt cố định mỗi lệnh (265).

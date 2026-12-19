@@ -371,6 +371,7 @@ DmsMonitorEndpoints.Map(api);
 DmsSurveyEndpoints.Map(api);
 DmsDisplayEndpoints.Map(api);
 DmsVanEndpoints.Map(api);
+DmsNppEndpoints.Map(api);
 FxLedgerEndpoints.Map(api);
 PurchaseXmlEndpoints.Map(api);
 ReceiptScanEndpoints.Map(api);

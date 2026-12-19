@@ -201,4 +201,26 @@ public class DmsTests
         Assert.Contains("số đếm", DmsRules.VanReturnProblem("A", 3, 2, 3));
         Assert.Contains("tồn sổ sách", DmsRules.VanReturnProblem("B", 30, 31, 31));
     }
+
+    [Fact]
+    public void Npp_prorate_by_delivered_quantity()
+    {
+        Assert.Equal(12000m, DmsRules.Prorate(12000, 12, 12));
+        Assert.Equal(10000m, DmsRules.Prorate(12000, 12, 10));
+        Assert.Equal(3333m, DmsRules.Prorate(10000, 3, 1));
+        Assert.Equal(0m, DmsRules.Prorate(10000, 3, 0));
+        Assert.Throws<ArgumentException>(() => DmsRules.Prorate(100, 2, 3));
+        Assert.Throws<ArgumentException>(() => DmsRules.Prorate(100, 0, 0));
+    }
+
+    [Fact]
+    public void Npp_suggest_order_quantity()
+    {
+        Assert.Equal(95.572m, DmsRules.NppSuggest(10, 7, 90, 33, 0));
+        Assert.Equal(0m, DmsRules.NppSuggest(10, 7, 90, 33, 96));
+        Assert.Equal(0m, DmsRules.NppSuggest(0, 30, 7, 0, 0));
+        Assert.Equal(14m, DmsRules.NppSuggest(60, 30, 7, 0, 0));
+        Assert.Equal(4m, DmsRules.NppSuggest(60, 30, 7, 5, 5));
+        Assert.Throws<ArgumentException>(() => DmsRules.NppSuggest(1, 0, 7, 0, 0));
+    }
 }

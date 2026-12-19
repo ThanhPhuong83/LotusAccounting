@@ -498,7 +498,7 @@ public static class DmsEndpoints
                        (select count(*) from dms_survey_responses x where x.visit_id = v.id)::int as surveys,
                        (select count(*) from dms_returns x where x.visit_id = v.id)::int as returns
                 from dms_visits v join users u on u.id = v.user_id join partners p on p.id = v.partner_id left join dms_outlets ot on ot.partner_id = v.partner_id
-                left join dms_areas a on a.id = ot.area_id left join dms_routes r on r.id = v.route_id left join dms_reasons rs on rs.id = v.reason_id left join orders o on o.id = v.order_id
+                left join dms_areas a on a.id = ot.area_id left join dms_routes r on r.id = v.route_id left join dms_reasons rs on rs.id = v.reason_id left join dms_visit_orders o on o.visit_id = v.id
                 where v.company_id = @c and v.visit_date between @fromDate::date and @toDate::date and {AreaFilter("ot", "r")}
                   and (@userId::int is null or v.user_id = @userId) and (@routeId::int is null or v.route_id = @routeId) and (@areaId::int is null or ot.area_id = @areaId)
                 order by v.visit_date desc, user_name, v.checkin_at limit 20000
@@ -526,7 +526,12 @@ public static class DmsEndpoints
                     select i.code, i.name, coalesce(l.uom, i.unit) as unit, coalesce(nullif(l.uom_qty, 0), l.quantity) as quantity, coalesce(nullif(l.uom_price, 0), l.unit_price) as unit_price,
                            l.amount, l.discount_amount, l.vat_amount, pr.code as promotion
                     from dms_visits v join order_lines l on l.order_id = v.order_id join items i on i.id = l.item_id left join promotions pr on pr.id = l.promotion_id
-                    where v.id = @id order by l.line_no
+                    where v.id = @id
+                    union all
+                    select i.code, i.name, coalesce(l.uom, i.unit), coalesce(l.uom_quantity, l.quantity),
+                           case when l.uom_quantity > 0 then round(l.amount / l.uom_quantity, 2) else l.unit_price end, l.amount, l.discount, l.vat, pr.code
+                    from dms_visits v join dms_npp_order_lines l on l.order_id = v.npp_order_id join items i on i.id = l.item_id left join promotions pr on pr.id = l.promotion_id
+                    where v.id = @id
                     """, new { id }),
                 collections = await conn.QueryAsync("""
                     select c.id, c.amount, c.note, x.id as voucher_id, x.voucher_no, x.status from dms_collections c left join vouchers x on x.id = c.voucher_id where c.visit_id = @id

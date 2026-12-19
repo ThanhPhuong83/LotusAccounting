@@ -55,7 +55,7 @@ public static class DmsFieldEndpoints
                 reasons = await conn.QueryAsync("select id, code, name from dms_reasons where company_id = @companyId and is_active order by code", new { companyId }),
                 outlet_types = await conn.QueryAsync("select id, code, name from dms_outlet_types where company_id = @companyId and is_active order by code", new { companyId }),
                 open_visit = await conn.QuerySingleOrDefaultAsync("""
-                    select v.client_id, v.partner_id, p.name as partner_name, v.checkin_at, v.order_id from dms_visits v join partners p on p.id = v.partner_id
+                    select v.client_id, v.partner_id, p.name as partner_name, v.checkin_at, coalesce(v.order_id, v.npp_order_id) as order_id from dms_visits v join partners p on p.id = v.partner_id
                     where v.company_id = @companyId and v.user_id = @userId and v.checkout_at is null
                     """, new { companyId, userId }),
                 cash_holding = await conn.ExecuteScalarAsync<decimal>("""
@@ -83,7 +83,7 @@ public static class DmsFieldEndpoints
             var ids = plan.Select(x => x.PartnerId).ToArray();
             var visits = (await conn.QueryAsync("""
                 select v.client_id, v.partner_id, v.checkin_at, v.checkout_at, v.result, v.in_route, v.off_site, o.order_no, o.total_amount, o.status as order_status, v.order_hold
-                from dms_visits v left join orders o on o.id = v.order_id
+                from dms_visits v left join dms_visit_orders o on o.visit_id = v.id
                 where v.company_id = @companyId and v.user_id = @userId and v.visit_date = @day::date order by v.checkin_at
                 """, new { companyId, userId, day })).ToList();
             var all = ids.Union(visits.Select(v => (int)v.partner_id)).ToArray();
@@ -134,15 +134,25 @@ public static class DmsFieldEndpoints
                     """, new { partnerId }),
                 debt = new { balance = credit.Balance, overdue = credit.OverdueAmount, max_days_overdue = credit.MaxDaysOverdue, limit = credit.Limit },
                 orders = await conn.QueryAsync("""
-                    select o.order_no, o.order_date, o.delivery_date, o.total_amount, o.status from orders o
-                    where o.company_id = @companyId and o.kind = 'SO' and o.partner_id = @partnerId order by o.order_date desc, o.id desc limit 5
+                    select * from (
+                        select o.order_no, o.order_date, o.delivery_date, o.total_amount, o.status, o.created_at from orders o
+                        where o.company_id = @companyId and o.kind = 'SO' and o.partner_id = @partnerId
+                        union all
+                        select n.order_no, n.order_date, n.delivery_date, coalesce(n.delivered_total, n.total_amount),
+                               case n.status when 'cancelled' then 'cancelled' when 'delivered' then 'done' else 'open' end, n.created_at
+                        from dms_npp_orders n where n.company_id = @companyId and n.partner_id = @partnerId) x
+                    order by order_date desc, created_at desc limit 5
                     """, new { companyId, partnerId }),
                 usual = await conn.QueryAsync("""
-                    select i.id as item_id, i.code, i.name, i.unit, sum(l.quantity) as quantity, count(distinct o.id)::int as orders
-                    from orders o join order_lines l on l.order_id = o.id join items i on i.id = l.item_id
-                    where o.company_id = @companyId and o.kind = 'SO' and o.partner_id = @partnerId and o.status <> 'cancelled'
-                      and o.order_date >= current_date - 90 and l.unit_price > 0
-                    group by i.id order by count(distinct o.id) desc, sum(l.quantity) desc limit 10
+                    select i.id as item_id, i.code, i.name, i.unit, sum(o.quantity) as quantity, count(distinct (o.src, o.id))::int as orders
+                    from (select 'SO' as src, o.id, l.item_id, l.quantity from orders o join order_lines l on l.order_id = o.id
+                          where o.company_id = @companyId and o.kind = 'SO' and o.partner_id = @partnerId and o.status <> 'cancelled'
+                            and o.order_date >= current_date - 90 and l.unit_price > 0
+                          union all
+                          select 'NPP', n.id, l.item_id, coalesce(l.delivered_qty, l.quantity) from dms_npp_orders n join dms_npp_order_lines l on l.order_id = n.id
+                          where n.company_id = @companyId and n.partner_id = @partnerId and n.status <> 'cancelled' and n.order_date >= current_date - 90 and not l.gift) o
+                    join items i on i.id = o.item_id
+                    group by i.id order by count(distinct (o.src, o.id)) desc, sum(o.quantity) desc limit 10
                     """, new { companyId, partnerId }),
                 last_visits = await conn.QueryAsync("""
                     select v.visit_date, v.result, r.name as reason, coalesce(nullif(u.full_name, ''), u.username) as user_name
@@ -264,6 +274,15 @@ public static class DmsFieldEndpoints
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             var v = await DmsStore.MyVisitAsync(conn, tx, companyId, userId, cid);
+            if (v.NppOrderId is int nppExisting)
+            {
+                var o = await conn.QuerySingleAsync("""
+                    select n.id as order_id, n.order_no, n.total_amount as total, 'open' as status, null::text as hold, p.name as distributor
+                    from dms_npp_orders n join dms_distributors d on d.id = n.distributor_id join partners p on p.id = d.partner_id where n.id = @nppExisting
+                    """, new { nppExisting }, tx);
+                if (v.OrderClientId == i.ClientId) return Results.Ok(o);
+                throw new ErpException($"Lần ghé này đã có đơn {o.order_no} — ghé lần khác để đặt thêm.", 409);
+            }
             if (v.OrderId is int existing)
             {
                 var o = await conn.QuerySingleAsync("select o.id as order_id, o.order_no, o.total_amount as total, o.status, v.order_hold as hold from orders o join dms_visits v on v.order_id = o.id where o.id = @existing",
@@ -273,6 +292,17 @@ public static class DmsFieldEndpoints
             }
             if (v.CheckoutAt is not null) throw new ErpException("Lần ghé đã kết thúc — vào điểm lại để đặt hàng.", 409);
             var s = await DmsStore.SettingsAsync(conn, tx, companyId);
+            // Điểm bán thuộc nhà phân phối (314): đơn thứ cấp gửi nhà phân phối giao, không phải đơn bán của đơn vị.
+            if (await DmsStore.DistributorForAsync(conn, tx, v.PartnerId) is { } npp)
+            {
+                var n = await DmsStore.CreateNppOrderAsync(conn, tx, companyId, userId, npp.Id, npp.Name, v.PartnerId, v.VisitDate, i.DeliveryDate, s.DeliveryDays, i.Lines ?? [],
+                    DmsStore.Clean(i.Note, 300, "Ghi chú"));
+                await conn.ExecuteAsync("update dms_visits set npp_order_id = @OrderId, order_client_id = @c, order_hold = null, result = 'order', reason_id = null where id = @Id",
+                    new { n.OrderId, c = i.ClientId, v.Id }, tx);
+                await Audit.WriteAsync(conn, tx, companyId, userId, "dms-npp-order", "dms_npp_order", n.OrderId, $"Đơn {n.OrderNo} của {v.PartnerName} gửi nhà phân phối {npp.Name}");
+                await tx.CommitAsync();
+                return Results.Ok(new { order_id = n.OrderId, order_no = n.OrderNo, total = n.Total, status = "open", hold = (string?)null, distributor = n.Distributor });
+            }
             var routes = await DmsStore.MyRoutesForAsync(conn, tx, companyId, userId, v.PartnerId, v.VisitDate);
             var route = routes.FirstOrDefault(r => r.RouteId == v.RouteId) ?? routes.FirstOrDefault();
             var r = await DmsStore.CreateOrderAsync(conn, tx, companyId, userId, await DmsStore.UserNameAsync(conn, tx, userId), v, route, s, i.Lines ?? [], i.DeliveryDate,
@@ -322,7 +352,7 @@ public static class DmsFieldEndpoints
             var s = await DmsStore.SettingsAsync(conn, tx, companyId);
             if (s.PhotoRequired && !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from attachments where dms_visit_id = @Id)", new { v.Id }, tx))
                 throw new ErpException("Đơn vị yêu cầu chụp ít nhất một ảnh tại điểm bán trước khi ra điểm.", 409);
-            if (v.OrderId is null)
+            if (v.OrderId is null && v.NppOrderId is null)
             {
                 if (i.ReasonId is not int rid || !await conn.ExecuteScalarAsync<bool>("select exists(select 1 from dms_reasons where id = @rid and company_id = @companyId)", new { rid, companyId }, tx))
                     throw new ErpException("Không đặt hàng — chọn lý do trước khi ra điểm.");
@@ -333,8 +363,8 @@ public static class DmsFieldEndpoints
             var lat = offHours ? null : DmsRules.Coord(i.Lat, -90, 90, "Vĩ độ");
             var lng = offHours ? null : DmsRules.Coord(i.Lng, -180, 180, "Kinh độ");
             await conn.ExecuteAsync("""
-                update dms_visits set checkout_at = @at, checkout_lat = @lat, checkout_lng = @lng, result = case when order_id is null then 'no_order' else 'order' end,
-                    reason_id = case when order_id is null then @rid end, note = coalesce(@note, note) where id = @Id
+                update dms_visits set checkout_at = @at, checkout_lat = @lat, checkout_lng = @lng, result = case when order_id is null and npp_order_id is null then 'no_order' else 'order' end,
+                    reason_id = case when order_id is null and npp_order_id is null then @rid end, note = coalesce(@note, note) where id = @Id
                 """, new { at, lat = lat is null || lng is null ? null : lat, lng = lat is null || lng is null ? null : lng, rid = i.ReasonId,
                     note = DmsStore.Clean(i.Note, 500, "Ghi chú"), v.Id }, tx);
             await tx.CommitAsync();
@@ -552,7 +582,7 @@ public static class DmsFieldEndpoints
                            (select count(*) from attachments a where a.dms_visit_id = v.id)::int as photos,
                            (select coalesce(sum(c.amount), 0) from dms_collections c where c.visit_id = v.id) as collected,
                            (select count(*) from dms_survey_responses x where x.visit_id = v.id)::int as surveys
-                    from dms_visits v join partners p on p.id = v.partner_id left join dms_reasons r on r.id = v.reason_id left join orders o on o.id = v.order_id
+                    from dms_visits v join partners p on p.id = v.partner_id left join dms_reasons r on r.id = v.reason_id left join dms_visit_orders o on o.visit_id = v.id
                     where v.company_id = @companyId and v.user_id = @userId and v.visit_date = @day::date order by v.checkin_at
                     """, new { companyId, userId, day }),
                 returns = await conn.QueryAsync("""

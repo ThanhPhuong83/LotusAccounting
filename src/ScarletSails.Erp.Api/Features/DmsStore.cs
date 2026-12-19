@@ -111,6 +111,7 @@ public static class DmsStore
         public DateTime CheckinAt { get; set; }
         public DateTime? CheckoutAt { get; set; }
         public int? OrderId { get; set; }
+        public int? NppOrderId { get; set; }
         public Guid? OrderClientId { get; set; }
         public string PartnerName { get; set; } = "";
     }
@@ -118,7 +119,8 @@ public static class DmsStore
     public static async Task<Visit> MyVisitAsync(IDbConnection conn, IDbTransaction tx, int companyId, int userId, Guid clientId)
         => await conn.QuerySingleOrDefaultAsync<Visit>("""
                select v.id as "Id", v.partner_id as "PartnerId", v.route_id as "RouteId", v.visit_date::timestamp as "VisitDate", v.checkin_at as "CheckinAt",
-                      v.checkout_at as "CheckoutAt", v.order_id as "OrderId", v.order_client_id as "OrderClientId", p.name as "PartnerName"
+                      v.checkout_at as "CheckoutAt", v.order_id as "OrderId", v.npp_order_id as "NppOrderId", v.order_client_id as "OrderClientId",
+                      p.name as "PartnerName"
                from dms_visits v join partners p on p.id = v.partner_id
                where v.client_id = @clientId and v.company_id = @companyId and v.user_id = @userId for update of v
                """, new { clientId, companyId, userId }, tx)
@@ -296,6 +298,53 @@ public static class DmsStore
         await store.SaveAsync(conn, tx, companyId, aid, sha, content);
         await conn.ExecuteAsync("insert into dms_photos(client_id, company_id, attachment_id) values (@clientId, @companyId, @aid)", new { clientId, companyId, aid }, tx);
         return aid;
+    }
+
+    /// <summary>
+    /// Nhà phân phối của điểm bán (314): nhà phân phối đang dùng phụ trách khu vực gần nhất của điểm bán (chính khu vực, rồi khu vực cha…). Không có: đơn vị bán thẳng.
+    /// </summary>
+    public static async Task<(int Id, int PartnerId, string Name)?> DistributorForAsync(IDbConnection conn, IDbTransaction? tx, int partnerId)
+        => await conn.QuerySingleOrDefaultAsync<(int Id, int PartnerId, string Name)?>("""
+               with recursive up as (
+                   select a.id, a.parent_id, 0 as depth from dms_outlets o join dms_areas a on a.id = o.area_id where o.partner_id = @partnerId
+                   union all
+                   select a.id, a.parent_id, up.depth + 1 from dms_areas a join up on a.id = up.parent_id where up.depth < 30)
+               select d.id, d.partner_id, p.name from up join dms_distributor_areas da on da.area_id = up.id
+               join dms_distributors d on d.id = da.distributor_id and d.is_active join partners p on p.id = d.partner_id
+               where d.partner_id <> @partnerId
+               order by up.depth limit 1
+               """, new { partnerId }, tx);
+
+    public sealed record NppOrderResult(int OrderId, string OrderNo, decimal Total, string Distributor);
+
+    /// <summary>
+    /// Đơn thứ cấp (314): đơn của điểm bán thuộc nhà phân phối — giá, khuyến mại (ngân sách khoá như đặt hàng) tính như đơn của đơn vị; không qua hạn mức nợ,
+    /// quy trình duyệt, tồn kho của đơn vị (nhà phân phối giao từ kho của mình). Số đơn NPP + năm tháng + số thứ tự trong đơn vị.
+    /// </summary>
+    public static async Task<NppOrderResult> CreateNppOrderAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int? userId, int distributorId, string distributor,
+        int partnerId, DateTime orderDate, DateTime? deliveryDate, int deliveryDays, IReadOnlyList<DmsLineInput> input, string? note)
+    {
+        var p = await PriceAsync(conn, tx, companyId, partnerId, orderDate, input);
+        var delivery = (deliveryDate ?? orderDate.AddDays(deliveryDays)).Date;
+        if (delivery < orderDate.Date) throw new ErpException("Ngày giao không được trước ngày đặt.");
+        if (delivery > orderDate.Date.AddDays(90)) throw new ErpException("Ngày giao tối đa 90 ngày sau ngày đặt.");
+        await conn.ExecuteAsync("select pg_advisory_xact_lock(314, @companyId)", new { companyId }, tx);
+        var prefix = $"NPP{orderDate:yyMM}";
+        var last = await conn.ExecuteScalarAsync<string?>("select max(order_no) from dms_npp_orders where company_id = @companyId and order_no like @like",
+            new { companyId, like = prefix + "%" }, tx);
+        var seq = last is not null && int.TryParse(last[prefix.Length..], out var n) ? n + 1 : 1;
+        var no = $"{prefix}{seq:0000}";
+        var id = await conn.ExecuteScalarAsync<int>("""
+            insert into dms_npp_orders(company_id, distributor_id, order_no, order_date, delivery_date, partner_id, user_id, note, goods_amount, discount_amount, vat_amount, total_amount)
+            values (@companyId, @distributorId, @no, @orderDate::date, @delivery::date, @partnerId, @userId, @note, @Goods, @Discount, @Vat, @Total) returning id
+            """, new { companyId, distributorId, no, orderDate, delivery, partnerId, userId, note, p.Goods, p.Discount, p.Vat, p.Total }, tx);
+        var k = 0;
+        foreach (var l in p.Lines)
+            await conn.ExecuteAsync("""
+                insert into dms_npp_order_lines(order_id, line_no, item_id, quantity, uom, uom_quantity, unit_price, amount, discount_rate, discount, vat_rate, vat, promotion_id, gift)
+                values (@id, @k, @ItemId, @Quantity, @Uom, @UomQuantity, @UnitPrice, @Amount, @DiscountRate, @Discount, @VatRate, @Vat, @PromotionId, @Gift)
+                """, new { id, k = ++k, l.ItemId, l.Quantity, l.Uom, l.UomQuantity, l.UnitPrice, l.Amount, l.DiscountRate, l.Discount, l.VatRate, l.Vat, l.PromotionId, l.Gift }, tx);
+        return new(id, no, p.Total, distributor);
     }
 
     /// <summary>Tên hiển thị của người dùng.</summary>

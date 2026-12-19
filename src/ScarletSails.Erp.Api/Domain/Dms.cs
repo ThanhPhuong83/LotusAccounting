@@ -207,6 +207,27 @@ public static class DmsRules
     /// Quyết toán xe (313): số trả về kho nguồn của một mặt hàng không âm, tối đa 3 số lẻ, không vượt số nhân viên đếm được và tồn sổ sách của kho xe
     /// (phần đếm thừa so với sổ sách để lại trên xe tới khi biên bản kiểm kê xử lý). Hợp lệ → null.
     /// </summary>
+    /// <summary>
+    /// Phần theo số thực giao của một khoản trên dòng đơn thứ cấp (314): khoản × giao / đặt, làm tròn đồng; giao đủ thì đúng bằng khoản.
+    /// </summary>
+    public static decimal Prorate(decimal value, decimal ordered, decimal delivered)
+    {
+        if (ordered <= 0) throw new ArgumentException("ordered");
+        if (delivered < 0 || delivered > ordered) throw new ArgumentException("delivered");
+        return delivered == ordered ? value : decimal.Round(value * delivered / ordered, 0, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Gợi ý số đặt của nhà phân phối (314): bán bình quân ngày × số ngày tồn an toàn − tồn hiện có − hàng đang về (hoá đơn của đơn vị chưa xác nhận nhận,
+    /// đơn đặt chưa giao); không âm, làm tròn lên 3 số lẻ.
+    /// </summary>
+    public static decimal NppSuggest(decimal soldInWindow, int windowDays, int safetyDays, decimal stock, decimal onTheWay)
+    {
+        if (windowDays <= 0) throw new ArgumentException("windowDays");
+        var need = soldInWindow / windowDays * safetyDays - stock - onTheWay;
+        return need <= 0 ? 0 : decimal.Ceiling(need * 1000) / 1000;
+    }
+
     public static string? VanReturnProblem(string code, decimal system, decimal counted, decimal ret)
     {
         if (ret < 0 || decimal.Round(ret, 3) != ret) return $"{code}: số trả về kho không âm, tối đa 3 số lẻ.";

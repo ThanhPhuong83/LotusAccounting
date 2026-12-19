@@ -298,7 +298,10 @@ public static class DmsVanEndpoints
                     if (v.OrderClientId == i.ClientId) return Results.Ok(await SaleResultAsync(conn, tx, v.Id));
                     throw new ErpException("Lần ghé này đã có đơn / hoá đơn — ghé lần khác để bán tiếp.", 409);
                 }
+                if (v.NppOrderId is not null) throw new ErpException("Lần ghé này đã có đơn gửi nhà phân phối — ghé lần khác để bán tiếp.", 409);
                 if (v.CheckoutAt is not null) throw new ErpException("Lần ghé đã kết thúc — vào điểm lại để bán.", 409);
+                if (await DmsStore.DistributorForAsync(conn, tx, v.PartnerId) is { } npp)
+                    throw new ErpException($"Điểm bán thuộc nhà phân phối {npp.Name} — đặt hàng để nhà phân phối giao, không bán trên xe của đơn vị.", 409);
                 var vanId = await conn.ExecuteScalarAsync<int?>("select id from dms_vans where company_id = @companyId and user_id = @userId and is_active for update",
                     new { companyId, userId }, tx) ?? throw new ErpException("Bạn không giữ xe bán hàng nào — đặt hàng thay cho bán trên xe.", 403);
                 var van = await VanAsync(conn, tx, companyId, vanId, false);

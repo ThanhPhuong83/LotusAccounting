@@ -39,7 +39,7 @@ public static class PromotionStore
 
     /// <summary>
     /// Tiền giảm (VND) và số hàng tặng đã dùng của chương trình <c>pr</c>: dòng đơn đặt hàng bán chưa huỷ + dòng hoá đơn bán không lập từ đơn
-    /// (hoá đơn lập từ đơn đã tính ở đơn). Dòng giá 0 là hàng tặng.
+    /// (hoá đơn lập từ đơn đã tính ở đơn) + dòng đơn thứ cấp của nhà phân phối chưa huỷ (314). Dòng giá 0 là hàng tặng.
     /// </summary>
     internal static string UsedAmount(bool exclude) => exclude ? UsedAmountSql.Replace("o.status <> 'cancelled'", "o.status <> 'cancelled' and o.id <> coalesce(@exOrder, 0)")
         .Replace("t.order_line_id is null", "t.order_line_id is null and v.id <> coalesce(@exVoucher, 0)") : UsedAmountSql;
@@ -50,14 +50,18 @@ public static class PromotionStore
         (coalesce((select sum(round(coalesce(ol.discount_amount, 0) * coalesce(o.exchange_rate, 1))) from order_lines ol join orders o on o.id = ol.order_id
                    where ol.promotion_id = pr.id and o.kind = 'SO' and o.status <> 'cancelled' and ol.unit_price > 0), 0)
          + coalesce((select sum(round(coalesce(t.discount_amount, 0) * v.exchange_rate)) from trade_lines t join vouchers v on v.id = t.voucher_id
-                     where t.promotion_id = pr.id and v.voucher_type = 'HD' and t.order_line_id is null and t.unit_price > 0), 0))
+                     where t.promotion_id = pr.id and v.voucher_type = 'HD' and t.order_line_id is null and t.unit_price > 0), 0)
+         + coalesce((select sum(nl.discount) from dms_npp_order_lines nl join dms_npp_orders n on n.id = nl.order_id
+                     where nl.promotion_id = pr.id and n.status <> 'cancelled' and not nl.gift), 0))
         """;
 
     internal const string UsedGiftSql = """
         (coalesce((select sum(ol.quantity) from order_lines ol join orders o on o.id = ol.order_id
                    where ol.promotion_id = pr.id and o.kind = 'SO' and o.status <> 'cancelled' and ol.unit_price = 0), 0)
          + coalesce((select sum(t.quantity) from trade_lines t join vouchers v on v.id = t.voucher_id
-                     where t.promotion_id = pr.id and v.voucher_type = 'HD' and t.order_line_id is null and t.unit_price = 0), 0))
+                     where t.promotion_id = pr.id and v.voucher_type = 'HD' and t.order_line_id is null and t.unit_price = 0), 0)
+         + coalesce((select sum(nl.quantity) from dms_npp_order_lines nl join dms_npp_orders n on n.id = nl.order_id
+                     where nl.promotion_id = pr.id and n.status <> 'cancelled' and nl.gift), 0))
         """;
 
     /// <summary>

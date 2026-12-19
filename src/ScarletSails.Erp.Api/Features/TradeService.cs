@@ -127,6 +127,12 @@ public sealed class TradeService(Db db)
                 select x.code || ' ngày ' || to_char(s.settle_date, 'DD/MM/YYYY') from dms_van_settlements s join dms_vans x on x.id = s.van_id where s.return_voucher_id = @id limit 1
                 """, new { id }, tx) is { } vs)
             throw new ErpException($"Phiếu này do quyết toán xe {vs} lập — hãy huỷ xác nhận ở màn Xe bán hàng.");
+        // Quyết toán hỗ trợ nhà phân phối (314): chứng từ giảm giá trừ trên hoá đơn chỉ huỷ bằng huỷ quyết toán.
+        if (await conn.ExecuteScalarAsync<string?>("""
+                select p.name || ' kỳ ' || to_char(s.period_from, 'DD/MM/YYYY') || ' – ' || to_char(s.period_to, 'DD/MM/YYYY')
+                from dms_npp_settlements s join dms_distributors d on d.id = s.distributor_id join partners p on p.id = d.partner_id where s.voucher_id = @id limit 1
+                """, new { id }, tx) is { } ns)
+            throw new ErpException($"Chứng từ này do quyết toán hỗ trợ nhà phân phối {ns} lập — hãy huỷ quyết toán ở màn Nhà phân phối.");
         // Kiểm tra chất lượng khi nhập (158): chứng từ do xử lý hàng không đạt lập chỉ huỷ bằng huỷ xử lý.
         await QcStore.EnsureNotDispositionAsync(conn, tx, id);
         await MaintenanceStore.EnsureVoucherFreeAsync(conn, tx, id);
@@ -243,6 +249,15 @@ public sealed class TradeService(Db db)
                 join dms_display_regs g on g.id = r.reg_id join dms_display_programs p on p.id = g.program_id where t.rebate_invoice_id = @voucherId limit 1
                 """, new { voucherId }, tx) is { } disp)
             throw new ErpException($"Không {action} được: hoá đơn này đang được trừ thưởng trưng bày {disp} — huỷ quyết toán thưởng ở màn Chương trình trưng bày trước.", 409);
+        // Nhà phân phối (314): hoá đơn đang được trừ hỗ trợ, hoặc nhà phân phối đã xác nhận nhận / trả hàng theo chứng từ này.
+        if (await conn.ExecuteScalarAsync<string?>("""
+                select to_char(s.period_from, 'DD/MM/YYYY') || ' – ' || to_char(s.period_to, 'DD/MM/YYYY') from dms_npp_settlements s where s.invoice_id = @voucherId and s.status = 'done' limit 1
+                """, new { voucherId }, tx) is { } nppSettle)
+            throw new ErpException($"Không {action} được: hoá đơn này đang được trừ hỗ trợ nhà phân phối kỳ {nppSettle} — huỷ quyết toán ở màn Nhà phân phối trước.", 409);
+        if (await conn.ExecuteScalarAsync<string?>("""
+                select to_char(r.received_date, 'DD/MM/YYYY') from dms_npp_receipts r where r.voucher_id = @voucherId limit 1
+                """, new { voucherId }, tx) is { } nppRecv)
+            throw new ErpException($"Không {action} được: nhà phân phối đã xác nhận nhận / trả hàng theo chứng từ này ngày {nppRecv} — huỷ xác nhận ở cổng nhà phân phối trước.", 409);
         var billed = (await conn.QueryAsync<string>("""
             select distinct v.voucher_no from trade_lines t join trade_lines s on s.id = t.delivery_line_id join vouchers v on v.id = t.voucher_id
             where s.voucher_id = @voucherId and t.voucher_id <> @voucherId order by 1
