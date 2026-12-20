@@ -1,0 +1,71 @@
+# Dựng app điện thoại ERP (mobile/) cho iOS trên máy Mac đám mây — máy Windows không dựng được iOS. Xem mobile/README.md.
+# Cấu hình Firebase của ERP đặt ở nhóm biến môi trường "erp_firebase" trong giao diện dịch vụ dựng (không ghi vào repo):
+#   FIREBASE_PROJECT_ID, FIREBASE_SENDER_ID, FIREBASE_API_KEY, FIREBASE_IOS_APP_ID, FIREBASE_IOS_BUNDLE_ID (= vn.canhbuomdo.erp)
+workflows:
+  erp-ios-verify:
+    name: ERP iOS – kiểm dựng (không cần tài khoản Apple)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    working_directory: mobile
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      vars:
+        API_BASE_URL: "https://erp.canhbuomdo.com"
+    scripts:
+      - name: Tải thư viện
+        script: flutter pub get
+      - name: Kiểm mã, kiểm thử
+        script: |
+          flutter analyze
+          flutter test
+      - name: Dựng iOS (không ký)
+        script: flutter build ios --release --no-codesign --dart-define=API_BASE_URL="$API_BASE_URL"
+    artifacts:
+      - /tmp/xcodebuild_logs/*.log
+
+  erp-ios-testflight:
+    name: ERP iOS – TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    working_directory: mobile
+    integrations:
+      app_store_connect: ErpAscKey
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      groups:
+        - erp_firebase
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: vn.canhbuomdo.erp
+      vars:
+        API_BASE_URL: "https://erp.canhbuomdo.com"
+    scripts:
+      - name: Tải thư viện
+        script: flutter pub get
+      - name: Thư viện iOS
+        script: |
+          if [ -f ios/Podfile ]; then (cd ios && pod install); else echo "Không có ios/Podfile: dùng Swift Package Manager."; fi
+      - name: Nạp hồ sơ ký
+        script: xcode-project use-profiles
+      - name: Dựng ipa (ký thật)
+        script: |
+          flutter build ipa --release \
+            --build-number=$(($(date +%s) / 60)) \
+            --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
+            --dart-define=FIREBASE_SENDER_ID="$FIREBASE_SENDER_ID" \
+            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            --dart-define=FIREBASE_IOS_APP_ID="$FIREBASE_IOS_APP_ID" \
+            --dart-define=FIREBASE_IOS_BUNDLE_ID="$FIREBASE_IOS_BUNDLE_ID" \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - mobile/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 20/12/2026 — App điện thoại ERP (Android, iPhone) và Web ESS
+- App "Scarlet Sails ERP" trên điện thoại, đăng nhập bằng tài khoản ERP: xem số dư, doanh thu / chi phí và việc cần làm; duyệt / từ chối chứng từ, đề nghị thu chi,
+  đơn hàng (cả duyệt nhiều cái một lần), xem tệp đính kèm; uỷ quyền duyệt khi đi vắng; lập đề nghị thu / chi kèm ảnh chụp hoá đơn rồi gửi duyệt;
+  tra cứu công nợ khách hàng / nhà cung cấp, tồn kho theo kho và giá bán; khoá bằng vân tay / khuôn mặt; nhận thông báo khi có việc chờ duyệt.
+- Không cài app: mở `/ess/` trên địa chỉ ERP (Web ESS) — cùng chức năng, trừ thông báo đẩy và khoá vân tay.
+- Hướng dẫn trong app (Tôi › Hướng dẫn sử dụng) và docs/HUONG_DAN_APP_DIEN_THOAI.md.
+
 ## 20/12/2026 — Chuẩn bị app điện thoại: thông báo đẩy
 - Máy chủ gửi được thông báo đẩy tới app điện thoại ERP: có chứng từ / đề nghị chờ mình duyệt, chứng từ mình gửi đã được duyệt hoặc bị từ chối — báo cả khi app đóng.
   Bật bằng khoá Firebase riêng của ERP trên máy chủ (deploy/erp.env.example); chưa có khoá thì không gửi, các chức năng khác không đổi.

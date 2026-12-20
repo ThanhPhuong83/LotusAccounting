@@ -31,12 +31,14 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 | Web React | `cd web && npm run dev` → http://localhost:5180 (proxy `/api` sang 5190, đổi bằng biến `ERP_API`). |
 | Bản thử riêng | Khi 5190 / 5180 đang do phiên khác chạy: `dotnet build tests/ScarletSails.Erp.Tests --artifacts-path C:/temp/erp-b2` rồi chạy `C:/temp/erp-b2/bin/ScarletSails.Erp.Api/debug/ScarletSails.Erp.Api.exe` từ thư mục src/ScarletSails.Erp.Api với cổng khác; web: `vite build --outDir C:/temp/erp-b2/web` + `ERP_API=… vite preview --outDir … --port 5280`. t381–t385 nhận `ERP_API`, ảnh erp-381…385 nhận `ERP_WEB`. `dotnet test --artifacts-path` không cần dừng API. |
 | Đăng nhập dev | `admin` / `Admin@123` |
+| App điện thoại (mobile/) | Flutter ở `C:/src/flutter` (3.44, chưa có trong PATH → gọi `C:/src/flutter/bin/flutter`). `flutter analyze`, `flutter test`, `flutter build apk --debug` chạy được trên máy này; iOS chỉ dựng được trên Mac / dịch vụ dựng (`codemagic.yaml`). Web ESS: `flutter build web --release --base-href /ess/ --no-web-resources-cdn --no-wasm-dry-run` — chạy trong **PowerShell** (Git Bash đổi `/ess/` thành đường dẫn Windows). Thử đầu cuối: phục vụ `build/web` ở `/ess/` + chuyển `/api` về API dev, Playwright bấm chuột thật rồi `keyboard.type` (không dùng `fill()` với ô nhập Flutter). Xem mobile/README.md. |
 
 Lưu ý:
 - Nếu Postgres được bật bằng một tác vụ nền của công cụ AI, dừng tác vụ đó là **tắt luôn Postgres**.
 - API khởi động lúc Postgres đang "starting up" sẽ thoát → chờ pg_isready.
 - Build / test khi API đang chạy bị khoá dll → dừng API, test, rồi chạy lại API.
 - Máy chặn `powershell -ExecutionPolicy Bypass` → chạy tay từng bước build. GNU tar trong Git Bash cần `--force-local` với đường dẫn `C:`.
+- Android: dự án ở ổ D:, thư viện pub ở ổ C: → Kotlin không đóng được bộ nhớ đệm tăng dần ("Could not close incremental caches"); `mobile/android/gradle.properties` đã đặt `kotlin.incremental=false`.
 
 ## 3. Kiểm thử
 

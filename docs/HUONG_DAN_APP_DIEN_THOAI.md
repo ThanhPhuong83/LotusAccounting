@@ -1,0 +1,59 @@
+# Hướng dẫn app điện thoại ERP và Web ESS
+
+App **Scarlet Sails ERP** trên điện thoại Android / iPhone và bản web **Web ESS** (mở `https://erp.canhbuomdo.com/ess/` trên trình duyệt) dùng cùng tài khoản,
+quyền và dữ liệu với ERP trên máy tính. App dành cho việc cần làm nhanh khi không ngồi máy tính: duyệt chứng từ, lập đề nghị thu / chi kèm ảnh, xem số liệu, tra cứu.
+Nhập liệu chứng từ đầy đủ, báo cáo, khai thuế vẫn làm trên web ERP.
+
+Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`mobile/lib/features/me/help_page.dart` — sửa một nơi thì sửa cả nơi kia).
+
+## Cài đặt
+
+- **Android:** cài từ CH Play (khi đã phát hành) hoặc tệp `.apk` quản trị gửi.
+- **iPhone:** cài từ App Store, hoặc TestFlight khi đang thử nghiệm.
+- **Không cài app:** mở `https://erp.canhbuomdo.com/ess/` trên trình duyệt; có thể "Thêm vào màn hình chính". Bản web không có thông báo đẩy và khoá vân tay.
+
+## Đăng nhập
+
+- Dùng tài khoản ERP như trên web. Tài khoản bật xác thực 2 lớp thì nhập mã 6 số từ ứng dụng xác thực, mã qua email hoặc mã khôi phục.
+- Đánh dấu "Tin cậy máy này" để lần sau trên máy này không hỏi mã lớp 2 (trong số ngày quản trị đặt).
+- Được vào nhiều đơn vị: chọn đơn vị khi vào; đổi ở **Tôi › Đơn vị làm việc**.
+- Phiên hết hạn hoặc bị quản trị thu hồi thì app đưa về màn đăng nhập.
+
+## Tổng quan
+
+- Số dư tiền mặt, tiền gửi, phải thu, phải trả tới hôm nay và doanh thu / chi phí 6 tháng (cần quyền xem báo cáo).
+- Việc cần làm của đơn vị: chứng từ chờ duyệt, nợ quá hạn, hạn nộp thuế… Kéo xuống để tải lại.
+- Chuông góc trên: thông báo của bạn (chờ bạn duyệt, kết quả duyệt…) và của đơn vị. Mở chuông là đánh dấu đã đọc.
+
+## Duyệt chứng từ
+
+- Thẻ **Chờ tôi duyệt**: chứng từ, đề nghị thu chi, đơn hàng đang chờ đúng cấp bạn giữ (kể cả khi được người khác uỷ quyền).
+- Bấm một dòng để xem nội dung, các cấp duyệt, lịch sử và tệp đính kèm; bấm **Duyệt** hoặc **Từ chối** (từ chối phải ghi lý do).
+- Duyệt nhiều chứng từ: giữ lâu một dòng để chọn, chọn thêm dòng khác rồi bấm Duyệt / Từ chối ở dưới.
+- Thẻ **Tôi đã gửi**: theo dõi chứng từ bạn gửi duyệt; nút ⋮ ở màn chi tiết để rút lại khi còn chờ duyệt.
+- Đi vắng: **Tôi › Uỷ quyền duyệt khi vắng** — chọn người duyệt thay và khoảng ngày.
+
+## Đề nghị thu / chi
+
+- Bấm **Lập đề nghị**: chọn đề nghị chi / thu, nhập số tiền, lý do, đối tượng (bắt buộc khi tài khoản theo dõi đối tượng), TK đối ứng.
+- Chụp / chọn ảnh hoá đơn, chứng từ giấy để đính kèm (ảnh tự thu nhỏ, tối đa 10 MB mỗi tệp).
+- **Lưu và gửi duyệt** gửi ngay theo quy trình duyệt; **Lưu nháp** để sửa sau. Đề nghị bị từ chối sửa được rồi gửi lại.
+- Danh sách **Của tôi** hiện trạng thái và đang chờ ai duyệt; **Cả đơn vị** xem đề nghị trong phạm vi dữ liệu của bạn.
+- Đề nghị được duyệt thì kế toán lập phiếu thu / chi trên web ERP (trạng thái chuyển "Đã lập phiếu").
+
+## Tra cứu
+
+- **Công nợ:** gõ mã, tên, mã số thuế hoặc số điện thoại (từ 2 ký tự) — xem phải thu (TK 131), phải trả (TK 331) tới hôm nay và hạn mức nợ.
+- **Tồn kho, giá:** gõ mã, tên hoặc mã vạch — xem tồn theo từng kho, giá bán danh mục; bấm "Xem giá theo bảng giá" để xem giá bảng giá bán đang hiệu lực cho số lượng 1 (chưa theo khách cụ thể).
+- Số dư công nợ và tồn kho cần quyền xem báo cáo.
+
+## Thông báo, bảo mật
+
+- App báo ngay khi có chứng từ chờ bạn duyệt và khi chứng từ bạn gửi được duyệt / bị từ chối, cả khi app đóng. Bấm thông báo để mở đúng chứng từ (app tự đổi đơn vị nếu cần).
+- **Tôi › Khoá bằng vân tay / khuôn mặt:** hỏi khi mở app và khi quay lại sau 2 phút.
+- Đăng xuất thì máy này thôi nhận thông báo của tài khoản. Mất máy: quản trị thu hồi phiên đăng nhập của tài khoản trên web ERP và đổi mật khẩu.
+
+## Quản trị
+
+- Bật thông báo đẩy, dựng app, khoá ký: xem [mobile/README.md](../mobile/README.md).
+- Quyền trong app theo vai trò ERP: xem / duyệt cần quyền xem chứng từ và đúng người duyệt trong quy trình; lập đề nghị cần quyền sửa chứng từ; tra cứu đối tượng cần quyền xem danh mục hoặc xem báo cáo (số dư công nợ chỉ hiện với quyền xem báo cáo); tra cứu tồn kho cần quyền xem báo cáo.

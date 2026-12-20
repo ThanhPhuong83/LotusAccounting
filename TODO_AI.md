@@ -27,6 +27,14 @@
 - [x] Đ5 Nhãn cho ô nhập trong bảng sửa trực tiếp; vùng cuộn nhận phím Tab (9 chỗ).
 - [x] Đ6 Điều hành xưởng: 11 thẻ gộp thành 3 nhóm.
 
+## App điện thoại ERP (20/12/2026 — mobile/, mobile/README.md)
+
+- [ ] Người dùng cung cấp: dự án Firebase riêng của ERP (app Android + iOS `vn.canhbuomdo.erp`, khoá APNs), khoá tài khoản dịch vụ đặt trên máy chủ (`Push__FcmServiceAccountFile`).
+- [ ] Khoá ký Android (`android/key.properties`, giữ ngoài repo) → dựng `appbundle` nộp CH Play; tài khoản Apple Developer + dịch vụ dựng Mac (codemagic.yaml) → TestFlight. Phát hành App Store: `aps-environment` = production.
+- [ ] Logo vuông 1024 px rồi chạy `tool/make_icons.py` (logo hiện 128 px).
+- [ ] Thử trên máy thật Android / iPhone: chụp ảnh, vân tay / Face ID, nhận + bấm thông báo đẩy (chưa thử được — chưa có Firebase, máy Windows).
+- [ ] Chức năng đợt sau của app: chỉ làm khi người dùng chọn (đợt 1 = duyệt, tổng quan / việc cần làm, đề nghị + chụp chứng từ, tra cứu).
+
 ## Sau rà soát toàn hệ thống (20/12/2026 — [docs/RA_SOAT_20261220.md](docs/RA_SOAT_20261220.md))
 
 - [ ] Máy chủ đang chạy: thêm header bảo vệ vào nginx bằng tay một lần (deploy/README.md mục 4) sau khi cập nhật bản có R4.

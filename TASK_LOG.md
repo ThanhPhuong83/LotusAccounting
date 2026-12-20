@@ -1,5 +1,26 @@
 # TASK LOG
 
+## 20/12/2026 — App điện thoại ERP (2/3): app Flutter Android / iOS / Web ESS (mobile/)
+- Không đổi CSDL. Thư mục `mobile/` (Flutter, gói `vn.canhbuomdo.erp`): Riverpod 3, go_router, Dio; đăng nhập tài khoản ERP đủ bước (mật khẩu, 2 lớp: ứng dụng
+  xác thực / email / mã khôi phục, đăng ký 2 lớp bắt buộc, đổi mật khẩu bắt buộc, tin cậy máy), phiên giữ ở bộ nhớ an toàn, mã máy cố định (`X-Erp-Device`),
+  401 → về đăng nhập; chọn / đổi đơn vị.
+- 5 thẻ: Tổng quan (`/reports/dashboard`, `/todo`, chuông `/notifications`), Duyệt (chờ tôi / tôi đã gửi, duyệt / từ chối từng cái hoặc giữ lâu chọn nhiều,
+  rút lại, xem chứng từ — đề nghị thu chi, đơn hàng, chứng từ mua bán có dòng hàng, chứng từ kế toán —, tệp đính kèm xem ảnh / mở tệp, uỷ quyền khi vắng),
+  Đề nghị (của tôi / cả đơn vị, lập đề nghị chi / thu: số tiền, lý do, đối tượng, TK đối ứng, chụp / chọn ảnh đính kèm, lưu nháp hoặc gửi duyệt, sửa đề nghị
+  nháp / bị từ chối), Tra cứu (công nợ, tồn kho + giá theo bảng giá), Tôi (đơn vị, uỷ quyền, khoá vân tay / khuôn mặt, thông báo đẩy, hướng dẫn, đăng xuất).
+- Thông báo đẩy: firebase_messaging cấu hình bằng `--dart-define FIREBASE_*` (không có tệp cấu hình Firebase trong repo; thiếu thì app chạy đủ, chỉ không đẩy);
+  đăng ký `/push/devices`, đăng xuất gỡ; bấm thông báo → tự đổi đơn vị rồi mở đúng chứng từ. Màn rộng ≥ 840 px dùng thanh điều hướng bên trái.
+- Web ESS = cùng mã dựng web (`--base-href /ess/ --no-web-resources-cdn`), đường dẫn dạng `/ess/#/...`, không tải gì từ máy chủ ngoài (phông Roboto đi kèm).
+- Hướng dẫn: trong app Tôi › Hướng dẫn sử dụng (`features/me/help_page.dart`) + docs/HUONG_DAN_APP_DIEN_THOAI.md; dựng / khoá ký / Firebase: mobile/README.md;
+  iOS dựng trên Mac đám mây: codemagic.yaml (erp-ios-verify, erp-ios-testflight). Biểu tượng sinh bằng `tool/make_icons.py` (logo nguồn 128 px — cần ảnh 1024 px).
+- Lỗi tìm ra khi thử và đã sửa: Back trình duyệt sau khi lưu đề nghị quay về form trống (form chuyển sang hộp thoại toàn màn, không ghi lịch sử);
+  `/todo` trả `{date, items}`; đăng xuất lỗi null ở màn Tôi (mọi màn chặn phiên null); số tiền lặp ở việc cần làm; mở chứng từ bằng địa chỉ trực tiếp không có nút về.
+  Android: Kotlin không đóng được bộ nhớ đệm tăng dần khi dự án và thư viện khác ổ đĩa → `kotlin.incremental=false`.
+- Kiểm thử: flutter analyze sạch; flutter test 2/2; `flutter build apk --debug` và `--release` (58,7 MB) đạt; Web ESS phục vụ ở /ess/ + API bản sao CSDL:
+  Playwright 16/16 bước (đăng nhập, danh sách duyệt, mở đề nghị, duyệt, lập đề nghị 2.750.000 + chọn NCC002 + chụp ảnh + gửi duyệt → "Chờ duyệt" có tệp,
+  xem ảnh + Back về danh sách, tra cứu công nợ / mặt hàng TP-BAN, Tôi, Hướng dẫn, Tổng quan không lỗi, màn rộng 1280, đăng xuất), không lỗi console;
+  chứng từ NK có dòng hàng và BN bút toán hiện đúng. iOS chưa dựng (máy Windows).
+
 ## 20/12/2026 — App điện thoại ERP (1/3): phía máy chủ — thông báo đẩy, tra cứu nhanh (320)
 - Người dùng: "viết Flutter giúp mình — iOS, Android và Web ESS"; chọn app ERP riêng (thư mục mobile/), Web ESS cùng mã Flutter, đợt 1 = duyệt chứng từ,
   việc cần làm + tổng quan, lập đề nghị + chụp chứng từ, tra cứu nhanh; Firebase riêng cho ERP (người dùng tạo dự án, đưa khoá).
