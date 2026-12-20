@@ -107,6 +107,12 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 5px; border: 1px solid
 .brand-mark { width: 30px; height: 30px; border-radius: 7px; background: var(--brand); display: grid; place-items: center; font-weight: 700; font-size: 17px; color: #fff; }
 .brand-text { font-size: 15px; letter-spacing: 0.2px; }
 .brand-text b { color: var(--primary-on-dark); }
+/* Chọn phân hệ lớn (Kế toán, DMS, WMS, MES) để lọc menu */
+.top-suites { display: inline-flex; flex: none; height: 32px; padding: 3px; gap: 2px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.06); }
+.top-suites button { border: 0; border-radius: 13px; padding: 0 11px; background: none; color: rgba(255, 255, 255, 0.82); font: inherit; cursor: pointer; white-space: nowrap; }
+.top-suites button:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.top-suites button.is-on { background: rgba(255, 255, 255, 0.94); color: #1b2310; font-weight: 600; }
+@media (max-width: 1100px) { .top-suites button { padding: 0 7px; } }
 .top-search {
   flex: 0 1 460px; margin: 0 auto; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px;
   border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.75); cursor: pointer;
@@ -1317,6 +1323,25 @@ tr:hover .att-count.is-empty, .att-count:focus-visible { opacity: 1; }
 .mod-row input { margin-top: 2px; flex: none; }
 .mod-row span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mod-row .mod-lock { display: inline-flex; align-items: baseline; gap: 4px; color: var(--muted-strong); }
+label.mod-row[hidden] { display: none; }
+.mod-quick { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
+.mod-row .mod-suites { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.mod-suites .link-btn { margin-left: 4px; flex: none; color: var(--primary); }
+/* Nhãn phân hệ lớn và bảng đánh dấu chức năng (319) */
+.suite-tag { display: inline-block; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); background: var(--panel-soft); color: var(--muted-strong); font-size: 11px; font-weight: 600; font-style: normal; white-space: nowrap; }
+.suite-dms, .suite-wms, .suite-mes { background: var(--primary-light); border-color: transparent; color: var(--primary-dark); }
+.suite-off { margin-left: 6px; }
+.mk-note { margin: 0; padding: 0 2px; }
+.mk-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.mk-table { margin: 0; }
+.mk-table thead th { position: sticky; top: 0; z-index: 1; }
+.mk-table .mk-c { width: 76px; text-align: center; }
+.mk-table input[type='checkbox'] { accent-color: var(--primary); }
+.mk-table .icon-btn { height: 18px; width: 22px; padding: 0; }
+.mk-owner { max-width: 220px; }
+.mk-table .mk-group th, .mk-table .mk-group td { background: var(--panel-soft); color: var(--text); font-size: 13px; }
+.mk-table tr.mk-custom td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+.mk-table tbody tr:not(.mk-group):hover td { background: var(--row-hover, var(--panel-soft)); }
 
 /* Giá trị đo ngoài giới hạn yêu cầu (ô của nhóm con, 283) */
 .inp-err input { border-color: var(--err); color: var(--err); }

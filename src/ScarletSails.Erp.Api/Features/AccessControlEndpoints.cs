@@ -35,6 +35,8 @@ public static class AccessControlEndpoints
                     .. await TollStore.OnAsync(conn, null, ctx.CompanyId()) ? Array.Empty<string>() : ["costing/toll-orders"],
                     .. await ShopfloorStore.OnAsync(conn, null, ctx.CompanyId()) ? Array.Empty<string>() : ["costing/shopfloor", "costing/oee", "costing/worker-output"]],
                 shown_screens = AppModules.ScreenLists(ctx.Modules()).Shown,
+                // Chức năng thuộc phân hệ lớn nào (319): phần đơn vị sửa khác mặc định.
+                screen_suites = await ModuleEndpoints.SuitesAsync(conn, ctx.CompanyId()),
                 warehouses = s.Warehouses is null ? null : await conn.QueryAsync("select id, code, name from warehouses where id = any(@ids) order by code", new { ids = s.Warehouses }),
                 stat_codes = s.StatCodes is null ? null : await conn.QueryAsync("select id, code, name from stat_codes where id = any(@ids) order by code", new { ids = s.StatCodes }),
                 jobs = s.Jobs is null ? null : await conn.QueryAsync("select id, code, name from jobs where id = any(@ids) order by code", new { ids = s.Jobs }),

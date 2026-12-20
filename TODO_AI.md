@@ -30,6 +30,8 @@
 - [x] DMS đợt 3 phần bán trên xe (migration 313): xe = kho riêng giao nhân viên, xuất lên xe (CK), bán tại điểm trên điện thoại (đơn + hoá đơn bán, hoá đơn điện tử theo ký hiệu của xe), quyết toán cuối ngày (trả về kho, chênh lệch → biên bản kiểm kê nháp) — [đề xuất](docs/DE_XUAT_DMS.md) mục Kết quả đợt 3.
 - [x] DMS đợt 3 phần nhà phân phối (migration 314): nhà phân phối, đơn điểm bán chuyển nhà phân phối giao (cổng nhà phân phối, quyền dms.npp), nhận hàng, tồn nhà phân phối (số lượng), kiểm kê, gợi ý đặt hàng → đơn bán nháp, quyết toán hỗ trợ trừ hoá đơn kế tiếp — [đề xuất](docs/DE_XUAT_DMS.md) mục Kết quả đợt 3 (314).
 - [x] Bật, tắt phân hệ theo đơn vị (262).
+- [x] Đánh dấu chức năng thuộc Kế toán / DMS / WMS / MES, chọn phân hệ để lọc menu (319).
+- [ ] Màn Biểu đồ kiểm soát (inventory/spc) chưa khai vào nhóm Kiểm tra chất lượng ở Domain/AppModules.cs: tắt nhóm này màn vẫn hiện.
 - [x] Kỹ thuật sản phẩm đợt 1: quản lý định mức (263), theo [đề xuất](docs/DE_XUAT_KY_THUAT_SAN_PHAM.md).
 - [x] Đợt 2: vật tư thay thế, hao hụt cố định mỗi lệnh (265).
 - [x] Đợt 3: phụ phẩm, phế liệu thu hồi; vật tư vượt mức bình thường (kế toán xác nhận) (266).

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 20/12/2026 — Chọn phân hệ Kế toán, DMS, WMS, MES
+- Thanh trên cùng có nút Tất cả, Kế toán, DMS, WMS, MES: chọn phân hệ nào thì menu chỉ còn chức năng của phân hệ đó. Màn đang mở giữ nguyên; ô tìm, Hay dùng vẫn mở được mọi chức năng. Phân hệ đơn vị không bật thì không hiện.
+- Màn Phân hệ sử dụng có thẻ "Chức năng thuộc phân hệ nào": bảng mọi chức năng, đánh dấu từng phân hệ hoặc cả mục menu, lọc, trả về mặc định. Một chức năng thuộc nhiều phân hệ được. Phần mềm đánh dấu sẵn, mỗi đơn vị sửa riêng.
+- Thẻ "Bật, tắt chức năng": mỗi nhóm có nhãn phân hệ, lọc theo phân hệ, mở danh sách chức năng của nhóm.
+
 ## 19/12/2026 — Sửa lỗi sau rà soát bán hàng hiện trường
 - Điện thoại bán hàng (số lượng đặt, số trả) và máy tính bảng trạm xưởng (số đạt, hỏng, làm lại): gõ số lẻ "1,5" trước đây bị mất dấu phẩy thành 15, nay giữ đúng.
 - Xác nhận giao hàng: tên người nhận dài hơn 100 ký tự gây lỗi máy chủ, lần gửi kẹt trong hàng đợi của điện thoại; nay ô nhập giới hạn 100 ký tự, máy chủ báo rõ.

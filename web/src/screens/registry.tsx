@@ -599,7 +599,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'ai/anomalies', title: 'Soát xét chứng từ bất thường', module: 'ai', group: 'Kiểm soát', perm: 'report.view', keywords: 'trung hoa don quy am ban duoi gia von thieu mst nhap lau chi tien mat lon', render: () => <AnomalyScreen /> },
 
   { key: 'sys/companies', title: 'Đơn vị', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'cong ty chi nhanh', render: () => <CatalogScreen spec={companyCatalog} /> },
-  { key: 'sys/modules', title: 'Phân hệ sử dụng', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'bat tat phan he an hien chuc nang goi ke toan kho thuong mai nha may menu', render: () => <ModulesScreen /> },
+  { key: 'sys/modules', title: 'Phân hệ sử dụng', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'bat tat phan he an hien chuc nang danh dau chuc nang thuoc phan he dms wms mes ke toan module menu goi ke toan kho thuong mai nha may menu', render: () => <ModulesScreen /> },
   { key: 'sys/legal-documents', title: 'Văn bản pháp luật', module: 'sys', group: 'Quy định', keywords: 'van ban phap luat luat nghi dinh thong tu quyet dinh hieu luc thay the can cu', render: () => <LegalDocumentsScreen /> },
   { key: 'sys/legal-params', title: 'Soát tham số theo quy định', module: 'sys', group: 'Quy định', perm: 'sys.admin', keywords: 'soat tham so quy dinh thue suat han soat van ban can cu het hieu luc', render: () => <LegalParamsScreen /> },
   { key: 'sys/users', title: 'Người dùng', module: 'sys', group: 'Quản trị', perm: 'sys.admin', keywords: 'tai khoan dang nhap', render: () => <CatalogScreen spec={userCatalog} /> },

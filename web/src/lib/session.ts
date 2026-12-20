@@ -9,6 +9,8 @@ export type DataScopeInfo = {
   company_id: number; restricted: boolean; warehouses: ScopeRef[] | null; stat_codes: ScopeRef[] | null; jobs: ScopeRef[] | null;
   /** Phân hệ đơn vị đã tắt (262) và các màn bị ẩn theo: mã màn hoặc nhóm mã (kết thúc bằng "/"); shown_screens = ngoại lệ trong nhóm. */
   modules_off?: string[]; hidden_screens?: string[]; shown_screens?: string[];
+  /** Chức năng đơn vị đánh dấu phân hệ khác mặc định (319, screens/suites.ts). */
+  screen_suites?: Record<string, string[]> | null;
 };
 export type Session = { token: string; expires: string; user: User; companies: Company[]; companyId: number | null; scope?: DataScopeInfo | null };
 

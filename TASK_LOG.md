@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 20/12/2026 — Đánh dấu chức năng thuộc phân hệ Kế toán / DMS / WMS / MES, chọn phân hệ để lọc menu (319)
+- Người dùng: hệ thống vừa có DMS, WMS, MES, kế toán; muốn màn cấu hình chức năng đánh dấu chức năng thuộc phân hệ nào, chọn phân hệ nào thì hiện chức năng của phân hệ đó.
+- CSDL 319: `companies.screen_suites` (jsonb, chỉ phần đơn vị sửa khác mặc định). Máy chủ: Domain/AppSuites.cs (mới), ModuleEndpoints (`PUT /system/modules/suites` gửi phần đổi, khoá rồi ghép; GET trả `screens`, `suites`), AccessControlEndpoints (`screen_suites` ở `/data-scope/me`).
+- Web: screens/suites.ts (mới: đánh dấu mặc định), system/SuiteMarks.tsx (mới: bảng đánh dấu), ModulesScreen (hai thẻ, nhãn, lọc theo phân hệ), Shell (thanh chọn phân hệ, lọc menu), session.ts, app.css, registry; hướng dẫn sys/modules.
+- Tự chốt: một chức năng thuộc nhiều phân hệ; chỉ lọc menu, không thay quyền / bật tắt; đổi phân hệ không rời màn đang mở; ô tìm, Hay dùng vẫn đủ; Tổng quan, Báo cáo, Trợ lý, Hệ thống luôn hiện; CRM, lương, tài sản, dự án để ở Kế toán; bảo trì thiết bị ở Kế toán + MES; chất lượng ở WMS + MES.
+- Kịch bản t389, ui/erp-389 (mới); t319 (18 → 20 nhóm), ui/erp-329 (màn có hai danh sách) sửa cho khớp hiện trạng.
+- Kiểm thử: dotnet test 2074 đạt; tsc; guides-check 398/398; t389, t319 0 không đạt; ảnh ui/erp-389, ui/erp-329 0 không đạt, không lỗi trang; đã dọn T389, T319.
+
 ## 19/12/2026 — Rà soát lại đợt bán hàng hiện trường (315–318, ngân sách khuyến mại)
 - Người dùng: làm hết rồi rà soát lại. Đọc lại toàn bộ phần máy chủ, CSDL, web của đợt; không đổi CSDL.
 - Sửa: DmsDeliveryEndpoints / DeliverView (người nhận 100 ký tự, khớp cột CSDL); BanApp `QtyInput`, StationApp `Counter` (giữ chữ đang gõ); BanApp khảo sát, quyết toán xe (chặn số sai); `useLoad` ở WmsScreens (chỉ nhận kết quả lần gọi mới nhất); DmsEndpoints (nhật ký ghi `delivery_photo`).

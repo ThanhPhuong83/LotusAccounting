@@ -31,38 +31,59 @@ Khai các đơn vị (công ty, chi nhánh hạch toán độc lập) dùng chun
 `;
 
 g['sys/modules'] = `# Màn này dùng để làm gì
-Chọn phân hệ mà đơn vị đang làm việc dùng. Đơn vị chỉ làm kế toán và kho thì tắt phần còn lại để menu, ô tìm, Trung tâm báo cáo và danh sách việc cần làm gọn đi. Mỗi đơn vị chọn riêng.
+Hai việc cho đơn vị đang làm việc: bật, tắt nhóm chức năng đơn vị dùng; và đánh dấu mỗi chức năng thuộc phân hệ nào trong bốn phân hệ Kế toán, DMS (bán hàng hiện trường, phân phối), WMS (kho), MES (sản xuất). Mỗi đơn vị thiết lập riêng.
 
 # Trước khi bắt đầu
 - Cần quyền quản trị hệ thống. Chọn đúng đơn vị ở thanh trên cùng.
 - Phần kế toán tổng hợp, tiền, công nợ, hoá đơn mua và bán, kho, thuế, báo cáo tài chính luôn bật.
 
-# Các bước thực hiện
-1. Bấm một gói ở Chọn nhanh: Kế toán + Kho, Thương mại hoặc Nhà máy. Bấm Tất cả để dùng mọi phân hệ.
-2. Đánh dấu thêm hoặc bỏ bớt từng phân hệ.
+# Chọn phân hệ để xem menu
+1. Ở thanh trên cùng bấm Kế toán, DMS, WMS hoặc MES: menu chỉ còn chức năng của phân hệ đó. Bấm Tất cả để hiện đủ.
+2. Màn đang mở giữ nguyên khi đổi phân hệ, chứng từ đang nhập dở không mất.
+- Ai cũng chọn được cho mình; lựa chọn lưu trên máy đang dùng.
+- Ô tìm (Ctrl+K), Hay dùng và các liên kết vẫn mở được mọi chức năng người dùng có quyền.
+- DMS hiện khi bật nhóm Bán hàng hiện trường; WMS khi bật Kho nâng cao hoặc Quản lý kho theo việc; MES khi bật Sản xuất, giá thành. Chỉ dùng Kế toán thì thanh chọn không hiện.
+
+# Bật, tắt chức năng
+1. Ở thẻ Bật, tắt chức năng, bấm một gói ở Chọn nhanh: Kế toán + Kho, Thương mại hoặc Nhà máy. Bấm Tất cả để dùng mọi nhóm.
+2. Đánh dấu thêm hoặc bỏ bớt từng nhóm. Nhãn dưới tên nhóm cho biết nhóm có chức năng thuộc phân hệ nào; bấm Xem … chức năng để mở danh sách.
 3. Bấm Lưu. Menu đổi ngay; người dùng khác thấy thay đổi khi mở lại trang.
+- Bấm một phân hệ ở bên phải thanh công cụ để chỉ xem các nhóm của phân hệ đó.
+
+# Đánh dấu chức năng thuộc phân hệ nào
+1. Mở thẻ Chức năng thuộc phân hệ nào. Mỗi dòng là một chức năng, mỗi cột là một phân hệ.
+2. Đánh dấu cột cần hiện. Một chức năng thuộc nhiều phân hệ được, ví dụ [[inventory/items]] dùng ở Kế toán, WMS và MES.
+3. Ô ở dòng tên mục menu (Bán hàng, Tồn kho…) đánh dấu hoặc bỏ dấu mọi chức năng đang hiện của mục đó. Lọc trước rồi bấm để đổi đúng phần cần đổi.
+4. Bấm Lưu.
+- Phần mềm đánh dấu sẵn. Dòng có vạch màu bên trái là dòng đơn vị đã sửa; nút mũi tên ở cuối dòng trả về mặc định, Về mặc định tất cả trả cả bảng.
+- Muốn thêm chức năng vào một phân hệ: để bộ lọc Phân hệ ở Tất cả, tìm chức năng rồi đánh dấu.
+- Chức năng không có dấu nào chỉ thấy khi chọn Tất cả ở thanh trên cùng. Lọc Chưa thuộc phân hệ nào để soát lại.
+- Tổng quan, Báo cáo, Trợ lý AI, Hệ thống luôn hiện nên không có trong bảng.
+! Đánh dấu chỉ sắp xếp menu, không cấp hay bớt quyền. Muốn chặn người dùng thì đổi ở [[sys/roles]].
 
 # Tính năng thêm, mặc định tắt
 - Nhiều nhà máy: kho, máy, quy trình, hoạch định, giá thành theo từng nhà máy. Đánh dấu là bật ngay, rồi khai ở [[costing/plants]]. Muốn tắt thì gom về một nhà máy trước.
 - Nhận gia công cho khách: sổ vật tư của khách, hoá đơn tiền công, quyết toán vật tư ở [[costing/toll-orders]]. Còn đơn chưa quyết toán thì chưa tắt được.
 - Điều hành xưởng: máy tính bảng tại máy, gọi hỗ trợ, dừng máy, OEE ở [[costing/shopfloor]] và [[costing/oee]]. Còn việc đang làm hoặc máy đang dừng ở trạm thì chưa tắt được.
+- Đang có thay đổi chưa lưu thì ba tính năng này tạm khoá: bấm Lưu hoặc Bỏ thay đổi trước.
 ! Điều hành xưởng ghi giờ làm và sản lượng của từng công nhân: báo cho người lao động biết mục đích, phạm vi trước khi dùng.
 
 # Các ô / cột chính
-- Cần bật cả …: bật phân hệ này thì phân hệ kia bật theo; tắt phân hệ kia thì phân hệ này tắt theo.
-- Không tắt được: phân hệ đã có số liệu (đơn hàng, thẻ tài sản, lệnh sản xuất…). Muốn tắt thì phải xoá hết số liệu đó.
+- Cần bật cả …: bật nhóm này thì nhóm kia bật theo; tắt nhóm kia thì nhóm này tắt theo.
+- Không tắt được: nhóm đã có số liệu (đơn hàng, thẻ tài sản, lệnh sản xuất…). Muốn tắt thì phải xoá hết số liệu đó.
+- Bật, tắt theo: nhóm quyết định chức năng có dùng được không. Đang tắt nghĩa là chưa ai thấy chức năng này, dù đã đánh dấu phân hệ.
 
-# Phần mềm làm gì khi một phân hệ tắt
-- Ẩn màn hình và báo cáo của phân hệ khỏi menu, ô tìm, sơ đồ quy trình, việc cần làm, các bước cuối kỳ, việc khoá sổ gợi ý.
+# Phần mềm làm gì khi một nhóm tắt
+- Ẩn màn hình và báo cáo của nhóm khỏi menu, ô tìm, sơ đồ quy trình, việc cần làm, các bước cuối kỳ, việc khoá sổ gợi ý.
 - Ẩn ô nhập và nút liên quan trên màn khác, ví dụ ô Hợp đồng trên hoá đơn, ô Theo dõi lô trên mặt hàng.
-- Không nhận thao tác ghi vào phân hệ, kể cả từ HRM hoặc kết nối khác.
+- Không nhận thao tác ghi vào nhóm, kể cả từ HRM hoặc kết nối khác.
 
 # Lưu ý
-! Tắt Trợ lý AI, agent thì mọi agent và lịch hỏi đang bật cũng dừng. Bật lại phân hệ không tự bật lại agent: bật ở [[ai/agents]]. Màn [[ai/anomalies]] cũng ẩn theo.
-- Màn [[costing/boms]] còn khi bật một trong hai phân hệ Sản xuất, giá thành hoặc Kho nâng cao, vì lệnh lắp ráp cũng lấy định mức.
+! Tắt Trợ lý AI, agent thì mọi agent và lịch hỏi đang bật cũng dừng. Bật lại không tự bật lại agent: bật ở [[ai/agents]]. Màn [[ai/anomalies]] cũng ẩn theo.
+- Màn [[costing/boms]] còn khi bật một trong hai nhóm Sản xuất, giá thành hoặc Kho nâng cao, vì lệnh lắp ráp cũng lấy định mức.
 - Hàng xuất khẩu, hải quan: bật khi đơn vị nhập vật tư miễn thuế để gia công hoặc sản xuất hàng xuất khẩu. Có màn [[costing/customs-norms]], [[costing/customs-settlement]]; thêm ô Mã loại hình trên chứng từ hàng và đơn nhận gia công. Không gói nào bật sẵn, đánh dấu thêm nếu cần.
 ! Tắt Đơn hàng, báo giá thì không còn gợi ý đặt hàng và nhắc tồn dưới mức tối thiểu.
-- Chọn Tất cả thì phân hệ bổ sung ở bản sau cũng tự bật. Chọn danh sách riêng thì phân hệ mới ở trạng thái tắt.
+- Chọn Tất cả thì nhóm bổ sung ở bản sau cũng tự bật. Chọn danh sách riêng thì nhóm mới ở trạng thái tắt.
 - Đơn vị mới: chọn gói ngay ở ô Phân hệ sử dụng khi thêm đơn vị ở [[sys/companies]].
 - Mỗi lần đổi ghi ở [[sys/audit]].
 

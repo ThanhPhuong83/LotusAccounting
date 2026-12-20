@@ -23,7 +23,7 @@ const E = process.env.WEB || 'http://localhost:5180';
     let r = await rail();
     say(!/CRM|Trợ lý|Lương|Giá thành|Dự án/i.test(r) && /Tồn kho/.test(r) && /Bán hàng/.test(r) && /Tài sản/.test(r), 'thanh phân hệ: ' + r);
     const orders = p.locator('[data-testid="mod-orders"]');
-    say(await orders.isChecked() && await orders.isDisabled() && /Không tắt được: đã có đơn hàng/.test(flat(await p.locator('.mod-list').innerText())), 'Đơn hàng có số liệu: khoá, nêu lý do');
+    say(await orders.isChecked() && await orders.isDisabled() && /Không tắt được: đã có đơn hàng/.test(flat(await p.locator('.mod-list').first().innerText())), 'Đơn hàng có số liệu: khoá, nêu lý do');
     await p.locator('[data-testid="mod-planning"]').click();
     say(await p.locator('[data-testid="mod-production"]').isChecked(), 'bật Hoạch định kéo theo Sản xuất');
     await p.locator('[data-testid="mod-production"]').click();

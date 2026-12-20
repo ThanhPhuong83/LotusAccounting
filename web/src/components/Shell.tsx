@@ -3,6 +3,7 @@ import { Bot, Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsD
 import { BACKGROUND, errorText, get, logout, put } from '../lib/api';
 import { toast } from './ui';
 import { MODULES, REPORT_GROUP_PREFIX, REPORT_GROUP_TITLE, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, type ModuleKey, type ScreenDef } from '../screens/registry';
+import { alwaysShown, inSuite, savedSuite, saveSuite, SUITES, suitesFor, type SuiteDef, type SuiteKey } from '../screens/suites';
 import { can, getSession, setSession, currentCompany, dataScope, moduleOn, restricted, screenHidden, type DataScopeInfo, type User } from '../lib/session';
 import { AppFooter } from './AppFooter';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -174,6 +175,18 @@ export function Shell() {
   // Hộp chat hướng dẫn (241) chỉ tìm trong hướng dẫn các màn người dùng mở được.
   const helpScreens = useMemo(() => screens.map((s) => ({ key: s.key, title: s.title, keywords: s.keywords })), [screens]);
   const [module, setModule] = useState<ModuleKey>(screen?.module ?? 'gl');
+  // Phân hệ lớn đang chọn (319): menu chỉ còn chức năng của phân hệ. Ô tìm, Hay dùng, liên kết vẫn mở được mọi chức năng.
+  const [suitePick, setSuitePick] = useState<SuiteKey | null>(savedSuite);
+  const suites = useMemo(() => suitesFor(screens.map((s) => s.key)), [screens]);
+  const suite = suites.length > 1 && suites.some((x) => x.key === suitePick) ? suitePick : null;
+  const menu = useMemo(() => {
+    if (!suite) return screens;
+    const list = screens.filter((s) => inSuite(s.key, suite));
+    const withReports = new Set(list.filter((s) => reportMeta(s.key)?.can_view).map((s) => REPORT_GROUP_PREFIX + s.module));
+    return list.filter((s) => !s.key.startsWith(REPORT_GROUP_PREFIX) || withReports.has(s.key));
+  }, [screens, suite]);
+  const railModules = MODULES.filter((m) => (suite ? m.key === 'fav' || menu.some((s) => s.module === m.key)
+    : !SCREENS.some((s) => s.module === m.key) || SCREENS.some((s) => s.module === m.key && !screenHidden(s.key))));
 
   useEffect(() => {
     const onHash = () => setRoute(window.location.hash.replace(/^#\/?/, ''));
@@ -185,8 +198,9 @@ export function Shell() {
     if (!screen) return;
     pushRecent(screen.key);
     document.title = `${screen.title} · Scarlet Sails ERP`;
+    // Mở chức năng ngoài phân hệ lớn đang chọn (từ ô tìm, liên kết) thì cũng giữ menu.
     // Đang ở Hay dùng / Báo cáo mà mở chức năng có trong menu đó (báo cáo con của Nhóm báo cáo) thì giữ nguyên menu.
-    setModule((m) => ((m === 'fav' && favs.includes(screen.key)) || (m === 'report' && reportMeta(screen.key)?.can_view) ? m : screen.module));
+    setModule((m) => ((m === 'fav' && favs.includes(screen.key)) || (m === 'report' && reportMeta(screen.key)?.can_view) || !menu.includes(screen) ? m : screen.module));
     if (module === 'report' && reportMeta(screen.key)?.can_view) setRepOpen((o) => (o.includes(screen.module) ? o : [...o, screen.module]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen?.key]);
@@ -219,15 +233,30 @@ export function Shell() {
     setClosed((c) => (c.includes(g) || (sub && c.includes(`${g}|${sub}`)) ? c.filter((k) => k !== g && k !== `${g}|${sub}`) : c));
   }, [screen?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const mod = moduleOf(module);
-  const sideScreens = module === 'fav' ? screens.filter((s) => favs.includes(s.key)) : screens.filter((s) => s.module === module);
-  const groups = groupBy(sideScreens, (s) => (module === 'fav' ? moduleOf(s.module).title : s.group));
+  const sideModule = suite && !railModules.some((m) => m.key === module) ? suiteHome(suite) : module;
+  const mod = moduleOf(sideModule);
+  const sideScreens = sideModule === 'fav' ? screens.filter((s) => favs.includes(s.key)) : menu.filter((s) => s.module === sideModule);
+  const groups = groupBy(sideScreens, (s) => (sideModule === 'fav' ? moduleOf(s.module).title : s.group));
   const recent = getRecent().map((k) => screens.find((s) => s.key === k)).filter((s): s is ScreenDef => !!s).slice(0, 5);
-  const groupKeys = groups.map(([g]) => `${module}|${g}`);
+  const groupKeys = groups.map(([g]) => `${sideModule}|${g}`);
   const anyOpen = groupKeys.some((k) => !closed.includes(k));
   const toggleKey = (k: string) => setClosed((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
   const setAllGroups = (close: boolean) =>
     setClosed((c) => (close ? [...new Set([...c, ...groupKeys])] : c.filter((k) => !groupKeys.includes(k))));
+
+  /** Mục menu mở sẵn của phân hệ lớn; không có thì mục đầu tiên còn chức năng (bỏ Tổng quan, Báo cáo). */
+  function suiteHome(k: SuiteKey): ModuleKey {
+    const own = screens.filter((s) => inSuite(s.key, k) && !alwaysShown(s.key));
+    const home = SUITES.find((x) => x.key === k)!.home as ModuleKey;
+    return own.some((s) => s.module === home) ? home : own[0]?.module ?? 'overview';
+  }
+  /** Đổi phân hệ lớn chỉ đổi menu, không rời màn đang mở (khỏi mất chứng từ đang nhập dở). */
+  function pickSuite(k: SuiteKey | null) {
+    setSuitePick(k);
+    saveSuite(k);
+    setCollapsed(false);
+    setModule(k && !(screen && inSuite(screen.key, k) && !alwaysShown(screen.key)) ? suiteHome(k) : screen?.module ?? 'gl');
+  }
 
   function pickModule(m: ModuleKey) {
     setModule(m);
@@ -241,14 +270,15 @@ export function Shell() {
 
   return (
     <div className="app">
-      <TopBar route={screen.key} canOpen={(k) => screens.some((s) => s.key === k)} onSearch={() => setPaletteOpen(true)} onCompanyChanged={() => setCompanyVer((v) => v + 1)} />
+      <TopBar route={screen.key} canOpen={(k) => screens.some((s) => s.key === k)} onSearch={() => setPaletteOpen(true)} onCompanyChanged={() => setCompanyVer((v) => v + 1)}
+        suites={suites} suite={suite} onSuite={pickSuite} />
       <div className="main">
         <nav className="rail" aria-label="Phân hệ">
           <ThinScroll className="rail-scroll" viewClassName="rail-view" label="Kéo để cuộn danh sách phân hệ" mark="S" knob={18}>
-            {MODULES.filter((m) => !SCREENS.some((s) => s.module === m.key) || SCREENS.some((s) => s.module === m.key && !screenHidden(s.key))).map((m) => (
+            {railModules.map((m) => (
               <button
                 key={m.key}
-                className={'rail-btn' + (m.key === module ? ' is-on' : '') + (m.soon ? ' is-soon' : '')}
+                className={'rail-btn' + (m.key === sideModule ? ' is-on' : '') + (m.soon ? ' is-soon' : '')}
                 onClick={() => pickModule(m.key)}
                 title={m.soon ? `${m.title} — ${m.soon}` : m.title}
               >
@@ -281,7 +311,7 @@ export function Shell() {
               </div>
             ) : (
               <ThinScroll className="side-scroll" viewClassName="side-body" label="Kéo để cuộn menu" mark="S">
-                {module !== 'fav' && recent.length > 0 && (
+                {sideModule !== 'fav' && recent.length > 0 && (
                   <div className={'side-recent' + (recentOpen ? '' : ' is-closed')}>
                     <button className="side-group-title side-recent-toggle" onClick={() => setRecentOpen((o) => !o)} aria-expanded={recentOpen}
                       title={recentOpen ? 'Thu gọn' : 'Mở ra'}>
@@ -295,11 +325,11 @@ export function Shell() {
                     ))}
                   </div>
                 )}
-                {module === 'fav' && sideScreens.length === 0 && (
+                {sideModule === 'fav' && sideScreens.length === 0 && (
                   <p className="side-hint">Bấm ngôi sao ☆ cạnh một chức năng (hoặc trong ô tìm Ctrl+K) để ghim vào đây.</p>
                 )}
                 {groups.map(([g, list]) => {
-                  const gk = `${module}|${g}`;
+                  const gk = `${sideModule}|${g}`;
                   const open = !closed.includes(gk);
                   return (
                     <div className="side-group" key={g}>
@@ -308,11 +338,11 @@ export function Shell() {
                         <span className="grow">{g}</span>
                         <span className="side-count">{list.length}</span>
                       </button>
-                      {open && module === 'report' && g === REPORT_GROUP_TITLE && (
+                      {open && sideModule === 'report' && g === REPORT_GROUP_TITLE && (
                         <div className="side-tree">
                           {list.map((grp) => {
                             const m = grp.key.slice(REPORT_GROUP_PREFIX.length);
-                            const reports = screens.filter((s) => s.module === m && reportMeta(s.key)?.can_view);
+                            const reports = menu.filter((s) => s.module === m && reportMeta(s.key)?.can_view);
                             const xo = repOpen.includes(m);
                             return (
                               <div className="side-rep" key={grp.key}>
@@ -333,9 +363,9 @@ export function Shell() {
                           })}
                         </div>
                       )}
-                      {open && !(module === 'report' && g === REPORT_GROUP_TITLE) && (
+                      {open && !(sideModule === 'report' && g === REPORT_GROUP_TITLE) && (
                         <div className="side-tree">
-                          {sideTree(list, module !== 'fav').map((n) => {
+                          {sideTree(list, sideModule !== 'fav').map((n) => {
                             if (n.kind === 'link')
                               return <SideLink key={n.s.key} s={n.s} active={n.s.key === screen.key} fav={favs.includes(n.s.key)} />;
                             const sk = `${gk}|${n.name}`;
@@ -440,7 +470,10 @@ function AiPendingChip({ companyId }: { companyId: number | null }) {
   );
 }
 
-function TopBar({ route, canOpen, onSearch, onCompanyChanged }: { route: string; canOpen: (key: string) => boolean; onSearch: () => void; onCompanyChanged: () => void }) {
+function TopBar({ route, canOpen, onSearch, onCompanyChanged, suites, suite, onSuite }: {
+  route: string; canOpen: (key: string) => boolean; onSearch: () => void; onCompanyChanged: () => void;
+  suites: SuiteDef[]; suite: SuiteKey | null; onSuite: (k: SuiteKey | null) => void;
+}) {
   const s = getSession()!;
   const company = currentCompany();
   const [menu, setMenu] = useState<'company' | 'user' | null>(null);
@@ -482,6 +515,14 @@ function TopBar({ route, canOpen, onSearch, onCompanyChanged }: { route: string;
           Scarlet Sails <b>ERP</b>
         </span>
       </div>
+      {suites.length > 1 && (
+        <div className="top-suites" role="group" aria-label="Chọn phân hệ để lọc menu">
+          <button className={suite ? '' : 'is-on'} aria-pressed={!suite} onClick={() => onSuite(null)} title="Menu hiện chức năng của mọi phân hệ" data-testid="suite-all">Tất cả</button>
+          {suites.map((x) => (
+            <button key={x.key} className={suite === x.key ? 'is-on' : ''} aria-pressed={suite === x.key} onClick={() => onSuite(x.key)} title={`${x.name}: ${x.hint}`} data-testid={`suite-${x.key}`}>{x.title}</button>
+          ))}
+        </div>
+      )}
       <button className="top-search" onClick={onSearch}>
         <Search size={15} />
         <span>Tìm chức năng, báo cáo…</span>

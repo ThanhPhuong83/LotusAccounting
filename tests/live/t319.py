@@ -85,7 +85,7 @@ if step == "run":
     check(sql(f"select modules is null from companies where id = {cid2}") == "t", "không chọn gói: dùng tất cả")
     cid = company("T319", package="basic")["id"]; st["cid"] = cid; save(); H["X-Company-Id"] = str(cid)
     m = mods(); on = [x["code"] for x in m["modules"] if x["enabled"]]
-    check(on == ["assets"] and not m["all"] and len(m["modules"]) == 18 and not any(x["has_data"] for x in m["modules"]), f"gói Kế toán + Kho: {on}")
+    check(on == ["assets"] and not m["all"] and len(m["modules"]) == 20 and not any(x["has_data"] for x in m["modules"]), f"gói Kế toán + Kho: {on}")
     sc = call("GET", "/data-scope/me")
     check("sales/orders" in sc["hidden_screens"] and "costing/" in sc["hidden_screens"] and "orders" in sc["modules_off"] and "assets" not in sc["modules_off"], "web nhận danh sách màn ẩn")
     H["X-Company-Id"] = str(cid2); sc = call("GET", "/data-scope/me"); check(sorted(sc["hidden_screens"]) == ["costing/oee", "costing/plants", "costing/shopfloor", "costing/toll-orders", "costing/worker-output", "inventory/plant-transfers"] and sorted(sc["modules_off"]) == ["multi-plant", "shopfloor", "toll"], "đơn vị dùng tất cả: chỉ ẩn màn của tính năng mặc định tắt (270, 271, 274)"); H["X-Company-Id"] = str(cid)
@@ -152,7 +152,7 @@ if step == "run":
     allc = [x["code"] for x in mods()["modules"]]
     put([c for c in allc if c != "ai"])
     check(sql(f"select bool_or(enabled) from agent_settings where company_id = {cid}") == "f" and sql(f"select bool_or(active) from ai_schedules where company_id = {cid}") == "f", "tắt AI: agent và lịch hỏi tắt theo")
-    put(allc); check(mods()["all"] and sql(f"select bool_or(enabled) from agent_settings where company_id = {cid}") == "f", "chọn đủ 18 = tất cả; agent không tự bật lại")
+    put(allc); check(mods()["all"] and sql(f"select bool_or(enabled) from agent_settings where company_id = {cid}") == "f", "chọn đủ 20 = tất cả; agent không tự bật lại")
     check(int(sql(f"select count(*) from audit_log where company_id = {cid} and entity = 'company_modules'")) >= 5, "nhật ký ghi mỗi lần đổi")
 
     # ---- Người thường không đổi được

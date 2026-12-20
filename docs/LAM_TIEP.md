@@ -16,7 +16,7 @@ TODO_AI.md (việc còn), TASK_LOG.md / CHANGELOG.md (lịch sử), docs/KE_HOAC
 - Không ghi tên phần mềm / đơn vị dùng làm tham khảo vào repo, tài liệu, commit; khi nói chuyện gọi chung "phần mềm kế toán phổ biến".
   Ảnh tham khảo menu ở `D:\Aplication\ERP` (chỉ xem, không chép tên).
 - Không viết cứng bí mật (chuỗi kết nối production, Jwt:Key, khoá API).
-- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 314**. Không sửa tệp đã commit.
+- Đổi CSDL chỉ bằng tệp mới `src/ScarletSails.Erp.Api/Sql/NNN_ten.sql` — **kế tiếp: 320**. Không sửa tệp đã commit.
 - Sau mỗi việc cập nhật: TASK_LOG.md, CHANGELOG.md, TODO_AI.md, PROJECT_MEMORY.md, docs/KE_HOACH_ERP.md.
 - TNDN tạm nộp quý: **80%** (10/12, người dùng giao tự quyết — tham số `cit_prepay_min_percent`, 087).
 - Việc ERP chỉ làm và ghi log ở repo này; repo HRM chỉ chứa phần HRM gửi lương / chi phí sang ERP.
@@ -154,6 +154,7 @@ Lưu ý:
 - t332 (điều hành xưởng 274: trạm, PIN, gửi bù, dừng máy, andon, OEE, phiếu QR — đơn vị T332; chạy `python`; ngày theo hôm nay; `run ui` in `UI cid=<cid>|<mã trạm may>|<mã TV>` rồi đợi Enter) → ui/erp-342-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t321 (định mức thực tế nộp hải quan 264 — đơn vị T321; chạy `python`, cần openpyxl; `run ui` đợi Enter rồi dừng) → ui/erp-331-shot.js <cid T321>
 - t320 (quản lý định mức 263 — đơn vị T320; chạy `python`; `run ui` đợi Enter rồi dừng) → ui/erp-330-shot.js <cid T320>
+- t389 (đánh dấu chức năng thuộc phân hệ lớn 319 — đơn vị T389, người dùng t389kho) → ui/erp-389-shot.js <cid T389> trước clean.
 - t319 (phân hệ sử dụng 262 — đơn vị T319, T319B; chạy `python`; `run ui` đợi Enter) → ui/erp-329-shot.js <cid T319>
 - t318 (in, gửi thư đơn hàng 259, yêu cầu báo giá 260 — đơn vị T318; chạy `python`, cần pypdf; tự mở smtp_sink cổng 2618; `run ui` đợi Enter) → ui/erp-326-shot.js, ui/erp-327-shot.js <cid T318>
 - t296 → ui/erp-325-shot.js <cid T296> (sổ chi tiết bán hàng ngoại tệ, khoản qua tạm ứng, quyền hiện hành). t070, t071 hỏng khi admin có email (t014 để lại).
