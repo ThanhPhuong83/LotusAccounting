@@ -262,6 +262,7 @@ public static class ProductionOrderEndpoints
         // Lập lệnh làm lại (272) cho hàng đã hoàn thành, phát hiện lỗi sau.
         g.MapPost("/rework", async (HttpContext ctx, Db db, ReworkOrderInput i) =>
         {
+            if (i.OrderDate == default) throw new ErpException("Nhập ngày lập lệnh làm lại.");
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();

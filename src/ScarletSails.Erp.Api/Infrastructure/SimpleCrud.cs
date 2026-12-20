@@ -127,7 +127,9 @@ public static class SimpleCrud
                     return el.GetDecimal();
                 case FieldType.Date:
                     var s = el.GetString();
-                    return string.IsNullOrWhiteSpace(s) ? null : DateTime.Parse(s[..Math.Min(10, s.Length)], CultureInfo.InvariantCulture);
+                    if (string.IsNullOrWhiteSpace(s)) return null;
+                    return DateTime.TryParse(s[..Math.Min(10, s.Length)], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && JsonDates.IsValid(d)
+                        ? d : throw new ErpException($"{f.Label}: \"{s}\" không phải ngày hợp lệ.");
                 default:
                     var text = el.ValueKind == JsonValueKind.String ? el.GetString()?.Trim() : el.ToString();
                     if (string.IsNullOrEmpty(text)) return null;

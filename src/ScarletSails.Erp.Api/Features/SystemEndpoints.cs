@@ -173,6 +173,7 @@ public static class SystemEndpoints
             var now = DateTime.UtcNow;
             if (user is null)
             {
+                PasswordHasher.VerifyDecoy(input.Password ?? "");
                 await Fail("unknown", null);
                 CountUnknown();
                 throw new ErpException("Tên đăng nhập hoặc mật khẩu không đúng.", 401);
@@ -465,7 +466,7 @@ public static class SystemEndpoints
 
         scoped.MapPut("/periods/{year:int}/{month:int}", async (HttpContext ctx, Db db, PeriodEndService pe, int year, int month, PeriodInput input) =>
         {
-            if (month is < 1 or > 12) throw new ErpException("Tháng không hợp lệ.");
+            if (month is < 1 or > 12 || year is < 2000 or > 2100) throw new ErpException("Tháng / năm không hợp lệ.");
             var companyId = ctx.CompanyId();
             // Khoá sổ: ghi kèm kết quả kiểm tra trước khoá vào nhật ký (khoá khi còn mục chưa đạt thì người xem lại biết).
             string? check = null;

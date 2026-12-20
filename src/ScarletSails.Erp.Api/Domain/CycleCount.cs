@@ -26,7 +26,7 @@ public static class CycleCount
 
         public void Validate()
         {
-            if (!Bases.ContainsKey(Basis)) throw new ErpException("Tiêu chí phân loại không hợp lệ.");
+            if (!Bases.ContainsKey(Basis ?? "")) throw new ErpException("Tiêu chí phân loại không hợp lệ.");
             if (Months is < 1 or > 36) throw new ErpException("Số tháng xét phân loại từ 1 đến 36.");
             if (APct <= 0 || APct >= 100) throw new ErpException("Ngưỡng luỹ kế nhóm A phải lớn hơn 0 và nhỏ hơn 100%.");
             if (BPct <= APct || BPct > 100) throw new ErpException("Ngưỡng luỹ kế nhóm B phải lớn hơn nhóm A và không quá 100%.");

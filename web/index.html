@@ -5,13 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <title>Scarlet Sails ERP</title>
-      <script>
-      /* Áp giao diện sáng/tối trước khi tải ứng dụng để không nháy trắng. */
-      try {
-        var p = localStorage.getItem('erp-theme');
-        if (p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark';
-      } catch (e) {}
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

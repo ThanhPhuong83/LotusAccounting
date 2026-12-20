@@ -81,7 +81,7 @@ export function AdvanceScreen() {
       const d = await get<Data>('/advances', { date });
       setData(d);
       setSel((s) => (s ? d.rows.find((r) => r.partner_id === s.partner_id) ?? null : null));
-      setSettlements(await get<Settlement[]>('/advances/settlements', { from: `${date.slice(0, 4)}-01-01`, to: date }));
+      if (can('voucher.view')) setSettlements(await get<Settlement[]>('/advances/settlements', { from: `${date.slice(0, 4)}-01-01`, to: date }));
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {

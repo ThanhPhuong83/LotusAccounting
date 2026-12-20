@@ -138,6 +138,8 @@ def mails():
     out = []
     for f in sorted(glob.glob(os.path.join(MAILDIR, "*.eml"))):
         m = email.message_from_bytes(open(f, "rb").read(), policy=email.policy.default)
+        if not str(m["X-To"]).rstrip(">").endswith("@test071.vn"):
+            continue   # thư tới quản trị có sẵn của CSDL thử (vd admin có email)
         body = m.get_body(preferencelist=("html", "plain"))
         out.append({"to": m["X-To"], "subject": str(m["Subject"]), "html": body.get_content() if body else ""})
     return out
@@ -222,11 +224,12 @@ if step == "run":
     r = call("POST", "/mail/todo-digest/send-now")
     m = mails()
     tos = sorted(x["to"] for x in m[1:])
-    check((r["recipients"], r["sent"]) == (2, 2) and tos == ["<kt071@test071.vn>", "<qt071@test071.vn>"], f"gửi ngay: kế toán + quản trị ({tos})")
+    extra = int(sql("select count(*) from users where is_admin and is_active and email <> '' and email not like '%@test071.vn'"))   # quản trị có sẵn của CSDL thử
+    check((r["recipients"], r["sent"]) == (2 + extra, 2 + extra) and tos == ["<kt071@test071.vn>", "<qt071@test071.vn>"], f"gửi ngay: kế toán + quản trị ({tos})")
     check("Chào T071KT" in [x for x in m if x["to"] == "<kt071@test071.vn>"][0]["html"], "thư gọi đúng tên người nhận")
     TODAY = datetime.date.today().isoformat()   # thư tóm tắt gửi theo ngày chạy (trước ghi cứng 09/12)
-    check(sql(f"select run_date||'|'||sent from todo_digest_runs where company_id = {cid}") == f"{TODAY}|2", "ghi ngày đã gửi: hôm nay, 2 thư")
-    check(sql(f"select count(*) from mail_log where company_id = {cid} and kind = 'todo-digest' and status = 'sent'") == "3", "nhật ký: 3 thư việc cần làm")
+    check(sql(f"select run_date||'|'||sent from todo_digest_runs where company_id = {cid}") == f"{TODAY}|{2 + extra}", "ghi ngày đã gửi: hôm nay, 2 thư")
+    check(sql(f"select count(*) from mail_log where company_id = {cid} and kind = 'todo-digest' and status = 'sent'") == str(3 + extra), "nhật ký: 3 thư việc cần làm")
     check(call("GET", "/mail/settings")["todo_digest_last"].startswith(TODAY), "cấu hình hiện ngày gửi gần nhất")
 
     # Job nền: hôm nay đã gửi (Gửi ngay) → bật tóm tắt cũng không gửi lại.
@@ -243,7 +246,7 @@ if step == "run":
             time.sleep(5)
         m = mails()
         check(len(m) == 5 and sorted(x["to"] for x in m[3:]) == ["<kt071@test071.vn>", "<qt071@test071.vn>"], f"job nền tự gửi 2 thư ({len(m)})")
-        check(sql(f"select sent from todo_digest_runs where company_id = {cid} and run_date = '{TODAY}'") == "2", "job nền ghi ngày đã gửi")
+        check(sql(f"select sent from todo_digest_runs where company_id = {cid} and run_date = '{TODAY}'") == str(2 + extra), "job nền ghi ngày đã gửi")
         time.sleep(70)
         check(len(mails()) == 5, "lượt sau trong ngày: không gửi lại")
     else:

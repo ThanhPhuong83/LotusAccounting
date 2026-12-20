@@ -52,7 +52,7 @@ public static class AppModules
             ["costing/customs-norms", "costing/customs-settlement"], ["/customs-norms", "/customs-settlements"], ["production"],
             Any("customs_norm_reports", "customs_items", "customs_settlements", "toll_orders where company_id = @companyId and customs_type is not null"),
             "bảng định mức hải quan, báo cáo quyết toán, bảng quy đổi mã hải quan hoặc đơn nhận gia công có mã loại hình"),
-        new("quality", "Kiểm tra chất lượng", "Kế hoạch kiểm, kiểm hàng nhập, kiểm tại công đoạn, kiểm trước khi giao, phiếu không phù hợp", ["inventory/quality", "inventory/quality-checks", "inventory/ncr"], ["/qc"], [],
+        new("quality", "Kiểm tra chất lượng", "Kế hoạch kiểm, kiểm hàng nhập, kiểm tại công đoạn, kiểm trước khi giao, phiếu không phù hợp", ["inventory/quality", "inventory/quality-checks", "inventory/ncr", "inventory/spc"], ["/qc"], [],
             Any("qc_plans", "qc_inspections", "qc_checks", "ncrs", "items where company_id = @companyId and (qc_required or qc_delivery)", "partners where company_id = @companyId and qc_delivery", "routing_operations where company_id = @companyId and qc_required"),
             "kế hoạch kiểm, phiếu kiểm, phiếu không phù hợp hoặc mặt hàng, khách hàng, công đoạn bắt buộc kiểm"),
         new(Payroll, "Tiền lương", "Hạch toán bảng lương, trả lương, chi phí nhân sự nhận từ HRM", ["payroll/"], ["/payroll", "/hr-costs"], [], Any("payroll_batches", "hr_cost_batches", "payroll_payments"), "bảng lương hoặc chi phí nhân sự"),

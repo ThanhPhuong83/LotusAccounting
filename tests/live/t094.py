@@ -178,6 +178,8 @@ if step == "run":
     check(r138["DT01"]["overdue"] == 12_000_000 and r138["DT01"]["max_days_overdue"] == 39 and r138["DT02"]["overdue"] == 5_000_000,
           "tuổi nợ 138: DT01 quá 12tr (39 ngày), DT02 quá 5tr")
 
+    # Việc cần làm / thư tính theo ngày chạy thật: đặt hạn xa cho đợt 2 của NCC1 để kết quả không đổi theo ngày chạy kịch bản.
+    call("POST", "/ap/prepayment-due", {"voucher_id": p2, "due_date": "2099-12-31"})
     # 3) Đổi số ngày trả trước = 15 → NCC2 (trả 20/11) quá hạn từ 05/12.
     s = call("PUT", "/system/settings", {"prepay_days": 15})
     check(s["prepay_days"] == 15, "đổi hạn trả trước = 15 ngày")

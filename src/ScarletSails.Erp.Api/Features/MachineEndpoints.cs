@@ -168,6 +168,7 @@ public static class MachineEndpoints
         g.MapDelete("/gateways/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await OwnRecord.EnsureAsync(conn, null, "machine_gateways", id, ctx.CompanyId(), "Không tìm thấy bộ thu.");
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from machine_links where gateway_id = @id)", new { id })) throw new ErpException("Bộ thu còn máy gắn vào: bỏ kết nối máy trước, hoặc bỏ chọn Đang dùng.", 409);
             if (await conn.ExecuteAsync("delete from machine_gateways where id = @id and company_id = @c", new { id, c = ctx.CompanyId() }) == 0) throw new ErpException("Không tìm thấy bộ thu.", 404);
             return Results.Ok();

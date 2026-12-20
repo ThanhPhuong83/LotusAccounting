@@ -234,6 +234,7 @@ public static class SerialEndpoints
         g.MapDelete("/warranty-claims/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await OwnRecord.EnsureAsync(conn, null, "warranty_claims", id, ctx.CompanyId(), "Không tìm thấy phiếu bảo hành.");
             if (await conn.ExecuteScalarAsync<string?>("select string_agg(voucher_no, ', ') from vouchers where service_ticket_id = @id", new { id }) is string vs)
                 throw new ErpException($"Phiếu dịch vụ đã có chứng từ {vs} — xoá chứng từ (hoặc bỏ gắn phiếu) trước.", 409);
             var n = await conn.ExecuteAsync("delete from warranty_claims where id = @id and company_id = @companyId", new { id, companyId = ctx.CompanyId() });

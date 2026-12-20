@@ -554,6 +554,7 @@ export const roleCatalog: CatalogSpec = {
     {
       key: 'permissions', label: 'Quyền', type: 'multi', span: 3,
       options: async () => (await get<{ code: string; name: string }[]>('/permissions')).map((p) => ({ value: p.code, label: p.name, sub: p.code })),
+      help: 'Có "Xem sổ sách, báo cáo" thì nên chọn kèm "Xem danh mục" — thiếu thì ô lọc Tài khoản, Đối tượng, Mặt hàng, Kho của báo cáo để trống.',
     },
   ],
 };

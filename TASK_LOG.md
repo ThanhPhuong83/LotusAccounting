@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 20/12/2026 — Rà soát toàn hệ thống: luồng, nghiệp vụ, mã nguồn, bảo mật, UAT
+- Người dùng: đưa phần nhà máy thông minh còn thiếu vào TODO (khi nào cần thì làm); rà soát lại toàn bộ luồng, nghiệp vụ, code, bảo mật, UAT. Kết quả, cách làm: docs/RA_SOAT_20261220.md. Không đổi CSDL.
+- Máy chủ: Infrastructure/Security.cs (`CompanyScope` trả kết nối trước khi chạy tiếp; `VerifyDecoy`; báo lỗi ngày sau kiểm quyền), OwnRecord.cs, SecurityHeaders.cs, JsonDates.cs (mới), Errors.cs, SimpleCrud.cs, Program.cs; FinancialCombinedEndpoints (lọc quan hệ hợp nhất), NotificationEndpoints, AssistantEndpoints, SystemEndpoints, PayrollEndpoints, ProductionOrderEndpoints, DataScopeGuard; 13 điểm cuối xoá / sửa kiểm bản ghi của đơn vị trước; Domain (AppModules, Crm, CycleCount, ImportRules).
+- Web: CSP (vite.config.ts), public/theme-init.js, Overview, AdvanceScreen, catalogs (nhắc ở ô Quyền); hướng dẫn gl/consolidation-links, sys/roles.
+- Triển khai: deploy/nginx-security-headers.conf (mới), nginx-erp.conf, install.sh, README.
+- Kiểm thử đơn vị JsonDatesTests (mới). Kịch bản t390 (mới); t014, t070, t071, t094, t237, t378 sửa cho khớp hiện trạng, không phụ thuộc ngày chạy / email quản trị.
+- Kiểm thử: dotnet test 2.079 đạt; tsc; guides-check 398/398; 356 kịch bản, 350 đạt; 6 hỏng do môi trường chạy song song (dùng chung thư mục thư thử, vai trò còn lại của kịch bản khác, dữ liệu cũ của đơn vị 01) — chạy lại riêng thì 5 đạt, riêng t014 cần dữ liệu cũ của đơn vị 01 (TODO_AI.md); 388 màn × 13 vai trò và ba ứng dụng di động không lỗi.
+
 ## 20/12/2026 — Đánh dấu chức năng thuộc phân hệ Kế toán / DMS / WMS / MES, chọn phân hệ để lọc menu (319)
 - Người dùng: hệ thống vừa có DMS, WMS, MES, kế toán; muốn màn cấu hình chức năng đánh dấu chức năng thuộc phân hệ nào, chọn phân hệ nào thì hiện chức năng của phân hệ đó.
 - CSDL 319: `companies.screen_suites` (jsonb, chỉ phần đơn vị sửa khác mặc định). Máy chủ: Domain/AppSuites.cs (mới), ModuleEndpoints (`PUT /system/modules/suites` gửi phần đổi, khoá rồi ghép; GET trả `screens`, `suites`), AccessControlEndpoints (`screen_suites` ở `/data-scope/me`).

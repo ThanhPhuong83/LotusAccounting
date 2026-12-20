@@ -39,11 +39,13 @@ public static class NotificationEndpoints
         g.MapGet("", async (HttpContext ctx, Db db, ILoggerFactory logs, bool? refresh) =>
         {
             var log = logs.CreateLogger("Notifications");
+            // Việc của đơn vị tính trên toàn đơn vị: người bị giới hạn phạm vi dữ liệu không được xem (như màn Việc cần làm).
+            // Lấy trước khi mở kết nối: hàm này tự mở kết nối riêng, không giữ hai kết nối cùng lúc.
+            var todos = ctx.User.HasPerm(Perm.VoucherView) && !ctx.DataScope().Restricted ? await TodoAsync(db, ctx.CompanyId(), refresh == true, log) : null;
             await using var conn = await db.OpenAsync();
             var items = await PersonalAsync(conn, ctx, log);
-            // Việc của đơn vị tính trên toàn đơn vị: người bị giới hạn phạm vi dữ liệu không được xem (như màn Việc cần làm).
-            if (ctx.User.HasPerm(Perm.VoucherView) && !ctx.DataScope().Restricted)
-                items.AddRange((await TodoAsync(db, ctx.CompanyId(), refresh == true, log))
+            if (todos is not null)
+                items.AddRange(todos
                     .Where(t => t.Key != "approvals")   // đã có mục chờ chính mình duyệt
                     .Select(t => new Item("todo:" + t.Key, "company", t.Severity, t.Title, t.Detail, t.Count, null, t.Route)));
 

@@ -1308,7 +1308,7 @@ Khai báo quan hệ công ty mẹ – công ty con (hoặc công ty liên kết,
 
 # Trước khi bắt đầu
 - Các đơn vị đã có ở [[sys/companies]].
-- Quyền: xem báo cáo để xem danh sách; quản trị hệ thống để thêm, sửa, xoá và ghi thay đổi tỷ lệ sở hữu.
+- Quyền: xem báo cáo và được phân vào cả công ty mẹ lẫn công ty con thì mới thấy quan hệ của hai đơn vị đó; quản trị hệ thống thấy mọi quan hệ và là người thêm, sửa, xoá, ghi thay đổi tỷ lệ sở hữu.
 
 # Thêm quan hệ
 1. Bấm Thêm. Chọn Công ty mẹ và Công ty con / công ty liên kết.

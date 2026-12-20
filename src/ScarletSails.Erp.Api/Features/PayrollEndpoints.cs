@@ -119,6 +119,7 @@ public sealed class PayrollService(Db db, VoucherService vouchers)
 
     private static async Task<bool> RemoveAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int year, int month)
     {
+        if (month is < 1 or > 12 || year is < 2000 or > 2100) throw new ErpException("Tháng không hợp lệ.");
         await VoucherService.EnsurePeriodOpen(conn, tx, companyId, new DateTime(year, month, 1).AddMonths(1).AddDays(-1));
         var row = await conn.QuerySingleOrDefaultAsync<BatchRef>(
             "select id as \"Id\", voucher_id as \"VoucherId\" from payroll_batches where company_id = @companyId and year = @year and month = @month for update",

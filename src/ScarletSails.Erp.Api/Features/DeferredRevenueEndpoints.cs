@@ -123,6 +123,7 @@ public static class DeferredRevenueEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
+            await OwnRecord.EnsureAsync(conn, null, "deferred_revenues", id, companyId, "Không tìm thấy khoản doanh thu chưa thực hiện.");
             await EnsureNotContractAsync(conn, null, id);
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from deferred_revenue_lines where deferred_id = @id)", new { id }))
                 throw new ErpException("Khoản đã phân bổ ở cuối kỳ, không xoá được — huỷ các tháng đã phân bổ trước, hoặc bỏ chọn Đang theo dõi để ngừng.", 409);
@@ -137,7 +138,11 @@ public static class DeferredRevenueEndpoints
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
-        if (id is int eid) await EnsureNotContractAsync(conn, tx, eid);
+        if (id is int eid)
+        {
+            await OwnRecord.EnsureAsync(conn, tx, "deferred_revenues", eid, companyId, "Không tìm thấy khoản doanh thu chưa thực hiện.");
+            await EnsureNotContractAsync(conn, tx, eid);
+        }
         var rid = await SaveInTxAsync(conn, tx, companyId, userId, id, i, null);
         await tx.CommitAsync();
         return rid;

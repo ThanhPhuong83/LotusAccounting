@@ -77,6 +77,11 @@ public static class PasswordHasher
         return $"pbkdf2${Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
     }
 
+    private static readonly string Decoy = Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)));
+
+    /// <summary>Tên đăng nhập không tồn tại: vẫn tính băm như thật để thời gian trả lời không cho biết tên nào có tài khoản.</summary>
+    public static void VerifyDecoy(string password) => Verify(password, Decoy);
+
     public static bool Verify(string password, string stored)
     {
         var parts = stored.Split('$');
@@ -154,18 +159,20 @@ public static class HttpContextExtensions
     /// <summary>Endpoint yêu cầu mã quyền.</summary>
     /// <summary>Có ít nhất một trong các quyền.</summary>
     public static TBuilder RequireAnyPerm<TBuilder>(this TBuilder builder, params string[] perms) where TBuilder : IEndpointConventionBuilder
-        => builder.AddEndpointFilter(async (ctx, next) =>
+        => builder.WithMetadata(new PermGuardAttribute()).AddEndpointFilter(async (ctx, next) =>
         {
             if (!perms.Any(p => ctx.HttpContext.User.HasPerm(p)))
                 return Results.Json(new { message = "Bạn không có quyền thực hiện thao tác này." }, statusCode: 403);
+            JsonDates.ThrowIfBad(ctx.HttpContext);
             return await next(ctx);
         });
 
     public static TBuilder RequirePerm<TBuilder>(this TBuilder builder, string perm) where TBuilder : IEndpointConventionBuilder
-        => builder.AddEndpointFilter(async (ctx, next) =>
+        => builder.WithMetadata(new PermGuardAttribute()).AddEndpointFilter(async (ctx, next) =>
         {
             if (!ctx.HttpContext.User.HasPerm(perm))
                 return Results.Json(new { message = "Bạn không có quyền thực hiện thao tác này." }, statusCode: 403);
+            JsonDates.ThrowIfBad(ctx.HttpContext);
             return await next(ctx);
         });
 
@@ -174,6 +181,7 @@ public static class HttpContextExtensions
     /// </summary>
     public static RouteGroupBuilder CompanyScope(this RouteGroupBuilder group)
     {
+        group.WithMetadata(new CompanyScopedAttribute());
         group.AddEndpointFilter(async (ctx, next) =>
         {
             var http = ctx.HttpContext;
@@ -181,39 +189,52 @@ public static class HttpContextExtensions
                 return Results.Json(new { message = "Chưa chọn đơn vị làm việc." }, statusCode: 400);
 
             var db = http.RequestServices.GetRequiredService<Db>();
-            await using var conn = await db.OpenAsync();
-            var (ok, modules) = await conn.QuerySingleOrDefaultAsync<(bool, string[]?)>("""
-                select true, c.modules from companies c
-                where c.id = @companyId and c.is_active
-                  and (@admin or exists(select 1 from user_companies uc where uc.company_id = c.id and uc.user_id = @userId))
-                """, new { companyId, admin = http.User.IsAdmin(), userId = http.UserId() });
-            if (!ok)
-                return Results.Json(new { message = "Bạn không được phép làm việc với đơn vị này." }, statusCode: 403);
-
-            http.Items["company_id"] = companyId;
-            // Phân hệ đơn vị đã tắt (262): không ghi được gì vào phân hệ đó.
-            http.Items["modules"] = modules;
-            if (Domain.AppModules.Blocks(modules, http.Request.Method, http.Request.Path) is { } off)
-                return Results.Json(new { message = Domain.AppModules.OffMessage(off), code = "module_off" }, statusCode: 403);
-            // Phạm vi dữ liệu (164): người bị giới hạn chỉ dùng chức năng đã đánh dấu ScopeAware, còn lại chặn.
-            if (!http.User.IsAdmin())
+            // Trả kết nối TRƯỚC khi chạy tiếp: giữ nó trong lúc endpoint mở kết nối riêng thì mỗi lượt gọi chiếm 2 kết nối,
+            // số lượt cùng lúc chạm giới hạn vùng kết nối là mọi lượt chờ nhau tới hết giờ (đo 20/12/2026: 30 người / 18 kết nối → 5 lượt / giây).
+            await using (var conn = await db.OpenAsync())
             {
-                var s = await conn.QuerySingleAsync<(int[]? W, int[]? S, int[]? J)>(
-                    "select user_scope_ids(@companyId, @userId, 'warehouse'), user_scope_ids(@companyId, @userId, 'stat_code'), user_scope_ids(@companyId, @userId, 'job')",
-                    new { companyId, userId = http.UserId() });
-                var scope = new Domain.DataScope(s.W, s.S, s.J);
-                http.Items["data_scope"] = scope;
-                if (scope.Restricted && http.GetEndpoint()?.Metadata.GetMetadata<ScopeAwareAttribute>() is null)
-                    return Results.Json(new { message = Domain.DataScopeRules.Denied }, statusCode: 403);
+                var (ok, modules) = await conn.QuerySingleOrDefaultAsync<(bool, string[]?)>("""
+                    select true, c.modules from companies c
+                    where c.id = @companyId and c.is_active
+                      and (@admin or exists(select 1 from user_companies uc where uc.company_id = c.id and uc.user_id = @userId))
+                    """, new { companyId, admin = http.User.IsAdmin(), userId = http.UserId() });
+                if (!ok)
+                    return Results.Json(new { message = "Bạn không được phép làm việc với đơn vị này." }, statusCode: 403);
+
+                http.Items["company_id"] = companyId;
+                // Phân hệ đơn vị đã tắt (262): không ghi được gì vào phân hệ đó.
+                http.Items["modules"] = modules;
+                if (Domain.AppModules.Blocks(modules, http.Request.Method, http.Request.Path) is { } off)
+                    return Results.Json(new { message = Domain.AppModules.OffMessage(off), code = "module_off" }, statusCode: 403);
+                // Phạm vi dữ liệu (164): người bị giới hạn chỉ dùng chức năng đã đánh dấu ScopeAware, còn lại chặn.
+                if (!http.User.IsAdmin())
+                {
+                    var s = await conn.QuerySingleAsync<(int[]? W, int[]? S, int[]? J)>(
+                        "select user_scope_ids(@companyId, @userId, 'warehouse'), user_scope_ids(@companyId, @userId, 'stat_code'), user_scope_ids(@companyId, @userId, 'job')",
+                        new { companyId, userId = http.UserId() });
+                    var scope = new Domain.DataScope(s.W, s.S, s.J);
+                    http.Items["data_scope"] = scope;
+                    if (scope.Restricted && http.GetEndpoint()?.Metadata.GetMetadata<ScopeAwareAttribute>() is null)
+                        return Results.Json(new { message = Domain.DataScopeRules.Denied }, statusCode: 403);
+                }
+                // Trung tâm báo cáo (195): endpoint của báo cáo xét theo cấu hình từng báo cáo (bật / vai trò / được xuất) + ghi nhật ký xuất.
+                if (http.RequestServices.GetService<Features.ReportGate>() is { } gate && await gate.CheckAsync(http, conn, companyId) is { } denied)
+                    return denied;
             }
-            // Trung tâm báo cáo (195): endpoint của báo cáo xét theo cấu hình từng báo cáo (bật / vai trò / được xuất) + ghi nhật ký xuất.
-            if (http.RequestServices.GetService<Features.ReportGate>() is { } gate && await gate.CheckAsync(http, conn, companyId) is { } denied)
-                return denied;
+            if (http.GetEndpoint()?.Metadata.GetMetadata<PermGuardAttribute>() is null) JsonDates.ThrowIfBad(http);
             return await next(ctx);
         });
         return group;
     }
 }
+
+/// <summary>Endpoint có RequirePerm / RequireAnyPerm (bước đó báo lỗi ngày của nội dung gửi lên, xem JsonDates).</summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
+public sealed class PermGuardAttribute : Attribute;
+
+/// <summary>Endpoint thuộc nhóm CompanyScope.</summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
+public sealed class CompanyScopedAttribute : Attribute;
 
 /// <summary>Đánh dấu endpoint dùng được khi người dùng bị giới hạn phạm vi dữ liệu.</summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]

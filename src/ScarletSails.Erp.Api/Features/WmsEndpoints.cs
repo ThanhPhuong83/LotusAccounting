@@ -222,6 +222,7 @@ public static class WmsEndpoints
         g.MapDelete("/devices/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await OwnRecord.EnsureAsync(conn, null, "wms_devices", id, ctx.CompanyId(), "Không tìm thấy máy.");
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from wms_receipts where device_id = @id) or exists(select 1 from wms_logins where device_id = @id)", new { id }))
                 throw new ErpException("Máy đã có số liệu. Bỏ chọn Đang dùng thay vì xoá.", 409);
             if (await conn.ExecuteAsync("delete from wms_devices where id = @id and company_id = @c", new { id, c = ctx.CompanyId() }) == 0) throw new ErpException("Không tìm thấy máy.", 404);

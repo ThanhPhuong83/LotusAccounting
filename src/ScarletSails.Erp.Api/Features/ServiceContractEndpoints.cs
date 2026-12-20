@@ -113,10 +113,9 @@ public static class ServiceContractEndpoints
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
+            await OwnRecord.EnsureAsync(conn, tx, "service_contracts", id, companyId, "Không tìm thấy hợp đồng dịch vụ.");
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from warranty_claims where contract_id = @id)", new { id }, tx))
                 throw new ErpException("Hợp đồng đã có phiếu dịch vụ — không xoá được, hãy bỏ chọn Đang hiệu lực.", 409);
-            if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from service_contracts where id = @id and company_id = @companyId)", new { id, companyId }, tx))
-                throw new ErpException("Không tìm thấy hợp đồng dịch vụ.", 404);
             await DropRevenueAsync(conn, tx, id);
             await conn.ExecuteAsync("delete from service_contracts where id = @id and company_id = @companyId", new { id, companyId }, tx);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "delete", "service-contract", id);

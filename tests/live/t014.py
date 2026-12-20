@@ -128,7 +128,7 @@ if step == "run":
     check(sql(f"select user_id from crm_activities where id = {aid}") == "1", "sửa việc giữ người thực hiện")
 
     # ---- Lương: TK khấu trừ khác theo bộ phận
-    call("POST", "/payroll/mappings", {"department": "T014 Xuong", "expense_account": "622", "job_id": None, "deduct_account": "141", "deduct_partner_id": None}, 400)
+    call("POST", "/payroll/mappings", {"department": "T014 Xuong", "expense_account": "622", "job_id": None, "deduct_account": "5111", "deduct_partner_id": None}, 400)
     mid = call("POST", "/payroll/mappings", {"department": "T014 Xuong", "expense_account": "622", "job_id": None, "deduct_account": "141", "deduct_partner_id": 1})["id"]
     st["maps"].append(mid); save()
     mid2 = call("POST", "/payroll/mappings", {"department": "T014 VP", "expense_account": "6421", "job_id": None, "deduct_account": "", "deduct_partner_id": 1})["id"]

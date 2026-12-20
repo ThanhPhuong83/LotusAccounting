@@ -534,15 +534,21 @@ public static class FinancialCombinedEndpoints
     {
         // Quan hệ công ty mẹ – con cho hợp nhất đầy đủ (dữ liệu nhóm, không thuộc một đơn vị): quản trị hệ thống khai báo.
         var cl = api.MapGroup("/consolidation-links").RequireAuthorization();
-        cl.MapGet("", async (Db db) =>
+        // Giá mua, tỷ lệ sở hữu là thông tin của cả hai bên: chỉ hiện với người được vào cả công ty mẹ và công ty con (cùng điều kiện với báo cáo hợp nhất).
+        const string BothAllowed = """
+            (@admin or (exists(select 1 from user_companies uc where uc.user_id = @userId and uc.company_id = l.parent_company_id)
+                    and exists(select 1 from user_companies uc where uc.user_id = @userId and uc.company_id = l.subsidiary_company_id)))
+            """;
+        cl.MapGet("", async (HttpContext ctx, Db db) =>
         {
             await using var conn = await db.OpenAsync();
-            return Results.Ok(await conn.QueryAsync("""
+            return Results.Ok(await conn.QueryAsync($"""
                 select l.id, l.parent_company_id, pc.code as parent_code, pc.name as parent_name, l.subsidiary_company_id, sc.code as subsidiary_code,
                        sc.name as subsidiary_name, l.ownership_percent, l.acquisition_date, l.investment_cost, l.equity_at_acquisition, l.goodwill_years, l.note, l.method
                 from consolidation_links l join companies pc on pc.id = l.parent_company_id join companies sc on sc.id = l.subsidiary_company_id
+                where {BothAllowed}
                 order by pc.code, sc.code
-                """));
+                """, new { admin = ctx.User.IsAdmin(), userId = ctx.UserId() }));
         }).RequirePerm(Perm.ReportView);
         async Task<IResult> SaveLink(HttpContext ctx, Db db, int? id, ConsolidationLinkInput i)
         {
@@ -585,9 +591,12 @@ public static class FinancialCombinedEndpoints
         cl.MapPost("", (HttpContext ctx, Db db, ConsolidationLinkInput i) => SaveLink(ctx, db, null, i)).RequirePerm(Perm.SysAdmin);
         cl.MapPut("/{id:int}", (HttpContext ctx, Db db, int id, ConsolidationLinkInput i) => SaveLink(ctx, db, id, i)).RequirePerm(Perm.SysAdmin);
         // Thay đổi tỷ lệ sở hữu (mua thêm / bán bớt, vẫn kiểm soát).
-        cl.MapGet("/{id:int}/changes", async (Db db, int id) =>
+        cl.MapGet("/{id:int}/changes", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            if (!await conn.ExecuteScalarAsync<bool>($"select exists(select 1 from consolidation_links l where l.id = @id and {BothAllowed})",
+                    new { id, admin = ctx.User.IsAdmin(), userId = ctx.UserId() }))
+                throw new ErpException("Không tìm thấy quan hệ hợp nhất.", 404);
             return Results.Ok(await conn.QueryAsync("""
                 select id, change_date, ownership_percent, consideration, note, loses_control from consolidation_link_changes where link_id = @id order by change_date
                 """, new { id }));

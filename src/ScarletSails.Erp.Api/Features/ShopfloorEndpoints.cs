@@ -85,6 +85,7 @@ public static class ShopfloorEndpoints
         g.MapDelete("/workers/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await OwnRecord.EnsureAsync(conn, null, "shopfloor_workers", id, ctx.CompanyId(), "Không tìm thấy công nhân.");
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_logins where worker_id = @id) or exists(select 1 from production_report_workers where worker_id = @id or confirmed_worker_id = @id) or exists(select 1 from production_worker_output_history where worker_id = @id)", new { id }))
                 throw new ErpException("Công nhân đã có số liệu ở xưởng. Bỏ chọn Đang làm thay vì xoá.", 409);
             if (await conn.ExecuteAsync("delete from shopfloor_workers where id = @id and company_id = @c", new { id, c = ctx.CompanyId() }) == 0) throw new ErpException("Không tìm thấy công nhân.", 404);
@@ -114,6 +115,7 @@ public static class ShopfloorEndpoints
         g.MapDelete("/stations/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await OwnRecord.EnsureAsync(conn, null, "shopfloor_stations", id, ctx.CompanyId(), "Không tìm thấy trạm.");
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_runs where station_id = @id) or exists(select 1 from shopfloor_downtimes where station_id = @id) or exists(select 1 from shopfloor_andon where station_id = @id)", new { id }))
                 throw new ErpException("Trạm đã có số liệu. Bỏ chọn Đang dùng thay vì xoá.", 409);
             if (await conn.ExecuteAsync("delete from shopfloor_stations where id = @id and company_id = @c", new { id, c = ctx.CompanyId() }) == 0) throw new ErpException("Không tìm thấy trạm.", 404);
@@ -131,6 +133,7 @@ public static class ShopfloorEndpoints
         g.MapDelete("/reasons/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await OwnRecord.EnsureAsync(conn, null, "downtime_reasons", id, ctx.CompanyId(), "Không tìm thấy lý do.");
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from shopfloor_downtimes where reason_id = @id)", new { id })) throw new ErpException("Lý do đã dùng. Bỏ chọn Đang dùng thay vì xoá.", 409);
             if (await conn.ExecuteAsync("delete from downtime_reasons where id = @id and company_id = @c", new { id, c = ctx.CompanyId() }) == 0) throw new ErpException("Không tìm thấy lý do.", 404);
             return Results.Ok();

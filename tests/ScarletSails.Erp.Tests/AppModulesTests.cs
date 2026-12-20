@@ -46,7 +46,7 @@ public class AppModulesTests
         var on = AppModules.OfPackage("basic");
         foreach (var k in new[] { "gl/vouchers", "sales/invoices", "purchase/invoices", "inventory/stock-summary", "inventory/warehouses", "tax/filings", "assets/fixed", "sys/settings", "sys/modules" })
             Assert.True(AppModules.Hides(on, k) is null, k);
-        foreach (var k in new[] { "sales/orders", "purchase/reorder", "assets/maintenance", "costing/run", "costing/flow", "inventory/quality", "payroll/batches", "crm/leads", "ai/assistant", "ai/anomalies", "gl/budgets", "tax/excise" })
+        foreach (var k in new[] { "sales/orders", "purchase/reorder", "assets/maintenance", "costing/run", "costing/flow", "inventory/quality", "inventory/spc", "payroll/batches", "crm/leads", "ai/assistant", "ai/anomalies", "gl/budgets", "tax/excise" })
             Assert.True(AppModules.Hides(on, k) is not null, k);
     }
 

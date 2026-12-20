@@ -138,6 +138,8 @@ def mails():
     out = []
     for f in sorted(glob.glob(os.path.join(MAILDIR, "*.eml"))):
         m = email.message_from_bytes(open(f, "rb").read(), policy=email.policy.default)
+        if not str(m["X-To"]).rstrip(">").endswith("@test070.vn"):
+            continue   # thư tới quản trị có sẵn của CSDL thử (vd admin có email)
         body = m.get_body(preferencelist=("html", "plain"))
         out.append({"to": m["X-To"], "subject": str(m["Subject"]), "html": body.get_content() if body else ""})
     return out

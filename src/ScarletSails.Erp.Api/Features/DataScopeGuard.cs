@@ -59,6 +59,7 @@ public static class DataScopeGuard
 
     public static void Input(HttpContext ctx, VoucherInput input)
     {
+        if (input.Lines is null) throw new ErpException("Chứng từ chưa có dòng nào.");
         var err = DataScopeRules.CheckVoucher(ctx.DataScope(),
             input.Lines.Select(l => new ScopeLine(null, null, l.JobId, l.StatCodeId, l.CreditJobSplit ? l.CreditJobId : null)).ToList(), trade: false);
         if (err is not null) throw new ErpException(err, 403);
@@ -66,6 +67,7 @@ public static class DataScopeGuard
 
     public static void Input(HttpContext ctx, TradeInput input)
     {
+        if (input.Lines is null) throw new ErpException("Chứng từ chưa có dòng nào.");
         var err = DataScopeRules.CheckVoucher(ctx.DataScope(),
             input.Lines.Select(l => new ScopeLine(l.WarehouseId, l.ToWarehouseId, l.JobId, l.StatCodeId)).ToList(), trade: true);
         if (err is not null) throw new ErpException(err, 403);

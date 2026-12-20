@@ -18,6 +18,25 @@
 - [ ] Hỏi người dùng (G1, docs/CHAY_THONG_QUY_TRINH_20261218.md): mốc tính tiền chậm nộp ước tính khi khai bổ sung giảm số GTGT được khấu trừ đã chuyển kỳ sau.
 - [ ] Soát hoá đơn đã nhập từ XML trước bản 256 có đơn vị tính khác đơn vị kho (số lượng nhập kho có thể sai) — kiểm 16/12: dữ liệu máy thử không có hoá đơn nào nhập từ XML; chỉ cần soát ở máy chủ đã dùng thật.
 
+## Sau rà soát toàn hệ thống (20/12/2026 — [docs/RA_SOAT_20261220.md](docs/RA_SOAT_20261220.md))
+
+- [ ] Máy chủ đang chạy: thêm header bảo vệ vào nginx bằng tay một lần (deploy/README.md mục 4) sau khi cập nhật bản có R4.
+- [ ] Bỏ nốt chỗ giữ hai kết nối CSDL: `FinancialEndpoints.BuildFinancial` gọi từ báo cáo hợp nhất / thuế TNDN, `MgmtReportEndpoints` từ mẫu, `ImportHistoryEndpoints` hoàn tác, `EInvoiceMonitorEndpoints` làm mới hoá đơn chờ, `PeriodEndService` từ khoá sổ / kiểm tra báo cáo, `AssistantEndpoints.ChatAsync` và `AiCliEndpoints` (giữ kết nối trong lúc chờ AI trả lời). Kiểm bằng `Maximum Pool Size=1`.
+- [ ] Cảnh báo khi mua mặt hàng kho mà sửa tài khoản dòng thành 211 / 213 (thẻ kho có hàng, sổ cái không ở 15x). Tra cách làm chuẩn rồi đề xuất.
+- [ ] Kịch bản t008, t014 (giá thành), t015 viết theo dữ liệu cũ của đơn vị 01: chuyển sang đơn vị thử riêng.
+
+## Nhà máy thông minh: còn thiếu (20/12/2026 — người dùng: khi nào cần thì làm)
+
+Không tự làm khi chưa được giao. Trước khi làm mục nào thì tra quy định, cách các hệ thống lớn đang làm rồi đề xuất.
+
+- [ ] Nối thử một chuyền, một hoặc hai máy thật 2–4 tuần (mới thử máy giả); số máy đếm khớp số công nhân báo rồi mới làm các mục dựa trên số liệu máy.
+- [ ] Chất lượng: danh mục thiết bị đo, lịch hiệu chuẩn, chặn / nhắc khi thiết bị quá hạn.
+- [ ] MES: hướng dẫn công việc, bản vẽ đúng phiên bản hiện tại trạm (hiện mới đính kèm vào định mức).
+- [ ] Bảo trì theo tình trạng máy: nhiệt, rung, dòng điện (hiện nhắc theo lịch, giờ chạy, số lần dùng).
+- [ ] Năng lượng (phân hệ mới): điện, nước, hơi, khí nén theo máy, theo sản phẩm, đưa vào giá thành. Chưa tra được ngưỡng cơ sở trọng điểm (Luật 77/2025/QH15, Thông tư 64/2026/TT-BCT) và danh mục kiểm kê khí nhà kính.
+- [ ] An toàn, môi trường (EHS): sự cố, giấy phép làm việc, chất thải — khi khách hàng hoặc chứng nhận đòi hỏi.
+- [ ] Chỉ khi có nhu cầu rõ: PLM (tự thiết kế nhiều mẫu), quản lý vận tải (có đội xe), cổng nhà cung cấp, nối SCADA mua của hãng, dự đoán hỏng máy, bản sao số.
+
 ## Nhà máy lớn (người dùng 16/12: lõi ERP trước; MES, WMS, DMS để sau)
 - [x] WMS đợt 1 (duyệt 18/12, migration 307): khu, thứ tự đi, ô cố định, nhãn, máy cầm tay /#/kho, nhận theo đơn mua, cất có gợi ý, việc kho ở văn phòng — [đề xuất](docs/DE_XUAT_WMS.md) mục Kết quả đợt 1.
 - [x] WMS đợt 2 (migration 308): soạn hàng (đơn bán, lệnh điều chuyển, lệnh sản xuất, gọi vật tư), gom đợt, đóng gói, giao hàng → chứng từ xuất theo số thực soạn, cấp vật tư ra chuyền — [đề xuất](docs/DE_XUAT_WMS.md) mục Kết quả đợt 2.
@@ -31,7 +50,7 @@
 - [x] DMS đợt 3 phần nhà phân phối (migration 314): nhà phân phối, đơn điểm bán chuyển nhà phân phối giao (cổng nhà phân phối, quyền dms.npp), nhận hàng, tồn nhà phân phối (số lượng), kiểm kê, gợi ý đặt hàng → đơn bán nháp, quyết toán hỗ trợ trừ hoá đơn kế tiếp — [đề xuất](docs/DE_XUAT_DMS.md) mục Kết quả đợt 3 (314).
 - [x] Bật, tắt phân hệ theo đơn vị (262).
 - [x] Đánh dấu chức năng thuộc Kế toán / DMS / WMS / MES, chọn phân hệ để lọc menu (319).
-- [ ] Màn Biểu đồ kiểm soát (inventory/spc) chưa khai vào nhóm Kiểm tra chất lượng ở Domain/AppModules.cs: tắt nhóm này màn vẫn hiện.
+- [x] (20/12) Màn Biểu đồ kiểm soát (inventory/spc) chưa khai vào nhóm Kiểm tra chất lượng ở Domain/AppModules.cs: tắt nhóm này màn vẫn hiện.
 - [x] Kỹ thuật sản phẩm đợt 1: quản lý định mức (263), theo [đề xuất](docs/DE_XUAT_KY_THUAT_SAN_PHAM.md).
 - [x] Đợt 2: vật tư thay thế, hao hụt cố định mỗi lệnh (265).
 - [x] Đợt 3: phụ phẩm, phế liệu thu hồi; vật tư vượt mức bình thường (kế toán xác nhận) (266).

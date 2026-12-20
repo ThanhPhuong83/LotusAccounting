@@ -376,6 +376,7 @@ public static class MaintenanceEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
+            await OwnRecord.EnsureAsync(conn, null, "maintenance_plans", id, companyId, "Không tìm thấy kế hoạch bảo trì.");
             if (await conn.ExecuteScalarAsync<string?>("select order_no from maintenance_orders where plan_id = @id order by id limit 1", new { id }) is { } no)
                 throw new ErpException($"Kế hoạch đã có lệnh {no}: không xoá — bỏ chọn Đang áp dụng để ngừng theo dõi.", 409);
             var code = await conn.ExecuteScalarAsync<string?>("delete from maintenance_plans where id = @id and company_id = @companyId returning code", new { id, companyId })

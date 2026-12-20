@@ -49,6 +49,11 @@ public sealed class ErrorMiddleware(RequestDelegate next, ILogger<ErrorMiddlewar
         {
             await Write(ctx, 400, "Dữ liệu gửi lên không hợp lệ: " + ex.Message);
         }
+        catch (InvalidOperationException ex) when (ex.Message.StartsWith("Incorrect Content-Type", StringComparison.Ordinal))
+        {
+            // Endpoint nhận tệp (multipart) mà nơi gọi gửi JSON: lỗi của nơi gọi, không phải lỗi hệ thống.
+            await Write(ctx, 415, "Yêu cầu này phải gửi kèm tệp (multipart/form-data).");
+        }
         catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested)
         {
             // Người dùng đóng trang / huỷ yêu cầu giữa chừng — không phải lỗi hệ thống.

@@ -56,6 +56,22 @@ sudo ./install.sh
 kiểm `/health`; không chạy được thì tự quay lại bản trước. Giữ 5 bản gần nhất. Quay lại tay: `sudo ./install.sh --rollback`
 (nếu bản mới đã chạy migration đổi CSDL, khôi phục bản sao lưu ngay trước cập nhật — mục 5).
 
+### Header bảo vệ trình duyệt (từ bản 20/12/2026)
+
+Cập nhật bản mới không sửa cấu hình nginx đang chạy (tệp này đã được certbot thêm phần HTTPS). Máy chủ cài từ trước làm tay một lần:
+
+```bash
+sudo install -D -m 644 deploy/nginx-security-headers.conf /etc/nginx/snippets/scarletsails-erp-security.conf
+sudo cp /etc/nginx/sites-available/scarletsails-erp ~/scarletsails-erp.nginx.bak
+sudo nano /etc/nginx/sites-available/scarletsails-erp
+#   trong khối server:                                   server_tokens off;
+#   dòng đầu của location = /robots.txt, /assets/ và /:  include /etc/nginx/snippets/scarletsails-erp-security.conf;
+sudo nginx -t && sudo systemctl reload nginx
+curl -sI https://erp.congty.vn/ | grep -iE "strict-transport|x-frame|content-security|nosniff"     # phải đủ 4 dòng
+```
+
+Không thêm dòng `include` vào `location /api/` — ứng dụng tự gửi header cho API.
+
 ## 5. Sao lưu, khôi phục
 
 - Tự động 01:30 hằng đêm (`/etc/cron.d/scarletsails-erp-backup`), giữ 14 ngày ở `/var/backups/scarletsails-erp`,

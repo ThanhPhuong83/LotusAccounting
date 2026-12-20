@@ -95,6 +95,7 @@ public static class ShopfloorToolEndpoints
         g.MapDelete("/tools/{id:int}", async (HttpContext ctx, Db db, int id) =>
         {
             await using var conn = await db.OpenAsync();
+            await OwnRecord.EnsureAsync(conn, null, "fixed_assets", id, ctx.CompanyId(), "Không tìm thấy khuôn.");
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from production_report_tools where asset_id = @id) or exists(select 1 from shopfloor_tool_mounts where asset_id = @id) or exists(select 1 from routing_operation_tools where asset_id = @id)", new { id }))
                 throw new ErpException("Khuôn đã dùng hoặc đã gắn vào quy trình: không bỏ được.", 409);
             if (await conn.ExecuteAsync("update fixed_assets set mold_cavities = null, mold_life = null where id = @id and company_id = @c and mold_cavities is not null", new { id, c = ctx.CompanyId() }) == 0)

@@ -588,8 +588,9 @@ public static class AssistantEndpoints
         g.MapPost("/insights", async (HttpContext ctx, Db db, AssistantService s, InsightInput input) =>
         {
             var data = await InsightDataAsync(ctx, db, input.From.Date, input.To.Date);
-            await using var conn = await db.OpenAsync();
-            var name = await conn.ExecuteScalarAsync<string>("select name from companies where id = @id", new { id = ctx.CompanyId() }) ?? "";
+            string name;
+            await using (var conn = await db.OpenAsync())   // trả kết nối trước khi gọi AI (có thể mất cả phút)
+                name = await conn.ExecuteScalarAsync<string>("select name from companies where id = @id", new { id = ctx.CompanyId() }) ?? "";
             return Results.Ok(await s.InsightsAsync(ctx.CompanyId(), ctx.UserId(), name, input.From.Date, input.To.Date, data, ctx.RequestAborted));
         }).RequirePerm(Perm.AiInsights).RequirePerm(Perm.ReportView);
     }

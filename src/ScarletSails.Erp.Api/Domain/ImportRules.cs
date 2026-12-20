@@ -58,7 +58,7 @@ public static class ImportRules
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var s = raw.Trim();
         string[] formats = ["yyyy-MM-dd", "d/M/yyyy", "dd/MM/yyyy", "d-M-yyyy", "dd-MM-yyyy", "yyyy-MM-ddTHH:mm:ss"];
-        if (DateTime.TryParseExact(s, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) return d.Date;
+        if (DateTime.TryParseExact(s, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && JsonDates.IsValid(d)) return d.Date;
         throw new ErpException($"{label}: \"{raw}\" không phải ngày (dd/MM/yyyy).");
     }
 

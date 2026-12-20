@@ -225,6 +225,7 @@ Khai vai trò (nhóm quyền) như Kế toán viên, Kế toán trưởng, Thủ
 - Mặc định: vai trò có sẵn của phần mềm.
 
 # Lưu ý
+- Vai trò có "Xem sổ sách, báo cáo" nên có thêm "Xem danh mục": thiếu quyền này thì báo cáo vẫn mở được nhưng ô lọc Tài khoản, Đối tượng, Mặt hàng, Kho để trống, không chọn được.
 - Quyền xem báo cáo cụ thể (kể cả báo cáo lương bảo mật) cấp thêm ở [[report/settings]].
 - Quy tắc xung đột quyền và việc chấp nhận rủi ro: [[sys/access-control]].
 - Người có "Quản trị hệ thống" ở [[sys/users]] có mọi quyền, không phụ thuộc vai trò.

@@ -91,6 +91,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
     o.SerializerOptions.DictionaryKeyPolicy = null;
+    o.SerializerOptions.TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver { Modifiers = { JsonDates.Check } };
 });
 
 builder.Services
@@ -185,6 +186,7 @@ await Seeder.RunAsync(db, app.Configuration, app.Logger, app.Services.GetRequire
 
 // Sau nginx cùng máy (deploy/nginx-erp.conf): lấy IP người dùng từ X-Forwarded-For — chỉ tin proxy loopback (mặc định của ForwardedHeaders).
 app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto });
+app.UseSecurityHeaders();
 // Nhật ký gọi API bằng khoá (208) — ngoài ErrorMiddleware để ghi đúng mã trả về khi lỗi.
 app.UseMiddleware<ApiCallLogMiddleware>();
 app.UseMiddleware<ErrorMiddleware>();
@@ -202,6 +204,14 @@ app.UseMiddleware<ExportGuardMiddleware>();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 var api = app.MapGroup("/api");
+JsonDates.Http = app.Services.GetRequiredService<IHttpContextAccessor>();
+// Ngày sai trong nội dung gửi lên: điểm cuối không có CompanyScope / RequirePerm thì báo ở đây (còn lại báo sau bước kiểm quyền).
+api.AddEndpointFilter(async (ctx, next) =>
+{
+    var m = ctx.HttpContext.GetEndpoint()?.Metadata;
+    if (m?.GetMetadata<PermGuardAttribute>() is null && m?.GetMetadata<CompanyScopedAttribute>() is null) JsonDates.ThrowIfBad(ctx.HttpContext);
+    return await next(ctx);
+});
 // Kiểm tra kết nối cho thanh trạng thái (footer) của web — không cần đăng nhập, không lộ thông tin đơn vị.
 api.MapGet("/ping", () => Results.Ok(new { status = "ok", server_time = DateTime.Now }));
 SupportEndpoints.Map(api);

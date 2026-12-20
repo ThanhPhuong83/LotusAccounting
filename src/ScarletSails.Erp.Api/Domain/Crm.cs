@@ -262,9 +262,9 @@ public static class CaseRules
 
     public static bool IsOpen(string status) => status is "new" or "in_progress" or "waiting_customer";
 
-    public static string? CheckStatus(string from, string to, string? note)
+    public static string? CheckStatus(string from, string? to, string? note)
     {
-        if (!Statuses.ContainsKey(to)) return "Trạng thái không hợp lệ.";
+        if (to is null || !Statuses.ContainsKey(to)) return "Trạng thái không hợp lệ.";
         if (from == to) return "Phiếu đang ở trạng thái này.";
         if (!Next[from].Contains(to)) return $"Không chuyển được từ \"{Statuses[from]}\" sang \"{Statuses[to]}\".";
         if (to == "resolved" && string.IsNullOrWhiteSpace(note)) return "Nhập cách giải quyết.";

@@ -165,6 +165,7 @@ public static class PeriodEndEndpoints
         {
             var companyId = ctx.CompanyId();
             await using var conn = await db.OpenAsync();
+            await OwnRecord.EnsureAsync(conn, null, "fixed_assets", id, companyId, "Không tìm thấy tài sản.");
             var split = await conn.QuerySingleOrDefaultAsync<(int? From, string? Child)>(
                 "select split_from_id, (select code from fixed_assets c where c.split_from_id = a.id order by c.id limit 1) from fixed_assets a where id = @id",
                 new { id });

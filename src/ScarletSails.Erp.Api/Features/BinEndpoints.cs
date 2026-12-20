@@ -239,6 +239,7 @@ public static class BinEndpoints
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        if (id is int own) await OwnRecord.EnsureAsync(conn, tx, "bin_moves", own, companyId, "Không tìm thấy phiếu điều chuyển vị trí.");
         if (id is int eid) await EnsureNotWmsAsync(conn, tx, eid);
         var r = await SaveMoveInTxAsync(conn, tx, companyId, userId, id, i);
         await tx.CommitAsync();

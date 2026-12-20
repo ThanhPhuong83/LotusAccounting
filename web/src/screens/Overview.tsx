@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, Banknote, Landmark, Table2, TrendingDown, TrendingUp, BarChart3 } from 'lucide-react';
 import { get, errorText } from '../lib/api';
 import { fmtDate, fmtMoney, isoToday } from '../lib/format';
-import { currentCompany, getSession } from '../lib/session';
+import { can, currentCompany, getSession } from '../lib/session';
 import { drillTo } from '../lib/drill';
 import { voucherDef, type VoucherType } from './voucherTypes';
 import { TodoPanel } from './TodoPanel';
@@ -48,7 +48,7 @@ export function Overview() {
       </div>
       {err && <div className="form-error">{err}</div>}
 
-      <TodoPanel compact />
+      {can('voucher.view') && <TodoPanel compact />}
 
       <div className="kpis">
         <Kpi icon={<Banknote size={18} />} label="Tiền mặt (111)" value={d?.balances.cash} onClick={() => drillTo('cash/cash-book', { account: '111', ...range })} />

@@ -88,6 +88,7 @@ cat > /etc/cron.d/scarletsails-erp-backup <<CRON
 #0 3 1 * * root ENV_FILE=$ETC/erp.env /usr/local/bin/scarletsails-erp-restore-drill >> /var/log/scarletsails-erp-backup.log 2>&1
 CRON
 fi
+install -D -m 644 "$HERE/nginx-security-headers.conf" /etc/nginx/snippets/scarletsails-erp-security.conf
 if [ -n "$SERVER_NAME" ] || [ ! -f /etc/nginx/sites-available/$SERVICE ]; then
   [ -n "$SERVER_NAME" ] || { echo "Lần đầu cần --server-name <tên miền>."; exit 1; }
   sed "s/__SERVER_NAME__/$SERVER_NAME/" "$HERE/nginx-erp.conf" > /etc/nginx/sites-available/$SERVICE

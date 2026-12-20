@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, urllib.request, urllib.error, uuid
+import datetime, json, os, subprocess, sys, urllib.request, urllib.error, uuid
 sys.stdout.reconfigure(encoding="utf-8")
 
 # Chạy thông QUẢN LÝ KHO THEO VIỆC đợt 1 (docs/DE_XUAT_WMS.md, migration 307): thiết lập kho (khu, vị trí, thứ tự đi, ô cố định, vị trí nhận hàng), máy cầm tay (mã máy,
@@ -201,7 +201,7 @@ if step == "run":
     # ---------------- kiểm chất lượng → việc cất
     insp = call("GET", "/qc/inspections?status=pending")
     insp = next(x for x in insp if x["item_code"] == "KIEM")
-    call("POST", f"/qc/inspections/{insp['id']}/decide", {"accepted_qty": 15, "rejected_qty": 5, "decided_date": "2026-12-18", "reject_reason": "Xước", "rejected_serials": None})
+    call("POST", f"/qc/inspections/{insp['id']}/decide", {"accepted_qty": 15, "rejected_qty": 5, "decided_date": datetime.date.today().isoformat(), "reject_reason": "Xước", "rejected_serials": None})
     tasks = {t["item_code"]: t for t in D("GET", "/tasks")}
     check(tasks.get("KIEM", {}).get("status") == "open" and N(tasks["KIEM"]["quantity"]) == 15, "kết luận kiểm: 15 đạt thành việc cất")
 

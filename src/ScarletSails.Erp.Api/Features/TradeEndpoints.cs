@@ -221,6 +221,7 @@ public static class TradeEndpoints
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             await EnsureStartPeriodOpen(conn, tx, companyId);
+            await OwnRecord.EnsureAsync(conn, tx, "item_openings", id, companyId, "Không tìm thấy dòng tồn đầu kỳ.");
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from trade_lines where source_opening_id = @id)", new { id }, tx))
                 throw new ErpException("Lô tồn đầu kỳ này đã được chọn khi xuất đích danh — hãy bỏ ở các chứng từ xuất trước.");
             var openingItem = await conn.ExecuteScalarAsync<int?>("select item_id from item_openings where id = @id and company_id = @companyId", new { id, companyId }, tx);
@@ -862,6 +863,7 @@ public static class TradeEndpoints
         {
             await using var conn = await db.OpenAsync();
             await DataScopeGuard.OrderAsync(ctx, conn, id);
+            await OwnRecord.EnsureAsync(conn, null, "orders", id, ctx.CompanyId(), "Không tìm thấy đơn hàng.");
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where order_id = @id)", new { id }))
                 throw new ErpException("Đơn đã lập hoá đơn, không xoá được. Hãy chuyển trạng thái Huỷ.", 409);
             if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from orders where request_id = @id)", new { id }))

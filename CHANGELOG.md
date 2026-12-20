@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 20/12/2026 — Rà soát toàn hệ thống: tốc độ khi đông người, bảo mật, ngày không hợp lệ
+- Nhiều người dùng cùng lúc: phần mềm không còn treo khoảng 15 giây rồi báo lỗi.
+- Thiếu ngày hoặc gõ dở năm (ví dụ 0026) thì báo rõ, không lưu thành ngày 01/01/0001. Áp dụng cho mọi màn, nhập Excel và khoá sổ.
+- Quan hệ hợp nhất (tỷ lệ sở hữu, giá phí mua) chỉ hiện với người được vào cả công ty mẹ và công ty con.
+- Trang web và máy chủ có thêm lớp bảo vệ trình duyệt; máy chủ đang chạy cần cấu hình nginx một lần (deploy/README.md mục 4).
+- Đăng nhập sai không còn cho biết tên tài khoản có tồn tại hay không; lời báo khi thao tác bằng mã của đơn vị khác không lộ thông tin đơn vị đó.
+- Tổng quan và màn Tạm ứng không báo lỗi quyền với người không được xem chứng từ. Màn Vai trò nhắc chọn kèm "Xem danh mục" khi chọn "Xem sổ sách, báo cáo".
+- Tắt nhóm Kiểm tra chất lượng thì ẩn cả Biểu đồ kiểm soát.
+
 ## 20/12/2026 — Chọn phân hệ Kế toán, DMS, WMS, MES
 - Thanh trên cùng có nút Tất cả, Kế toán, DMS, WMS, MES: chọn phân hệ nào thì menu chỉ còn chức năng của phân hệ đó. Màn đang mở giữ nguyên; ô tìm, Hay dùng vẫn mở được mọi chức năng. Phân hệ đơn vị không bật thì không hiện.
 - Màn Phân hệ sử dụng có thẻ "Chức năng thuộc phân hệ nào": bảng mọi chức năng, đánh dấu từng phân hệ hoặc cả mục menu, lọc, trả về mặc định. Một chức năng thuộc nhiều phân hệ được. Phần mềm đánh dấu sẵn, mỗi đơn vị sửa riêng.
