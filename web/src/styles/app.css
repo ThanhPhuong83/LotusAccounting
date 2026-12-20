@@ -458,6 +458,38 @@ tfoot .dg-total td { top: auto; bottom: 0; }
   .form-grid { grid-template-columns: 1fr; }
   .fld.span2, .fld.span3 { grid-column: auto; }
 }
+/* Màn hẹp (điện thoại, máy tính bảng dọc ≤ 900 px): menu trái thành ngăn kéo mở bằng nút ☰, thanh trên gọn còn biểu tượng. */
+.top-burger, .nav-suites, .nav-backdrop { display: none; }
+@media (max-width: 900px) {
+  .topbar { gap: 6px; padding: 0 8px; }
+  .top-burger { display: inline-grid; place-items: center; flex: none; width: 38px; height: 38px; border: 0; border-radius: 8px; background: none; color: #fff; cursor: pointer; }
+  .top-burger:hover, .nav-open .top-burger { background: rgba(255, 255, 255, 0.14); }
+  .brand, .topbar > .top-suites { display: none; }
+  .top-search { flex: 1 1 auto; min-width: 0; margin: 0; }
+  .top-search span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .top-search kbd { display: none; }
+  .top-right { gap: 4px; flex: none; }
+  .top-chip { padding: 0 7px; gap: 4px; }
+  .top-chip .top-chip-text { display: none; }
+  .top-menu, .top-menu-right { position: fixed; top: 52px; left: 8px; right: 8px; min-width: 0; max-height: calc(calc(100vh / var(--z, 1)) - 64px); overflow-y: auto; }
+  .main { position: relative; }
+  .main > .rail, .main > .side { display: none; }
+  .nav-open .main > .rail, .nav-open .main > .side { display: flex; position: absolute; top: 0; bottom: 0; z-index: 2600; box-shadow: var(--shadow); }
+  .nav-open .main > .rail { left: 0; }
+  .nav-open .main > .side { left: 88px; width: min(284px, calc(calc(100vw / var(--z, 1)) - 136px)); }
+  .nav-backdrop { display: block; position: absolute; inset: 0; z-index: 2500; background: rgba(0, 0, 0, 0.38); }
+  .nav-suites { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  .nav-suites button { border: 1px solid var(--border); border-radius: 14px; padding: 4px 10px; background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
+  .nav-suites button.is-on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .crumb { padding: 0 8px; }
+  .crumb-open, .crumb-mod, .crumb .crumb-sep { display: none; }
+  .crumb-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .app-footer { padding-right: 56px; }
+  .app-footer > :not([data-testid='foot-conn']) { display: none; }
+  .dlg-backdrop { padding: 8px; grid-template-columns: minmax(0, 1fr); }
+  .dlg { max-height: calc(calc(100vh / var(--z, 1)) - 16px); }
+  .dlg-foot { flex-wrap: wrap; }
+}
 
 /* ---------- Đợt 2: mua, bán, kho ---------- */
 .trade-lines { min-width: 1380px; }

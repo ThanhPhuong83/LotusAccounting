@@ -23,6 +23,7 @@ Trang đầu khi đăng nhập: các việc cần làm, số dư tiền và côn
 
 # Lưu ý
 - Chữ nhỏ quá hoặc to quá: bấm tên mình ở góc phải trên › Cỡ hiển thị, kéo thanh trượt (80–150%, mặc định 100%) hoặc bấm −/+; bấm ô số phần trăm để về 100%. Cỡ lưu trên máy đang dùng, áp cho mọi màn.
+- Mở trên điện thoại, máy tính bảng dọc (màn rộng tới 900 px): menu chức năng ẩn đi cho rộng chỗ; bấm nút ☰ ở góc trái trên để mở, chọn chức năng thì menu tự đóng, chạm ra ngoài hoặc bấm ‹ để đóng. Nút chọn phân hệ (Tất cả, Kế toán, DMS…) nằm ở đầu menu.
 
 # Liên quan
 - [[overview/flow]], [[overview/approvals]].`;

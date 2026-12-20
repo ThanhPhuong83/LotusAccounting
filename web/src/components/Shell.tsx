@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, Fingerprint, KeyRound, ListChecks, LogOut, MonitorSmartphone, Search, ShieldCheck, Star } from 'lucide-react';
+import { Bot, Building, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, Fingerprint, KeyRound, ListChecks, LogOut, Menu, MonitorSmartphone, Search, ShieldCheck, Star } from 'lucide-react';
 import { BACKGROUND, errorText, get, logout, put } from '../lib/api';
 import { toast } from './ui';
 import { MODULES, REPORT_GROUP_PREFIX, REPORT_GROUP_TITLE, SCOPED_SCREENS, SCREENS, SUBGROUP, moduleOf, type ModuleKey, type ScreenDef } from '../screens/registry';
@@ -126,6 +126,8 @@ export function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   useExportWatcher();   // xuất nền báo cáo (197): tự tải tệp về khi xong
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('erp.side') === '0');
+  // Màn hẹp (điện thoại, máy tính bảng dọc ≤ 900 px): menu trái ẩn, mở bằng nút ☰ trên thanh trên, đè lên nội dung; chọn chức năng thì tự đóng.
+  const [navOpen, setNavOpen] = useState(false);
   const [companyVer, setCompanyVer] = useState(0);
   const [closed, setClosed] = useState<string[]>(getClosed);
   const [recentOpen, setRecentOpen] = useState(() => localStorage.getItem(RECENT_OPEN_KEY) !== '0');
@@ -223,6 +225,15 @@ export function Shell() {
   }, []);
 
   useEffect(() => localStorage.setItem('erp.side', collapsed ? '0' : '1'), [collapsed]);
+  useEffect(() => setNavOpen(false), [screen?.key]);
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setNavOpen(false);
+    const onResize = () => window.matchMedia('(min-width: 901px)').matches && setNavOpen(false);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize); };
+  }, [navOpen]);
   useEffect(() => localStorage.setItem(CLOSED_KEY, JSON.stringify(closed)), [closed]);
   useEffect(() => localStorage.setItem(RECENT_OPEN_KEY, recentOpen ? '1' : '0'), [recentOpen]);
   useEffect(() => localStorage.setItem(REP_OPEN_KEY, JSON.stringify(repOpen)), [repOpen]);
@@ -270,10 +281,11 @@ export function Shell() {
   if (!screen) return <div className="empty">Tài khoản chưa được cấp quyền xem chức năng nào. Liên hệ quản trị.</div>;
 
   return (
-    <div className="app">
+    <div className={'app' + (navOpen ? ' nav-open' : '')}>
       <TopBar route={screen.key} canOpen={(k) => screens.some((s) => s.key === k)} onSearch={() => setPaletteOpen(true)} onCompanyChanged={() => setCompanyVer((v) => v + 1)}
-        suites={suites} suite={suite} onSuite={pickSuite} />
+        suites={suites} suite={suite} onSuite={pickSuite} navOpen={navOpen} onNav={() => setNavOpen((o) => !o)} />
       <div className="main">
+        {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
         <nav className="rail" aria-label="Phân hệ">
           <ThinScroll className="rail-scroll" viewClassName="rail-view" label="Kéo để cuộn danh sách phân hệ" mark="S" knob={18}>
             {railModules.map((m) => (
@@ -290,8 +302,16 @@ export function Shell() {
           </ThinScroll>
         </nav>
 
-        {!collapsed && (
-          <aside className="side">
+        {(!collapsed || navOpen) && (
+          <aside className="side" id="side-menu" onClick={(e) => (e.target as HTMLElement).closest('a[href^="#/"]') && setNavOpen(false)}>
+            {suites.length > 1 && (
+              <div className="nav-suites" role="group" aria-label="Chọn phân hệ để lọc menu">
+                <button className={suite ? '' : 'is-on'} aria-pressed={!suite} onClick={() => pickSuite(null)}>Tất cả</button>
+                {suites.map((x) => (
+                  <button key={x.key} className={suite === x.key ? 'is-on' : ''} aria-pressed={suite === x.key} onClick={() => pickSuite(x.key)}>{x.title}</button>
+                ))}
+              </div>
+            )}
             <div className="side-head">
               <span className="grow">{mod.title}</span>
               {!mod.soon && groups.length > 1 && (
@@ -300,7 +320,7 @@ export function Shell() {
                   {anyOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}
                 </button>
               )}
-              <button className="icon-btn" onClick={() => setCollapsed(true)} title="Thu gọn" aria-label="Thu gọn menu">
+              <button className="icon-btn" onClick={() => (navOpen ? setNavOpen(false) : setCollapsed(true))} title={navOpen ? 'Đóng menu' : 'Thu gọn'} aria-label={navOpen ? 'Đóng menu' : 'Thu gọn menu'}>
                 <ChevronLeft size={16} />
               </button>
             </div>
@@ -402,13 +422,13 @@ export function Shell() {
           <PasswordBanner />
           <div className="crumb">
             {collapsed && (
-              <button className="icon-btn" onClick={() => setCollapsed(false)} title="Mở menu" aria-label="Mở menu">
+              <button className="icon-btn crumb-open" onClick={() => setCollapsed(false)} title="Mở menu" aria-label="Mở menu">
                 <ChevronRight size={16} />
               </button>
             )}
-            <span className="muted">{moduleOf(screen.module).title}</span>
+            <span className="muted crumb-mod">{moduleOf(screen.module).title}</span>
             <span className="crumb-sep">›</span>
-            <b>{screen.title}</b>
+            <b className="crumb-title">{screen.title}</b>
             <button className="icon-btn fav-btn" onClick={() => toggleFav(screen.key)} title={favs.includes(screen.key) ? 'Bỏ khỏi Hay dùng' : 'Thêm vào Hay dùng'}>
               <Star size={15} className={favs.includes(screen.key) ? 'star-on' : ''} />
             </button>
@@ -466,14 +486,14 @@ function AiPendingChip({ companyId }: { companyId: number | null }) {
   return (
     <button className="top-chip top-chip-warn" data-testid="ai-pending-chip" title="Đề xuất của trợ lý AI chờ bạn duyệt"
       onClick={() => { sessionStorage.setItem(AI_OPEN_PENDING, '1'); navigate('ai/assistant'); window.dispatchEvent(new Event(AI_OPEN_PENDING)); }}>
-      <Bot size={15} /><span>{count} đề xuất AI chờ duyệt</span>
+      <Bot size={15} /><span>{count}<span className="top-chip-text"> đề xuất AI chờ duyệt</span></span>
     </button>
   );
 }
 
-function TopBar({ route, canOpen, onSearch, onCompanyChanged, suites, suite, onSuite }: {
+function TopBar({ route, canOpen, onSearch, onCompanyChanged, suites, suite, onSuite, navOpen, onNav }: {
   route: string; canOpen: (key: string) => boolean; onSearch: () => void; onCompanyChanged: () => void;
-  suites: SuiteDef[]; suite: SuiteKey | null; onSuite: (k: SuiteKey | null) => void;
+  suites: SuiteDef[]; suite: SuiteKey | null; onSuite: (k: SuiteKey | null) => void; navOpen: boolean; onNav: () => void;
 }) {
   const s = getSession()!;
   const company = currentCompany();
@@ -510,6 +530,8 @@ function TopBar({ route, canOpen, onSearch, onCompanyChanged, suites, suite, onS
 
   return (
     <header className="topbar" ref={ref}>
+      <button className="top-burger" onClick={onNav} aria-label={navOpen ? 'Đóng menu chức năng' : 'Mở menu chức năng'} aria-expanded={navOpen}
+        aria-controls="side-menu" data-testid="nav-burger"><Menu size={20} /></button>
       <div className="brand">
         <span className="brand-mark">S</span>
         <span className="brand-text">
@@ -533,9 +555,9 @@ function TopBar({ route, canOpen, onSearch, onCompanyChanged, suites, suite, onS
         <AiPendingChip companyId={company?.id ?? null} />
         <NotificationBell companyId={company?.id ?? null} route={route} canOpen={canOpen} onNavigate={navigate} />
         <div className="top-menu-wrap">
-          <button className="top-chip" onClick={() => setMenu(menu === 'company' ? null : 'company')}>
+          <button className="top-chip" onClick={() => setMenu(menu === 'company' ? null : 'company')} aria-label={company ? `Đơn vị: ${company.code} - ${company.name}` : 'Chọn đơn vị'}>
             <Building size={15} />
-            <span>{company ? `${company.code} - ${company.name}` : 'Chọn đơn vị'}</span>
+            <span className="top-chip-text">{company ? `${company.code} - ${company.name}` : 'Chọn đơn vị'}</span>
             <ChevronDown size={14} />
           </button>
           {menu === 'company' && (
@@ -560,9 +582,9 @@ function TopBar({ route, canOpen, onSearch, onCompanyChanged, suites, suite, onS
           )}
         </div>
         <div className="top-menu-wrap">
-          <button className="top-chip" data-testid="user-menu" onClick={() => setMenu(menu === 'user' ? null : 'user')}>
+          <button className="top-chip" data-testid="user-menu" onClick={() => setMenu(menu === 'user' ? null : 'user')} aria-label={`Tài khoản: ${s.user.username}`}>
             <span className="avatar">{s.user.full_name.split(' ').pop()?.charAt(0) ?? 'U'}</span>
-            <span>{s.user.username}</span>
+            <span className="top-chip-text">{s.user.username}</span>
             <ChevronDown size={14} />
           </button>
           {menu === 'user' && (

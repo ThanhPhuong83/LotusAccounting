@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 20/12/2026 — Web chính dùng được trên điện thoại, máy tính bảng
+- Màn rộng tới 900 px: menu chức năng ẩn, mở bằng nút ☰ ở góc trái trên; chọn chức năng thì menu tự đóng, chạm ra ngoài hoặc bấm ‹ để đóng. Nút chọn phân hệ (Tất cả, Kế toán, DMS, WMS, MES) chuyển vào đầu menu.
+- Thanh trên gọn còn biểu tượng (tìm, chuông, đơn vị, tài khoản), menu đơn vị / tài khoản mở rộng hết bề ngang; hộp thoại chứng từ vừa màn, hàng nút cuối tự xuống dòng; thanh trạng thái chỉ còn trạng thái kết nối.
+- Màn rộng trên 900 px giữ nguyên như cũ.
+
 ## 20/12/2026 — Ô chọn tháng kiểu Việt
 - 5 màn chọn tháng bằng hai ô Tháng / Năm (vd. 03 / 2026) thay ô tháng của trình duyệt, không còn hiện "March 2026" trên máy cài tiếng Anh: Sản lượng công nhân, Danh mục khoá sổ, Đánh lại số chứng từ (Từ tháng / đến), Trừ lương hoàn ứng → HRM, Bảng kê hoá đơn đã lập sai.
 - Đánh lại số chứng từ: "đến" không chọn được tháng trước "Từ tháng"; chọn "Từ tháng" sau "đến" thì "đến" tự theo.

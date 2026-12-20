@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 20/12/2026 — Đ1: web chính trên điện thoại (menu ngăn kéo ☰)
+- Người dùng chọn làm Đ1 trước, theo hướng (a) đã đề xuất. Không đổi CSDL.
+- Web: Shell.tsx — state `navOpen`, nút `.top-burger` (data-testid nav-burger, aria-expanded / aria-controls side-menu) đầu thanh trên, lớp `.app.nav-open`, nền mờ `.nav-backdrop`; menu trái hiện khi `!collapsed || navOpen`; bấm liên kết trong menu, đổi màn, Esc, nới rộng quá 900 px đều đóng; nút ‹ ở đầu menu đóng ngăn kéo thay vì thu gọn; nút chọn phân hệ lặp lại trong menu (`.nav-suites`); chip đơn vị / tài khoản / đề xuất AI có `.top-chip-text` và aria-label. app.css: khối `@media (max-width: 900px)`.
+- Tự chốt: ngưỡng 900 px chứ không 760 px như đề xuất — ở 761–900 px (iPad dọc 768 / 820) thanh trên đã tràn sẵn (839 px); ngăn kéo rộng tối đa 284 px, chừa ≥ 48 px nền mờ để chạm đóng; dưới 900 px không dùng trạng thái thu gọn menu (nút "Mở menu" ở dòng tiêu đề ẩn); hộp thoại thêm `grid-template-columns: minmax(0, 1fr)` ở màn hẹp (trước tràn phải 2 px, nút cuối bị cắt).
+- Kiểm thử: tsc; guides-check 398/398; trình duyệt 390×844 và 360×844 (cảm ứng): Tổng quan, Phiếu thu (danh sách + hộp thoại Thêm), Phê duyệt chứng từ, menu tài khoản, bảng thông báo — không tràn ngang, nội dung rộng hết màn (trước 82 px); ☰ mở, chọn Tiền › Phiếu thu tự đóng, chạm nền mờ đóng, nút ‹ đóng, chọn DMS trong menu lọc đúng; giao diện tối; 1366 / 1000 / 901 px không đổi (không ☰, thu gọn / mở menu như cũ); 900 / 768 px dùng ngăn kéo; không lỗi console. Kịch bản ui/ cũ chạy ở màn rộng (089 chụp cắt 520 px trên khung 1600, 292 bảng thông báo 390 px vẫn trong màn).
+
 ## 20/12/2026 — Đ2: ô chọn tháng kiểu Việt dùng chung
 - Người dùng chọn làm Đ1, Đ2 trước (đề xuất sau UAT giao diện). Không đổi CSDL.
 - Web: components/inputs.tsx thêm `MonthInput` (hai select Tháng 01–12 / Năm hiện tại −10…+2, `min` chặn tháng trước, nhãn đọc màn hình, `testId`), app.css `.month-input`. Thay 6 `input type=month` ở AdvanceScreen, WorkerOutputScreen, EInvoiceErrorListScreen, GeneralScreens (Đánh lại số: rn-from, rn-to), CloseChecklistScreen; nhãn bọc hai ô đổi từ <label> sang <span>/<div>.
