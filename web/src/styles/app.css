@@ -53,6 +53,8 @@ textarea.inp { height: auto; padding: 6px 8px; resize: vertical; }
 .date-input.is-bad .inp { border-color: var(--err); }
 .date-btn { position: absolute; right: 2px; top: 2px; bottom: 2px; width: 26px; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .date-native { position: absolute; width: 0; height: 0; opacity: 0; pointer-events: none; right: 0; bottom: 0; }
+.month-input { display: inline-flex; align-items: center; gap: 4px; }
+.month-input select.inp { width: auto; padding-right: 22px; }
 .fld .date-input { width: 100%; }
 
 .combo { position: relative; display: inline-flex; width: 100%; }

@@ -25,7 +25,8 @@ const E = process.env.WEB || 'http://localhost:5180';
 
     await go('costing/worker-output');
     const prev = new Date(); prev.setDate(1); prev.setDate(0);
-    await id('wo-month').fill(`${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`); await p.waitForTimeout(2000);
+    const pickMonth = async (loc, v) => { const [y, m] = v.split('-'); await loc.locator('select').nth(1).selectOption(String(+y)); await loc.locator('select').nth(0).selectOption(String(+m)); };
+    await pickMonth(id('wo-month'), `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`); await p.waitForTimeout(2000);
     let b = await body();
     say(/Công nhân Một/.test(b) && /Công nhân Hai/.test(b) && /CAT-01/.test(b) && /đã chốt/.test(await id('wo-note').innerText()), 'sản lượng tháng trước: hai công nhân, mã công đoạn lương, tháng đã chốt');
     say(/Lỗi: Dòng/.test(b) && /Đã gửi/.test(b), 'cột HRM: dòng đã gửi, dòng HRM báo lỗi'); await shot('san-luong');

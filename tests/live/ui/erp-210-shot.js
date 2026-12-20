@@ -26,7 +26,8 @@ const { chromium } = require('playwright');
   await p.reload(); await p.waitForTimeout(1200);
   const rows = p.locator('.split-top .dg-table tbody tr');
   const closeDlg = async (d) => { await d.locator('.dlg-foot button', { hasText: /^(Đóng|Huỷ)$/ }).first().click(); await p.waitForTimeout(400); };
-  const month = async (v) => { await p.locator('[data-testid="cl-month"]').fill(v); await p.waitForTimeout(2500); };
+  const pickMonth = async (loc, v) => { const [y, m] = v.split('-'); await loc.locator('select').nth(1).selectOption(String(+y)); await loc.locator('select').nth(0).selectOption(String(+m)); };
+  const month = async (v) => { await pickMonth(p.locator('[data-testid="cl-month"]'), v); await p.waitForTimeout(2500); };
 
   // 1) Kỳ mặc định (tháng trước) chưa có danh mục.
   await p.goto(E + '/#/gl/close-checklist'); await p.waitForTimeout(2500);

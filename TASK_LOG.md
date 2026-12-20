@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 20/12/2026 — Đ2: ô chọn tháng kiểu Việt dùng chung
+- Người dùng chọn làm Đ1, Đ2 trước (đề xuất sau UAT giao diện). Không đổi CSDL.
+- Web: components/inputs.tsx thêm `MonthInput` (hai select Tháng 01–12 / Năm hiện tại −10…+2, `min` chặn tháng trước, nhãn đọc màn hình, `testId`), app.css `.month-input`. Thay 6 `input type=month` ở AdvanceScreen, WorkerOutputScreen, EInvoiceErrorListScreen, GeneralScreens (Đánh lại số: rn-from, rn-to), CloseChecklistScreen; nhãn bọc hai ô đổi từ <label> sang <span>/<div>.
+- Kịch bản giao diện: ui/erp-088, 136, 210, 343, 361 chọn tháng bằng `selectOption` trên hai ô; erp-136 chọn loại chứng từ bằng `.toolbar label.tb-field select`. erp-304 không đổi (nhánh `input[type=month]` ở costing/run có điều kiện, màn đó không dùng ô tháng).
+- Kiểm thử: tsc; guides-check 398/398; trình duyệt locale en-US: cả 5 màn hiện 03/2026, đổi tháng gọi lại API đúng tháng (/shopfloor/output?from=2026-03-01, /advances/payroll-deductions?year=2026&month=3), Đánh lại số Từ 05 → đến tự thành 05, tháng 01–04/2026 ở "đến" bị khoá; không còn input type=month, không lỗi console.
+
 ## 20/12/2026 — Thanh trượt cỡ hiển thị (phóng trang) trong menu người dùng
 - Người dùng: thêm thanh trượt zoom trong menu người dùng (ảnh), mặc định 100%, để phóng trang. Không đổi CSDL.
 - Web: lib/theme.ts (`zoomPref`, `applyZoom`, `setZoomPref`, `pageZoom`, `pageRect`, `viewW`, `viewH`), public/theme-init.js (áp trước khi tải), components/ZoomSlider.tsx (mới), Shell (mục Cỡ hiển thị), app.css; CSS `zoom` trên <html>, biến `--z`. 86 chỗ vw / vh đổi thành `calc(N / var(--z, 1))` (37 tệp) để hộp thoại, vùng cuộn không tràn khi phóng; toạ độ chuột / khung phần tử chia hệ số phóng ở ô xổ (inputs), menu chuột phải + kéo cột (DataGrid), hộp chat (useFloatingChat, useChatResize), bảng xếp ca (ShiftBoard), bản đồ (TileMap). Hướng dẫn overview: mục Lưu ý.

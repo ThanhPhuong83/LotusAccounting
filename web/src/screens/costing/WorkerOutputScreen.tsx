@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, History, Lock, Pencil, RefreshCw, RotateCcw, Send, Unlock, Users } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
+import { MonthInput } from '../../components/inputs';
 import { Dialog, Empty, confirmDialog, toast } from '../../components/ui';
 import { del, errorText, get, post, put } from '../../lib/api';
 import { fmtDate, fmtDateTime, fmtMoney, isoToday } from '../../lib/format';
@@ -87,7 +88,7 @@ function OutputTab() {
   return (
     <>
       <div className="toolbar">
-        <label className="tb-field">Tháng <input className="inp" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} data-testid="wo-month" /></label>
+        <span className="tb-field">Tháng <MonthInput value={month} onChange={setMonth} testId="wo-month" /></span>
         <label className="tb-field">Tổ <select className="inp tb-select" value={team} onChange={(e) => setTeam(e.target.value)}><option value="">Tất cả</option>{d?.teams.map((t) => <option key={t}>{t}</option>)}</select></label>
         <label className="tb-field">Trạng thái <select className="inp tb-select" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Tất cả</option><option value="draft">Chưa xác nhận</option><option value="confirmed">Đã xác nhận</option></select></label>
         <span className="toolbar-sep" />

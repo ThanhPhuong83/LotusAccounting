@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Ban, CheckCircle2, ClipboardList, History, ListPlus, Paperclip, Pencil, Play, Plus, RefreshCw, RotateCcw, Settings, Sparkles, ThumbsDown,
   ThumbsUp, Trash2, Undo2, ExternalLink } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
-import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
+import { Combo, DateInput, MoneyInput, MonthInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { AttachmentsDialog } from '../../components/Attachments';
 import { del, errorText, get, post, put } from '../../lib/api';
@@ -164,10 +164,10 @@ function PeriodTab() {
   return (
     <>
       <div className="toolbar">
-        <label className="tb-field">Kỳ
-          <input className="inp" type="month" value={`${ym.year}-${String(ym.month).padStart(2, '0')}`} data-testid="cl-month"
-            onChange={(e) => { const [y, m] = e.target.value.split('-').map(Number); if (y && m) { setYm({ year: y, month: m }); setSel(null); } }} />
-        </label>
+        <span className="tb-field">Kỳ
+          <MonthInput value={`${ym.year}-${String(ym.month).padStart(2, '0')}`} testId="cl-month" label="Kỳ — tháng"
+            onChange={(v) => { const [y, m] = v.split('-').map(Number); setYm({ year: y, month: m }); setSel(null); }} />
+        </span>
         <div className="seg" data-testid="cl-filter">
           {([['all', 'Tất cả'], ['mine', 'Việc của tôi'], ['open', 'Chưa xong'], ['overdue', 'Quá hạn'], ['approve', 'Chờ tôi duyệt']] as const).map(([k, l]) => (
             <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>))}

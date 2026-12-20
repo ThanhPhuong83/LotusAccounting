@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { CalendarClock, FileDown, FilePlus2, FileText, HandCoins, Mail, Paperclip, Play, Plus, Printer, ReceiptText, Send, Trash2, Undo2 } from 'lucide-react';
 import { AttachmentPanel, AttachmentsDialog, FileCountCell, finishPending } from '../../components/Attachments';
 import { DataGrid, type Column } from '../../components/DataGrid';
-import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
+import { Combo, DateInput, MoneyInput, MonthInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, download, errorText, get, openPdf, post } from '../../lib/api';
 import { loadCatalog, useCatalog } from '../../lib/catalog';
@@ -613,7 +613,7 @@ function HrmDeductionDialog({ date, onClose }: { date: string; onClose: () => vo
         <button className="btn" onClick={onClose}>Đóng</button>
         <button className="btn btn-primary" disabled={busy || !code.trim() || !data?.rows.length} onClick={exportFile}><FileDown size={14} /> Tải tệp gán khấu trừ</button></>}>
       <div className="form-grid">
-        <label className="fld"><span>Tháng lương</span><input className="inp" type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></label>
+        <div className="fld"><span>Tháng lương</span><MonthInput value={month} onChange={setMonth} label="Tháng lương" /></div>
         <label className="fld"><span>Mã khấu trừ (danh mục HRM) *</span><input className="inp" value={code} maxLength={50} placeholder="VD: HOANUNG" onChange={(e) => setCode(e.target.value)} /></label>
         <label className="fld span2"><span>Tên khấu trừ</span><input className="inp" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></label>
       </div>

@@ -69,6 +69,50 @@ export function DateInput(props: {
   );
 }
 
+/* ---------------- Ô tháng: Tháng / Năm ---------------- */
+/**
+ * Chọn tháng bằng hai ô chọn (01–12 và năm) thay `input type=month` của trình duyệt — ô đó hiện theo ngôn ngữ trình duyệt
+ * ("December 2026" trên máy tiếng Anh). Giá trị 'yyyy-MM'; `min` chặn tháng trước mốc.
+ */
+export function MonthInput(props: {
+  value: string; // yyyy-MM
+  onChange: (v: string) => void;
+  min?: string;
+  disabled?: boolean;
+  testId?: string;
+  label?: string;
+}) {
+  const [y, m] = (props.value || '').split('-').map(Number);
+  const now = new Date().getFullYear();
+  const [minY, minM] = (props.min || '').split('-').map(Number);
+  const years = useMemo(() => {
+    const set = new Set<number>();
+    for (let k = now - 10; k <= now + 2; k++) set.add(k);
+    if (y) set.add(y);
+    return [...set].filter((k) => !minY || k >= minY).sort((a, b) => a - b);
+  }, [now, y, minY]);
+  const emit = (yy: number, mm: number) => {
+    if (minY && (yy < minY || (yy === minY && mm < minM))) mm = minM;
+    props.onChange(`${yy}-${String(mm).padStart(2, '0')}`);
+  };
+  const label = props.label ?? 'Tháng';
+  return (
+    <span className="month-input" data-testid={props.testId}>
+      <select className="inp" aria-label={label} value={m || ''} disabled={props.disabled} onChange={(e) => emit(y || now, Number(e.target.value))}>
+        {!m && <option value="">--</option>}
+        {Array.from({ length: 12 }, (_, i) => i + 1).map((k) => (
+          <option key={k} value={k} disabled={!!minY && (y || now) === minY && k < minM}>{String(k).padStart(2, '0')}</option>
+        ))}
+      </select>
+      <span className="muted">/</span>
+      <select className="inp" aria-label={`${label} — năm`} value={y || ''} disabled={props.disabled} onChange={(e) => emit(Number(e.target.value), m || 1)}>
+        {!y && <option value="">----</option>}
+        {years.map((k) => <option key={k} value={k}>{k}</option>)}
+      </select>
+    </span>
+  );
+}
+
 /* ---------------- Ô số tiền ---------------- */
 export function MoneyInput(props: {
   value: number | null | undefined;

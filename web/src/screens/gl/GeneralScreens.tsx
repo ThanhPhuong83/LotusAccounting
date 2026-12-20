@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown01, BookCheck, RotateCcw, Search } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
-import { DateInput } from '../../components/inputs';
+import { DateInput, MonthInput } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { errorText, get, post } from '../../lib/api';
 import { drillTo } from '../../lib/drill';
@@ -442,9 +442,9 @@ export function RenumberScreen() {
   return (
     <div className="split">
       <div className="toolbar">
-        <label className="tb-field">Từ tháng <input className="inp" type="month" value={month}
-          onChange={(e) => { setMonth(e.target.value); if (!toMonth || toMonth < e.target.value) setToMonth(e.target.value); setData(null); }} /></label>
-        <label className="tb-field">đến <input className="inp" type="month" value={toMonth} min={month} onChange={(e) => { setToMonth(e.target.value); setData(null); }} /></label>
+        <span className="tb-field">Từ tháng <MonthInput value={month} label="Từ tháng" testId="rn-from"
+          onChange={(v) => { setMonth(v); if (!toMonth || toMonth < v) setToMonth(v); setData(null); }} /></span>
+        <span className="tb-field">đến <MonthInput value={toMonth} min={month} label="Đến tháng" testId="rn-to" onChange={(v) => { setToMonth(v); setData(null); }} /></span>
         <label className="tb-field">Loại chứng từ
           <select className="inp" value={type} onChange={(e) => { setType(e.target.value); setData(null); }}>
             <option value="">Tất cả loại</option>

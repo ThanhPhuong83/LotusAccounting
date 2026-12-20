@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, FilePlus2, FileSpreadsheet, Info, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
-import { Combo, DateInput, type ComboOption } from '../../components/inputs';
+import { Combo, DateInput, MonthInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
 import { del, download, errorText, get, post, put } from '../../lib/api';
 import { fmtDate, fmtMoney, isoMonthStart, isoToday, isoYearStart } from '../../lib/format';
@@ -227,8 +227,8 @@ function ListDialog({ id, initial, onClose, onSaved }: { id: number | null; init
         <label className="fld"><span>Người mua</span>
           <Combo value={f.partner_id ? String(f.partner_id) : null} options={partnerOpts} dropdownWidth={360}
             onChange={(v) => set({ partner_id: v ? Number(v) : null, items: [] })} /></label>
-        <label className="fld"><span>Tháng lập hoá đơn</span>
-          <input className="inp" type="month" value={f.month.slice(0, 7)} onChange={(e) => e.target.value && set({ month: `${e.target.value}-01`, items: [] })} /></label>
+        <div className="fld"><span>Tháng lập hoá đơn</span>
+          <MonthInput value={f.month.slice(0, 7)} onChange={(v) => set({ month: `${v}-01`, items: [] })} label="Tháng lập hoá đơn" testId="eil-month" /></div>
         <ReasonSelect kind={f.kind} value={f.reason_code} onChange={(v) => set({ reason_code: v })} />
       </div>
       <label className="fld" style={{ marginTop: 6 }}><span>Lý do điều chỉnh/thay thế (nội dung cùng sai)</span>

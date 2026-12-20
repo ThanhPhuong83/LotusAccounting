@@ -22,9 +22,10 @@ const { chromium } = require('playwright');
   await p.reload(); await p.waitForTimeout(1200);
 
   await p.goto(E + '/#/gl/renumber'); await p.waitForTimeout(1500);
-  await p.locator('input[type=month]').first().fill('2026-01');
-  await p.locator('input[type=month]').nth(1).fill('2026-01');
-  await p.locator('.toolbar select').selectOption('PT');
+  const pickMonth = async (loc, v) => { const [y, m] = v.split('-'); await loc.locator('select').nth(1).selectOption(String(+y)); await loc.locator('select').nth(0).selectOption(String(+m)); };
+  await pickMonth(p.locator('[data-testid="rn-from"]'), '2026-01');
+  await pickMonth(p.locator('[data-testid="rn-to"]'), '2026-01');
+  await p.locator('.toolbar label.tb-field select').selectOption('PT');
   await p.locator('button', { hasText: 'Xem trước' }).click(); await p.waitForTimeout(1200);
   const rows = await p.locator('.dg-table tbody tr').count();
   const info = await p.locator('.toolbar .muted.small').innerText();

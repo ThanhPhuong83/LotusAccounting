@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 20/12/2026 — Ô chọn tháng kiểu Việt
+- 5 màn chọn tháng bằng hai ô Tháng / Năm (vd. 03 / 2026) thay ô tháng của trình duyệt, không còn hiện "March 2026" trên máy cài tiếng Anh: Sản lượng công nhân, Danh mục khoá sổ, Đánh lại số chứng từ (Từ tháng / đến), Trừ lương hoàn ứng → HRM, Bảng kê hoá đơn đã lập sai.
+- Đánh lại số chứng từ: "đến" không chọn được tháng trước "Từ tháng"; chọn "Từ tháng" sau "đến" thì "đến" tự theo.
+
 ## 20/12/2026 — Cỡ hiển thị: phóng to, thu nhỏ trang
 - Menu người dùng (bấm tên mình ở góc phải trên) có mục "Cỡ hiển thị": thanh trượt 80–150%, mặc định 100%, nút −/+, bấm ô phần trăm để về 100%. Cỡ lưu trên máy đang dùng, mở lại vẫn giữ.
 - Ô xổ xuống, menu chuột phải, hộp thoại, hộp chat hướng dẫn, kéo rộng cột đều đúng chỗ ở mọi cỡ. Ứng dụng xưởng, kho, bán hàng trên điện thoại không bị áp.
