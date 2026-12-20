@@ -39,6 +39,12 @@ class HelpPage extends StatelessWidget {
       'Chức năng › Tạm ứng của tôi: số còn phải hoàn ứng, số quá hạn (hạn hoàn ứng ghi trên phiếu chi, không ghi thì theo số ngày mặc định ở Tuỳ chọn đơn vị) và từng khoản tạm ứng của các nhân viên có trong đề nghị tạm ứng bạn đã lập — ERP chưa gắn tài khoản đăng nhập với hồ sơ nhân viên; kèm các đề nghị tạm ứng của bạn và trạng thái.',
       'Thanh toán tạm ứng: chạm khoản tạm ứng để mở phiếu chi, bấm "Thêm ảnh" chụp hoá đơn, chứng từ đã chi. Kế toán đối chiếu và lập giấy thanh toán tạm ứng (04-TT) ở màn Theo dõi tạm ứng trên web; lập xong số còn phải hoàn ứng giảm tương ứng.',
     ]),
+    (Icons.storefront_outlined, 'Hiện trường', [
+      'Chức năng › Hiện trường: mở các trang điện thoại có sẵn của ERP ngay trong app. Bán hàng hiện trường (cần quyền Bán hàng hiện trường hoặc Giao hàng trên điện thoại): tuyến, ghé điểm bán, đặt hàng, thu tiền, giao hàng — dùng luôn phiên đăng nhập của app, không đăng nhập lại.',
+      'Kho — máy cầm tay (nhận, cất, soạn, kiểm kê bằng quét mã) và Trạm sản xuất: gắn với máy / trạm bằng mã do quản trị cấp ở Thiết lập kho theo việc / Điều hành xưởng trên web; nhập mã một lần trên mỗi điện thoại. Hiện cho người xem được chứng từ; đơn vị tắt phân hệ thì không hiện.',
+      'Lần đầu dùng, app hỏi quyền vị trí (vào điểm bán) và máy ảnh (chụp ảnh, quét mã) — cho phép thì trang mới dùng được. Liên kết ra ngoài (bản đồ chỉ đường, gọi điện) mở bằng ứng dụng của máy. Nút ✕ để quay về app; đăng xuất ở trang hiện trường thì app cũng phải đăng nhập lại (cùng một phiên).',
+      'Trên Web ESS, trang hiện trường mở ở thẻ mới của trình duyệt, cũng dùng chung phiên.',
+    ]),
     (Icons.insights_outlined, 'Báo cáo nhanh', [
       'Thẻ Báo cáo (cần quyền xem báo cáo): chọn kỳ Ngày / Tuần / Tháng / Quý / Năm, bấm ‹ › để lùi / tới kỳ, chạm nhãn kỳ để chọn ngày. Kỳ đang diễn ra tính tới hôm nay.',
       'Ô số liệu: doanh thu bán hàng (hoá đơn bán trừ trả lại / giảm giá, chưa thuế), lãi gộp và biên lãi gộp, tiền hiện có, phải thu quá hạn — chạm ô để xem chi tiết.',

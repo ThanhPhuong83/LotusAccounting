@@ -92,6 +92,8 @@ class Perm {
   static const reportView = 'report.view';
   static const catView = 'cat.view';
   static const einvoiceIssue = 'einvoice.issue';
+  static const dmsField = 'dms.field';
+  static const dmsDeliver = 'dms.deliver';
 }
 
 const _storage = FlutterSecureStorage();

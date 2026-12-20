@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 20/12/2026 — App điện thoại: Hiện trường
+- Nhóm **Hiện trường** trong app: bán hàng hiện trường (tuyến, ghé điểm bán, đặt hàng, thu tiền, giao hàng), kho cầm tay (nhận, cất, soạn, kiểm kê
+  bằng quét mã), trạm sản xuất — mở ngay trong app, dùng chung đăng nhập của app, hiện theo quyền và phân hệ đơn vị đang dùng.
+
 ## 20/12/2026 — App điện thoại: Mua hàng, tạm ứng
 - Lập đề nghị mua hàng trên điện thoại rồi gửi duyệt; theo dõi đề nghị mua (đã đặt mua bao nhiêu) và đơn mua (đã nhận hoá đơn bao nhiêu).
 - Lập đề nghị tạm ứng cho nhân viên; màn **Tạm ứng của tôi**: số còn phải hoàn ứng, khoản quá hạn, chụp ảnh chứng từ chi gửi kế toán để thanh toán tạm ứng.

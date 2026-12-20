@@ -13,6 +13,7 @@ Hướng dẫn người dùng: [docs/HUONG_DAN_APP_DIEN_THOAI.md](../docs/HUONG_
 | Duyệt | Chờ tôi duyệt / Tôi đã gửi, xem chứng từ + tệp đính kèm, duyệt / từ chối (từng cái hoặc nhiều), rút lại, uỷ quyền khi vắng | `/approvals*`, `/approval-delegations` |
 | Đề nghị | Lập đề nghị thu / chi, chụp ảnh chứng từ đính kèm, gửi duyệt | `/cash-requests*` |
 | Tra cứu | Công nợ đối tượng (131 / 331, hạn mức), tồn kho theo kho, giá bán | `/mobile/partners`, `/mobile/items`, `/prices/lookup` |
+| Hiện trường | Trang /#/ban (dùng chung phiên của app), /#/kho, /#/xuong (mã máy / mã trạm) trong trình duyệt nhúng (`webview_flutter`); Web ESS mở thẻ mới cùng máy chủ. Quyền vị trí, máy ảnh xin khi trang cần (Android: `permission_handler` 12 — bản 13 đòi Android SDK 37) | `/auth/me`, `/data-scope/me` |
 | Tôi | Đổi đơn vị, khoá vân tay / khuôn mặt, thông báo đẩy, hướng dẫn, đăng xuất | `/push/devices*` |
 
 Thông báo đẩy (Firebase Cloud Messaging): máy chủ gửi khi chứng từ chờ người duyệt cấp hiện tại và khi chứng từ được duyệt / bị từ chối (`Infrastructure/PushSender.cs`).

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/session.dart';
 import '../../core/ui.dart';
+import '../field/field_apps.dart';
 import '../purchase/advances_page.dart';
 import '../requests/request_form_page.dart';
 import '../requests/requests_page.dart';
@@ -21,6 +22,7 @@ class AppFeature {
     required this.visible,
     required this.open,
     this.hint,
+    this.screen,
   });
 
   final String id;
@@ -31,10 +33,13 @@ class AppFeature {
   final Color color;
   final bool Function(Session s) visible;
   final void Function(BuildContext context, WidgetRef ref) open;
+
+  /// Màn web tương ứng: đơn vị tắt phân hệ của màn đó thì ẩn chức năng (như menu web).
+  final String? screen;
 }
 
 /// Thứ tự nhóm trên lưới Chức năng.
-const featureGroups = ['Bán hàng', 'Mua hàng, tạm ứng', 'Báo cáo', 'Thu chi', 'Tra cứu'];
+const featureGroups = ['Bán hàng', 'Mua hàng, tạm ứng', 'Hiện trường', 'Báo cáo', 'Thu chi', 'Tra cứu'];
 
 /// Danh mục chức năng — thêm chức năng mới: thêm một dòng ở đây (và đường dẫn ở router.dart).
 final List<AppFeature> appFeatures = [
@@ -184,6 +189,24 @@ final List<AppFeature> appFeatures = [
     visible: (s) => s.can(Perm.voucherView),
     open: (context, ref) => context.go('/apps/advances'),
   ),
+  // Trang điện thoại có sẵn của ERP: bán hàng hiện trường theo quyền của tài khoản; kho, xưởng theo mã máy / mã trạm do quản trị cấp
+  // (hiện cho người xem được chứng từ — như màn Thiết lập kho theo việc, Điều hành xưởng trên web).
+  for (final f in const [
+    ('field-ban', 'ban', 'Bán hàng hiện trường', 'Tuyến, ghé điểm bán, đặt hàng, thu tiền; giao hàng'),
+    ('field-kho', 'kho', 'Kho — máy cầm tay', 'Nhận, cất, soạn, kiểm kê bằng quét mã'),
+    ('field-xuong', 'xuong', 'Trạm sản xuất', 'Màn hình tại trạm: lệnh, sản lượng, dừng máy'),
+  ])
+    AppFeature(
+      id: f.$1,
+      group: 'Hiện trường',
+      title: f.$3,
+      hint: f.$4,
+      icon: fieldVisual(f.$2).$1,
+      color: fieldVisual(f.$2).$2,
+      screen: fieldApps[f.$2]!.screen,
+      visible: (s) => f.$2 == 'ban' ? s.can(Perm.dmsField) || s.can(Perm.dmsDeliver) : s.can(Perm.voucherView),
+      open: (context, ref) => openFieldApp(context, ref, f.$2),
+    ),
   AppFeature(
     id: 'items',
     group: 'Tra cứu',

@@ -21,7 +21,7 @@ Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`m
 
 ## Trang chủ
 
-- Thanh dưới có các thẻ **Trang chủ, Duyệt, Báo cáo** (khi có quyền xem báo cáo), **Chức năng, Tôi**. Thẻ Chức năng gom mọi chức năng theo nhóm (Bán hàng, Mua hàng – tạm ứng, Báo cáo, Thu chi, Tra cứu…); trang chủ có lối tắt cho việc hay dùng.
+- Thanh dưới có các thẻ **Trang chủ, Duyệt, Báo cáo** (khi có quyền xem báo cáo), **Chức năng, Tôi**. Thẻ Chức năng gom mọi chức năng theo nhóm (Bán hàng, Mua hàng – tạm ứng, Hiện trường, Báo cáo, Thu chi, Tra cứu…); trang chủ có lối tắt cho việc hay dùng.
 - Số dư tiền mặt, tiền gửi, phải thu, phải trả tới hôm nay và doanh thu / chi phí 6 tháng (cần quyền xem báo cáo).
 - Việc cần làm của đơn vị: chứng từ chờ duyệt, nợ quá hạn, hạn nộp thuế… Kéo xuống để tải lại.
 - Chuông góc trên: thông báo của bạn (chờ bạn duyệt, kết quả duyệt…) và của đơn vị. Mở chuông là đánh dấu đã đọc.
@@ -51,6 +51,13 @@ Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`m
 - Chức năng › Đề nghị tạm ứng: đề nghị chi ghi TK tạm ứng (141; TK 141 có tài khoản con thì chọn TK chi tiết), người nhận là nhân viên; nhập số tiền, lý do, chụp chứng từ rồi "Lưu và gửi duyệt". Duyệt xong kế toán lập phiếu chi tạm ứng từ đề nghị.
 - Chức năng › Tạm ứng của tôi: số còn phải hoàn ứng, số quá hạn (hạn hoàn ứng ghi trên phiếu chi, không ghi thì theo số ngày mặc định ở Tuỳ chọn đơn vị) và từng khoản tạm ứng của các nhân viên có trong đề nghị tạm ứng bạn đã lập — ERP chưa gắn tài khoản đăng nhập với hồ sơ nhân viên; kèm các đề nghị tạm ứng của bạn và trạng thái.
 - Thanh toán tạm ứng: chạm khoản tạm ứng để mở phiếu chi, bấm "Thêm ảnh" chụp hoá đơn, chứng từ đã chi. Kế toán đối chiếu và lập giấy thanh toán tạm ứng (04-TT) ở màn Theo dõi tạm ứng trên web; lập xong số còn phải hoàn ứng giảm tương ứng.
+
+## Hiện trường
+
+- Chức năng › Hiện trường: mở các trang điện thoại có sẵn của ERP ngay trong app. Bán hàng hiện trường (cần quyền Bán hàng hiện trường hoặc Giao hàng trên điện thoại): tuyến, ghé điểm bán, đặt hàng, thu tiền, giao hàng — dùng luôn phiên đăng nhập của app, không đăng nhập lại.
+- Kho — máy cầm tay (nhận, cất, soạn, kiểm kê bằng quét mã) và Trạm sản xuất: gắn với máy / trạm bằng mã do quản trị cấp ở Thiết lập kho theo việc / Điều hành xưởng trên web; nhập mã một lần trên mỗi điện thoại. Hiện cho người xem được chứng từ; đơn vị tắt phân hệ thì không hiện.
+- Lần đầu dùng, app hỏi quyền vị trí (vào điểm bán) và máy ảnh (chụp ảnh, quét mã) — cho phép thì trang mới dùng được. Liên kết ra ngoài (bản đồ chỉ đường, gọi điện) mở bằng ứng dụng của máy. Nút ✕ để quay về app; đăng xuất ở trang hiện trường thì app cũng phải đăng nhập lại (cùng một phiên).
+- Trên Web ESS, trang hiện trường mở ở thẻ mới của trình duyệt, cũng dùng chung phiên.
 
 ## Báo cáo nhanh
 

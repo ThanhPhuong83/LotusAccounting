@@ -1,8 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Gọi máy chủ ERP; thông báo đẩy (Android 13+ phải xin quyền); khoá vân tay / khuôn mặt. Ảnh chụp qua ứng dụng máy ảnh của máy, không cần quyền CAMERA. -->
+    <!-- Gọi máy chủ ERP; thông báo đẩy (Android 13+ phải xin quyền); khoá vân tay / khuôn mặt.
+         Trang hiện trường trong app: vị trí (vào điểm bán), máy ảnh (quét mã ở kho / trạm — trình duyệt nhúng cần app có quyền CAMERA;
+         có khai CAMERA thì image_picker tự xin quyền trước khi mở máy ảnh chụp chứng từ). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <application
         android:label="Scarlet Sails ERP"
         android:name="${applicationName}"

@@ -67,7 +67,9 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Ứng dụng cần máy ảnh để chụp hoá đơn, chứng từ đính kèm đề nghị thu chi.</string>
+	<string>Ứng dụng cần máy ảnh để chụp hoá đơn, chứng từ đính kèm và quét mã ở kho, trạm sản xuất.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Ứng dụng dùng vị trí khi bạn vào điểm bán trong Bán hàng hiện trường, để ghi nhận đã ghé đúng điểm.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Ứng dụng cần thư viện ảnh khi bạn chọn ảnh chứng từ có sẵn để đính kèm.</string>
 	<key>NSFaceIDUsageDescription</key>

@@ -39,6 +39,7 @@ Lưu ý:
 - Build / test khi API đang chạy bị khoá dll → dừng API, test, rồi chạy lại API.
 - Máy chặn `powershell -ExecutionPolicy Bypass` → chạy tay từng bước build. GNU tar trong Git Bash cần `--force-local` với đường dẫn `C:`.
 - Android: dự án ở ổ D:, thư viện pub ở ổ C: → Kotlin không đóng được bộ nhớ đệm tăng dần ("Could not close incremental caches"); `mobile/android/gradle.properties` đã đặt `kotlin.incremental=false`.
+- Android: `permission_handler` giữ bản 12 (`permission_handler_android` 14 đặt compileSdk 37, Gradle không nhận thư mục `android-37.0` của SDK). Thử trên máy ảo `Medium_Phone` với API dev: tạm thêm `android:usesCleartextTraffic="true"` vào `android/app/src/debug/AndroidManifest.xml` (không commit), `flutter build apk --debug --dart-define=API_BASE_URL=http://10.0.2.2:<cổng>`, `adb install -r`.
 
 ## 3. Kiểm thử
 

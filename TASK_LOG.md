@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 20/12/2026 — App điện thoại đợt 2 (4/4): gộp trang hiện trường
+- Chức năng › nhóm **Hiện trường** (features/field/): Bán hàng hiện trường (/#/ban — quyền dms.field hoặc dms.deliver), Kho — máy cầm tay (/#/kho),
+  Trạm sản xuất (/#/xuong) — kho / xưởng gắn mã máy / mã trạm do quản trị cấp (thiết kế sẵn của web), hiện cho voucher.view như màn web mở chúng.
+  Ẩn khi đơn vị tắt phân hệ: /data-scope/me + cùng quy tắc screenHidden của web (màn sales/dms-setup, inventory/wms-setup, costing/shopfloor).
+- Đăng nhập một lần: ghi phiên của app theo dạng web (localStorage "erp.session": token của app + user / companies từ /auth/me, companyId) — cùng token
+  nên cùng phiên, chính sách mặc định "một phiên mỗi tài khoản" (login_policy.single_session) không đá phiên app; không có token trên địa chỉ trang.
+  App cài đặt: webview_flutter — trang tạm loadHtmlString ở `<máy chủ>/app-handoff` ghi phiên rồi location.replace sang /#/ban (trang tạm ở "/" thì
+  chỉ đổi # → không nạp trang); chỉ cho điều hướng trong máy chủ ERP, liên kết khác mở bằng ứng dụng của máy; Android: xin quyền vị trí
+  (setGeolocationPermissionsPromptCallbacks + permission_handler), máy ảnh cho getUserMedia (onPermissionRequest), ô chọn tệp → image_picker;
+  iPhone: hệ thống tự hỏi (thêm NSLocationWhenInUseUsageDescription). Web ESS: mở thẻ mới ngay lúc bấm rồi ghi phiên, chuyển thẻ (bị chặn thì mở tại chỗ).
+- AndroidManifest thêm ACCESS_FINE/COARSE_LOCATION, CAMERA (uses-feature không bắt buộc); permission_handler giữ bản 12 (bản 13 đòi SDK 37).
+- Kiểm thử: flutter analyze sạch; flutter test 13/13 (thêm quy tắc ẩn theo phân hệ, quyền hiện nhóm Hiện trường); build web, build apk --debug được.
+  Web ESS (máy chủ thử phục vụ web/dist ở / và ESS ở /ess/ như nginx): bấm Bán hàng hiện trường → thẻ mới vào thẳng trang bán hàng đã đăng nhập
+  (localStorage có user admin, đơn vị đủ start_date), kho / xưởng hiện màn gắn mã; thẻ ESS vẫn đăng nhập; không lỗi console. Máy ảo Android
+  (Medium_Phone, API dev qua 10.0.2.2, tạm cho http ở manifest debug — đã hoàn lại): đăng nhập app → Bán hàng hiện trường mở trong app đã đăng nhập,
+  Kho hiện màn gắn mã, nút ✕ / Back về lưới Chức năng, app vẫn còn phiên. Chưa thử được vào điểm bán (GPS) và quét mã bằng máy ảnh vì tài khoản
+  thử chưa được giao tuyến / chưa có mã máy; iPhone chưa thử (cần Mac).
+
 ## 20/12/2026 — App điện thoại đợt 2 (3/4): Mua hàng, tạm ứng
 - Chức năng › nhóm **Mua hàng, tạm ứng**: Lập đề nghị mua (dùng lại order_form_page.dart kind PR — người đề nghị chọn trong danh sách nhân viên, máy chủ vốn
   bắt buộc is_employee), Đề nghị mua hàng / Đơn mua hàng (orders_page.dart; OrderTile có tiến độ theo loại như cột web: PR "Đã đặt mua" = purchased_qty,
