@@ -679,6 +679,8 @@ td.cell-done { background: var(--ok-bg) !important; }
 .seg button { border: 0; background: var(--panel); padding: 5px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; color: var(--muted-strong); font: inherit; }
 .seg button + button { border-left: 1px solid var(--border); }
 .seg button.on { background: var(--primary-light); color: var(--primary-text); font-weight: 600; }
+.seg-group button { font-weight: 600; }
+.seg-group button.on { background: var(--primary); color: #fff; }   /* hàng nhóm phía trên hàng thẻ (vd Điều hành xưởng) */
 
 /* Tỷ lệ thực hiện / ngân sách */
 .rate-cell { display: inline-flex; align-items: center; gap: 6px; min-width: 120px; font-variant-numeric: tabular-nums; }

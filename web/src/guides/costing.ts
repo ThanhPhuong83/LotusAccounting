@@ -216,7 +216,7 @@ Quản lý sản xuất theo công đoạn: khai trung tâm công việc (máy, 
 6. Hàng cần làm lại làm xong: chọn công đoạn, bấm Báo cáo làm lại. Ghi số làm lại đạt, vẫn hỏng, giờ ở công đoạn này và các công đoạn trước phải làm lại.
 
 # Điều hành xưởng
-- Bật [[costing/shopfloor|điều hành xưởng]] thì quy trình có thêm cột Mã CĐ lương (trùng mã công đoạn tính lương sản phẩm ở phần mềm nhân sự), cột Khuôn (trạm phải lắp một trong các khuôn này mới bắt đầu được, báo cáo ở văn phòng phải chọn khuôn) và cột Dừng quá (giây) (ngưỡng tự ghi dừng máy riêng cho sản phẩm này; trống = ngưỡng của máy). Khai khuôn ở [[costing/shopfloor]], thẻ Khuôn, chỉ số máy.
+- Bật [[costing/shopfloor|điều hành xưởng]] thì quy trình có thêm cột Mã CĐ lương (trùng mã công đoạn tính lương sản phẩm ở phần mềm nhân sự), cột Khuôn (trạm phải lắp một trong các khuôn này mới bắt đầu được, báo cáo ở văn phòng phải chọn khuôn) và cột Dừng quá (giây) (ngưỡng tự ghi dừng máy riêng cho sản phẩm này; trống = ngưỡng của máy). Khai khuôn ở [[costing/shopfloor]], Danh mục › Khuôn, chỉ số máy.
 - Bật thêm phân hệ chất lượng thì có cột Đo tại trạm: bấm nút trong ô, chọn Kế hoạch đo tại trạm (kế hoạch kiểm Dùng khi Tại công đoạn, ở [[inventory/quality]]), đánh dấu Đo sản phẩm đầu (phải đạt mới kết thúc lượt được; lắp khuôn trong lượt thì đo lại), ghi Đo định kỳ mỗi … phút (trạm nhắc khi đến hạn), ghi Đo mỗi … sản phẩm (theo số máy đếm từ lúc bắt đầu lượt — trạm phải gắn máy; trạm nhắc khi máy đếm tới số đến hạn), đánh dấu Đo sau thay dao (thay dao, khuôn ngoài trong lượt thì phải đo đạt sau lần thay mới kết thúc được), đánh dấu Đo khi kết thúc lượt (phải ghi mới kết thúc được). Chỉ chọn kế hoạch thì công nhân vẫn bấm được Đo thêm.
 
 # Kiểm tại công đoạn
@@ -435,10 +435,11 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 - Báo cho người lao động biết hệ thống ghi giờ bắt đầu, kết thúc và sản lượng của từng người trước khi dùng.
 
 # Khai báo
-1. Thẻ Công nhân: bấm Thêm công nhân, nhập Mã nhân viên (nên trùng mã ở phần mềm nhân sự), Họ tên, Tổ, PIN 4–6 số, Mã thẻ (nếu dùng thẻ). Đánh dấu Tổ trưởng cho người duyệt sản lượng của tổ (phải có Tổ và PIN). Ô Đăng nhập ở trạm: Mã nhân viên + PIN, hoặc Quét thẻ (chỉ đưa thẻ vào máy đọc hay quét mã trên thẻ bằng camera, không hỏi PIN; mỗi người giữ thẻ của mình).
-2. Thẻ Lý do dừng: khai các lý do dừng máy. Đánh dấu Dừng có kế hoạch cho họp đầu ca, bảo trì định kỳ, không có đơn. Đánh dấu Gọi bảo trì cho hỏng máy.
-3. Thẻ Ca làm việc: bấm Thêm ca, nhập giờ bắt đầu, kết thúc, giờ nghỉ cụ thể (ví dụ 10:00-10:15, 12:00-12:30) hoặc chỉ số phút nghỉ, chọn trung tâm áp dụng, bấm Lưu. Tăng ca ngoài các ca này (một số ngày) khai ở [[costing/operations]], thẻ Làm thêm giờ; trạm đang trong khung làm thêm thì ca ghi "Làm thêm". Mã ca không được đặt là "Làm thêm".
-4. Thẻ Trạm (quản trị): bấm Thêm trạm, chọn Loại Trạm tại máy, Trung tâm công việc, Máy. Lưu xong hộp Mã trạm hiện mã và đường dẫn gắn trạm, chỉ một lần. Mở đường dẫn đó trên máy tính bảng. Loại Màn hình tổng xưởng dùng cho TV, chỉ xem.
+Các thẻ khai báo nằm ở nhóm Danh mục (hàng nút trên cùng: Giám sát, Danh mục, Kết nối).
+1. Danh mục › Công nhân: bấm Thêm công nhân, nhập Mã nhân viên (nên trùng mã ở phần mềm nhân sự), Họ tên, Tổ, PIN 4–6 số, Mã thẻ (nếu dùng thẻ). Đánh dấu Tổ trưởng cho người duyệt sản lượng của tổ (phải có Tổ và PIN). Ô Đăng nhập ở trạm: Mã nhân viên + PIN, hoặc Quét thẻ (chỉ đưa thẻ vào máy đọc hay quét mã trên thẻ bằng camera, không hỏi PIN; mỗi người giữ thẻ của mình).
+2. Danh mục › Lý do dừng: khai các lý do dừng máy. Đánh dấu Dừng có kế hoạch cho họp đầu ca, bảo trì định kỳ, không có đơn. Đánh dấu Gọi bảo trì cho hỏng máy.
+3. Danh mục › Ca làm việc: bấm Thêm ca, nhập giờ bắt đầu, kết thúc, giờ nghỉ cụ thể (ví dụ 10:00-10:15, 12:00-12:30) hoặc chỉ số phút nghỉ, chọn trung tâm áp dụng, bấm Lưu. Tăng ca ngoài các ca này (một số ngày) khai ở [[costing/operations]], thẻ Làm thêm giờ; trạm đang trong khung làm thêm thì ca ghi "Làm thêm". Mã ca không được đặt là "Làm thêm".
+4. Danh mục › Trạm (quản trị): bấm Thêm trạm, chọn Loại Trạm tại máy, Trung tâm công việc, Máy. Lưu xong hộp Mã trạm hiện mã và đường dẫn gắn trạm, chỉ một lần. Mở đường dẫn đó trên máy tính bảng. Loại Màn hình tổng xưởng dùng cho TV, chỉ xem.
 
 # Ở xưởng
 1. Công nhân bấm Đăng nhập, nhập mã và PIN (hoặc quét thẻ nếu đơn vị chọn quét thẻ). Nhiều người cùng làm một máy thì cùng đăng nhập.
@@ -455,6 +456,7 @@ g['costing/shopfloor'] = `# Màn này dùng để làm gì
 9. Tổ trưởng duyệt sản lượng ngay tại trạm (khi đơn vị đã đánh dấu tổ trưởng): bấm Tổ trưởng duyệt, nhập mã (hoặc quét thẻ) và PIN, bấm Mở sổ duyệt. Sổ hiện sản lượng từng người cùng tổ 7 ngày gần nhất (tháng chưa chốt), mặc định các dòng Chưa xác nhận; bấm Tất cả để xem cả dòng đã xác nhận. Bấm Xác nhận tất cả, hoặc đánh dấu dòng rồi bấm Xác nhận đã chọn / Bỏ xác nhận. Số sai: đánh dấu một dòng, bấm Sửa số, nhập Số làm, Số lỗi, Giờ, Lý do, bấm Ghi số sửa — dòng về Chưa xác nhận, kiểm lại rồi xác nhận. Để yên 2 phút thì sổ tự đóng.
 
 # Các thẻ ở văn phòng
+Hàng nút trên cùng chọn nhóm, hàng dưới chọn thẻ: Giám sát (Tình hình xưởng, Gọi hỗ trợ, Dừng máy, Truy xuất tại máy, Đo tại trạm), Danh mục (Trạm, Công nhân, Lý do dừng, Ca làm việc, Khuôn, chỉ số máy), Kết nối (Kết nối máy).
 - Tình hình xưởng: mỗi trạm một ô màu (đang chạy, tạm dừng, máy dừng, chờ việc), lệnh đang làm, đạt hôm nay, người có mặt. Trung tâm có ca: dòng Ca … đạt / chỉ tiêu. Tự làm tươi 15 giây.
 - Gọi hỗ trợ: chọn lời gọi, bấm Nhận rồi Đã xử lý xong. Lời gọi chờ quá 10 phút hiện ở việc cần làm.
 - Dừng máy: bấm Sửa lý do để sửa, bắt buộc ghi lý do sửa. Cột Ghi bởi cho biết trạm bấm hay máy tự ghi. Chọn lần dừng của trạm có máy, bấm Lập lệnh bảo trì: phần mềm lập lệnh bảo trì thường xuyên cho máy, ghi sẵn thời gian dừng, gắn với lần dừng; ghi chi phí và hoàn thành ở [[assets/maintenance]].
@@ -530,7 +532,7 @@ Xem, sửa, xác nhận sản lượng của từng công nhân báo ở trạm;
 # Lưu ý
 ! Sản lượng, giờ làm của từng người là dữ liệu cá nhân: người lao động phải được biết rõ việc ghi nhận này. Người nghỉ việc chỉ thôi làm, không xoá, vì số đã báo còn dùng cho lương và kế toán.
 - Chỉ quản trị bấm Mở lại tháng.
-- HRM trả tối đa 1.000 người mỗi lần kéo; nhiều hơn thì nhập phần còn lại bằng Excel ở [[costing/shopfloor]], thẻ Công nhân.
+- HRM trả tối đa 1.000 người mỗi lần kéo; nhiều hơn thì nhập phần còn lại bằng Excel ở [[costing/shopfloor]], Danh mục › Công nhân.
 
 # Liên quan
 [[costing/shopfloor]], [[costing/operations]], [[payroll/batches]]
@@ -541,7 +543,7 @@ Xem hiệu suất thiết bị tổng thể (OEE) từ số liệu các trạm �
 
 # Trước khi bắt đầu
 - Đã bật và dùng [[costing/shopfloor]]: số liệu chỉ lấy từ trạm, không lấy báo cáo nhập ở văn phòng.
-- Khai ca làm việc và gắn trung tâm ở [[costing/shopfloor]], thẻ Ca làm việc.
+- Khai ca làm việc và gắn trung tâm ở [[costing/shopfloor]], Danh mục › Ca làm việc.
 - Khai thời gian chạy cho 1 đơn vị ở công đoạn ([[costing/operations]]) để có thời gian chuẩn.
 
 # Các bước thực hiện

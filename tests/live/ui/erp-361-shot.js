@@ -59,7 +59,7 @@ const E = process.env.WEB || 'http://localhost:5180';
     const hist = flat(await id('wo-history').innerText());
     say(/Đếm lại thùng hàng/.test(hist) && /Trưởng Một \(tổ trưởng, trạm TCAT\)/.test(hist), 'lịch sử: sửa, xác nhận của tổ trưởng tại trạm'); await shot('lich-su');
     await p.locator('.dlg').last().getByRole('button', { name: 'Đóng', exact: true }).last().click();
-    await go('costing/shopfloor'); await id('sf-tab-workers').click(); await p.waitForTimeout(1500);
+    await go('costing/shopfloor'); await id('sf-grp-cat').click(); await id('sf-tab-workers').click(); await p.waitForTimeout(1500);
     say(/Tổ trưởng/.test(await body()), 'thẻ công nhân: cột Tổ trưởng');
     await p.locator('.dg-row, tbody tr', { hasText: 'Trưởng Một' }).first().dblclick(); await p.waitForTimeout(800);
     say(await id('sf-wk-leader').isChecked(), 'hộp công nhân: ô Tổ trưởng đã đánh dấu'); await shot('cong-nhan');

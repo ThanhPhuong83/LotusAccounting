@@ -20,7 +20,7 @@ const E = process.env.WEB || 'http://localhost:5180';
     await p.waitForTimeout(1500);
     await p.evaluate((c) => { const s = JSON.parse(localStorage.getItem('erp.session')); s.companyId = c; localStorage.setItem('erp.session', JSON.stringify(s)); }, cid);
     await p.goto(E + '/#/costing/shopfloor'); await p.reload(); await p.waitForTimeout(2500);
-    await id('sf-tab-machines').click(); await p.waitForTimeout(2000);
+    await id('sf-grp-conn').click(); await id('sf-tab-machines').click(); await p.waitForTimeout(2000);
     await p.locator('.dg-row, tbody tr', { hasText: 'Máy tính chuyền dập' }).first().click(); await p.waitForTimeout(800);
     const uc = flat(await id('sf-gw-usercert').innerText());
     say(/Chứng thư người dùng OPC UA \(bộ thu tự tạo\): .*ScarletSails Gateway User.*dấu vân tay [0-9A-F]{40}.*hạn \d\d\/\d\d\/20\d\d/.test(uc), 'bộ thu: chứng thư người dùng tự tạo, dấu vân tay, hạn');

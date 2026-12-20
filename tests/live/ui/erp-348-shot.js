@@ -55,7 +55,7 @@ const E = process.env.WEB || 'http://localhost:5180';
     await p.keyboard.press('Escape'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
 
     await p.goto(E + '/#/costing/shopfloor'); await p.waitForTimeout(2000);
-    await id('sf-tab-samples').click(); await p.waitForTimeout(1500);
+    await id('sf-grp-mon').click(); await id('sf-tab-samples').click(); await p.waitForTimeout(1500);
     const rows = p.locator('[data-testid="ss-list"] .dg-row, [data-testid="ss-list"] tbody tr');
     say(await rows.count() === 9, 'thẻ Đo tại trạm: 9 phiếu đo hôm nay (' + await rows.count() + ')');
     await id('ss-failed').check(); await p.waitForTimeout(1000);

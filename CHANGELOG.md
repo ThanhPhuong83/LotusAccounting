@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 20/12/2026 — Điều hành xưởng: thẻ gom 3 nhóm
+- 11 thẻ gom thành Giám sát (Tình hình xưởng, Gọi hỗ trợ, Dừng máy, Truy xuất tại máy, Đo tại trạm), Danh mục (Trạm, Công nhân, Lý do dừng, Ca làm việc, Khuôn, chỉ số máy), Kết nối (Kết nối máy). Chọn nhóm rồi chọn thẻ; nhãn không còn xuống 2 dòng.
+
 ## 20/12/2026 — Dùng bằng bàn phím, trình đọc màn hình
 - Ô nhập trong bảng sửa trực tiếp có tên cho trình đọc màn hình: Kiểm kê quỹ (số tờ từng mệnh giá, thành viên, lý do, kết luận), Tính giá thành (thành phẩm, kho, vị trí, số lượng, giá định mức / hệ số), Kế hoạch vật tư, Giai đoạn cơ hội, Máy của tôi.
 - Vùng cuộn nhận phím Tab (cuộn bằng phím mũi tên): báo cáo tài chính B01–B09, hợp nhất, tờ khai thuế GTGT, quyết toán TNDN, dự báo dòng tiền, bảng cơ hội, nhật ký lỗi.

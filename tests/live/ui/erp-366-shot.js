@@ -61,7 +61,7 @@ const E = process.env.WEB || 'http://localhost:5180';
     await p.keyboard.press('Escape'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
 
     await p.goto(E + '/#/costing/shopfloor'); await p.waitForTimeout(2000);
-    await id('sf-tab-samples').click(); await p.waitForTimeout(1500);
+    await id('sf-grp-mon').click(); await id('sf-tab-samples').click(); await p.waitForTimeout(1500);
     const rows = p.locator('[data-testid="ss-list"] .dg-row, [data-testid="ss-list"] tbody tr');
     const all = flat(await id('ss-list').innerText());
     say(await rows.count() === 5 && /Số đếm/.test(all) && /Sau thay dao/.test(all) && /Dao tiện T2 \(Gãy, mẻ/.test(all), 'thẻ Đo tại trạm: 5 phiếu, cột Số đếm, Sau thay dao (' + await rows.count() + ')');

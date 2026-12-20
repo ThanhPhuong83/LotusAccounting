@@ -30,6 +30,13 @@ export const ANDON_KIND: Record<string, string> = { material: 'Vật tư', quali
 const STATE: Record<FloorStation['state'], [string, string]> = { running: ['Đang chạy', 'sf-run'], paused: ['Tạm dừng', 'sf-pause'], down: ['Máy dừng', 'sf-down'], idle: ['Chờ việc', 'sf-idle'] };
 const TABS = [['floor', 'Tình hình xưởng'], ['andon', 'Gọi hỗ trợ'], ['down', 'Dừng máy'], ['stations', 'Trạm'], ['workers', 'Công nhân'], ['reasons', 'Lý do dừng'], ['shifts', 'Ca làm việc'], ['tools', 'Khuôn, chỉ số máy'], ['trace', 'Truy xuất tại máy'], ['machines', 'Kết nối máy'], ['samples', 'Đo tại trạm']] as const;
 type Tab = (typeof TABS)[number][0];
+// Thẻ gom theo nhóm (11 thẻ dồn một dòng thì nhãn xuống 2 dòng): việc theo dõi hằng ngày / danh mục khai một lần / kết nối máy (quản trị).
+const GROUPS: [string, string, Tab[]][] = [
+  ['mon', 'Giám sát', ['floor', 'andon', 'down', 'trace', 'samples']],
+  ['cat', 'Danh mục', ['stations', 'workers', 'reasons', 'shifts', 'tools']],
+  ['conn', 'Kết nối', ['machines']],
+];
+const tabTitle = (k: Tab) => TABS.find((t) => t[0] === k)![1];
 const mins = (iso: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)) : 0);
 
 export function useShopfloorOn() {
@@ -41,12 +48,16 @@ export function useShopfloorOn() {
 export function ShopfloorScreen() {
   const on = useShopfloorOn();
   const [tab, setTab] = useState<Tab>('floor');
+  const group = GROUPS.find((g) => g[2].includes(tab))!;
   if (on === null) return <Empty text="Đang tải…" />;
   if (!on) return <Empty text="Đơn vị chưa bật điều hành xưởng. Quản trị bật ở Hệ thống › Phân hệ sử dụng." />;
   return (
     <div className="split">
       <div className="toolbar">
-        <div className="seg" data-testid="sf-tabs">{TABS.map(([k, t]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`sf-tab-${k}`}>{t}</button>)}</div>
+        <div className="seg seg-group" role="tablist" aria-label="Nhóm" data-testid="sf-groups">{GROUPS.map(([g, t, tabs]) => (
+          <button key={g} role="tab" aria-selected={tabs.includes(tab)} className={tabs.includes(tab) ? 'on' : ''} onClick={() => !tabs.includes(tab) && setTab(tabs[0])} data-testid={`sf-grp-${g}`}>{t}</button>))}</div>
+        <div className="seg" role="tablist" aria-label={group[1]} data-testid="sf-tabs">{group[2].map((k) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`sf-tab-${k}`}>{tabTitle(k)}</button>))}</div>
         <span className="grow" />
         <a className="btn" href="/#/xuong" target="_blank" rel="noreferrer" title="Màn hình tại trạm: mở trên máy tính bảng ở xưởng rồi gắn mã trạm">Mở màn hình tại trạm</a>
       </div>
@@ -83,7 +94,7 @@ function FloorTab() {
           {f.andon.length > 0 && <b className="sf-alert"> · {f.andon.length} lời gọi hỗ trợ đang chờ</b>}</span>
         <span className="grow" style={{ flex: 1 }} /><button className="btn btn-sm" onClick={() => void load()}><RefreshCw size={13} /> Tải lại</button>
       </div>
-      {f.stations.length === 0 && <Empty text="Chưa có trạm. Khai ở thẻ Trạm." />}
+      {f.stations.length === 0 && <Empty text="Chưa có trạm. Khai ở Danh mục › Trạm." />}
       <div className="sf-tiles" data-testid="sf-floor">{f.stations.map((s) => (
         <div key={s.id} className={'sf-tile ' + STATE[s.state][1]}>
           <div className="sf-tile-head"><b>{s.code}</b> <span className="muted small">{s.work_center_code}{s.asset_code ? ` · ${s.asset_code}` : ''}</span><span className="grow" /><span className="sf-state">{STATE[s.state][0]}</span></div>

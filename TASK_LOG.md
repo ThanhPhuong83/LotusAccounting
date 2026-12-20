@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 20/12/2026 — Đ6: Điều hành xưởng gom thẻ theo nhóm
+- Không đổi CSDL. Web: ShopfloorScreen — `GROUPS` (mon / cat / conn), hàng nhóm `sf-groups` (`sf-grp-<nhóm>`, role tablist / tab) + hàng thẻ của nhóm `sf-tabs` (giữ `sf-tab-<thẻ>`); bấm nhóm khác mở thẻ đầu của nhóm; app.css `.seg-group`. Hướng dẫn costing/shopfloor (Danh mục › Công nhân…, đoạn giới thiệu nhóm), các chỗ "[[costing/shopfloor]], thẻ …" ở costing.ts, assets.ts.
+- Kịch bản: ui/erp-342, 343, 344, 348, 361, 362, 366 bấm `sf-grp-…` trước `sf-tab-…`.
+- Kiểm thử: tsc; guides-check 398/398; trình duyệt 1366: nhóm + thẻ một dòng (mọi nút cao 27 px), chuyển Danh mục › Công nhân, Kết nối › Kết nối máy, Giám sát › Đo tại trạm, Danh mục › Khuôn đúng; không lỗi console.
+
 ## 20/12/2026 — Đ5: nhãn ô nhập trong bảng, vùng cuộn nhận Tab
 - Không đổi CSDL. Web: inputs.tsx — `MoneyInput`, `Combo` thêm `ariaLabel`; nhãn ở CashCountScreen, PeriodEndScreens (CostingScreen), CostingExtraScreens (MaterialPlan), CrmPipelineScreens (theo tiêu đề cột: Thứ tự, Tên giai đoạn, Xác suất %, Màu, Cảnh báo đứng yên (ngày)), AiMyMachineScreen; `tabIndex={0} role="region" aria-label` cho `.page-pad fs-page` (PeriodEndScreens ×3, CombinedFinancialScreen), CitAnnualScreen, ErrorLogScreen, `.cf-table-wrap`, `.kanban`.
 - Kiểm thử: tsc; axe-core 4 (WCAG 2.0 A/AA + 2.1 AA, trừ tương phản đã đo riêng) trên 388 màn 1366×768: trước 16 màn (10 scrollable-region-focusable, 5 label, 1 textarea), sau 0.

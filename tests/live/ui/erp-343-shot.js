@@ -41,18 +41,18 @@ const E = process.env.WEB || 'http://localhost:5180';
     say((await id('hrm-url').inputValue()) === 'http://localhost:9572' && /hrm-te/.test(await body()) && /thêm 2/.test(await id('hrm-last').innerText()), 'kết nối HRM: địa chỉ, vài ký tự đầu của khoá, lần kéo công nhân gần nhất');
     say((await id('hrm-key').inputValue()) === '', 'ô khoá API để trống, không trả khoá về'); await shot('ket-noi-hrm');
 
-    await go('costing/shopfloor'); await id('sf-tab-tools').click(); await p.waitForTimeout(2000);
+    await go('costing/shopfloor'); await id('sf-grp-cat').click(); await id('sf-tab-tools').click(); await p.waitForTimeout(2000);
     b = await body();
     say(/KHUON1/.test(b) && /Khuôn ghế/.test(b) && /GHE CĐ 10/.test(b), 'thẻ khuôn: khuôn, dùng cho công đoạn'); say(/giờ máy/.test(b) && /lần dập/.test(b) && /1\.003|1,003/.test(b), 'chỉ số tự động: giờ máy 1.003, lần dập'); await shot('khuon');
     await id('sf-mold-new').click(); await p.waitForTimeout(800); await id('sf-mold-save').click(); await p.waitForTimeout(500);
     say(/Chọn tài sản/.test(await id('sf-mold-err').innerText()), 'khai khuôn chưa chọn tài sản: báo lỗi'); await dlg().getByRole('button', { name: 'Huỷ', exact: true }).last().click();
-    await id('sf-tab-trace').click(); await p.waitForTimeout(800);
+    await id('sf-grp-mon').click(); await id('sf-tab-trace').click(); await p.waitForTimeout(800);
     await id('sf-trace-kind').selectOption('material'); await id('sf-trace-lot').fill('LOT-A'); await id('sf-trace-go').click(); await p.waitForTimeout(1500);
     const tr = flat(await id('sf-trace').innerText());
     say(/TCAT/.test(tr) && /MAY01/.test(tr) && /NV1 Công nhân Một/.test(tr) && /KHUON1/.test(tr) && /VAI lô LOT-A/.test(tr), 'truy xuất lô vải: trạm, máy, người làm, khuôn'); await shot('truy-xuat');
-    await id('sf-tab-workers').click(); await p.waitForTimeout(1200); say(await id('sf-wk-import').count() === 1 && (await id('sf-login-mode').inputValue()) === 'pin' && /B-0001/.test(await body()), 'thẻ công nhân: nhập Excel, cách đăng nhập ở trạm, mã thẻ');
-    await id('sf-tab-shifts').click(); await p.waitForTimeout(1000); say(await id('sf-sh-breaks-0').count() === 1, 'ca làm việc: ô giờ nghỉ cụ thể');
-    await id('sf-tab-tools').click(); await p.waitForTimeout(1000); say(await id('sf-mold-labels').count() === 1, 'khuôn: nút in nhãn QR');
+    await id('sf-grp-cat').click(); await id('sf-tab-workers').click(); await p.waitForTimeout(1200); say(await id('sf-wk-import').count() === 1 && (await id('sf-login-mode').inputValue()) === 'pin' && /B-0001/.test(await body()), 'thẻ công nhân: nhập Excel, cách đăng nhập ở trạm, mã thẻ');
+    await id('sf-grp-cat').click(); await id('sf-tab-shifts').click(); await p.waitForTimeout(1000); say(await id('sf-sh-breaks-0').count() === 1, 'ca làm việc: ô giờ nghỉ cụ thể');
+    await id('sf-grp-cat').click(); await id('sf-tab-tools').click(); await p.waitForTimeout(1000); say(await id('sf-mold-labels').count() === 1, 'khuôn: nút in nhãn QR');
 
     await go('costing/operations');
     await p.getByRole('button', { name: /Quy trình công nghệ/ }).first().click(); await p.waitForTimeout(1500);
