@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 20/12/2026 — Phát hành 8f6b4344 (erp.canhbuomdo.com)
+- Gói dựng từ bản xuất sạch của commit: API linux-x64, web, Web ESS (web/ess, Flutter --base-href /ess/); 2092/2092 test máy chủ đạt.
+- Máy chủ: sao lưu, chạy thử 320_push_devices trên bản sao CSDL, sao lưu trước khi chuyển, chuyển bản, kiểm web / tài sản / api/ping;
+  thêm khối nginx location /ess/ vào khối 443 (trước location /), kiểm /ess/ khớp bản phát hành, canvaskit.wasm application/wasm, no-cache,
+  header bảo vệ — lỗi thì trả cấu hình nginx cũ. Kết quả DEPLOY_OK, NGINX_ESS_OK; schema 320_push_devices.
+- Thông báo đẩy chỉ chạy khi máy chủ có cấu hình Firebase (chưa đặt — app vẫn dùng bình thường, không nhận thông báo).
+
 ## 20/12/2026 — App điện thoại đợt 2 (4/4): gộp trang hiện trường
 - Chức năng › nhóm **Hiện trường** (features/field/): Bán hàng hiện trường (/#/ban — quyền dms.field hoặc dms.deliver), Kho — máy cầm tay (/#/kho),
   Trạm sản xuất (/#/xuong) — kho / xưởng gắn mã máy / mã trạm do quản trị cấp (thiết kế sẵn của web), hiện cho voucher.view như màn web mở chúng.
