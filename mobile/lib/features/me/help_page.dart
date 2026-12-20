@@ -31,6 +31,14 @@ class HelpPage extends StatelessWidget {
       'Chức năng › Khách hàng: tìm khách (mã, tên, MST, điện thoại), chạm để mở hồ sơ — Gọi, Nhắn tin, Chỉ đường (bản đồ), Email; phải thu, quá hạn, doanh thu 12 tháng (cần quyền xem báo cáo); báo giá, đơn bán, hoá đơn 12 tháng; lập báo giá / đơn bán cho khách.',
       'Chức năng › Hoá đơn điện tử: hoá đơn bán theo tháng kèm trạng thái hoá đơn điện tử, lọc "Cần xử lý" (chưa lập / lỗi). Chạm hoá đơn: xem bản PDF; người có quyền phát hành hoá đơn điện tử bấm "Gửi lại cho khách" (để trống email thì gửi tới email người mua). Lập / phát hành / huỷ hoá đơn làm trên web.',
     ]),
+    (Icons.local_shipping_outlined, 'Mua hàng, tạm ứng', [
+      'Chức năng › Lập đề nghị mua: người đề nghị là nhân viên (đối tượng được đánh dấu nhân viên), ngày cần hàng, mặt hàng, số lượng; đơn giá dự kiến lấy giá mua của danh mục, sửa được. Lưu xong app mở màn chi tiết — đề nghị thuộc quy trình duyệt thì bấm Gửi duyệt. Báo giá nhà cung cấp, đơn mua lập từ đề nghị trên web.',
+      'Chức năng › Đề nghị mua hàng: danh sách 30 / 90 ngày / 1 năm, lọc trạng thái; thanh tiến độ "Đã đặt mua" (số lượng trên các đơn mua chưa huỷ lập theo đề nghị) và số các đơn mua đó.',
+      'Chức năng › Đơn mua hàng: theo dõi đơn mua — nhà cung cấp, ngày giao, đề nghị gốc, tiến độ "Đã nhận hoá đơn" (theo chứng từ mua đã ghi sổ). Đơn mua lập trên web.',
+      'Chức năng › Đề nghị tạm ứng: đề nghị chi ghi TK tạm ứng (141; TK 141 có tài khoản con thì chọn TK chi tiết), người nhận là nhân viên; nhập số tiền, lý do, chụp chứng từ rồi "Lưu và gửi duyệt". Duyệt xong kế toán lập phiếu chi tạm ứng từ đề nghị.',
+      'Chức năng › Tạm ứng của tôi: số còn phải hoàn ứng, số quá hạn (hạn hoàn ứng ghi trên phiếu chi, không ghi thì theo số ngày mặc định ở Tuỳ chọn đơn vị) và từng khoản tạm ứng của các nhân viên có trong đề nghị tạm ứng bạn đã lập — ERP chưa gắn tài khoản đăng nhập với hồ sơ nhân viên; kèm các đề nghị tạm ứng của bạn và trạng thái.',
+      'Thanh toán tạm ứng: chạm khoản tạm ứng để mở phiếu chi, bấm "Thêm ảnh" chụp hoá đơn, chứng từ đã chi. Kế toán đối chiếu và lập giấy thanh toán tạm ứng (04-TT) ở màn Theo dõi tạm ứng trên web; lập xong số còn phải hoàn ứng giảm tương ứng.',
+    ]),
     (Icons.insights_outlined, 'Báo cáo nhanh', [
       'Thẻ Báo cáo (cần quyền xem báo cáo): chọn kỳ Ngày / Tuần / Tháng / Quý / Năm, bấm ‹ › để lùi / tới kỳ, chạm nhãn kỳ để chọn ngày. Kỳ đang diễn ra tính tới hôm nay.',
       'Ô số liệu: doanh thu bán hàng (hoá đơn bán trừ trả lại / giảm giá, chưa thuế), lãi gộp và biên lãi gộp, tiền hiện có, phải thu quá hạn — chạm ô để xem chi tiết.',

@@ -56,7 +56,7 @@ public static class MobileEndpoints
 
         // Tra cứu đối tượng: số dư phải thu (TK 131, dư Nợ) / phải trả (TK 331, dư Có) tới hôm nay, như ô công nợ ở màn Tổng quan.
         // Người chỉ có quyền xem danh mục (chọn đối tượng khi lập đề nghị) không thấy số dư.
-        g.MapGet("/partners", async (HttpContext ctx, Db db, string? q) =>
+        g.MapGet("/partners", async (HttpContext ctx, Db db, string? q, bool? employee) =>
         {
             var term = Like(q);
             if (term is null) return Results.Ok(Array.Empty<object>());
@@ -64,8 +64,9 @@ public static class MobileEndpoints
             await using var conn = await db.OpenAsync();
             var rows = await conn.QueryAsync("""
                 with p as (
-                    select id, code, name, tax_code, phone, address, is_customer, is_supplier, credit_limit from partners
+                    select id, code, name, tax_code, phone, address, is_customer, is_supplier, is_employee, credit_limit from partners
                     where company_id = @companyId and is_active and (code ilike @term or name ilike @term or tax_code ilike @term or phone ilike @term)
+                      and (not @employee or is_employee)
                     order by code limit @max
                 ), x as (
                     select partner_id, account, debit - credit as net from opening_balances
@@ -74,16 +75,16 @@ public static class MobileEndpoints
                     select partner_id, account, debit - credit from ledger_entries
                     where company_id = @companyId and partner_id in (select id from p) and (account like '131%' or account like '331%') and posting_date <= current_date
                 )
-                select p.id, p.code, p.name, p.tax_code, p.phone, p.address, p.is_customer, p.is_supplier, p.credit_limit,
+                select p.id, p.code, p.name, p.tax_code, p.phone, p.address, p.is_customer, p.is_supplier, p.is_employee, p.credit_limit,
                        coalesce(sum(x.net) filter (where x.account like '131%'), 0) as receivable,
                        coalesce(-sum(x.net) filter (where x.account like '331%'), 0) as payable
                 from p left join x on x.partner_id = p.id
-                group by p.id, p.code, p.name, p.tax_code, p.phone, p.address, p.is_customer, p.is_supplier, p.credit_limit
+                group by p.id, p.code, p.name, p.tax_code, p.phone, p.address, p.is_customer, p.is_supplier, p.is_employee, p.credit_limit
                 order by p.code
-                """, new { companyId = ctx.CompanyId(), term, max = MaxRows });
+                """, new { companyId = ctx.CompanyId(), term, max = MaxRows, employee = employee == true });
             return Results.Ok(rows.Select(r => new
             {
-                r.id, r.code, r.name, r.tax_code, r.phone, r.address, r.is_customer, r.is_supplier,
+                r.id, r.code, r.name, r.tax_code, r.phone, r.address, r.is_customer, r.is_supplier, r.is_employee,
                 credit_limit = balances ? r.credit_limit : null, receivable = balances ? r.receivable : null, payable = balances ? r.payable : null,
             }));
         }).RequireAnyPerm(Perm.CatView, Perm.ReportView);
@@ -180,6 +181,39 @@ public static class MobileEndpoints
                 },
             });
         }).RequireAnyPerm(Perm.CatView, Perm.ReportView, Perm.VoucherView);
+
+        // Tạm ứng của tôi: ERP chưa gắn tài khoản đăng nhập với nhân viên, nên "của tôi" là các nhân viên được nêu trong đề nghị tạm ứng
+        // (đề nghị chi, TK 141…) do chính người dùng lập. Mỗi người: số còn phải hoàn ứng, quá hạn và từng khoản tạm ứng còn dư (tính như Theo dõi
+        // tạm ứng / tuổi nợ TK 141, hạn hoàn ứng theo tuỳ chọn đơn vị); kèm 50 đề nghị tạm ứng gần nhất của tôi và tình trạng.
+        g.MapGet("/my-advances", async (HttpContext ctx, Db db) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var requests = (await conn.QueryAsync("""
+                select r.id, r.request_no, r.request_date, r.due_date, r.amount, r.reason, r.status, r.account, r.partner_id,
+                       p.code as partner_code, p.name as partner_name, r.requester, r.voucher_id, v.voucher_no
+                from cash_requests r left join partners p on p.id = r.partner_id left join vouchers v on v.id = r.voucher_id
+                where r.company_id = @companyId and r.created_by = @userId and r.kind = 'payment' and r.account like '141%'
+                order by r.request_date desc, r.id desc limit 50
+                """, new { companyId, userId = ctx.UserId() })).ToList();
+            var people = new List<object>();
+            foreach (var pid in requests.Select(r => (int?)r.partner_id).OfType<int>().Distinct())
+            {
+                var rep = await DebtEndpoints.AgingAsync(conn, companyId, "141", DateTime.Today, pid);
+                foreach (var p in rep.Partners)
+                    people.Add(new
+                    {
+                        partner_id = p.PartnerId, partner_code = p.PartnerCode, partner_name = p.PartnerName, balance = p.Balance,
+                        overdue = p.ByBucket.Skip(1).Sum(), max_days_overdue = p.MaxDaysOverdue,
+                        docs = p.Docs.Select(d => new
+                        {
+                            voucher_id = d.VoucherId, voucher_type = d.VoucherType, doc_no = d.DocNo, doc_date = d.DocDate, due_date = d.DueDate,
+                            amount = d.Amount, remaining = d.Remaining, days_overdue = d.DaysOverdue,
+                        }),
+                    });
+            }
+            return Results.Ok(new { people, requests });
+        }).RequirePerm(Perm.VoucherView);
     }
 
     /// <summary>Chuỗi tìm (ít nhất 2 ký tự) → mẫu ILIKE, thoát ký tự đại diện.</summary>

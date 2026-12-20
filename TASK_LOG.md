@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 20/12/2026 — App điện thoại đợt 2 (3/4): Mua hàng, tạm ứng
+- Chức năng › nhóm **Mua hàng, tạm ứng**: Lập đề nghị mua (dùng lại order_form_page.dart kind PR — người đề nghị chọn trong danh sách nhân viên, máy chủ vốn
+  bắt buộc is_employee), Đề nghị mua hàng / Đơn mua hàng (orders_page.dart; OrderTile có tiến độ theo loại như cột web: PR "Đã đặt mua" = purchased_qty,
+  PO "Đã nhận hoá đơn" = invoiced_qty; PO không có nút lập — lập ở web từ đề nghị / báo giá NCC), Đề nghị tạm ứng, Tạm ứng của tôi.
+- Đề nghị tạm ứng: request_form_page.dart chế độ `advance` (openAdvanceRequestForm) — đề nghị chi, chỉ chọn TK 141…, điền sẵn khi có đúng một TK chi tiết 141
+  (như phiếu chi tạm ứng trên web), bắt buộc chọn nhân viên. Tiêu đề form: chỉ "Sửa đề nghị" khi có id. PartnerPickerSheet thêm `employees`.
+- Tạm ứng của tôi (features/purchase/advances_page.dart, /apps/advances): ERP chưa gắn user ↔ nhân viên nên "của tôi" = nhân viên trong các đề nghị chi TK 141
+  do chính user lập; mỗi người số còn phải hoàn ứng / quá hạn / từng khoản theo DebtEndpoints.AgingAsync("141") (cùng số màn Theo dõi tạm ứng web, hạn hoàn
+  ứng theo phiếu hoặc Tuỳ chọn đơn vị); chạm khoản → phiếu chi để "Thêm ảnh" chứng từ chi; giấy thanh toán 04-TT vẫn do kế toán lập trên web.
+- API: /mobile/partners thêm `employee=true` và trả `is_employee`; mới GET /mobile/my-advances (quyền voucher.view).
+- Kiểm thử: flutter analyze sạch; flutter test 11/11 (thêm tiến độ PR / PO, màn Tạm ứng của tôi có / không dữ liệu); dotnet test lọc Mobile / Advance /
+  CashRequest 35/35; API: partners?employee=true chỉ trả NV001; my-advances khớp /advances (NV001 còn 5.000.000, quá hạn 3.000.000, 36 ngày).
+  Web ESS: lập đề nghị mua → PR26120001, lập đề nghị tạm ứng → DNC26120005 (TK 141 tự điền), màn Tạm ứng của tôi, mở phiếu chi; không lỗi console
+  (trừ 404 sẵn có khi màn chi tiết thử /trade-vouchers trước /vouchers). Dữ liệu thử thêm vào erp_dev: PR26120001, DNC26120005 (đã gửi duyệt),
+  phiếu chi tạm ứng PC26100001 (3.000.000, 15/10) và PC26120001 (2.000.000, 10/12) cho NV001.
+
 ## 20/12/2026 — App điện thoại đợt 2 (2/4): Bán hàng
 - Chức năng › nhóm **Bán hàng**: Lập báo giá, Lập đơn bán (features/sales/order_form_page.dart — dùng chung cho đề nghị mua ở phần sau), Báo giá, Đơn bán hàng
   (orders_page.dart: 30 / 90 ngày / 1 năm, lọc trạng thái, tìm; đơn bán có tiến độ đã giao / đã lập hoá đơn), Hoá đơn điện tử (einvoices_page.dart: theo tháng,

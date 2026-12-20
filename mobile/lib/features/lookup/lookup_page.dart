@@ -15,7 +15,9 @@ typedef LookupKey = ({String what, String q});
 final lookupProvider = FutureProvider.autoDispose.family<List<Map<String, dynamic>>, LookupKey>((ref, k) async {
   ref.watch(sessionProvider.select((s) => s?.companyId));
   if (k.q.trim().length < 2) return [];
-  final r = await ref.read(apiProvider).get<List<dynamic>>('/mobile/${k.what}', {'q': k.q.trim()});
+  // `employees`: chỉ đối tượng là nhân viên (người đề nghị mua hàng, người nhận tạm ứng).
+  final employees = k.what == 'employees';
+  final r = await ref.read(apiProvider).get<List<dynamic>>('/mobile/${employees ? 'partners' : k.what}', {'q': k.q.trim(), if (employees) 'employee': 'true'});
   return r.cast<Map<String, dynamic>>();
 });
 
@@ -301,7 +303,10 @@ class _ItemCardState extends ConsumerState<_ItemCard> {
 
 /// Chọn đối tượng khi lập đề nghị (tìm trên máy chủ).
 class PartnerPickerSheet extends ConsumerStatefulWidget {
-  const PartnerPickerSheet({super.key});
+  const PartnerPickerSheet({super.key, this.employees = false});
+
+  /// Chỉ chọn nhân viên.
+  final bool employees;
 
   @override
   ConsumerState<PartnerPickerSheet> createState() => _PartnerPickerSheetState();
@@ -319,7 +324,7 @@ class _PartnerPickerSheetState extends ConsumerState<PartnerPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final v = ref.watch(lookupProvider((what: 'partners', q: _q)));
+    final v = ref.watch(lookupProvider((what: widget.employees ? 'employees' : 'partners', q: _q)));
     return SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * .8,
@@ -329,7 +334,10 @@ class _PartnerPickerSheetState extends ConsumerState<PartnerPickerSheet> {
               padding: const EdgeInsets.all(12),
               child: TextField(
                 autofocus: true,
-                decoration: const InputDecoration(labelText: 'Tìm đối tượng (mã, tên, MST…)', prefixIcon: Icon(Icons.search)),
+                decoration: InputDecoration(
+                  labelText: widget.employees ? 'Tìm nhân viên (mã, tên…)' : 'Tìm đối tượng (mã, tên, MST…)',
+                  prefixIcon: const Icon(Icons.search),
+                ),
                 onChanged: (x) {
                   _t?.cancel();
                   _t = Timer(const Duration(milliseconds: 350), () => setState(() => _q = x));

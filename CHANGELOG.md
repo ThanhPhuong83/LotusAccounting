@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 20/12/2026 — App điện thoại: Mua hàng, tạm ứng
+- Lập đề nghị mua hàng trên điện thoại rồi gửi duyệt; theo dõi đề nghị mua (đã đặt mua bao nhiêu) và đơn mua (đã nhận hoá đơn bao nhiêu).
+- Lập đề nghị tạm ứng cho nhân viên; màn **Tạm ứng của tôi**: số còn phải hoàn ứng, khoản quá hạn, chụp ảnh chứng từ chi gửi kế toán để thanh toán tạm ứng.
+
 ## 20/12/2026 — App điện thoại: Bán hàng
 - Lập báo giá, đơn bán ngay trên điện thoại: chọn khách, mặt hàng, giá tự lấy theo bảng giá của khách; theo dõi báo giá, đơn bán và tiến độ giao hàng / lập hoá đơn.
 - Hồ sơ khách hàng: gọi, nhắn tin, chỉ đường, email; công nợ, nợ quá hạn, doanh thu 12 tháng, lịch sử báo giá / đơn / hoá đơn.

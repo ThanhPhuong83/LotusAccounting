@@ -37,7 +37,8 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
     if (s == null) return const SizedBox.shrink();
     final key = '${widget.kind}|${recentRange(_days)}';
     final v = ref.watch(ordersProvider(key));
-    final canEdit = s.can(Perm.voucherEdit);
+    // Đơn mua lập ở web (từ đề nghị mua / báo giá nhà cung cấp); app chỉ theo dõi.
+    final canEdit = s.can(Perm.voucherEdit) && widget.kind != 'PO';
     return Scaffold(
       appBar: AppBar(title: Text(orderKindTitle(widget.kind))),
       floatingActionButton: canEdit

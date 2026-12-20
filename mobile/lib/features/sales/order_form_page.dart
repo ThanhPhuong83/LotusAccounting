@@ -143,7 +143,11 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
   }
 
   Future<void> _pickPartner() async {
-    final p = await showModalBottomSheet<Map<String, dynamic>>(context: context, isScrollControlled: true, builder: (_) => const PartnerPickerSheet());
+    final p = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => PartnerPickerSheet(employees: _kind == 'PR'),
+    );
     if (p == null) return;
     setState(() => _partner = p);
     await _lookup(_lines);
@@ -231,7 +235,7 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
                   key: const Key('order-partner'),
                   onTap: _busy ? null : _pickPartner,
                   child: InputDecorator(
-                    decoration: InputDecoration(labelText: _partnerLabel, prefixIcon: const Icon(Icons.business_outlined)),
+                    decoration: InputDecoration(labelText: _partnerLabel, prefixIcon: Icon(_kind == 'PR' ? Icons.badge_outlined : Icons.business_outlined)),
                     child: Text(_partner == null ? 'Chạm để chọn' : '${_partner!['code']} · ${_partner!['name']}', overflow: TextOverflow.ellipsis),
                   ),
                 ),

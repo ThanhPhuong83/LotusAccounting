@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/session.dart';
 import '../../core/ui.dart';
+import '../purchase/advances_page.dart';
 import '../requests/request_form_page.dart';
 import '../requests/requests_page.dart';
 import '../sales/order_form_page.dart';
@@ -33,7 +34,7 @@ class AppFeature {
 }
 
 /// Thứ tự nhóm trên lưới Chức năng.
-const featureGroups = ['Bán hàng', 'Báo cáo', 'Thu chi', 'Tra cứu'];
+const featureGroups = ['Bán hàng', 'Mua hàng, tạm ứng', 'Báo cáo', 'Thu chi', 'Tra cứu'];
 
 /// Danh mục chức năng — thêm chức năng mới: thêm một dòng ở đây (và đường dẫn ở router.dart).
 final List<AppFeature> appFeatures = [
@@ -129,6 +130,59 @@ final List<AppFeature> appFeatures = [
     color: Brand.blue,
     visible: (s) => s.can(Perm.reportView) || s.can(Perm.catView),
     open: (context, ref) => context.go('/apps/partners'),
+  ),
+  AppFeature(
+    id: 'pr-new',
+    group: 'Mua hàng, tạm ứng',
+    title: 'Lập đề nghị mua',
+    hint: 'Mặt hàng, số lượng, ngày cần; gửi duyệt',
+    icon: Icons.playlist_add,
+    color: Brand.purple,
+    visible: (s) => s.can(Perm.voucherEdit) && (s.can(Perm.catView) || s.can(Perm.reportView)),
+    open: (context, ref) async {
+      final id = await openOrderForm(context, kind: 'PR');
+      ref.invalidate(ordersProvider);
+      if (id != null && context.mounted) context.push('/doc/order/$id');
+    },
+  ),
+  for (final k in const [
+    ('purchase-requests', 'PR', 'Đề nghị mua hàng', 'Trạng thái duyệt, đã đặt mua', Icons.assignment_outlined, Brand.purple),
+    ('purchase-orders', 'PO', 'Đơn mua hàng', 'Nhà cung cấp, ngày giao, đã nhận hoá đơn', Icons.local_shipping_outlined, Brand.brown),
+  ])
+    AppFeature(
+      id: k.$1,
+      group: 'Mua hàng, tạm ứng',
+      title: k.$3,
+      hint: k.$4,
+      icon: k.$5,
+      color: k.$6,
+      visible: (s) => s.can(Perm.voucherView),
+      open: (context, ref) => context.go('/apps/orders/${k.$2}'),
+    ),
+  AppFeature(
+    id: 'advance-new',
+    group: 'Mua hàng, tạm ứng',
+    title: 'Đề nghị tạm ứng',
+    hint: 'Số tiền, lý do, nhân viên nhận; gửi duyệt',
+    icon: Icons.payments_outlined,
+    color: Brand.orange,
+    visible: (s) => s.can(Perm.voucherEdit) && (s.can(Perm.catView) || s.can(Perm.reportView)),
+    open: (context, ref) async {
+      final id = await openAdvanceRequestForm(context);
+      ref.invalidate(myRequestsProvider);
+      ref.invalidate(myAdvancesProvider);
+      if (id != null && context.mounted) context.push('/doc/cash_request/$id');
+    },
+  ),
+  AppFeature(
+    id: 'my-advances',
+    group: 'Mua hàng, tạm ứng',
+    title: 'Tạm ứng của tôi',
+    hint: 'Còn phải hoàn ứng, nộp chứng từ chi',
+    icon: Icons.savings_outlined,
+    color: Brand.teal,
+    visible: (s) => s.can(Perm.voucherView),
+    open: (context, ref) => context.go('/apps/advances'),
   ),
   AppFeature(
     id: 'items',

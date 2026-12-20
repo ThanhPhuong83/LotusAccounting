@@ -23,12 +23,19 @@ final requestAccountsProvider = FutureProvider<List<Map<String, dynamic>>>((ref)
 Future<int?> openRequestForm(BuildContext context, [Map<String, dynamic>? initial]) =>
     Navigator.of(context, rootNavigator: true).push<int>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => RequestFormPage(initial: initial)));
 
+/// Lập đề nghị tạm ứng: đề nghị chi, TK tạm ứng (141…), người nhận là nhân viên — sau khi được duyệt, kế toán lập phiếu chi tạm ứng từ đề nghị.
+Future<int?> openAdvanceRequestForm(BuildContext context) => Navigator.of(context, rootNavigator: true)
+    .push<int>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => const RequestFormPage(advance: true)));
+
 /// Lập / sửa đề nghị thu / chi (cùng nội dung màn Đề nghị thu / chi trên web) + chụp ảnh chứng từ đính kèm, lưu xong gửi duyệt luôn.
 class RequestFormPage extends ConsumerStatefulWidget {
-  const RequestFormPage({super.key, this.initial});
+  const RequestFormPage({super.key, this.initial, this.advance = false});
 
   /// Đề nghị nháp / bị từ chối đang sửa (dòng của danh sách đề nghị).
   final Map<String, dynamic>? initial;
+
+  /// Đề nghị tạm ứng mới: chỉ đề nghị chi, TK 141…, chọn nhân viên.
+  final bool advance;
 
   @override
   ConsumerState<RequestFormPage> createState() => _RequestFormPageState();
@@ -49,6 +56,7 @@ class _RequestFormPageState extends ConsumerState<RequestFormPage> {
   String? _error;
 
   Map<String, dynamic>? get _r => widget.initial;
+  bool get _advance => widget.advance;
 
   @override
   void initState() {
@@ -60,9 +68,20 @@ class _RequestFormPageState extends ConsumerState<RequestFormPage> {
     _partnerId = (r?['partner_id'] as num?)?.toInt();
     _partnerLabel = r == null || r['partner_id'] == null ? null : '${r['partner_code'] ?? ''} - ${r['partner_name'] ?? ''}';
     _requester = TextEditingController(text: r?['requester'] as String? ?? ref.read(sessionProvider)?.fullName ?? '');
-    _account = (r?['account'] as String?) ?? (_kind == 'payment' ? '331' : '131');
+    _account = (r?['account'] as String?) ?? (_advance ? '' : (_kind == 'payment' ? '331' : '131'));
     _amount = TextEditingController(text: r == null ? '' : money(r['amount']));
     _reason = TextEditingController(text: r?['reason'] as String? ?? '');
+    if (_advance && _account.isEmpty) _defaultAdvanceAccount();
+  }
+
+  // TK 141 chia tài khoản con: chỉ điền sẵn khi có đúng một TK chi tiết, không thì để người dùng chọn (như phiếu chi tạm ứng trên web).
+  Future<void> _defaultAdvanceAccount() async {
+    try {
+      final list = (await ref.read(requestAccountsProvider.future)).where((a) => '${a['code']}'.startsWith('141')).toList();
+      if (mounted && list.length == 1 && _account.isEmpty) setState(() => _account = '${list.single['code']}');
+    } catch (_) {
+      // Không tải được danh mục TK: người dùng chọn tay.
+    }
   }
 
   @override
@@ -86,13 +105,14 @@ class _RequestFormPageState extends ConsumerState<RequestFormPage> {
   }
 
   Future<void> _pickAccount() async {
-    final list = await ref.read(requestAccountsProvider.future);
+    final all = await ref.read(requestAccountsProvider.future);
+    final list = _advance ? all.where((a) => '${a['code']}'.startsWith('141')).toList() : all;
     if (!mounted) return;
     final v = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       builder: (c) => _SearchSheet(
-        title: 'TK đối ứng',
+        title: _advance ? 'TK tạm ứng' : 'TK đối ứng',
         items: [for (final a in list) (value: '${a['code']}', title: '${a['code']}', subtitle: '${a['name']}')],
       ),
     );
@@ -103,7 +123,7 @@ class _RequestFormPageState extends ConsumerState<RequestFormPage> {
     final p = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
-      builder: (c) => const PartnerPickerSheet(),
+      builder: (c) => PartnerPickerSheet(employees: _advance),
     );
     if (p != null) {
       setState(() {
@@ -125,7 +145,9 @@ class _RequestFormPageState extends ConsumerState<RequestFormPage> {
     });
     try {
       if (_amountValue <= 0) throw 'Nhập số tiền.';
-      if (_reason.text.trim().isEmpty) throw 'Ghi lý do thu / chi.';
+      if (_reason.text.trim().isEmpty) throw _advance ? 'Ghi lý do tạm ứng.' : 'Ghi lý do thu / chi.';
+      if (_account.isEmpty) throw 'Chọn TK tạm ứng (141…).';
+      if (_advance && _partnerId == null) throw 'Chọn nhân viên nhận tạm ứng.';
       final api = ref.read(apiProvider);
       final res = await api.post<Map<String, dynamic>>('/cash-requests', {
         'id': _r?['id'],
@@ -171,9 +193,10 @@ class _RequestFormPageState extends ConsumerState<RequestFormPage> {
     final tt = Theme.of(context).textTheme;
     final receipt = _kind == 'receipt';
     return Scaffold(
-      appBar: AppBar(title: Text(_r == null ? 'Lập đề nghị' : 'Sửa đề nghị ${_r!['request_no'] ?? ''}')),
+      appBar: AppBar(title: Text(_r?['id'] != null ? 'Sửa đề nghị ${_r!['request_no'] ?? ''}' : (_advance ? 'Đề nghị tạm ứng' : 'Lập đề nghị'))),
       body: ListView(padding: const EdgeInsets.only(top: 4, bottom: 16), children: [
-        Padding(
+        if (!_advance)
+          Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: SegmentedButton<String>(
             segments: const [
@@ -215,7 +238,7 @@ class _RequestFormPageState extends ConsumerState<RequestFormPage> {
               maxLines: 3,
               minLines: 2,
               maxLength: 500,
-              decoration: const InputDecoration(labelText: 'Lý do thu / chi', alignLabelWithHint: true, counterText: ''),
+              decoration: InputDecoration(labelText: _advance ? 'Lý do tạm ứng' : 'Lý do thu / chi', alignLabelWithHint: true, counterText: ''),
             ),
             const SizedBox(height: 12),
             Row(children: [
@@ -230,13 +253,15 @@ class _RequestFormPageState extends ConsumerState<RequestFormPage> {
         ),
         Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _field('Đối tượng', _partnerLabel ?? 'Chọn (bắt buộc nếu TK theo dõi đối tượng)', Icons.business_outlined, _pickPartner,
+            _field(_advance ? 'Người nhận tạm ứng (nhân viên)' : 'Đối tượng',
+                _partnerLabel ?? (_advance ? 'Chọn nhân viên' : 'Chọn (bắt buộc nếu TK theo dõi đối tượng)'),
+                _advance ? Icons.badge_outlined : Icons.business_outlined, _pickPartner,
                 onClear: _partnerId == null ? null : () => setState(() {
                       _partnerId = null;
                       _partnerLabel = null;
                     })),
             const SizedBox(height: 12),
-            _field('TK đối ứng', _account, Icons.account_tree_outlined, _pickAccount),
+            _field(_advance ? 'TK tạm ứng' : 'TK đối ứng', _account.isEmpty ? 'Chọn' : _account, Icons.account_tree_outlined, _pickAccount),
             const SizedBox(height: 12),
             TextField(controller: _requester, decoration: const InputDecoration(labelText: 'Người đề nghị', prefixIcon: Icon(Icons.person_outline))),
           ]),

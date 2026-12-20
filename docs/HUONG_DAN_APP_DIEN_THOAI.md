@@ -21,7 +21,7 @@ Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`m
 
 ## Trang chủ
 
-- Thanh dưới có các thẻ **Trang chủ, Duyệt, Báo cáo** (khi có quyền xem báo cáo), **Chức năng, Tôi**. Thẻ Chức năng gom mọi chức năng theo nhóm (Bán hàng, Báo cáo, Thu chi, Tra cứu…); trang chủ có lối tắt cho việc hay dùng.
+- Thanh dưới có các thẻ **Trang chủ, Duyệt, Báo cáo** (khi có quyền xem báo cáo), **Chức năng, Tôi**. Thẻ Chức năng gom mọi chức năng theo nhóm (Bán hàng, Mua hàng – tạm ứng, Báo cáo, Thu chi, Tra cứu…); trang chủ có lối tắt cho việc hay dùng.
 - Số dư tiền mặt, tiền gửi, phải thu, phải trả tới hôm nay và doanh thu / chi phí 6 tháng (cần quyền xem báo cáo).
 - Việc cần làm của đơn vị: chứng từ chờ duyệt, nợ quá hạn, hạn nộp thuế… Kéo xuống để tải lại.
 - Chuông góc trên: thông báo của bạn (chờ bạn duyệt, kết quả duyệt…) và của đơn vị. Mở chuông là đánh dấu đã đọc.
@@ -42,6 +42,15 @@ Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`m
 - Chức năng › Báo giá / Đơn bán hàng: danh sách 30 / 90 ngày / 1 năm, lọc trạng thái, tìm theo số / khách; đơn bán có thanh tiến độ đã giao hàng và đã lập hoá đơn (theo chứng từ đã ghi sổ).
 - Chức năng › Khách hàng: tìm khách (mã, tên, MST, điện thoại), chạm để mở hồ sơ — Gọi, Nhắn tin, Chỉ đường (bản đồ), Email; phải thu, quá hạn, doanh thu 12 tháng (cần quyền xem báo cáo); báo giá, đơn bán, hoá đơn 12 tháng; lập báo giá / đơn bán cho khách.
 - Chức năng › Hoá đơn điện tử: hoá đơn bán theo tháng kèm trạng thái hoá đơn điện tử, lọc "Cần xử lý" (chưa lập / lỗi). Chạm hoá đơn: xem bản PDF; người có quyền phát hành hoá đơn điện tử bấm "Gửi lại cho khách" (để trống email thì gửi tới email người mua). Lập / phát hành / huỷ hoá đơn làm trên web.
+
+## Mua hàng, tạm ứng
+
+- Chức năng › Lập đề nghị mua: người đề nghị là nhân viên (đối tượng được đánh dấu nhân viên), ngày cần hàng, mặt hàng, số lượng; đơn giá dự kiến lấy giá mua của danh mục, sửa được. Lưu xong app mở màn chi tiết — đề nghị thuộc quy trình duyệt thì bấm Gửi duyệt. Báo giá nhà cung cấp, đơn mua lập từ đề nghị trên web.
+- Chức năng › Đề nghị mua hàng: danh sách 30 / 90 ngày / 1 năm, lọc trạng thái; thanh tiến độ "Đã đặt mua" (số lượng trên các đơn mua chưa huỷ lập theo đề nghị) và số các đơn mua đó.
+- Chức năng › Đơn mua hàng: theo dõi đơn mua — nhà cung cấp, ngày giao, đề nghị gốc, tiến độ "Đã nhận hoá đơn" (theo chứng từ mua đã ghi sổ). Đơn mua lập trên web.
+- Chức năng › Đề nghị tạm ứng: đề nghị chi ghi TK tạm ứng (141; TK 141 có tài khoản con thì chọn TK chi tiết), người nhận là nhân viên; nhập số tiền, lý do, chụp chứng từ rồi "Lưu và gửi duyệt". Duyệt xong kế toán lập phiếu chi tạm ứng từ đề nghị.
+- Chức năng › Tạm ứng của tôi: số còn phải hoàn ứng, số quá hạn (hạn hoàn ứng ghi trên phiếu chi, không ghi thì theo số ngày mặc định ở Tuỳ chọn đơn vị) và từng khoản tạm ứng của các nhân viên có trong đề nghị tạm ứng bạn đã lập — ERP chưa gắn tài khoản đăng nhập với hồ sơ nhân viên; kèm các đề nghị tạm ứng của bạn và trạng thái.
+- Thanh toán tạm ứng: chạm khoản tạm ứng để mở phiếu chi, bấm "Thêm ảnh" chụp hoá đơn, chứng từ đã chi. Kế toán đối chiếu và lập giấy thanh toán tạm ứng (04-TT) ở màn Theo dõi tạm ứng trên web; lập xong số còn phải hoàn ứng giảm tương ứng.
 
 ## Báo cáo nhanh
 

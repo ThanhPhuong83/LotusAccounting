@@ -14,6 +14,7 @@ import 'features/lookup/lookup_page.dart';
 import 'features/me/delegations_page.dart';
 import 'features/me/help_page.dart';
 import 'features/me/me_page.dart';
+import 'features/purchase/advances_page.dart';
 import 'features/reports/report_detail_pages.dart';
 import 'features/reports/reports_page.dart';
 import 'features/requests/requests_page.dart';
@@ -100,6 +101,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     builder: (_, st) => CustomerPage(id: int.tryParse(st.pathParameters['id']!) ?? 0),
                   ),
                   GoRoute(path: 'einvoices', builder: (_, _) => const EInvoicesPage()),
+                  GoRoute(path: 'advances', builder: (_, _) => const AdvancesPage()),
                 ],
               ),
             ],

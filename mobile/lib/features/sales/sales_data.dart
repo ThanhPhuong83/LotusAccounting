@@ -96,7 +96,10 @@ class OrderTile extends StatelessWidget {
     final ordered = _n(o['ordered_qty']);
     final sub = <String>[
       date(o['order_date']),
-      if (kind == 'SO' && o['delivery_date'] != null) 'giao ${date(o['delivery_date'])}',
+      if ((kind == 'SO' || kind == 'PO') && o['delivery_date'] != null) 'giao ${date(o['delivery_date'])}',
+      if (kind == 'PR' && o['delivery_date'] != null) 'cần ${date(o['delivery_date'])}',
+      if (kind == 'PO' && o['request_no'] != null) 'theo ${o['request_no']}',
+      if (kind == 'PR' && o['purchase_orders'] != null) 'đơn mua ${o['purchase_orders']}',
       if (kind == 'QT' && o['valid_until'] != null) 'hiệu lực tới ${date(o['valid_until'])}',
       if (kind == 'QT' && o['converted_order_no'] != null) 'đã lên đơn ${o['converted_order_no']}',
       if (kind == 'SO' && o['source_order_no'] != null) 'từ ${o['source_order_no']}',
@@ -138,11 +141,19 @@ class OrderTile extends StatelessWidget {
               ),
             ],
           ),
-          if (kind == 'SO' && ordered > 0 && o['status'] != 'draft') ...[
-            const SizedBox(height: 10),
-            _Progress(label: 'Đã giao', done: _n(o['delivered_qty']), total: ordered, color: Brand.blue),
-            const SizedBox(height: 6),
-            _Progress(label: 'Đã lập hoá đơn', done: _n(o['invoiced_qty']), total: ordered, color: Brand.green),
+          // Tiến độ như cột của danh sách trên web: đơn bán đã giao / đã xuất HĐ; đơn mua đã nhận HĐ; đề nghị mua đã đặt mua.
+          if (ordered > 0 && o['status'] != 'draft') ...[
+            if (kind == 'SO') ...[
+              const SizedBox(height: 10),
+              _Progress(label: 'Đã giao', done: _n(o['delivered_qty']), total: ordered, color: Brand.blue),
+              const SizedBox(height: 6),
+              _Progress(label: 'Đã lập hoá đơn', done: _n(o['invoiced_qty']), total: ordered, color: Brand.green),
+            ],
+            if (kind == 'PO') ...[
+              const SizedBox(height: 10),
+              _Progress(label: 'Đã nhận hoá đơn', done: _n(o['invoiced_qty']), total: ordered, color: Brand.green),
+            ],
+            if (kind == 'PR') ...[const SizedBox(height: 10), _Progress(label: 'Đã đặt mua', done: _n(o['purchased_qty']), total: ordered, color: Brand.blue)],
           ],
           if ('${o['description'] ?? ''}'.isNotEmpty)
             Padding(
