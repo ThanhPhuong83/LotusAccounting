@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config.dart';
 import '../../core/session.dart';
+import '../../core/ui.dart';
 import '../../core/widgets.dart';
 
 /// Đăng nhập bằng tài khoản ERP: mật khẩu → (lớp 2: ứng dụng xác thực / mã qua email / mã khôi phục) → (đổi mật khẩu nếu bị yêu cầu).
@@ -163,36 +164,70 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final h = MediaQuery.sizeOf(context).height;
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: AutofillGroup(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Image.asset('assets/images/logo.png', height: 72),
-                  const SizedBox(height: 12),
-                  Text(AppConfig.appName, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 4),
-                  Text('Duyệt chứng từ · Đề nghị thu chi · Tra cứu', textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
-                  const SizedBox(height: 28),
-                  ..._body(),
-                  if (_info != null) ...[
-                    const SizedBox(height: 12),
-                    Text(_info!, textAlign: TextAlign.center, style: TextStyle(color: cs.primary)),
-                  ],
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(_error!, key: const Key('login-error'), textAlign: TextAlign.center, style: TextStyle(color: cs.error)),
-                  ],
-                ]),
+      body: Stack(children: [
+        Container(
+          height: h * .42,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Brand.greenDark, Brand.green]),
+            borderRadius: BorderRadius.vertical(bottom: Radius.circular(36)),
+          ),
+        ),
+        SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: AutofillGroup(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .15), blurRadius: 16)]),
+                        child: Image.asset('assets/images/logo.png', height: 72),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(AppConfig.appName, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    const Text('Duyệt · Đề nghị · Báo cáo · Tra cứu', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 24),
+                    Panel(
+                      margin: EdgeInsets.zero,
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        if (_step == _Step.password) ...[
+                          Text('Đăng nhập', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 4),
+                          Text('Dùng tài khoản ERP của bạn', style: TextStyle(color: cs.onSurfaceVariant)),
+                          const SizedBox(height: 20),
+                        ],
+                        ..._body(),
+                        if (_info != null) ...[
+                          const SizedBox(height: 12),
+                          Text(_info!, textAlign: TextAlign.center, style: TextStyle(color: cs.primary)),
+                        ],
+                        if (_error != null) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(color: cs.errorContainer, borderRadius: BorderRadius.circular(12)),
+                            child: Text(_error!, key: const Key('login-error'), textAlign: TextAlign.center, style: TextStyle(color: cs.onErrorContainer)),
+                          ),
+                        ],
+                      ]),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(AppConfig.server, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+                  ]),
+                ),
               ),
             ),
           ),
         ),
-      ),
+      ]),
     );
   }
 

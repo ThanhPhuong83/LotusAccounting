@@ -9,6 +9,7 @@ import 'features/auth/company_page.dart';
 import 'features/auth/login_page.dart';
 import 'features/home/home_page.dart';
 import 'features/home/notifications_page.dart';
+import 'features/hub/hub_page.dart';
 import 'features/lookup/lookup_page.dart';
 import 'features/me/delegations_page.dart';
 import 'features/me/help_page.dart';
@@ -43,8 +44,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             ]),
           ]),
           StatefulShellBranch(routes: [GoRoute(path: '/approvals', builder: (_, _) => const ApprovalsPage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/requests', builder: (_, _) => const RequestsPage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/lookup', builder: (_, _) => const LookupPage())]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/apps', builder: (_, _) => const HubPage(), routes: [
+              GoRoute(path: 'requests', builder: (_, _) => const RequestsPage()),
+              GoRoute(path: 'partners', builder: (_, _) => const LookupPage(what: 'partners')),
+              GoRoute(path: 'items', builder: (_, _) => const LookupPage(what: 'items')),
+            ]),
+          ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/me', builder: (_, _) => const MePage(), routes: [
               GoRoute(path: 'delegations', builder: (_, _) => const DelegationsPage()),

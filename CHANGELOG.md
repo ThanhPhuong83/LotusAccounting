@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 20/12/2026 — App điện thoại: giao diện mới
+- Trang chủ có dải màu thương hiệu, lời chào, đổi đơn vị một chạm, số dư dạng ô nổi, lối tắt (Duyệt, Lập đề nghị…), biểu đồ cột doanh thu / chi phí.
+- Thẻ mới **Chức năng** gom mọi chức năng theo nhóm; danh sách, chi tiết chứng từ, form đề nghị, tra cứu, màn Tôi và đăng nhập được làm lại cho dễ nhìn hơn.
+
 ## 20/12/2026 — App điện thoại ERP (Android, iPhone) và Web ESS
 - App "Scarlet Sails ERP" trên điện thoại, đăng nhập bằng tài khoản ERP: xem số dư, doanh thu / chi phí và việc cần làm; duyệt / từ chối chứng từ, đề nghị thu chi,
   đơn hàng (cả duyệt nhiều cái một lần), xem tệp đính kèm; uỷ quyền duyệt khi đi vắng; lập đề nghị thu / chi kèm ảnh chụp hoá đơn rồi gửi duyệt;

@@ -1,5 +1,6 @@
 import 'package:erp_mobile/core/format.dart';
 import 'package:erp_mobile/core/session.dart';
+import 'package:erp_mobile/core/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -13,6 +14,19 @@ void main() {
     expect(date('2026-12-20T00:00:00'), '20/12/2026');
     expect(statusName('submitted'), 'Chờ duyệt');
     expect(docTypeName('cash_request', 'payment'), 'Đề nghị chi');
+  });
+
+  test('số gọn cho ô số liệu, lời chào, chữ cái đầu', () {
+    expect(compactMoney(63955294133), '63,96 tỷ');
+    expect(compactMoney(150000000), '150 tr');
+    expect(compactMoney(2588000000), '2,59 tỷ');
+    expect(compactMoney(-1250000), '-1,3 tr');
+    expect(compactMoney(950000), '950.000');
+    expect(greeting(DateTime(2026, 12, 20, 8)), 'Chào buổi sáng');
+    expect(greeting(DateTime(2026, 12, 20, 15)), 'Chào buổi chiều');
+    expect(greeting(DateTime(2026, 12, 20, 20)), 'Chào buổi tối');
+    expect(initials('Nguyễn Văn Thử'), 'T');
+    expect(initials('  '), '?');
   });
 
   test('phiên đăng nhập: một đơn vị thì chọn sẵn, quyền quản trị đủ mọi quyền', () {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/push.dart';
 import '../../core/session.dart';
+import '../../core/ui.dart';
 
 /// Chọn đơn vị làm việc (tài khoản được vào nhiều đơn vị). Đổi đơn vị sau ở mục Tôi.
 class CompanyPage extends ConsumerWidget {
@@ -36,13 +37,20 @@ class CompanyList extends StatelessWidget {
   final void Function(Company c) onPick;
 
   @override
-  Widget build(BuildContext context) => ListView(children: [
+  Widget build(BuildContext context) => ListView(shrinkWrap: true, padding: const EdgeInsets.only(bottom: 12), children: [
         for (final c in companies)
           ListTile(
-            leading: CircleAvatar(child: Text(c.code.isEmpty ? '?' : c.code.substring(0, c.code.length.clamp(0, 2)))),
-            title: Text(c.name),
+            leading: Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: Brand.green.withValues(alpha: .13), borderRadius: BorderRadius.circular(12)),
+              child: Text(c.code.isEmpty ? '?' : c.code.substring(0, c.code.length.clamp(0, 3)),
+                  style: const TextStyle(color: Brand.green, fontWeight: FontWeight.w800)),
+            ),
+            title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text(c.code),
-            trailing: c.id == selected ? const Icon(Icons.check_circle) : const Icon(Icons.chevron_right),
+            trailing: c.id == selected ? const Icon(Icons.check_circle, color: Brand.green) : const Icon(Icons.chevron_right),
             onTap: () => onPick(c),
           ),
       ]);

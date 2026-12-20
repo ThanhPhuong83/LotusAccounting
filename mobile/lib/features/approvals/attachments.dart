@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/file_open.dart';
 import '../../core/format.dart';
 import '../../core/session.dart';
+import '../../core/ui.dart';
 import '../../core/widgets.dart';
 
 /// Đường dẫn API tệp đính kèm theo loại chủ (chứng từ / đề nghị thu chi / đơn hàng).
@@ -94,30 +95,36 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
     final data = v.value;
     final files = ((data?['files'] as List?) ?? []).cast<Map<String, dynamic>>();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SectionTitle(
-        'Tệp đính kèm (${files.length})',
-        trailing: data?['can_add'] == true
-            ? TextButton.icon(
+      GroupTitle('Tệp đính kèm (${files.length})'),
+      Panel(
+        padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (_busy) const LinearProgressIndicator(),
+          if (v.hasError) Padding(padding: const EdgeInsets.all(12), child: Text('${v.error}')),
+          if (data != null && files.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('Chưa có tệp.')),
+          for (final f in files)
+            ListTile(
+              leading: IconDot('${f['content_type']}'.startsWith('image/') ? Icons.image_outlined : Icons.description_outlined, color: Brand.blue, size: 36),
+              title: Text('${f['file_name']}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text('${((f['size_bytes'] as num? ?? 0) / 1024).ceil()} KB · ${f['uploaded_by_name'] ?? ''} · ${dateTime(f['uploaded_at'])}'),
+              trailing: const Icon(Icons.open_in_new, size: 18),
+              onTap: _busy ? null : () => _open(f),
+            ),
+          if (data?['can_add'] == true)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+              child: FilledButton.tonalIcon(
                 key: const Key('att-add'),
                 onPressed: _busy ? null : _add,
                 icon: const Icon(Icons.add_a_photo_outlined, size: 18),
                 label: const Text('Thêm ảnh'),
-              )
-            : null,
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(42)),
+              ),
+            ),
+          if (data?['locked_reason'] != null)
+            Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 8), child: Text('${data!['locked_reason']}', style: Theme.of(context).textTheme.bodySmall)),
+        ]),
       ),
-      if (_busy) const LinearProgressIndicator(),
-      if (v.hasError) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text('${v.error}')),
-      if (data?['locked_reason'] != null)
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text('${data!['locked_reason']}', style: Theme.of(context).textTheme.bodySmall)),
-      if (data != null && files.isEmpty) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Chưa có tệp.')),
-      for (final f in files)
-        ListTile(
-          dense: true,
-          leading: Icon('${f['content_type']}'.startsWith('image/') ? Icons.image_outlined : Icons.description_outlined),
-          title: Text('${f['file_name']}', overflow: TextOverflow.ellipsis),
-          subtitle: Text('${((f['size_bytes'] as num? ?? 0) / 1024).ceil()} KB · ${f['uploaded_by_name'] ?? ''} · ${dateTime(f['uploaded_at'])}'),
-          onTap: _busy ? null : () => _open(f),
-        ),
     ]);
   }
 }

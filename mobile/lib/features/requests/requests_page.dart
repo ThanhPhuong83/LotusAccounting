@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/format.dart';
 import '../../core/session.dart';
+import '../../core/ui.dart';
 import '../../core/widgets.dart';
 import '../home/home_page.dart';
 import 'request_form_page.dart';
@@ -79,7 +80,7 @@ class _RequestsPageState extends ConsumerState<RequestsPage> {
           data: (rows) => rows.isEmpty
               ? const EmptyView(text: 'Chưa có đề nghị.', icon: Icons.request_quote_outlined)
               : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 88),
+                  padding: const EdgeInsets.only(top: 4, bottom: 88),
                   itemCount: rows.length,
                   itemBuilder: (_, i) => _RequestTile(r: rows[i]),
                 ),
@@ -97,35 +98,38 @@ class _RequestTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
+    final receipt = r['kind'] == 'receipt';
+    final (icon, color) = docVisual('cash_request', receipt ? 'receipt' : 'payment');
     final pendingStep = r['approval_id'] != null
         ? 'Chờ ${r['approval_step'] ?? 'duyệt'}${(r['approval_levels'] as num? ?? 1) > 1 ? ' (cấp ${r['approval_level']}/${r['approval_levels']})' : ''}: ${r['approval_approver'] ?? ''}'
         : null;
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => context.push('/doc/cash_request/${r['id']}'),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
+    return Panel(
+      padding: const EdgeInsets.all(14),
+      onTap: () => context.push('/doc/cash_request/${r['id']}'),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        IconDot(icon, color: color),
+        const SizedBox(width: 12),
+        Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Icon(r['kind'] == 'receipt' ? Icons.call_received : Icons.call_made, size: 18, color: cs.primary),
-              const SizedBox(width: 6),
-              Expanded(child: Text('${r['request_no']} · ${date(r['request_date'])}', style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700))),
-              Text(moneyVnd(r['amount']), style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              Expanded(child: Text('${r['request_no']}', style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700))),
+              AmountText(moneyVnd(r['amount']), inflow: receipt),
             ]),
+            Text('${receipt ? 'Đề nghị thu' : 'Đề nghị chi'} · ${date(r['request_date'])}', style: tt.bodySmall),
             const SizedBox(height: 4),
             Text('${r['reason'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
-            if (r['partner_name'] != null) Text('${r['partner_name']}', style: tt.bodySmall),
-            const SizedBox(height: 6),
-            Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            if (r['partner_name'] != null) Text('${r['partner_name']}', style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
               StatusChip(r['status'] as String?),
-              if ((r['file_count'] as num? ?? 0) > 0) Text('📎 ${r['file_count']}', style: tt.bodySmall),
+              if ((r['file_count'] as num? ?? 0) > 0)
+                Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.attach_file, size: 14), Text('${r['file_count']}', style: tt.bodySmall)]),
               if (r['voucher_no'] != null) Text('Phiếu ${r['voucher_no']}', style: tt.bodySmall),
-              if (pendingStep != null) Text(pendingStep, style: tt.bodySmall),
             ]),
+            if (pendingStep != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(pendingStep, style: tt.bodySmall)),
           ]),
         ),
-      ),
+      ]),
     );
   }
 }

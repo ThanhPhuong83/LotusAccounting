@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 20/12/2026 — App điện thoại: giao diện mới "dải màu thương hiệu", thẻ Chức năng
+- Người dùng: "ít chức năng quá, giao diện chưa đẹp và đầy đủ" → chọn đợt 2 đủ 4 nhóm (báo cáo nhanh, bán hàng, mua hàng + tạm ứng, gộp app hiện trường)
+  và kiểu giao diện "dải màu thương hiệu". Phần này: giao diện + khung điều hướng (các nhóm chức năng làm ở commit sau).
+- mobile/lib/core/ui.dart: Brand (màu), BrandHeader, Panel (thẻ trắng bo 16), IconDot, QuickAction, GroupTitle, SkeletonList (khung chờ), EmptyState, AmountText
+  (thu xanh / chi đỏ), docVisual (biểu tượng + màu theo loại chứng từ), greeting, initials; format.dart compactMoney (63,96 tỷ · 150 tr). Chủ đề: nền xám ấm,
+  thẻ trắng, ô nhập nền trắng bo 12, nút cao 48, thanh dưới trắng.
+- Thanh dưới: Trang chủ · Duyệt · Chức năng · Tôi. features/hub: registry.dart (danh mục chức năng theo nhóm + quyền, dùng cho lưới và lối tắt trang chủ),
+  hub_page.dart (lưới). Đề nghị / Công nợ / Tồn kho chuyển vào /apps/requests, /apps/partners, /apps/items.
+- Màn làm lại: trang chủ (dải thương hiệu có lời chào, đơn vị bấm để đổi, chuông; 4 ô số dư nổi; lối tắt; cột doanh thu / chi phí 6 tháng; việc cần làm),
+  đăng nhập, danh sách duyệt / đề nghị (biểu tượng theo loại, số tiền màu), chi tiết chứng từ (thẻ tóm tắt số tiền lớn, các cấp duyệt dạng bước, tệp đính kèm),
+  form đề nghị (khối số tiền lớn, nút lưu cố định dưới, mở toàn màn che thanh dưới, bỏ số đếm đè lên ô ngày), tra cứu, Tôi, thông báo, chọn đơn vị.
+- Hướng dẫn trong app + docs/HUONG_DAN_APP_DIEN_THOAI.md theo điều hướng mới.
+- Kiểm thử: flutter analyze sạch; flutter test 3/3 (thêm số gọn, lời chào); Web ESS chụp 14 màn khổ 390 px + 1280 px, không lỗi console.
+
 ## 20/12/2026 — Web ESS mở qua http trong mạng nội bộ đăng nhập được
 - Lỗi: Web ESS mở bằng `http://<IP máy>` (không phải localhost / HTTPS) không đăng nhập được — thư viện lưu phiên trên web cần mã hoá của trình duyệt,
   chỉ có ở kết nối an toàn, nên báo lỗi khi lưu phiên / đọc mã tin cậy máy.

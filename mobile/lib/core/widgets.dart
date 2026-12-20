@@ -2,19 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'format.dart';
+import 'ui.dart';
 
 /// Khung tải dữ liệu chung: đang tải / lỗi (có nút thử lại) / có dữ liệu.
 class AsyncBody<T> extends StatelessWidget {
-  const AsyncBody({super.key, required this.value, required this.data, this.onRetry});
+  const AsyncBody({super.key, required this.value, required this.data, this.onRetry, this.loading});
   final AsyncValue<T> value;
   final Widget Function(T data) data;
   final VoidCallback? onRetry;
+
+  /// Khung chờ riêng (mặc định: khung xám kiểu danh sách).
+  final Widget? loading;
 
   @override
   Widget build(BuildContext context) => value.when(
         skipLoadingOnRefresh: true,
         data: data,
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => loading ?? const SingleChildScrollView(physics: NeverScrollableScrollPhysics(), child: Padding(padding: EdgeInsets.only(top: 8), child: SkeletonList())),
         error: (e, _) => ErrorView(message: '$e', onRetry: onRetry),
       );
 }
@@ -47,12 +51,7 @@ class EmptyView extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => ListView(children: [
-        const SizedBox(height: 80),
-        Icon(icon, size: 48, color: Theme.of(context).colorScheme.outline),
-        const SizedBox(height: 12),
-        Text(text, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.outline)),
-      ]);
+  Widget build(BuildContext context) => EmptyState(text: text, icon: icon);
 }
 
 /// Nhãn trạng thái màu.
@@ -71,8 +70,8 @@ class StatusChip extends StatelessWidget {
       _ => (cs.surfaceContainerHighest, cs.onSurfaceVariant),
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
       child: Text(label ?? statusName(status), style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600)),
     );
   }

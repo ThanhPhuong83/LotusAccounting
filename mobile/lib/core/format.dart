@@ -13,6 +13,18 @@ String money(Object? v) => _money.format(_num(v));
 /// 1.234.000 đ
 String moneyVnd(Object? v) => '${money(v)} đ';
 
+final _c1 = NumberFormat('#,##0.#', 'vi_VN');
+final _c2 = NumberFormat('#,##0.##', 'vi_VN');
+
+/// Số tiền gọn cho ô số liệu: 63,96 tỷ · 150 tr · 950.000.
+String compactMoney(Object? v) {
+  final n = _num(v);
+  final a = n.abs();
+  if (a >= 1e9) return '${_c2.format(n / 1e9)} tỷ';
+  if (a >= 1e6) return '${_c1.format(n / 1e6)} tr';
+  return money(n);
+}
+
 /// Số lượng: bỏ số 0 thừa sau dấu phẩy.
 String qty(Object? v) => _qty.format(_num(v));
 

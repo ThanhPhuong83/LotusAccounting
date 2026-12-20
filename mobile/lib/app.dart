@@ -4,25 +4,80 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config.dart';
 import 'core/lock.dart';
+import 'core/ui.dart';
 import 'router.dart';
 
 /// Màu chủ đạo trùng web ERP.
-const brand = Color(0xFF55692E);
+const brand = Brand.green;
 
 ThemeData _theme(Brightness b) {
-  final scheme = ColorScheme.fromSeed(seedColor: brand, brightness: b);
+  final dark = b == Brightness.dark;
+  final scheme = ColorScheme.fromSeed(seedColor: brand, brightness: b, primary: dark ? null : brand);
+  final bg = dark ? scheme.surface : const Color(0xFFF3F4EE);
+  final field = dark ? scheme.surfaceContainerHigh : Colors.white;
+  final radius = BorderRadius.circular(12);
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     fontFamily: 'Roboto',
+    scaffoldBackgroundColor: bg,
     visualDensity: VisualDensity.standard,
-    appBarTheme: AppBarTheme(centerTitle: false, backgroundColor: scheme.surface, scrolledUnderElevation: 1),
-    cardTheme: CardThemeData(
-      elevation: 0,
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: scheme.outlineVariant)),
+    appBarTheme: AppBarTheme(
+      centerTitle: false,
+      backgroundColor: bg,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0.5,
+      titleTextStyle: TextStyle(fontFamily: 'Roboto', fontSize: 20, fontWeight: FontWeight.w700, color: scheme.onSurface),
     ),
-    inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder(), isDense: true),
+    cardTheme: CardThemeData(
+      elevation: dark ? 0 : 0.6,
+      shadowColor: Colors.black26,
+      color: dark ? scheme.surfaceContainer : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: field,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: scheme.outlineVariant)),
+      enabledBorder: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: scheme.outlineVariant)),
+      focusedBorder: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: scheme.primary, width: 1.6)),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(minimumSize: const Size(64, 48), shape: RoundedRectangleBorder(borderRadius: radius), textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(minimumSize: const Size(64, 48), shape: RoundedRectangleBorder(borderRadius: radius), textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(backgroundColor: field, selectedBackgroundColor: dark ? scheme.primaryContainer : Brand.greenSoft),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: dark ? scheme.surfaceContainer : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      elevation: 3,
+      shadowColor: Colors.black26,
+      indicatorColor: dark ? scheme.primaryContainer : Brand.greenSoft,
+      height: 68,
+      labelTextStyle: WidgetStateProperty.resolveWith((st) => TextStyle(
+            fontSize: 12,
+            fontWeight: st.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+            color: st.contains(WidgetState.selected) ? scheme.primary : scheme.onSurfaceVariant,
+          )),
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+      unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+      indicatorSize: TabBarIndicatorSize.label,
+      dividerColor: scheme.outlineVariant.withValues(alpha: .5),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(showDragHandle: true, shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24)))),
+    dialogTheme: DialogThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
+    snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: RoundedRectangleBorder(borderRadius: radius)),
+    listTileTheme: const ListTileThemeData(contentPadding: EdgeInsets.symmetric(horizontal: 16)),
   );
 }
 

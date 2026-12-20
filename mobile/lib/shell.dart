@@ -9,7 +9,7 @@ import 'core/session.dart';
 import 'features/approvals/approvals_page.dart';
 import 'features/home/home_page.dart';
 
-/// Khung chính: 5 mục (Tổng quan, Duyệt, Đề nghị, Tra cứu, Tôi) — thanh dưới trên điện thoại, cột trái trên màn rộng (Web ESS trên máy tính).
+/// Khung chính: các thẻ Trang chủ, Duyệt, Chức năng, Tôi — thanh dưới trên điện thoại, cột trái trên màn rộng (Web ESS trên máy tính).
 class Shell extends ConsumerStatefulWidget {
   const Shell({super.key, required this.nav});
   final StatefulNavigationShell nav;
@@ -62,10 +62,9 @@ class _ShellState extends ConsumerState<Shell> {
   }
 
   static const _items = [
-    (Icons.dashboard_outlined, Icons.dashboard, 'Tổng quan'),
+    (Icons.home_outlined, Icons.home, 'Trang chủ'),
     (Icons.fact_check_outlined, Icons.fact_check, 'Duyệt'),
-    (Icons.request_quote_outlined, Icons.request_quote, 'Đề nghị'),
-    (Icons.search_outlined, Icons.search, 'Tra cứu'),
+    (Icons.apps_outlined, Icons.apps, 'Chức năng'),
     (Icons.person_outline, Icons.person, 'Tôi'),
   ];
 

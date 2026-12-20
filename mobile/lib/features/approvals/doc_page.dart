@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/format.dart';
 import '../../core/session.dart';
+import '../../core/ui.dart';
 import '../../core/widgets.dart';
 import '../requests/request_form_page.dart';
 import '../requests/requests_page.dart';
@@ -202,36 +203,61 @@ class _Detail extends StatelessWidget {
     final List<Widget> info;
     if (kind == 'cash_request') {
       info = [
-        InfoRow('Loại', h['kind'] == 'receipt' ? 'Đề nghị thu' : 'Đề nghị chi'),
-        InfoRow('Số', '${h['request_no'] ?? ''}'),
         InfoRow('Ngày', date(h['request_date'])),
         InfoRow('Hạn thanh toán', date(h['due_date'])),
         InfoRow('Người đề nghị', h['requester'] as String?),
-        InfoRow('Đối tượng', [h['partner_code'], h['partner_name']].whereType<Object>().join(' - ')),
         InfoRow('TK đối ứng', '${h['account'] ?? ''}'),
-        InfoRow('Số tiền', moneyVnd(h['amount']), bold: true),
         InfoRow('Lý do', h['reason'] as String?),
         InfoRow('Người lập', h['created_by_name'] as String?),
         InfoRow('Phiếu thu / chi', h['voucher_no'] as String?),
         if (h['decision_note'] != null) InfoRow('Ghi chú duyệt', '${h['decision_note']}'),
       ];
     } else {
-      final total = h['total_amount_vnd'] ?? h['total_amount'];
       info = [
-        InfoRow('Số', '${h['voucher_no'] ?? h['order_no'] ?? ''}'),
         InfoRow('Ngày', date(h['voucher_date'] ?? h['order_date'])),
-        InfoRow('Đối tượng', [h['partner_code'], h['partner_name']].whereType<Object>().where((x) => '$x'.isNotEmpty).join(' - ')),
         InfoRow('Diễn giải', h['description'] as String?),
         if (h['currency'] != null && h['currency'] != 'VND') InfoRow('Loại tiền', '${h['currency']} (tỷ giá ${money(h['exchange_rate'])})'),
-        InfoRow('Tổng tiền', '${money(total)} ${h['currency'] != null && h['currency'] != 'VND' && h['total_amount_vnd'] == null ? h['currency'] : 'đ'}', bold: true),
-        InfoRow('Trạng thái', statusName(h['status'] as String?)),
+        // Ngoại tệ chưa quy đổi: số ở thẻ tóm tắt là nguyên tệ.
+        if (h['currency'] != null && h['currency'] != 'VND' && h['total_amount_vnd'] == null) InfoRow('Tổng tiền nguyên tệ', '${money(h['total_amount'])} ${h['currency']}', bold: true),
       ];
     }
+    final cr = kind == 'cash_request';
+    final type = cr ? (h['kind'] == 'receipt' ? 'receipt' : 'payment') : '${(kind == 'order' ? h['kind'] : h['voucher_type']) ?? ''}';
+    final (icon, color) = docVisual(kind, type);
+    final amount = cr ? h['amount'] : (h['total_amount_vnd'] ?? h['total_amount']);
+    final foreign = !cr && h['currency'] != null && h['currency'] != 'VND' && h['total_amount_vnd'] == null;
+    final partner = [h['partner_code'], h['partner_name']].whereType<Object>().where((x) => '$x'.isNotEmpty).join(' - ');
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(children: info))),
+      const SizedBox(height: 8),
+      Panel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            IconDot(icon, color: color),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(cr ? (type == 'receipt' ? 'Đề nghị thu' : 'Đề nghị chi') : docTypeName(kind, type.isEmpty ? null : type),
+                    style: tt.labelMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                Text('${h['request_no'] ?? h['voucher_no'] ?? h['order_no'] ?? ''}', style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              ]),
+            ),
+            StatusChip(h['status'] as String?),
+          ]),
+          const SizedBox(height: 14),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(foreign ? '${money(amount)} ${h['currency']}' : moneyVnd(amount),
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: cr ? (type == 'receipt' ? Brand.inflow : Brand.outflow) : null)),
+          ),
+          if (partner.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(partner, style: tt.bodyMedium)),
+        ]),
+      ),
+      Panel(child: Column(children: info)),
       if (lines.isNotEmpty) ...[
-        SectionTitle(trade ? 'Hàng hoá (${lines.length} dòng)' : 'Hạch toán (${lines.length} dòng)'),
-        Card(
+        GroupTitle(trade ? 'Hàng hoá (${lines.length} dòng)' : 'Hạch toán (${lines.length} dòng)'),
+        Panel(
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(children: [
             for (final l in lines)
               ListTile(
@@ -272,26 +298,29 @@ class _Approval extends StatelessWidget {
     final cur = (req['current_level'] as num?)?.toInt() ?? 0;
     const actName = {'submit': 'Gửi duyệt', 'approve': 'Duyệt', 'reject': 'Từ chối', 'auto': 'Tự qua', 'recall': 'Rút lại'};
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SectionTitle('Phê duyệt — ${req['rule_name'] ?? ''}', trailing: StatusChip(req['status'] as String?)),
-      Card(
-        child: Column(children: [
-          for (final s in steps)
-            ListTile(
-              dense: true,
-              leading: CircleAvatar(
-                radius: 13,
-                backgroundColor: (s['level'] as num).toInt() < cur || req['status'] == 'approved'
-                    ? const Color(0xFFDCEFD8)
-                    : ((s['level'] as num).toInt() == cur && req['status'] == 'pending' ? const Color(0xFFFFF0C2) : cs.surfaceContainerHighest),
-                child: Text('${s['level']}', style: const TextStyle(fontSize: 12)),
-              ),
-              title: Text('${s['name'] ?? ''}'),
-              subtitle: Text('${s['approver'] ?? ''}'),
+      GroupTitle('Phê duyệt'),
+      Panel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text('${req['rule_name'] ?? ''}', style: Theme.of(context).textTheme.bodySmall)),
+            StatusChip(req['status'] as String?),
+          ]),
+          const SizedBox(height: 10),
+          for (var i = 0; i < steps.length; i++)
+            _StepRow(
+              step: steps[i],
+              done: (steps[i]['level'] as num).toInt() < cur || req['status'] == 'approved',
+              current: (steps[i]['level'] as num).toInt() == cur && req['status'] == 'pending',
+              rejected: (steps[i]['level'] as num).toInt() == cur && req['status'] == 'rejected',
+              last: i == steps.length - 1,
             ),
         ]),
       ),
       if (actions.isNotEmpty) ...[
-        const SectionTitle('Lịch sử'),
+        const GroupTitle('Lịch sử'),
+        Panel(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(children: [
         for (final x in actions)
           ListTile(
             dense: true,
@@ -303,7 +332,51 @@ class _Approval extends StatelessWidget {
                 '${x['on_behalf_of'] != null ? ' (thay ${x['on_behalf_of']})' : ''}'),
             subtitle: Text([dateTime(x['at']), if ((x['note'] ?? '') != '') '${x['note']}'].join(' · ')),
           ),
+          ]),
+        ),
       ],
     ]);
+  }
+}
+
+/// Một cấp duyệt: chấm tròn (xong / đang chờ / từ chối / chưa tới) nối bằng vạch dọc.
+class _StepRow extends StatelessWidget {
+  const _StepRow({required this.step, required this.done, required this.current, required this.rejected, required this.last});
+  final Map<String, dynamic> step;
+  final bool done, current, rejected, last;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final color = rejected ? Brand.red : (done ? Brand.inflow : (current ? Brand.warn : cs.outline));
+    return IntrinsicHeight(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Column(children: [
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(color: color.withValues(alpha: done || current || rejected ? .15 : .08), shape: BoxShape.circle, border: Border.all(color: color, width: 1.5)),
+            child: Center(
+              child: done
+                  ? Icon(Icons.check, size: 16, color: color)
+                  : rejected
+                      ? Icon(Icons.close, size: 16, color: color)
+                      : Text('${step['level']}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color)),
+            ),
+          ),
+          if (!last) Expanded(child: Container(width: 2, color: done ? Brand.inflow.withValues(alpha: .5) : cs.outlineVariant)),
+        ]),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(top: 3, bottom: last ? 0 : 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${step['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text('${step['approver'] ?? ''}${current ? ' · đang chờ' : ''}', style: Theme.of(context).textTheme.bodySmall),
+            ]),
+          ),
+        ),
+      ]),
+    );
   }
 }

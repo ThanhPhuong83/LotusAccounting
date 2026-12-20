@@ -19,8 +19,9 @@ Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`m
 - Được vào nhiều đơn vị: chọn đơn vị khi vào; đổi ở **Tôi › Đơn vị làm việc**.
 - Phiên hết hạn hoặc bị quản trị thu hồi thì app đưa về màn đăng nhập.
 
-## Tổng quan
+## Trang chủ
 
+- Thanh dưới có các thẻ **Trang chủ, Duyệt, Chức năng, Tôi**. Thẻ Chức năng gom mọi chức năng theo nhóm (Thu chi, Tra cứu…); trang chủ có lối tắt cho việc hay dùng.
 - Số dư tiền mặt, tiền gửi, phải thu, phải trả tới hôm nay và doanh thu / chi phí 6 tháng (cần quyền xem báo cáo).
 - Việc cần làm của đơn vị: chứng từ chờ duyệt, nợ quá hạn, hạn nộp thuế… Kéo xuống để tải lại.
 - Chuông góc trên: thông báo của bạn (chờ bạn duyệt, kết quả duyệt…) và của đơn vị. Mở chuông là đánh dấu đã đọc.
@@ -35,16 +36,16 @@ Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`m
 
 ## Đề nghị thu / chi
 
-- Bấm **Lập đề nghị**: chọn đề nghị chi / thu, nhập số tiền, lý do, đối tượng (bắt buộc khi tài khoản theo dõi đối tượng), TK đối ứng.
+- **Chức năng › Lập đề nghị** (hoặc lối tắt ở trang chủ): chọn đề nghị chi / thu, nhập số tiền, lý do, đối tượng (bắt buộc khi tài khoản theo dõi đối tượng), TK đối ứng.
 - Chụp / chọn ảnh hoá đơn, chứng từ giấy để đính kèm (ảnh tự thu nhỏ, tối đa 10 MB mỗi tệp).
 - **Lưu và gửi duyệt** gửi ngay theo quy trình duyệt; **Lưu nháp** để sửa sau. Đề nghị bị từ chối sửa được rồi gửi lại.
-- Danh sách **Của tôi** hiện trạng thái và đang chờ ai duyệt; **Cả đơn vị** xem đề nghị trong phạm vi dữ liệu của bạn.
+- **Chức năng › Đề nghị thu chi**: danh sách **Của tôi** hiện trạng thái và đang chờ ai duyệt; **Cả đơn vị** xem đề nghị trong phạm vi dữ liệu của bạn.
 - Đề nghị được duyệt thì kế toán lập phiếu thu / chi trên web ERP (trạng thái chuyển "Đã lập phiếu").
 
 ## Tra cứu
 
-- **Công nợ:** gõ mã, tên, mã số thuế hoặc số điện thoại (từ 2 ký tự) — xem phải thu (TK 131), phải trả (TK 331) tới hôm nay và hạn mức nợ.
-- **Tồn kho, giá:** gõ mã, tên hoặc mã vạch — xem tồn theo từng kho, giá bán danh mục; bấm "Xem giá theo bảng giá" để xem giá bảng giá bán đang hiệu lực cho số lượng 1 (chưa theo khách cụ thể).
+- **Chức năng › Công nợ:** gõ mã, tên, mã số thuế hoặc số điện thoại (từ 2 ký tự) — xem phải thu (TK 131), phải trả (TK 331) tới hôm nay và hạn mức nợ.
+- **Chức năng › Tồn kho, giá:** gõ mã, tên hoặc mã vạch — xem tồn theo từng kho, giá bán danh mục; bấm "Xem giá theo bảng giá" để xem giá bảng giá bán đang hiệu lực cho số lượng 1 (chưa theo khách cụ thể).
 - Số dư công nợ và tồn kho cần quyền xem báo cáo.
 
 ## Thông báo, bảo mật

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/format.dart';
 import '../../core/session.dart';
+import '../../core/ui.dart';
 import '../../core/widgets.dart';
 import '../approvals/attachments.dart';
 import '../home/home_page.dart';
@@ -20,7 +21,7 @@ final requestAccountsProvider = FutureProvider<List<Map<String, dynamic>>>((ref)
 /// Mở form lập / sửa đề nghị như hộp toàn màn hình — không ghi vào lịch sử trình duyệt (Web ESS): lưu xong nút Back không quay về form đã lưu.
 /// Trả mã đề nghị đã lưu, null nếu đóng không lưu.
 Future<int?> openRequestForm(BuildContext context, [Map<String, dynamic>? initial]) =>
-    Navigator.of(context).push<int>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => RequestFormPage(initial: initial)));
+    Navigator.of(context, rootNavigator: true).push<int>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => RequestFormPage(initial: initial)));
 
 /// Lập / sửa đề nghị thu / chi (cùng nội dung màn Đề nghị thu / chi trên web) + chụp ảnh chứng từ đính kèm, lưu xong gửi duyệt luôn.
 class RequestFormPage extends ConsumerStatefulWidget {
@@ -167,111 +168,174 @@ class _RequestFormPageState extends ConsumerState<RequestFormPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final receipt = _kind == 'receipt';
     return Scaffold(
       appBar: AppBar(title: Text(_r == null ? 'Lập đề nghị' : 'Sửa đề nghị ${_r!['request_no'] ?? ''}')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'payment', label: Text('Đề nghị chi'), icon: Icon(Icons.call_made)),
-            ButtonSegment(value: 'receipt', label: Text('Đề nghị thu'), icon: Icon(Icons.call_received)),
-          ],
-          selected: {_kind},
-          onSelectionChanged: (x) => setState(() {
-            // Đổi loại khi TK còn mặc định thì đổi TK mặc định theo (như web).
-            if (_account == (_kind == 'payment' ? '331' : '131')) _account = x.first == 'payment' ? '331' : '131';
-            _kind = x.first;
-          }),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          key: const Key('req-amount'),
-          controller: _amount,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly, _MoneyFormatter()],
-          decoration: const InputDecoration(labelText: 'Số tiền (đ)', prefixIcon: Icon(Icons.payments_outlined)),
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          key: const Key('req-reason'),
-          controller: _reason,
-          maxLines: 3,
-          maxLength: 500,
-          decoration: const InputDecoration(labelText: 'Lý do thu / chi'),
-        ),
-        Row(children: [
-          Expanded(child: _field('Ngày đề nghị', date(_date), Icons.event, () => _pickDate(false))),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _field('Hạn thanh toán', _due == null ? 'Không' : date(_due), Icons.event_available, () => _pickDate(true),
-                onClear: _due == null ? null : () => setState(() => _due = null)),
+      body: ListView(padding: const EdgeInsets.only(top: 4, bottom: 16), children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'payment', label: Text('Đề nghị chi'), icon: Icon(Icons.north_east)),
+              ButtonSegment(value: 'receipt', label: Text('Đề nghị thu'), icon: Icon(Icons.south_west)),
+            ],
+            selected: {_kind},
+            onSelectionChanged: (x) => setState(() {
+              // Đổi loại khi TK còn mặc định thì đổi TK mặc định theo (như web).
+              if (_account == (_kind == 'payment' ? '331' : '131')) _account = x.first == 'payment' ? '331' : '131';
+              _kind = x.first;
+            }),
           ),
-        ]),
-        const SizedBox(height: 12),
-        _field('Đối tượng', _partnerLabel ?? 'Chọn (bắt buộc nếu TK theo dõi đối tượng)', Icons.business_outlined, _pickPartner,
-            onClear: _partnerId == null ? null : () => setState(() {
-                  _partnerId = null;
-                  _partnerLabel = null;
-                })),
-        const SizedBox(height: 12),
-        _field('TK đối ứng', _account, Icons.account_tree_outlined, _pickAccount),
-        const SizedBox(height: 12),
-        TextField(controller: _requester, decoration: const InputDecoration(labelText: 'Người đề nghị', prefixIcon: Icon(Icons.person_outline))),
-        const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: Text('Ảnh chứng từ (${_photos.length})', style: Theme.of(context).textTheme.titleSmall)),
-          TextButton.icon(key: const Key('req-photo'), onPressed: _busy ? null : _addPhoto, icon: const Icon(Icons.add_a_photo_outlined), label: const Text('Chụp / chọn ảnh')),
-        ]),
-        if (_photos.isNotEmpty)
-          SizedBox(
-            height: 96,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
+        ),
+        Panel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Số tiền', style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
+            TextField(
+              key: const Key('req-amount'),
+              controller: _amount,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, _MoneyFormatter()],
+              decoration: const InputDecoration(
+                hintText: '0',
+                suffixText: 'đ',
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(vertical: 6),
+              ),
+              style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: receipt ? Brand.inflow : Brand.outflow),
+            ),
+            const Divider(height: 8),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('req-reason'),
+              controller: _reason,
+              maxLines: 3,
+              minLines: 2,
+              maxLength: 500,
+              decoration: const InputDecoration(labelText: 'Lý do thu / chi', alignLabelWithHint: true, counterText: ''),
+            ),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: _field('Ngày đề nghị', date(_date), null, () => _pickDate(false))),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _field('Hạn thanh toán', _due == null ? 'Không' : date(_due), null, () => _pickDate(true),
+                    onClear: _due == null ? null : () => setState(() => _due = null)),
+              ),
+            ]),
+          ]),
+        ),
+        Panel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _field('Đối tượng', _partnerLabel ?? 'Chọn (bắt buộc nếu TK theo dõi đối tượng)', Icons.business_outlined, _pickPartner,
+                onClear: _partnerId == null ? null : () => setState(() {
+                      _partnerId = null;
+                      _partnerLabel = null;
+                    })),
+            const SizedBox(height: 12),
+            _field('TK đối ứng', _account, Icons.account_tree_outlined, _pickAccount),
+            const SizedBox(height: 12),
+            TextField(controller: _requester, decoration: const InputDecoration(labelText: 'Người đề nghị', prefixIcon: Icon(Icons.person_outline))),
+          ]),
+        ),
+        Panel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Ảnh chứng từ (${_photos.length})', style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text('Hoá đơn, biên nhận… ảnh tự thu nhỏ trước khi gửi.', style: tt.bodySmall),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
               for (final p in _photos)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Stack(children: [
-                    ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.memory(p.bytes, width: 96, height: 96, fit: BoxFit.cover)),
-                    Positioned(
-                      right: 0,
-                      top: 0,
-                      child: IconButton.filledTonal(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: 'Bỏ ảnh',
-                        icon: const Icon(Icons.close, size: 16),
-                        onPressed: () => setState(() => _photos.remove(p)),
-                      ),
+                Stack(children: [
+                  ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(p.bytes, width: 88, height: 88, fit: BoxFit.cover)),
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: IconButton.filledTonal(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Bỏ ảnh',
+                      icon: const Icon(Icons.close, size: 16),
+                      onPressed: () => setState(() => _photos.remove(p)),
                     ),
-                  ]),
+                  ),
+                ]),
+              Semantics(
+                button: true,
+                label: 'Chụp / chọn ảnh',
+                child: InkWell(
+                  key: const Key('req-photo'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _busy ? null : _addPhoto,
+                  child: Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      color: Brand.green.withValues(alpha: .06),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Brand.green.withValues(alpha: .4)),
+                    ),
+                    child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(Icons.add_a_photo_outlined, color: Brand.green),
+                      SizedBox(height: 4),
+                      Text('Chụp / chọn', style: TextStyle(fontSize: 12, color: Brand.green)),
+                    ]),
+                  ),
                 ),
+              ),
+            ]),
+            if (_r != null) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Ảnh đã đính kèm trước đó xem ở màn chi tiết đề nghị.', style: TextStyle(fontSize: 12))),
+          ]),
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: cs.errorContainer, borderRadius: BorderRadius.circular(12)),
+              child: Text(_error!, style: TextStyle(color: cs.onErrorContainer)),
+            ),
+          ),
+      ]),
+      bottomNavigationBar: Material(
+        elevation: 6,
+        color: Theme.of(context).brightness == Brightness.dark ? cs.surfaceContainer : Colors.white,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            child: Row(children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('req-draft'),
+                  onPressed: _busy ? null : () => _save(submit: false),
+                  child: const Text('Lưu nháp'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: FilledButton.icon(
+                  key: const Key('req-submit'),
+                  onPressed: _busy ? null : () => _save(submit: true),
+                  icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send),
+                  label: const Text('Lưu và gửi duyệt'),
+                ),
+              ),
             ]),
           ),
-        if (_r != null) const Text('Ảnh đã đính kèm trước đó xem ở màn chi tiết đề nghị.', style: TextStyle(fontSize: 12)),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: TextStyle(color: cs.error))),
-        const SizedBox(height: 20),
-        FilledButton.icon(
-          key: const Key('req-submit'),
-          onPressed: _busy ? null : () => _save(submit: true),
-          icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send),
-          label: const Text('Lưu và gửi duyệt'),
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
         ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          key: const Key('req-draft'),
-          onPressed: _busy ? null : () => _save(submit: false),
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-          child: const Text('Lưu nháp'),
-        ),
-      ]),
+      ),
     );
   }
 
-  Widget _field(String label, String value, IconData icon, VoidCallback onTap, {VoidCallback? onClear}) => InkWell(
+  Widget _field(String label, String value, IconData? icon, VoidCallback onTap, {VoidCallback? onClear}) => InkWell(
         onTap: _busy ? null : onTap,
         child: InputDecorator(
           decoration: InputDecoration(
             labelText: label,
-            prefixIcon: Icon(icon),
+            prefixIcon: icon == null ? null : Icon(icon),
             suffixIcon: onClear == null ? null : IconButton(tooltip: 'Bỏ chọn', icon: const Icon(Icons.clear), onPressed: onClear),
           ),
           child: Text(value, overflow: TextOverflow.ellipsis),

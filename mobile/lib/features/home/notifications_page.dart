@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/format.dart';
 import '../../core/session.dart';
+import '../../core/ui.dart';
 import '../../core/widgets.dart';
 import 'home_page.dart';
 
@@ -48,6 +49,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
           data: (items) => items.isEmpty
               ? const EmptyView(text: 'Không có thông báo.', icon: Icons.notifications_none)
               : ListView.builder(
+                  padding: const EdgeInsets.only(top: 8, bottom: 16),
                   itemCount: items.length,
                   itemBuilder: (_, i) => _Item(n: items[i]),
                 ),
@@ -63,7 +65,6 @@ class _Item extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final doc = (n['doc'] as Map?)?.cast<String, dynamic>();
     final unread = n['unread'] == true;
     String? target;
@@ -74,12 +75,15 @@ class _Item extends StatelessWidget {
     }
     final key = '${n['key']}';
     final toApprovals = target == null && (key == 'approvals' || key.startsWith('approval'));
+    final sev = n['severity'];
+    final color = sev == 'high' ? Brand.red : (sev == 'warn' ? Brand.warn : (n['scope'] == 'me' ? Brand.purple : Brand.green));
     return Card(
-      color: unread ? cs.primaryContainer.withValues(alpha: .35) : null,
+      color: unread ? Brand.greenSoft : null,
       child: ListTile(
-        leading: Icon(
-          n['severity'] == 'high' ? Icons.error_outline : (n['scope'] == 'me' ? Icons.person_pin_outlined : Icons.business_outlined),
-          color: n['severity'] == 'high' ? cs.error : cs.primary,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        leading: IconDot(
+          sev == 'high' ? Icons.error_outline : (n['scope'] == 'me' ? Icons.person_pin_outlined : Icons.business_outlined),
+          color: color,
         ),
         title: Text('${n['title'] ?? ''}', style: unread ? const TextStyle(fontWeight: FontWeight.w700) : null),
         subtitle: Text([n['detail'], if (n['at'] != null) dateTime(n['at'])].whereType<Object>().where((x) => '$x'.isNotEmpty).join('\n')),
