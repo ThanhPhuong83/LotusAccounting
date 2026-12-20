@@ -96,6 +96,28 @@ class Perm {
 const _storage = FlutterSecureStorage();
 const _sessionKey = 'erp.session';
 
+/// Bộ nhớ an toàn không dùng được (Web ESS mở qua http ngoài localhost — trình duyệt không cho mã hoá): không lưu,
+/// phiên chỉ giữ trong bộ nhớ, tải lại trang thì đăng nhập lại. Không để lỗi lưu trữ chặn đăng nhập.
+Future<String?> _read(String key) async {
+  try {
+    return await _storage.read(key: key);
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> _write(String key, String value) async {
+  try {
+    await _storage.write(key: key, value: value);
+  } catch (_) {}
+}
+
+Future<void> _delete(String key) async {
+  try {
+    await _storage.delete(key: key);
+  } catch (_) {}
+}
+
 final apiProvider = Provider<Api>((ref) => Api(
       auth: () {
         final s = ref.read(sessionProvider);
@@ -116,16 +138,16 @@ class SessionController extends Notifier<Session?> {
   /// Mở app: đọc phiên đã lưu (còn hạn).
   Future<void> restore() async {
     try {
-      final raw = await _storage.read(key: _sessionKey);
+      final raw = await _read(_sessionKey);
       if (raw == null) return;
       final s = Session.fromJson(jsonDecode(raw) as Map<String, dynamic>);
       if (s.expires.isAfter(DateTime.now())) {
         state = s;
       } else {
-        await _storage.delete(key: _sessionKey);
+        await _delete(_sessionKey);
       }
     } catch (_) {
-      await _storage.delete(key: _sessionKey);
+      await _delete(_sessionKey);
     }
   }
 
@@ -148,7 +170,7 @@ class SessionController extends Notifier<Session?> {
     if (state == null) return;
     ref.read(logoutReasonProvider.notifier).state = 'Phiên đăng nhập đã hết — đăng nhập lại.';
     state = null;
-    _storage.delete(key: _sessionKey);
+    _delete(_sessionKey);
   }
 
   /// Đăng xuất: [beforeLogout] (gỡ máy nhận thông báo) chạy khi còn khoá đăng nhập.
@@ -162,25 +184,25 @@ class SessionController extends Notifier<Session?> {
       } catch (_) {}
     }
     state = null;
-    await _storage.delete(key: _sessionKey);
+    await _delete(_sessionKey);
   }
 
   Future<Session?> _saved() async {
     try {
-      final raw = await _storage.read(key: _sessionKey);
+      final raw = await _read(_sessionKey);
       return raw == null ? null : Session.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
       return null;
     }
   }
 
-  Future<void> _save(Session s) => _storage.write(key: _sessionKey, value: jsonEncode(s.toJson()));
+  Future<void> _save(Session s) => _write(_sessionKey, jsonEncode(s.toJson()));
 }
 
 /// Mã "tin cậy thiết bị" theo tài khoản (máy chủ chỉ giữ bản băm) — có thì đăng nhập lần sau không hỏi mã lớp 2.
 class TrustedDevice {
   static String _key(String u) => 'erp.mfaDevice.${u.trim().toLowerCase()}';
-  static Future<String?> read(String username) => _storage.read(key: _key(username));
-  static Future<void> write(String username, String token) => _storage.write(key: _key(username), value: token);
-  static Future<void> clear(String username) => _storage.delete(key: _key(username));
+  static Future<String?> read(String username) => _read(_key(username));
+  static Future<void> write(String username, String token) => _write(_key(username), token);
+  static Future<void> clear(String username) => _delete(_key(username));
 }

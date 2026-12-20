@@ -10,7 +10,7 @@ Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`m
 
 - **Android:** cài từ CH Play (khi đã phát hành) hoặc tệp `.apk` quản trị gửi.
 - **iPhone:** cài từ App Store, hoặc TestFlight khi đang thử nghiệm.
-- **Không cài app:** mở `https://erp.canhbuomdo.com/ess/` trên trình duyệt; có thể "Thêm vào màn hình chính". Bản web không có thông báo đẩy và khoá vân tay.
+- **Không cài app:** mở `https://erp.canhbuomdo.com/ess/` trên trình duyệt; có thể "Thêm vào màn hình chính". Bản web không có thông báo đẩy và khoá vân tay. Mở Web ESS bằng địa chỉ `http://` trong mạng nội bộ (không phải HTTPS) thì trình duyệt không cho lưu đăng nhập: tải lại trang phải đăng nhập lại.
 
 ## Đăng nhập
 

@@ -1,5 +1,12 @@
 # TASK LOG
 
+## 20/12/2026 — Web ESS mở qua http trong mạng nội bộ đăng nhập được
+- Lỗi: Web ESS mở bằng `http://<IP máy>` (không phải localhost / HTTPS) không đăng nhập được — thư viện lưu phiên trên web cần mã hoá của trình duyệt,
+  chỉ có ở kết nối an toàn, nên báo lỗi khi lưu phiên / đọc mã tin cậy máy.
+- Sửa mobile/lib/core/session.dart: đọc / ghi / xoá bộ nhớ an toàn qua `_read` / `_write` / `_delete` bỏ qua lỗi — không lưu được thì phiên chỉ giữ trong bộ nhớ,
+  tải lại trang đăng nhập lại. Ghi chú vào docs/HUONG_DAN_APP_DIEN_THOAI.md.
+- Kiểm thử: flutter analyze sạch; Playwright mở `http://192.168.1.16:5295/ess/` (isSecureContext = false) khổ điện thoại: đăng nhập admin, thẻ Duyệt hiện 5 đề nghị chờ duyệt, không lỗi console.
+
 ## 20/12/2026 — App điện thoại ERP (3/3): đóng gói Web ESS vào bản phát hành
 - deploy/build.ps1: dựng Web ESS (`mobile/`, `--base-href /ess/ --no-web-resources-cdn`) chép vào gói `web/ess`; tìm `flutter` trong PATH hoặc `C:/src/flutter`;
   không có Flutter thì cảnh báo và đóng gói không có /ess/, `-RequireEss` thì dừng. Tệp thêm BOM UTF-8 — Windows PowerShell 5.1 đọc tệp không BOM theo bảng mã
