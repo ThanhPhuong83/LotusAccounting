@@ -1,0 +1,134 @@
+using Dapper;
+using ScarletSails.Erp.Api.Domain;
+using ScarletSails.Erp.Api.Infrastructure;
+
+namespace ScarletSails.Erp.Api.Features;
+
+public sealed record PushDeviceInput(string? Token, string? Platform, string? AppVersion, string? DeviceName);
+public sealed record PushDeviceRemoveInput(string? Token);
+
+/// <summary>
+/// App điện thoại ERP (320): đăng ký máy nhận thông báo đẩy, tra cứu nhanh đối tượng (công nợ tới hôm nay) và mặt hàng (tồn theo kho, giá bán).
+/// Còn lại app dùng chung API của web (phê duyệt, đề nghị thu chi, tệp đính kèm, việc cần làm, tổng quan).
+/// </summary>
+public static class MobileEndpoints
+{
+    private const int MaxRows = 30;
+
+    public static void Map(RouteGroupBuilder api)
+    {
+        // Máy nhận thông báo thuộc người dùng, không theo đơn vị (thông báo mang mã đơn vị, chỉ gửi cho người còn được vào đơn vị đó).
+        var p = api.MapGroup("/push").RequireAuthorization();
+
+        p.MapPost("/devices", async (HttpContext ctx, Db db, PushDeviceInput i) =>
+        {
+            var token = i.Token?.Trim();
+            if (token is not { Length: >= 20 and <= 4096 }) throw new ErpException("Mã thiết bị nhận thông báo không hợp lệ.");
+            var platform = i.Platform?.Trim().ToLowerInvariant();
+            if (platform is not ("android" or "ios")) throw new ErpException("Nền tảng phải là android hoặc ios.");
+            var userId = ctx.UserId();
+            await using var conn = await db.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            // Cùng máy đăng nhập người khác → mã chuyển sang người mới (người cũ không nhận thông báo trên máy này nữa).
+            await conn.ExecuteAsync("""
+                insert into push_devices(user_id, token, platform, app_version, device_name) values (@userId, @token, @platform, @ver, @name)
+                on conflict (token) do update set user_id = excluded.user_id, platform = excluded.platform, app_version = excluded.app_version,
+                    device_name = excluded.device_name, last_seen = now()
+                """, new { userId, token, platform, ver = PushRules.Cut(i.AppVersion?.Trim() ?? "", 40), name = PushRules.Cut(i.DeviceName?.Trim() ?? "", 100) }, tx);
+            // Giữ tối đa 10 máy mỗi người, bỏ máy lâu không mở app nhất.
+            await conn.ExecuteAsync("""
+                delete from push_devices where user_id = @userId and id not in
+                    (select id from push_devices where user_id = @userId order by last_seen desc, id desc limit @max)
+                """, new { userId, max = PushRules.MaxDevicesPerUser }, tx);
+            await tx.CommitAsync();
+            return Results.Ok(new { enabled = Push.Enabled });
+        });
+
+        p.MapPost("/devices/remove", async (HttpContext ctx, Db db, PushDeviceRemoveInput i) =>
+        {
+            if (string.IsNullOrWhiteSpace(i.Token)) return Results.Ok(new { removed = 0 });
+            await using var conn = await db.OpenAsync();
+            var n = await conn.ExecuteAsync("delete from push_devices where token = @t and user_id = @u", new { t = i.Token.Trim(), u = ctx.UserId() });
+            return Results.Ok(new { removed = n });
+        });
+
+        var g = api.MapGroup("/mobile").RequireAuthorization().CompanyScope();
+
+        // Tra cứu đối tượng: số dư phải thu (TK 131, dư Nợ) / phải trả (TK 331, dư Có) tới hôm nay, như ô công nợ ở màn Tổng quan.
+        // Người chỉ có quyền xem danh mục (chọn đối tượng khi lập đề nghị) không thấy số dư.
+        g.MapGet("/partners", async (HttpContext ctx, Db db, string? q) =>
+        {
+            var term = Like(q);
+            if (term is null) return Results.Ok(Array.Empty<object>());
+            var balances = ctx.User.HasPerm(Perm.ReportView);
+            await using var conn = await db.OpenAsync();
+            var rows = await conn.QueryAsync("""
+                with p as (
+                    select id, code, name, tax_code, phone, address, is_customer, is_supplier, credit_limit from partners
+                    where company_id = @companyId and is_active and (code ilike @term or name ilike @term or tax_code ilike @term or phone ilike @term)
+                    order by code limit @max
+                ), x as (
+                    select partner_id, account, debit - credit as net from opening_balances
+                    where company_id = @companyId and partner_id in (select id from p) and (account like '131%' or account like '331%')
+                    union all
+                    select partner_id, account, debit - credit from ledger_entries
+                    where company_id = @companyId and partner_id in (select id from p) and (account like '131%' or account like '331%') and posting_date <= current_date
+                )
+                select p.id, p.code, p.name, p.tax_code, p.phone, p.address, p.is_customer, p.is_supplier, p.credit_limit,
+                       coalesce(sum(x.net) filter (where x.account like '131%'), 0) as receivable,
+                       coalesce(-sum(x.net) filter (where x.account like '331%'), 0) as payable
+                from p left join x on x.partner_id = p.id
+                group by p.id, p.code, p.name, p.tax_code, p.phone, p.address, p.is_customer, p.is_supplier, p.credit_limit
+                order by p.code
+                """, new { companyId = ctx.CompanyId(), term, max = MaxRows });
+            return Results.Ok(rows.Select(r => new
+            {
+                r.id, r.code, r.name, r.tax_code, r.phone, r.address, r.is_customer, r.is_supplier,
+                credit_limit = balances ? r.credit_limit : null, receivable = balances ? r.receivable : null, payable = balances ? r.payable : null,
+            }));
+        }).RequireAnyPerm(Perm.CatView, Perm.ReportView);
+
+        // Tra cứu mặt hàng: tồn tới hôm nay theo từng kho (như báo cáo Tồn kho theo kho) và giá bán mặc định của danh mục.
+        // Giá theo bảng giá (khách, số lượng) app hỏi thêm qua /prices/lookup.
+        g.MapGet("/items", async (HttpContext ctx, Db db, string? q) =>
+        {
+            var term = Like(q);
+            if (term is null) return Results.Ok(Array.Empty<object>());
+            await using var conn = await db.OpenAsync();
+            var rows = await conn.QueryAsync("""
+                with i as (
+                    select id, code, name, unit, sale_price, min_stock, barcode from items
+                    where company_id = @companyId and is_active and (code ilike @term or name ilike @term or barcode = @exact)
+                    order by code limit @max
+                ), s as (
+                    select item_id, warehouse_id, sum(q) as q from (
+                        select item_id, warehouse_id, quantity as q from item_openings where company_id = @companyId and item_id in (select id from i)
+                        union all
+                        select item_id, warehouse_id, qty_in - qty_out from stock_entries
+                        where company_id = @companyId and item_id in (select id from i) and posting_date <= current_date
+                    ) z group by item_id, warehouse_id having sum(q) <> 0
+                )
+                select i.id, i.code, i.name, i.unit, i.sale_price, i.min_stock, i.barcode, coalesce(sum(s.q), 0) as quantity,
+                       coalesce(json_agg(json_build_object('warehouse_code', w.code, 'warehouse_name', w.name, 'quantity', s.q) order by w.code)
+                                filter (where s.item_id is not null), '[]')::text as warehouses
+                from i left join s on s.item_id = i.id left join warehouses w on w.id = s.warehouse_id
+                group by i.id, i.code, i.name, i.unit, i.sale_price, i.min_stock, i.barcode
+                order by i.code
+                """, new { companyId = ctx.CompanyId(), term, exact = q!.Trim(), max = MaxRows });
+            return Results.Ok(rows.Select(r => new
+            {
+                r.id, r.code, r.name, r.unit, r.sale_price, r.min_stock, r.barcode, r.quantity,
+                warehouses = System.Text.Json.JsonDocument.Parse((string)r.warehouses).RootElement,
+            }));
+        }).RequirePerm(Perm.ReportView);
+    }
+
+    /// <summary>Chuỗi tìm (ít nhất 2 ký tự) → mẫu ILIKE, thoát ký tự đại diện.</summary>
+    internal static string? Like(string? q)
+    {
+        var t = q?.Trim();
+        if (t is null || t.Length < 2) return null;
+        if (t.Length > 100) t = t[..100];
+        return "%" + t.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+    }
+}

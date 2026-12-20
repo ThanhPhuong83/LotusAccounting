@@ -1,5 +1,22 @@
 # TASK LOG
 
+## 20/12/2026 — App điện thoại ERP (1/3): phía máy chủ — thông báo đẩy, tra cứu nhanh (320)
+- Người dùng: "viết Flutter giúp mình — iOS, Android và Web ESS"; chọn app ERP riêng (thư mục mobile/), Web ESS cùng mã Flutter, đợt 1 = duyệt chứng từ,
+  việc cần làm + tổng quan, lập đề nghị + chụp chứng từ, tra cứu nhanh; Firebase riêng cho ERP (người dùng tạo dự án, đưa khoá).
+- CSDL 320_push_devices: bảng `push_devices` (user, token duy nhất, android / ios, phiên bản app, tên máy, last_seen).
+- API: MobileEndpoints — `POST /push/devices` (đăng ký; cùng mã máy đăng nhập người khác thì chuyển chủ; giữ 10 máy / người), `POST /push/devices/remove`
+  (đăng xuất); `GET /mobile/partners?q=` (công nợ 131 / 331 tới hôm nay như ô Tổng quan — số dư chỉ hiện khi có quyền xem báo cáo, chỉ xem danh mục thì chỉ thấy
+  tên để chọn), `GET /mobile/items?q=` (tồn theo kho tới hôm nay + giá bán danh mục; mã vạch khớp đúng). `GET /cash-requests` thêm `id`, `mine`.
+- Infrastructure/PushSender: hàng đợi nền (Channel 5000), FCM HTTP v1 (JWT RS256 ký bằng khoá tài khoản dịch vụ → access token, giữ tới gần hết hạn);
+  chỉ gửi cho người còn hoạt động và còn được vào đơn vị; Firebase báo mã chết (UNREGISTERED / 404 / mã sai) → xoá máy. Cấu hình `Push:FcmServiceAccountFile`
+  (không có → tắt, không lỗi), `Push:FcmEndpoint` chỉ để thử.
+- ApprovalEndpoints.NotifyAsync / NotifyBatchAsync: ngoài thư, đẩy thông báo — chờ duyệt → người duyệt cấp hiện tại (kể cả người được uỷ quyền),
+  xong / từ chối → người gửi (kèm ghi chú); gửi duyệt hàng loạt → mỗi người một thông báo gộp. Thông báo kèm company_id, request_id, doc_kind / doc_id để app mở thẳng.
+  Đẩy không phụ thuộc đơn vị có bật gửi thư.
+- Kiểm thử: dotnet test 2092/2092 (PushTests 13: đọc khoá, ký JWT kiểm bằng khoá công khai, thân tin, nhận biết mã chết, chuỗi tìm). Chạy thật trên bản sao
+  erp_dev + máy chủ FCM giả: đăng ký 3 máy, chặn mã ngắn / nền tảng web / chưa đăng nhập; lập + gửi duyệt đề nghị chi → đủ 2 máy người duyệt, đúng khoá
+  truy cập, đường dẫn, tiêu đề "DNC… chờ bạn duyệt"; duyệt → người gửi nhận "đã được duyệt — Đồng ý"; máy chết bị xoá; tra cứu khớp số dư màn Tổng quan.
+
 ## 20/12/2026 — Đ6: Điều hành xưởng gom thẻ theo nhóm
 - Không đổi CSDL. Web: ShopfloorScreen — `GROUPS` (mon / cat / conn), hàng nhóm `sf-groups` (`sf-grp-<nhóm>`, role tablist / tab) + hàng thẻ của nhóm `sf-tabs` (giữ `sf-tab-<thẻ>`); bấm nhóm khác mở thẻ đầu của nhóm; app.css `.seg-group`. Hướng dẫn costing/shopfloor (Danh mục › Công nhân…, đoạn giới thiệu nhóm), các chỗ "[[costing/shopfloor]], thẻ …" ở costing.ts, assets.ts.
 - Kịch bản: ui/erp-342, 343, 344, 348, 361, 362, 366 bấm `sf-grp-…` trước `sf-tab-…`.

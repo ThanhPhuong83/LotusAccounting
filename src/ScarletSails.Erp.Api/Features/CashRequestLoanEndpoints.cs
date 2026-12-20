@@ -185,7 +185,8 @@ public static class CashRequestLoanEndpoints
         // ---------------- Đề nghị thu / chi ----------------
         var r = g.MapGroup("/cash-requests");
 
-        r.MapGet("", async (HttpContext ctx, Db db, string? kind, string? status, DateTime? from, DateTime? to) =>
+        // id / mine (app điện thoại, 320): một đề nghị / đề nghị do chính mình lập.
+        r.MapGet("", async (HttpContext ctx, Db db, string? kind, string? status, DateTime? from, DateTime? to, int? id, bool? mine) =>
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
@@ -208,8 +209,9 @@ public static class CashRequestLoanEndpoints
                 where r.company_id = @companyId and (@kind::text is null or r.kind = @kind) and (@status::text is null or r.status = @status)
                   and r.request_date between coalesce(@from::date, date '1900-01-01') and coalesce(@to::date, date '2999-12-31')
                   and (not @scoped or cash_request_in_user_scope(r.id, @userId))
+                  and (@id::int is null or r.id = @id) and (not @mine or r.created_by = @userId)
                 order by r.request_date desc, r.request_no desc
-                """, new { companyId = ctx.CompanyId(), userId = ctx.UserId(), kind, status, from = from?.Date, to = to?.Date, scoped = ctx.Scoped() }));
+                """, new { companyId = ctx.CompanyId(), userId = ctx.UserId(), kind, status, from = from?.Date, to = to?.Date, scoped = ctx.Scoped(), id, mine = mine == true }));
         }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         r.MapPost("", async (HttpContext ctx, Db db, ILoggerFactory logs, CashRequestInput i) =>

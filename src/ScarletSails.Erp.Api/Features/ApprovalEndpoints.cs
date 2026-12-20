@@ -799,20 +799,26 @@ public static class ApprovalEndpoints
 
     /// <summary>
     /// Thư báo (không chặn thao tác nếu chưa cấu hình / gửi lỗi): đang chờ → người duyệt cấp hiện tại; xong / từ chối → người gửi.
+    /// Thông báo đẩy tới app điện thoại (320) gửi cùng người nhận, không phụ thuộc đơn vị có bật gửi thư hay không.
     /// </summary>
     internal static async Task NotifyAsync(Db db, int companyId, long requestId, ILogger log)
     {
         try
         {
             await using var conn = await db.OpenAsync();
-            var s = await Mailer.LoadAsync(conn, companyId);
-            if (s is null || !s.Enabled) return;
             var r = await conn.QuerySingleOrDefaultAsync<(string Status, string? DocNo, decimal Amount, string RuleName, int Level, int Levels, int? SubmittedBy, string? Submitter)?>("""
                 select a.status, a.doc_no, a.amount, a.rule_name, a.current_level, a.levels, a.submitted_by, u.full_name
                 from approval_requests a left join users u on u.id = a.submitted_by where a.id = @requestId
                 """, new { requestId });
             if (r is null) return;
             var x = r.Value;
+            if (Push.Enabled)
+            {
+                try { await PushAsync(conn, companyId, requestId, x.Status, x.DocNo, x.Amount, x.Level, x.Levels, x.SubmittedBy, x.Submitter); }
+                catch (Exception e) { log.LogWarning("Thông báo đẩy phê duyệt {Req} lỗi: {Msg}", requestId, e.Message); }
+            }
+            var s = await Mailer.LoadAsync(conn, companyId);
+            if (s is null || !s.Enabled) return;
             List<string> to;
             string subject, body;
             var money = x.Amount.ToString("N0", Vi);
@@ -859,6 +865,11 @@ public static class ApprovalEndpoints
         try
         {
             await using var conn = await db.OpenAsync();
+            if (Push.Enabled)
+            {
+                try { await PushBatchAsync(conn, companyId, requestIds); }
+                catch (Exception e) { log.LogWarning("Thông báo đẩy phê duyệt hàng loạt lỗi: {Msg}", e.Message); }
+            }
             var s = await Mailer.LoadAsync(conn, companyId);
             if (s is null || !s.Enabled) return;
             var rows = (await conn.QueryAsync<(string Email, string? DocNo, decimal Amount, string? Submitter)>("""
@@ -884,6 +895,60 @@ public static class ApprovalEndpoints
         catch (Exception e)
         {
             log.LogWarning(e, "Thư phê duyệt hàng loạt ({Count} chứng từ) lỗi", requestIds.Count);
+        }
+    }
+
+    /// <summary>Thông báo đẩy một lần duyệt: đang chờ → người duyệt cấp hiện tại (kể cả người được uỷ quyền); xong / từ chối → người gửi.</summary>
+    private static async Task PushAsync(NpgsqlConnection conn, int companyId, long requestId, string status, string? docNo, decimal amount,
+        int level, int levels, int? submittedBy, string? submitter)
+    {
+        List<int> to;
+        string title, body;
+        var money = amount.ToString("N0", Vi);
+        if (status == "pending")
+        {
+            to = (await conn.QueryAsync<int>("""
+                select u.id from users u
+                where u.is_active and u.id is distinct from @submittedBy and approval_actor_for(@requestId, @level, u.id, current_date) is not null
+                """, new { requestId, level, submittedBy })).ToList();
+            title = $"{docNo} chờ bạn duyệt" + (levels > 1 ? $" (cấp {level}/{levels})" : "");
+            body = $"{submitter} gửi duyệt — {money} đ";
+        }
+        else if (status is "approved" or "rejected" && submittedBy is int sb)
+        {
+            to = [sb];
+            var note = await conn.ExecuteScalarAsync<string?>("select note from approval_actions where request_id = @requestId order by id desc limit 1", new { requestId });
+            title = $"{docNo} {(status == "approved" ? "đã được duyệt" : "bị từ chối")}";
+            body = $"{money} đ" + (string.IsNullOrWhiteSpace(note) ? "" : $" — {note}");
+        }
+        else return;
+        // Kèm mã chứng từ / đề nghị / đơn hàng để app mở thẳng màn chi tiết khi bấm thông báo.
+        var doc = await conn.QuerySingleAsync<(long? VoucherId, int? CashRequestId, int? OrderId)>(
+            "select voucher_id, cash_request_id, order_id from approval_requests where id = @requestId", new { requestId });
+        var data = new Dictionary<string, string>
+        {
+            ["type"] = "approval", ["request_id"] = requestId.ToString(CultureInfo.InvariantCulture), ["status"] = status,
+        };
+        if (doc.VoucherId is long v) (data["doc_kind"], data["doc_id"]) = ("voucher", v.ToString(CultureInfo.InvariantCulture));
+        else if (doc.CashRequestId is int c) (data["doc_kind"], data["doc_id"]) = ("cash_request", c.ToString(CultureInfo.InvariantCulture));
+        else if (doc.OrderId is int o) (data["doc_kind"], data["doc_id"]) = ("order", o.ToString(CultureInfo.InvariantCulture));
+        Push.Enqueue(new PushMessage(companyId, to, title, body, data));
+    }
+
+    /// <summary>Nhiều chứng từ cùng gửi duyệt: mỗi người duyệt một thông báo gộp.</summary>
+    private static async Task PushBatchAsync(NpgsqlConnection conn, int companyId, IReadOnlyList<long> requestIds)
+    {
+        var rows = (await conn.QueryAsync<(int UserId, long RequestId, decimal Amount, string? Submitter)>("""
+            select distinct u.id, a.id, a.amount, su.full_name
+            from approval_requests a left join users su on su.id = a.submitted_by
+            join users u on u.is_active and u.id is distinct from a.submitted_by
+            where a.id = any(@ids) and a.status = 'pending' and approval_actor_for(a.id, a.current_level, u.id, current_date) is not null
+            """, new { ids = requestIds.ToArray() })).ToList();
+        foreach (var g in rows.GroupBy(x => x.UserId))
+        {
+            var list = g.ToList();
+            Push.Enqueue(new PushMessage(companyId, [g.Key], $"{list.Count} chứng từ chờ bạn duyệt",
+                $"{list[0].Submitter} gửi duyệt, tổng {list.Sum(x => x.Amount).ToString("N0", Vi)} đ", new Dictionary<string, string> { ["type"] = "approvals" }));
         }
     }
 
