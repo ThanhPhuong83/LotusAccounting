@@ -172,7 +172,7 @@ class _Kpis extends ConsumerWidget {
           crossAxisCount: cols,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 1.55,
+          childAspectRatio: cols == 4 ? 2.3 : 1.55,
           children: [
             for (final t in tiles)
               Panel(

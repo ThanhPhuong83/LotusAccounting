@@ -31,10 +31,27 @@ class AppFeature {
 }
 
 /// Thứ tự nhóm trên lưới Chức năng.
-const featureGroups = ['Thu chi', 'Tra cứu'];
+const featureGroups = ['Báo cáo', 'Thu chi', 'Tra cứu'];
 
 /// Danh mục chức năng — thêm chức năng mới: thêm một dòng ở đây (và đường dẫn ở router.dart).
 final List<AppFeature> appFeatures = [
+  for (final r in const [
+    ('rep-pl', 'Kết quả kinh doanh', 'Doanh thu, chi phí, lợi nhuận (B02)', Icons.query_stats, Brand.green, '/reports/pl'),
+    ('rep-cash', 'Tồn quỹ', 'Tiền mặt, ngân hàng; thu chi từng ngày', Icons.account_balance_wallet_outlined, Brand.blue, '/reports/cash'),
+    ('rep-ar', 'Phải thu', 'Tuổi nợ, khách quá hạn', Icons.call_received, Brand.teal, '/reports/debt/131'),
+    ('rep-ap', 'Phải trả', 'Tuổi nợ nhà cung cấp', Icons.call_made, Brand.orange, '/reports/debt/331'),
+    ('rep-top', 'Khách, mặt hàng', 'Mua nhiều nhất, bán chạy', Icons.leaderboard_outlined, Brand.purple, '/reports/top/customers'),
+  ])
+    AppFeature(
+      id: r.$1,
+      group: 'Báo cáo',
+      title: r.$2,
+      hint: r.$3,
+      icon: r.$4,
+      color: r.$5,
+      visible: (s) => s.can(Perm.reportView),
+      open: (context, ref) => context.go(r.$6),
+    ),
   AppFeature(
     id: 'request-new',
     group: 'Thu chi',

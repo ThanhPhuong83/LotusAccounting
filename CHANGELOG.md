@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 20/12/2026 — App điện thoại: Báo cáo nhanh
+- Thẻ mới **Báo cáo** cho người có quyền xem báo cáo: chọn ngày / tuần / tháng / quý / năm để xem doanh thu, lãi gộp, tiền hiện có, nợ quá hạn; biểu đồ doanh thu
+  theo ngày, tuần, tháng; kết quả kinh doanh so cùng kỳ năm trước; tồn quỹ từng tài khoản và từng ngày; tuổi nợ phải thu / phải trả, khách nợ quá hạn và
+  chứng từ còn nợ; khách hàng mua nhiều nhất, mặt hàng bán chạy.
+
 ## 20/12/2026 — App điện thoại: giao diện mới
 - Trang chủ có dải màu thương hiệu, lời chào, đổi đơn vị một chạm, số dư dạng ô nổi, lối tắt (Duyệt, Lập đề nghị…), biểu đồ cột doanh thu / chi phí.
 - Thẻ mới **Chức năng** gom mọi chức năng theo nhóm; danh sách, chi tiết chứng từ, form đề nghị, tra cứu, màn Tôi và đăng nhập được làm lại cho dễ nhìn hơn.

@@ -21,7 +21,7 @@ Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`m
 
 ## Trang chủ
 
-- Thanh dưới có các thẻ **Trang chủ, Duyệt, Chức năng, Tôi**. Thẻ Chức năng gom mọi chức năng theo nhóm (Thu chi, Tra cứu…); trang chủ có lối tắt cho việc hay dùng.
+- Thanh dưới có các thẻ **Trang chủ, Duyệt, Báo cáo** (khi có quyền xem báo cáo), **Chức năng, Tôi**. Thẻ Chức năng gom mọi chức năng theo nhóm (Báo cáo, Thu chi, Tra cứu…); trang chủ có lối tắt cho việc hay dùng.
 - Số dư tiền mặt, tiền gửi, phải thu, phải trả tới hôm nay và doanh thu / chi phí 6 tháng (cần quyền xem báo cáo).
 - Việc cần làm của đơn vị: chứng từ chờ duyệt, nợ quá hạn, hạn nộp thuế… Kéo xuống để tải lại.
 - Chuông góc trên: thông báo của bạn (chờ bạn duyệt, kết quả duyệt…) và của đơn vị. Mở chuông là đánh dấu đã đọc.
@@ -33,6 +33,16 @@ Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`m
 - Duyệt nhiều chứng từ: giữ lâu một dòng để chọn, chọn thêm dòng khác rồi bấm Duyệt / Từ chối ở dưới.
 - Thẻ **Tôi đã gửi**: theo dõi chứng từ bạn gửi duyệt; nút ⋮ ở màn chi tiết để rút lại khi còn chờ duyệt.
 - Đi vắng: **Tôi › Uỷ quyền duyệt khi vắng** — chọn người duyệt thay và khoảng ngày.
+
+## Báo cáo nhanh
+
+- Thẻ Báo cáo (cần quyền xem báo cáo): chọn kỳ Ngày / Tuần / Tháng / Quý / Năm, bấm ‹ › để lùi / tới kỳ, chạm nhãn kỳ để chọn ngày. Kỳ đang diễn ra tính tới hôm nay.
+- Ô số liệu: doanh thu bán hàng (hoá đơn bán trừ trả lại / giảm giá, chưa thuế), lãi gộp và biên lãi gộp, tiền hiện có, phải thu quá hạn — chạm ô để xem chi tiết.
+- Biểu đồ doanh thu – giá vốn theo ngày, tuần (thứ Hai – Chủ nhật) hoặc 12 tháng; chạm một cột để xem số của cột đó.
+- Kết quả kinh doanh: chỉ tiêu chính của báo cáo kết quả hoạt động kinh doanh (B02) theo sổ kế toán, so với cùng kỳ năm trước; "Đầy đủ" xem mọi chỉ tiêu. Số trên báo cáo này lấy từ sổ cái nên có thể khác doanh thu theo hoá đơn ở ô số liệu.
+- Tồn quỹ: số dư từng tài khoản tiền mặt / ngân hàng, thu – chi trong kỳ (gồm cả chuyển tiền nội bộ) và tồn quỹ từng ngày.
+- Phải thu / Phải trả: tuổi nợ tại ngày cuối kỳ theo 6 nhóm (chưa đến hạn … trên 180 ngày), danh sách đối tượng xếp theo số quá hạn; lọc "Quá hạn", tìm theo mã / tên; chạm đối tượng xem chứng từ còn nợ.
+- Khách hàng mua nhiều nhất, mặt hàng bán chạy: 10 dòng đầu, tỉ trọng doanh thu và biên lãi gộp. Các báo cáo cũng mở được từ Chức năng › Báo cáo.
 
 ## Đề nghị thu / chi
 

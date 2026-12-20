@@ -1,5 +1,19 @@
 # TASK LOG
 
+## 20/12/2026 — App điện thoại đợt 2 (1/4): thẻ Báo cáo nhanh cho lãnh đạo
+- Thẻ mới **Báo cáo** (chỉ hiện khi có quyền report.view; shell.dart ánh xạ thẻ hiện ra ↔ nhánh router): chọn kỳ Ngày / Tuần / Tháng / Quý / Năm, lùi / tới,
+  chọn ngày (features/reports/period.dart, period_bar.dart; kỳ chứa hôm nay tính tới hôm nay). Dùng lại API báo cáo có sẵn, không thêm logic số liệu mới:
+  sales-dashboard / purchase-dashboard (doanh thu thuần, giá vốn, top 10, tuổi nợ 131 / 331), financial B02, cash-balances, cash-daily, debt-aging.
+- Màn: tổng quan (4 ô: doanh thu bán hàng, lãi gộp + biên, tiền hiện có, phải thu quá hạn; biểu đồ doanh thu – giá vốn ngày / tuần / 12 tháng chạm cột xem số;
+  B02 tóm tắt so cùng kỳ; tồn quỹ; phải thu / phải trả thanh tuổi nợ; top khách / mặt hàng), chi tiết /reports/pl (đủ chỉ tiêu B02), /reports/cash
+  (từng TK tiền + tồn từng ngày), /reports/debt/131|331 (đối tượng theo số quá hạn, lọc, tìm, chạm xem chứng từ còn nợ), /reports/top/customers|items.
+  Chức năng có nhóm Báo cáo (5 lối vào). Biểu đồ tự vẽ (charts.dart), không thêm thư viện.
+- API: /reports/sales-dashboard và /reports/purchase-dashboard trả thêm `days` (doanh thu thuần / giá vốn từng ngày trong kỳ, tối đa 366 ngày cuối kỳ) — cùng
+  định nghĩa với `months`; web không đổi.
+- Kiểm thử: flutter analyze sạch; flutter test 6/6 (thêm kỳ báo cáo, màn tuổi nợ với dữ liệu mẫu — CSDL dev không có công nợ mở —, màn B02);
+  API: tổng `days` năm 2026 = tổng `months` (66,41 tỷ); Web ESS chụp tổng quan tháng / quý / năm, B02, tồn quỹ, công nợ, top, lưới Chức năng, màn rộng 1280 px,
+  không lỗi console.
+
 ## 20/12/2026 — App điện thoại: giao diện mới "dải màu thương hiệu", thẻ Chức năng
 - Người dùng: "ít chức năng quá, giao diện chưa đẹp và đầy đủ" → chọn đợt 2 đủ 4 nhóm (báo cáo nhanh, bán hàng, mua hàng + tạm ứng, gộp app hiện trường)
   và kiểu giao diện "dải màu thương hiệu". Phần này: giao diện + khung điều hướng (các nhóm chức năng làm ở commit sau).

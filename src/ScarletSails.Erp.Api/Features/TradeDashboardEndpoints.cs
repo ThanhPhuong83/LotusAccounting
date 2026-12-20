@@ -6,7 +6,7 @@ namespace ScarletSails.Erp.Api.Features;
 /// <summary>
 /// Biểu đồ mua hàng / bán hàng. Mua: giá trị mua = tiền hàng chưa thuế hoá đơn mua đã ghi sổ trừ trả lại hàng mua; phải trả 331; hàng về chưa có hoá đơn.
 /// Bán: doanh thu thuần = tiền hàng chưa thuế hoá đơn bán trừ hàng bán bị trả lại / giảm giá hàng bán, trừ thuế TTĐB, thuế xuất khẩu; giá vốn, lãi gộp; phải thu 131.
-/// 12 tháng đến hết kỳ, đối tượng / mặt hàng nhiều nhất trong kỳ, công nợ theo tuổi nợ tại cuối kỳ.
+/// 12 tháng đến hết kỳ, từng ngày trong kỳ, đối tượng / mặt hàng nhiều nhất trong kỳ, công nợ theo tuổi nợ tại cuối kỳ.
 /// </summary>
 public static class TradeDashboardEndpoints
 {
@@ -115,6 +115,12 @@ public static class TradeDashboardEndpoints
             from ({lines}) x where x.posting_date between @monthFrom::date and @to::date group by 1 order by 1
             """, new { companyId, monthFrom, to = to.Date });
         var args = new { companyId, from = from.Date, to = to.Date };
+        // Từng ngày trong kỳ (tối đa 366 ngày cuối kỳ) — app điện thoại vẽ theo ngày / gộp theo tuần.
+        var dayFrom = (to.Date - from.Date).TotalDays > 365 ? to.Date.AddDays(-365) : from.Date;
+        var days = await conn.QueryAsync($"""
+            select x.posting_date::timestamp as date, sum(x.net) as net, sum(x.cost) as cost
+            from ({lines}) x where x.posting_date between @dayFrom::date and @to::date group by 1 order by 1
+            """, new { companyId, dayFrom, to = to.Date });
         var kpi = await conn.QuerySingleAsync($"""
             select coalesce(sum(x.net), 0) as net, coalesce(sum(x.cost), 0) as cost,
                    count(distinct x.voucher_id) filter (where x.voucher_type = '{plus}') as invoices,
@@ -148,7 +154,7 @@ public static class TradeDashboardEndpoints
             from = from.Date, to = to.Date, kpi,
             balance = aging.Partners.Sum(p => p.Balance), overdue = buckets.Skip(1).Sum(),
             pending_invoices = pending.N, pending_net = pending.Net,
-            months,
+            months, days,
             partners = partners.Take(Top).Select(s => new { partner_id = s.PartnerId, code = s.Code, name = s.Name ?? "(không đối tượng)", net = s.Net, cost = s.Cost, invoices = s.Invoices }),
             partners_other = partners.Skip(Top).Sum(s => s.Net), partners_count = partners.Count,
             items = items.Take(Top).Select(i => new { item_id = i.ItemId, code = i.Code, name = i.Name, unit = i.Unit, qty = i.Qty, net = i.Net, cost = i.Cost }),
