@@ -1319,7 +1319,7 @@ Báo cáo tổng hợp nhập – xuất – tồn: mỗi mặt hàng (vật tư
 - Xem Tất cả kho thì phiếu chuyển kho vừa ghi nhập (kho đến) vừa ghi xuất (kho đi) nên cột Nhập, Xuất gồm cả hàng luân chuyển nội bộ; tồn cuối không đổi.
 - Giá trị xuất theo giá vốn đã tính trên chứng từ. Sửa / thêm chứng từ nhập có ngày trước đó thì chạy [[inventory/recalc-cost]] rồi xem lại.
 - Lọc một kho: so với tồn tối thiểu của kho đó; mặt hàng chưa khai mức theo kho thì so với mức chung.
-- Lưới lọc, sắp xếp theo cột; dòng tổng ở đầu lưới. Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc.
+- Lưới lọc, sắp xếp theo cột; dòng tổng ở đầu lưới. Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc.
 - Đối chiếu tổng giá trị với sổ cái từng TK kho: [[inventory/stock-by-account]].
 
 # Liên quan
@@ -1350,7 +1350,7 @@ Bảng tổng hợp chi tiết vật liệu, dụng cụ, sản phẩm, hàng ho
 ! Lệch sổ cái thường do hạch toán thẳng vào tài khoản hàng tồn kho bằng phiếu kế toán, đổi tài khoản kho của mặt hàng / kho sau khi đã phát sinh, hoặc tồn đầu kỳ kho khác số dư đầu kỳ tài khoản. Tìm bút toán ở [[gl/account-ledger]].
 - Chỉ chứng từ đã ghi sổ. Giá trị xuất theo giá vốn đã tính — chạy [[inventory/recalc-cost]] trước khi đối chiếu.
 - Báo cáo tính trên mọi kho; người dùng bị giới hạn phạm vi dữ liệu theo kho không mở được.
-- Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc.
+- Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc.
 
 # Liên quan
 - [[inventory/stock-summary]], [[inventory/item-ledger]], [[gl/trial-balance]], [[gl/account-ledger]], [[inventory/recalc-cost]], [[gl/close-checklist]].`;
@@ -1378,7 +1378,7 @@ Thẻ kho (sổ chi tiết vật tư, hàng hoá) của một mặt hàng: tồn
 - Chỉ chứng từ đã ghi sổ. Chứng từ nháp chưa lên thẻ kho.
 - Chi phí mua hàng phân bổ sau hiện dòng chỉ có Nhập giá trị; giảm giá hàng mua hiện dòng chỉ có Xuất giá trị.
 - Giá trị xuất là giá vốn đã tính; nếu đơn giá xuất bất thường, chạy [[inventory/recalc-cost]] rồi xem lại.
-- Dòng tổng đầu lưới cộng nhập, xuất trong kỳ (không gồm tồn đầu). Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc.
+- Dòng tổng đầu lưới cộng nhập, xuất trong kỳ (không gồm tồn đầu). Xuất Excel, PDF, CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc.
 
 # Liên quan
 - [[inventory/stock-summary]], [[inventory/by-warehouse]], [[inventory/bin-stock]], [[inventory/stock-analysis]], [[inventory/recalc-cost]].`;
@@ -1494,8 +1494,8 @@ Báo cáo phân tích nhập – xuất kho: số lượng, giá trị nhập, x
 # Thao tác
 - Kiểm tra: rà chứng từ chưa ghi sổ, giá xuất kho chưa tính lại, mặt hàng tồn âm, giá trị tồn kho lệch sổ cái, tháng chưa khoá sổ; nút Xử lý mở màn khắc phục.
 - Cột: chọn, ẩn, sắp xếp cột hiển thị (áp dụng cả khi xuất).
-- Excel, PDF, CSV: xuất báo cáo; trước khi xuất phần mềm kiểm tra dữ liệu và hỏi nếu có cảnh báo. Bảng lớn được xuất nền, xem ở Tệp xuất.
-- Hẹn giờ gửi: tự gửi báo cáo qua email theo lịch. Nút Mẫu lưu điều kiện lọc kèm lựa chọn cột.
+- Excel, PDF, CSV: xuất báo cáo; trước khi xuất phần mềm kiểm tra dữ liệu và hỏi nếu có cảnh báo. Bảng lớn được xuất nền, xem ở Tệp xuất (trong nút ⋯).
+- Hẹn giờ gửi (trong nút ⋯): tự gửi báo cáo qua email theo lịch. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc kèm lựa chọn cột.
 
 # Lưu ý
 ! Giá trị xuất theo giá vốn đã tính; chưa chạy [[inventory/recalc-cost]] sau khi thay đổi nhập / xuất thì giá trị xuất có thể chưa đúng.

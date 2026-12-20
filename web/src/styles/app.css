@@ -28,6 +28,8 @@ p a:not(.btn), .muted a:not(.btn) { text-decoration: underline; text-underline-o
 .btn-danger { background: var(--err); border-color: var(--err); color: #fff; }
 .btn-danger:hover:not(:disabled) { background: #8f1c13; }
 .btn-sm { height: 26px; padding: 0 9px; font-size: 12px; }
+.btn-icon { width: 32px; padding: 0; justify-content: center; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .btn-block { width: 100%; justify-content: center; height: 38px; }
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
@@ -1019,6 +1021,8 @@ td.cell-done { background: var(--ok-bg) !important; }
 
 .side-body { padding: 6px 25px 16px 0; }
 @media (min-width: 1101px) { .side { width: 284px; } }
+/* Màn 1101–1440 px (laptop 1366): menu trái hẹp hơn, nút trên thanh công cụ gọn hơn — thanh công cụ ít xuống dòng. */
+@media (min-width: 1101px) and (max-width: 1440px) { .side { width: 256px; } .toolbar .btn:not(.btn-icon) { padding: 0 10px; } }
 .side-group { padding: 2px 0 4px; }
 .side-group-title { width: 100%; border: 0; font-family: inherit; cursor: pointer; text-align: left; align-items: center; }
 .side-group-title:hover { background: color-mix(in srgb, var(--primary) 16%, var(--panel)); }

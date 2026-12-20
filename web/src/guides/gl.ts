@@ -165,7 +165,7 @@ Huỷ một chứng từ đã ghi sổ bằng bút toán huỷ: phần mềm l�
 # Lưu ý
 ! Bút toán huỷ lập nhầm thì xoá nó ở [[gl/journal-vouchers]], không lập huỷ tiếp.
 - Chứng từ ngoại tệ: bút toán huỷ lấy đúng số tiền Việt từng dòng của chứng từ gốc. Đơn vị dùng tỷ giá ghi sổ có thể được hỏi tính lại tỷ giá sau khi lập.
-- Lưới xuất Excel được; nút Mẫu lưu điều kiện lọc hay dùng.
+- Lưới xuất Excel được; nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Liên quan
 - [[gl/journal-vouchers]], [[gl/general-journal]], [[gl/account-ledger]].`;
@@ -237,7 +237,7 @@ Lập chứng từ ghi sổ (mẫu S02a-DN) và sổ đăng ký chứng từ ghi
 # Lưu ý
 ! Chỉ lấy chứng từ đã ghi sổ; chứng từ nháp không lên — ghi sổ ở [[gl/post-batch]] trước khi lập.
 - Gồm mọi loại chứng từ: thu, chi, giấy báo, phiếu kế toán, mua, bán, kho và chứng từ cuối kỳ.
-- Hai lưới xuất Excel được; nút Mẫu lưu điều kiện lọc hay dùng. Khoảng ngày tối đa 10 năm.
+- Hai lưới xuất Excel được; nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng. Khoảng ngày tối đa 10 năm.
 
 # Liên quan
 - [[gl/general-journal]], [[gl/account-ledger]], [[gl/trial-balance]], [[gl/register]].`;
@@ -398,7 +398,7 @@ Tổng hợp phát sinh theo đối tượng: với một tài khoản (gồm c�
 
 # Thao tác
 - Nhấp đúp một đối tượng để mở [[gl/account-ledger]] của tài khoản đó, lọc đúng đối tượng và kỳ đang xem.
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Phải nhập tài khoản; Đến ngày không trước Từ ngày; khoảng ngày tối đa 10 năm.
@@ -429,7 +429,7 @@ Tổng hợp phát sinh theo vụ việc: với một tài khoản (gồm các t
 
 # Thao tác
 - Nhấp đúp một dòng để mở [[gl/register]] gồm các dòng hạch toán của đúng vụ việc đó trong kỳ; dòng (không vụ việc) cũng mở được.
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Phải nhập tài khoản; Đến ngày không trước Từ ngày; khoảng ngày tối đa 10 năm.
@@ -461,7 +461,7 @@ Tổng hợp phát sinh theo mã thống kê: với một tài khoản hoặc nh
 
 # Thao tác
 - Nhấp đúp một dòng để mở [[gl/register]] gồm các dòng hạch toán của đúng mã thống kê đó trong kỳ (dòng nhóm gồm cả mã con); dòng (không mã thống kê) cũng mở được.
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Phải nhập tài khoản; Đến ngày không trước Từ ngày; khoảng ngày tối đa 10 năm.
@@ -488,7 +488,7 @@ Bảng cân đối phát sinh các tiểu khoản của một tài khoản: vớ
 
 # Thao tác
 - Nhấp đúp một tài khoản để mở [[gl/account-ledger]] của tài khoản đó trong kỳ.
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Đến ngày không trước Từ ngày; khoảng ngày tối đa 10 năm.
@@ -516,7 +516,7 @@ Tổng hợp phát sinh theo tài khoản, tài khoản đối ứng: với mỗ
 
 # Thao tác
 - Nhấp đúp một dòng để mở [[gl/register]] lọc sẵn tài khoản, tài khoản đối ứng và kỳ — xem từng chứng từ.
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Đến ngày không trước Từ ngày; khoảng ngày tối đa 10 năm.
@@ -543,7 +543,7 @@ Báo cáo số dư tài khoản: cho biết số dư Nợ, dư Có của từng 
 
 # Thao tác
 - Nhấp đúp một tài khoản để mở [[gl/account-ledger]] của tài khoản đó, từ Từ ngày đến Đến ngày.
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Đến ngày không trước Từ ngày; khoảng ngày tối đa 10 năm.
@@ -570,7 +570,7 @@ Sổ nhật ký chung: liệt kê mọi chứng từ đã ghi sổ trong kỳ th
 
 # Thao tác
 - Lưới phân trang ở máy chủ (mặc định 100 dòng mỗi trang); lọc, sắp xếp theo cột trên lưới.
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Từ ngày không sau Đến ngày; khoảng ngày tối đa 10 năm.
@@ -602,7 +602,7 @@ Sổ chi tiết tài khoản: liệt kê từng phát sinh của một tài kho�
 
 # Thao tác
 - Nhấp đúp một dòng (hoặc chuột phải, In chứng từ …): chứng từ mua bán thì mở màn chứng từ đó, chứng từ khác thì mở bản in.
-- Lưới phân trang ở máy chủ; Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
+- Lưới phân trang ở máy chủ; Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 - Nhiều báo cáo khác mở thẳng màn này khi nhấp đúp (bảng cân đối phát sinh, tổng hợp theo đối tượng…), với tài khoản, đối tượng, kỳ đã chọn sẵn.
 
 # Phần mềm tự kiểm tra
@@ -636,7 +636,7 @@ Sổ theo dõi thanh toán bằng ngoại tệ (mẫu S33-DN): theo dõi một t
 # Thao tác
 - Bấm một đối tượng ở bảng trên để bảng dưới chỉ hiện dòng của đối tượng đó; bấm Tất cả đối tượng để bỏ lọc.
 - Nhấp đúp một dòng ở bảng dưới để mở chứng từ.
-- Mỗi bảng xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
+- Mỗi bảng xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Khoảng ngày tối đa 10 năm.
@@ -669,7 +669,7 @@ Sổ theo dõi chi tiết nguồn vốn kinh doanh (mẫu S44-DN): theo dõi tà
 
 # Thao tác
 - Nhấp đúp một dòng chứng từ để mở chứng từ.
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Khoảng ngày tối đa 10 năm.
@@ -699,7 +699,7 @@ Bảng kê chứng từ: liệt kê mọi dòng sổ cái của chứng từ đ�
 
 # Thao tác
 - Nhấp đúp một dòng (hoặc chuột phải, In chứng từ …): chứng từ mua bán thì mở màn chứng từ đó, chứng từ khác thì mở bản in.
-- Lưới phân trang ở máy chủ; lọc, sắp xếp theo cột trên lưới. Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
+- Lưới phân trang ở máy chủ; lọc, sắp xếp theo cột trên lưới. Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 - Từ [[gl/contra-summary]], nhấp đúp một cặp tài khoản sẽ mở màn này lọc sẵn TK, TK đ.ứng và kỳ. Cũng mở lọc sẵn từ [[gl/summary-job]], [[gl/summary-stat]], [[gl/t-account]], [[cash/loans]] (lọc theo khế ước — bấm bỏ lọc để xem mọi khế ước), [[cash/daily-balances]].
 
 # Phần mềm tự kiểm tra
@@ -729,7 +729,7 @@ Sổ chữ T của một tài khoản: trình bày một tài khoản (gồm cá
 
 # Thao tác
 - Bấm một TK đối ứng để mở [[gl/register]] lọc đúng cặp tài khoản đó trong cùng kỳ. Nút Sổ chi tiết mở [[gl/account-ledger]] của tài khoản đang xem.
-- Nút Mẫu lưu điều kiện lọc hay dùng.
+- Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Phải chọn tài khoản có trong hệ thống tài khoản; Từ ngày không sau Đến ngày; khoảng ngày tối đa 10 năm.
@@ -759,7 +759,7 @@ Bảng cân đối phát sinh các tài khoản: cho biết mọi tài khoản c
 
 # Thao tác
 - Nhấp đúp một tài khoản để mở [[gl/account-ledger]] cùng kỳ. Chuột phải để chọn Xem sổ chi tiết TK hoặc Xem sổ chữ T của TK ([[gl/t-account]]).
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Từ ngày không sau Đến ngày; khoảng ngày tối đa 10 năm.
@@ -880,7 +880,7 @@ Chi phí theo khoản mục phí, từng tháng: cộng phát sinh Nợ − Có 
 - Dòng Chưa gắn khoản mục phí: phát sinh trên các TK đã chọn mà dòng chứng từ không gắn khoản mục.
 
 # Lưu ý
-- Nút Mẫu lưu điều kiện lọc để dùng lại. Lưới xuất Excel được.
+- Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc để dùng lại. Lưới xuất Excel được.
 - Xem chi tiết từng dòng, cộng nhóm theo nhiều tiêu chí: [[gl/expense-analysis]].
 
 ! Không tính bút toán kết chuyển cuối kỳ (KC) — số liệu vẫn đúng sau khi đã kết chuyển chi phí sang 911.
@@ -1001,7 +1001,7 @@ Báo cáo quản trị do đơn vị tự thiết kế: mỗi dòng là một ch
 # Lưu ý
 ! Số phát sinh đã loại bút toán kết chuyển cuối kỳ; số dư gồm số dư đầu kỳ. Theo vụ việc: số dư đầu kỳ không có vụ việc nằm ở cột Chưa gắn vụ việc.
 - So sánh kỳ trước: thêm cột Chênh lệch và Tăng / giảm (%) = (kỳ này − kỳ trước) / |kỳ trước| × 100; kỳ trước bằng 0 thì để trống. Kỳ trọn tháng thì lùi đúng số tháng, còn lại lùi đúng số ngày.
-- Lưới xuất Excel được; nút Mẫu lưu điều kiện lọc.
+- Lưới xuất Excel được; nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc.
 
 # Liên quan
 - [[gl/fs-b02]], [[gl/pl-by-job]], [[gl/ratios]].`;
@@ -1032,7 +1032,7 @@ Tính các chỉ số phân tích báo cáo tài chính từ Bảng cân đối 
 - Cận dưới không được lớn hơn cận trên.
 
 # Lưu ý
-- Nút Mẫu lưu điều kiện lọc để dùng lại.
+- Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc để dùng lại.
 
 # Liên quan
 - [[gl/fs-b01]], [[gl/fs-b02]], [[gl/mgmt-reports]].`;
@@ -1088,8 +1088,8 @@ Chi phí phân tích: cộng phát sinh Nợ, Có và chi phí thuần (Nợ −
 # Thao tác
 - Kiểm tra: liệt kê chứng từ chưa ghi sổ, giá xuất kho / tỷ giá ghi sổ cần tính lại, tháng chưa trích khấu hao TSCĐ hoặc chưa phân bổ công cụ dụng cụ (hay đã trích nhưng tài sản đổi sau đó), tháng chưa khoá sổ trong kỳ; có nút Xử lý mở màn tương ứng.
 - Cột: ẩn, sắp xếp cột hiển thị (áp dụng cả khi xuất).
-- Excel, PDF; CSV, Tệp xuất khi máy chủ bật xuất nền; Hẹn giờ gửi báo cáo qua email.
-- Nút Mẫu lưu điều kiện lọc kèm lựa chọn cột.
+- Excel, PDF; CSV, Tệp xuất khi máy chủ bật xuất nền; Hẹn giờ gửi báo cáo qua email (Tệp xuất, Hẹn giờ gửi nằm trong nút ⋯).
+- Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc kèm lựa chọn cột.
 
 # Lưu ý
 ! Bút toán kết chuyển chi phí sản xuất 621 / 622 / 627 sang 154 nằm ở cột Phát sinh Có — xem Chi phí thuần hoặc Phát sinh Nợ tuỳ mục đích.
@@ -1118,8 +1118,8 @@ Doanh thu phân tích theo sổ cái: doanh thu bán hàng (511), doanh thu tài
 # Thao tác
 - Kiểm tra: liệt kê chứng từ chưa ghi sổ, tỷ giá ghi sổ cần tính lại, tháng chưa khoá sổ trong kỳ đang xem; có nút Xử lý mở màn tương ứng.
 - Cột: ẩn, sắp xếp cột hiển thị (áp dụng cả khi xuất).
-- Excel, PDF; CSV, Tệp xuất khi máy chủ bật xuất nền; Hẹn giờ gửi báo cáo qua email.
-- Nút Mẫu lưu điều kiện lọc kèm lựa chọn cột.
+- Excel, PDF; CSV, Tệp xuất khi máy chủ bật xuất nền; Hẹn giờ gửi báo cáo qua email (Tệp xuất, Hẹn giờ gửi nằm trong nút ⋯).
+- Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc kèm lựa chọn cột.
 
 # Lưu ý
 - Doanh thu thuần ở đây gồm cả 515, 711 — khác chỉ tiêu Doanh thu thuần trên [[gl/fs-b02]] (chỉ 511 − 521). Cộng nhóm theo Tài khoản cấp 1 để tách 511, 515, 521, 711.
@@ -1163,7 +1163,7 @@ Lập Báo cáo tình hình tài chính (mẫu B01-DN) của đơn vị đang l�
 ! Báo cáo đọc thẳng sổ cái: chứng từ nháp chưa được tính. Ghi sổ hết chứng từ trước khi lấy số ([[gl/post-batch]]).
 ! Mẫu chỉ tiêu cần được kế toán trưởng rà soát công thức theo chế độ kế toán đang áp dụng (ghi chú cuối báo cáo nêu TT99/2025).
 - Không thấy nút Excel / In (PDF): báo cáo đã được đặt chỉ xem cho vai trò của bạn.
-- Lưu điều kiện hay dùng bằng nút Mẫu trên thanh công cụ.
+- Lưu điều kiện hay dùng bằng nút Mẫu (biểu tượng dấu trang) cuối thanh công cụ.
 
 # Liên quan
 - Cùng bộ: [[gl/fs-b02]], [[gl/fs-b03]], [[gl/fs-b03i]], [[gl/fs-b09]].

@@ -130,10 +130,12 @@ export function ReportFrame<P extends Range>(props: {
         {props.actions}
         <span className="toolbar-sep" />
         {props.ranAt && (
-          <span className="muted small ran-at"><Clock size={13} /> Số liệu tại lúc {fmtDateTime(props.ranAt.toISOString())}</span>
+          <span className="muted small ran-at" title={`Số liệu tại lúc ${fmtDateTime(props.ranAt.toISOString())}`}>
+            <Clock size={13} aria-hidden="true" /> <span className="sr-only">Số liệu tại lúc </span>{fmtDateTime(props.ranAt.toISOString()).slice(-5)}</span>
         )}
         <div className="top-menu-wrap" ref={ref}>
-          <button className="btn" onClick={() => setOpen(!open)}><Bookmark size={15} /> Mẫu</button>
+          <button className="btn btn-icon" onClick={() => setOpen(!open)} title="Mẫu điều kiện lọc: lưu, áp mẫu đã lưu" aria-label="Mẫu điều kiện lọc"
+            aria-haspopup="menu" aria-expanded={open}><Bookmark size={15} /></button>
           {open && (
             <div className="top-menu top-menu-right">
               <div className="top-menu-title">

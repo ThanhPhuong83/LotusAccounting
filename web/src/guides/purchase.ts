@@ -964,7 +964,7 @@ Phân tích giá mua theo từng mặt hàng và nhà cung cấp: số lần mua
 
 # Thao tác
 - Lưới lọc, sắp xếp theo cột; dòng tổng ở đầu lưới. Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải).
-- Nút Mẫu lưu điều kiện lọc hay dùng.
+- Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Từ ngày không sau Đến ngày.
@@ -1016,7 +1016,7 @@ Chấm điểm và xếp hạng nhà cung cấp theo kỳ dựa trên chứng t�
 
 # Lưu ý
 - Số liệu tính lại mỗi lần xem; chỉ kết quả đã lưu mới cố định.
-- Xuất Excel, PDF, CSV ở chân lưới; nút Mẫu lưu điều kiện lọc và trọng số.
+- Xuất Excel, PDF, CSV ở chân lưới; nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc và trọng số.
 
 # Liên quan
 - [[purchase/supplier-quotes]], [[purchase/order-progress]], [[purchase/prices]], [[purchase/suppliers]], [[inventory/quality]].`;
@@ -1066,7 +1066,7 @@ Sổ nhật ký mua hàng (mẫu S03a3-DN): ghi các nghiệp vụ mua chịu �
 
 # Thao tác
 - Nhấp đúp một dòng: chứng từ mua bán thì mở màn chứng từ đó, chứng từ khác thì mở bản in.
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - TK phải trả phải bắt đầu bằng 331.
@@ -1099,7 +1099,7 @@ Bảng kê hàng hoá mua vào: liệt kê từng dòng hàng của hoá đơn m
 # Thao tác
 - Cách xem Chi tiết từng dòng: nhấp đúp một dòng để mở chứng từ.
 - Lưới lọc, sắp xếp theo cột; dòng tổng ở đầu lưới. Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải).
-- Nút Mẫu lưu điều kiện lọc kèm cách xem đang chọn.
+- Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc kèm cách xem đang chọn.
 
 # Phần mềm tự kiểm tra
 - Từ ngày không sau Đến ngày. Mỗi lần xem tối đa 50.000 dòng hàng.
@@ -1138,8 +1138,8 @@ Báo cáo phân tích mua hàng: số lượng, giá trị hàng, chi phí mua p
 # Thao tác
 - Kiểm tra: rà chứng từ mua chưa ghi sổ trong kỳ, tháng chưa khoá sổ; nút Xử lý mở màn khắc phục.
 - Cột: chọn, ẩn, sắp xếp cột hiển thị (áp dụng cả khi xuất).
-- Excel, PDF, CSV: xuất báo cáo; trước khi xuất phần mềm kiểm tra dữ liệu và hỏi nếu có cảnh báo (bấm Vẫn xuất để tiếp). Bảng lớn được xuất nền, xem ở Tệp xuất.
-- Hẹn giờ gửi: tự gửi báo cáo qua email hằng ngày / tuần / tháng.
+- Excel, PDF, CSV: xuất báo cáo; trước khi xuất phần mềm kiểm tra dữ liệu và hỏi nếu có cảnh báo (bấm Vẫn xuất để tiếp). Bảng lớn được xuất nền, xem ở Tệp xuất (trong nút ⋯).
+- Hẹn giờ gửi (trong nút ⋯): tự gửi báo cáo qua email hằng ngày / tuần / tháng.
 - Nút Mẫu: lưu điều kiện lọc kèm lựa chọn cột.
 
 # Lưu ý

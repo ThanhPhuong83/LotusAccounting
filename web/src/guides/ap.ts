@@ -122,7 +122,7 @@ Tổng hợp công nợ phải trả theo từng nhà cung cấp trong kỳ: dư
 # Thao tác
 - Nhấp đúp một nhà cung cấp (hoặc chuột phải, Xem sổ chi tiết công nợ) để mở [[ap/ledger]] đúng đối tượng, tài khoản, kỳ đang xem.
 - Chuột phải, In biên bản đối chiếu công nợ: tệp PDF theo kỳ đang chọn.
-- Lưới lọc, sắp xếp theo cột; Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
+- Lưới lọc, sắp xếp theo cột; Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Phải có tài khoản; Từ ngày không sau Đến ngày; khoảng ngày tối đa 10 năm.
@@ -158,7 +158,7 @@ Sổ chi tiết công nợ phải trả: liệt kê từng hoá đơn mua, phi�
 # Thao tác
 - Nhấp đúp một dòng (hoặc chuột phải, In chứng từ …): chứng từ mua bán thì mở màn chứng từ đó, chứng từ khác thì mở bản in.
 - Mở từ [[ap/balances]] hoặc [[ap/confirmations]] bằng nhấp đúp thì nhà cung cấp, tài khoản, kỳ đã chọn sẵn.
-- Lưới phân trang; Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
+- Lưới phân trang; Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Phải chọn tài khoản; Từ ngày không sau Đến ngày; khoảng ngày tối đa 10 năm.
@@ -194,7 +194,7 @@ Sổ chi tiết thanh toán với người bán bằng ngoại tệ (mẫu S32-D
 
 # Thao tác
 - Nhấp đúp một dòng ở bảng dưới để mở chứng từ (chứng từ mua bán) hoặc bản in (chứng từ khác).
-- Mỗi bảng xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
+- Mỗi bảng xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Khoảng ngày tối đa 10 năm.

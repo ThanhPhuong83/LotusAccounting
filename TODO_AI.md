@@ -22,7 +22,7 @@
 
 - [x] Đ1 Web chính trên điện thoại: menu tự ẩn dưới 760 px, hoặc ứng dụng di động "Duyệt" riêng (Việc cần làm, Phê duyệt, Tổng quan).
 - [x] Đ2 Ô chọn tháng kiểu Việt dùng chung thay `input type=month` (6 màn); sửa kèm ui/erp-088, 136, 210, 304, 343, 361.
-- [ ] Đ3 Thanh công cụ 1366 px xuống 2 dòng: gộp nút ít dùng vào "⋯" hoặc tự thu gọn menu trái dưới 1440 px.
+- [x] Đ3 Thanh công cụ 1366 px xuống 2 dòng: gộp nút ít dùng vào "⋯" hoặc tự thu gọn menu trái dưới 1440 px.
 - [ ] Đ4 Chữ 10–11 px ở thanh phân hệ, chú thích menu: nâng 12 px hoặc tuỳ chọn cỡ chữ lớn.
 - [ ] Đ5 Nhãn cho ô nhập trong bảng sửa trực tiếp; vùng cuộn nhận phím Tab (9 chỗ).
 - [ ] Đ6 Điều hành xưởng: 11 thẻ gộp thành 3 nhóm.

@@ -831,7 +831,7 @@ Sổ tiền gửi ngân hàng: liệt kê từng khoản tiền vào, ra tài kh
 
 # Thao tác
 - Nhấp đúp một dòng (hoặc chuột phải, In chứng từ …): chứng từ mua bán thì mở màn chứng từ đó, chứng từ khác thì mở bản in.
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Lưu ý
 ! Sổ gộp theo số tài khoản, không tách theo từng tài khoản ngân hàng. Số dư từng tài khoản ngân hàng xem ở [[cash/balances]] hoặc [[cash/daily-balances]].
@@ -857,7 +857,7 @@ Sổ nhật ký thu tiền (mẫu S03a1-DN): liệt kê mọi khoản ghi Nợ t
 
 # Thao tác
 - Nhấp đúp một dòng để mở chứng từ (chứng từ mua bán mở màn chứng từ, chứng từ khác mở bản in).
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc.
 
 # Phần mềm tự kiểm tra
 - TK tiền phải bắt đầu bằng 11 (111, 112, 113), nếu không sẽ báo lỗi.
@@ -884,7 +884,7 @@ Sổ nhật ký chi tiền (mẫu S03a2-DN): liệt kê mọi khoản ghi Có t�
 
 # Thao tác
 - Nhấp đúp một dòng để mở chứng từ (chứng từ mua bán mở màn chứng từ, chứng từ khác mở bản in).
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc.
 
 # Phần mềm tự kiểm tra
 - TK tiền phải bắt đầu bằng 11 (111, 112, 113), nếu không sẽ báo lỗi.
@@ -1144,8 +1144,8 @@ Thu – chi tiền phân tích: cộng số thu (Nợ), chi (Có) và chênh l�
 # Thao tác
 - Kiểm tra: liệt kê chứng từ chưa ghi sổ, tỷ giá ghi sổ cần tính lại, tháng chưa khoá sổ trong kỳ đang xem; có nút Xử lý mở màn tương ứng.
 - Cột: ẩn, sắp xếp cột hiển thị (áp dụng cả khi xuất).
-- Excel, PDF; CSV, Tệp xuất khi máy chủ bật xuất nền; Hẹn giờ gửi báo cáo qua email.
-- Nút Mẫu lưu điều kiện lọc kèm lựa chọn cột.
+- Excel, PDF; CSV, Tệp xuất khi máy chủ bật xuất nền; Hẹn giờ gửi báo cáo qua email (Tệp xuất, Hẹn giờ gửi nằm trong nút ⋯).
+- Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc kèm lựa chọn cột.
 
 # Lưu ý
 ! Chuyển tiền giữa quỹ và ngân hàng hiện ở cả hai tài khoản tiền — cộng nhóm theo TK đối ứng để tách. Số liệu gồm cả chênh lệch tỷ giá đánh giá lại.

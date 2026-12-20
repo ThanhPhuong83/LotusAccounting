@@ -50,7 +50,7 @@ const cid = Number(process.argv[2]);
     await pg.waitForTimeout(4500);
     say(await pg.getByText(/Xuất nền Doanh số bán hàng phân tích lỗi: Báo cáo không có cột "zz"/).isVisible(), 'việc lỗi → thông báo lỗi');
 
-    await pg.getByRole('button', { name: 'Tệp xuất' }).click(); await pg.waitForTimeout(800);
+    await pg.getByTestId('report-more').click(); await pg.getByRole('menuitem', { name: 'Tệp xuất' }).click(); await pg.waitForTimeout(800);
     const tb = pg.getByRole('table', { name: 'Tệp xuất nền' });
     const rows = await tb.locator('tbody tr').allInnerTexts();
     say(rows.length === 2 && rows.some((r) => r.includes('Xong') && r.includes('T243 doanh so nen.xlsx')) && rows.some((r) => r.includes('Lỗi')),
@@ -85,7 +85,7 @@ const cid = Number(process.argv[2]);
     say(vnTxt[0].startsWith('Ngày;Số chứng từ') && /^\d\d\/\d\d\/2026;/.test(vnTxt[1]), `CSV Excel tiếng Việt: ${vnTxt[0].slice(0, 40)}… / ${vnTxt[1].slice(0, 30)}…`);
     say(await pg.evaluate(() => localStorage.getItem('erp.engine.csvStyle')) === 'excel-vn', 'nhớ kiểu CSV đã chọn');
     await pg.screenshot({ path: 'erp/243-csv.png' });
-    await pg.getByRole('button', { name: 'Tệp xuất' }).click(); await pg.waitForTimeout(800);
+    await pg.getByTestId('report-more').click(); await pg.getByRole('menuitem', { name: 'Tệp xuất' }).click(); await pg.waitForTimeout(800);
     const csvRow = tb.locator('tbody tr', { hasText: '.csv' });
     say(await csvRow.count() === 2 && (await csvRow.first().innerText()).includes('Xong'), 'hộp Tệp xuất có 2 tệp .csv');
     for (let i = 0; i < 2; i++) { await csvRow.first().getByRole('button', { name: 'Xoá' }).click(); await pg.waitForTimeout(600); }
@@ -98,7 +98,7 @@ const cid = Number(process.argv[2]);
     ]);
     const pb = require('fs').readFileSync(await dl4.path());
     say(dl4.suggestedFilename() === 'T243 pdf.pdf' && pb.subarray(0, 5).toString() === '%PDF-', 'PDF xuất nền tự tải về ' + dl4.suggestedFilename());
-    await pg.getByRole('button', { name: 'Tệp xuất' }).click(); await pg.waitForTimeout(800);
+    await pg.getByTestId('report-more').click(); await pg.getByRole('menuitem', { name: 'Tệp xuất' }).click(); await pg.waitForTimeout(800);
     await tb.locator('tbody tr', { hasText: 'T243 pdf.pdf' }).getByRole('button', { name: 'Xoá' }).click(); await pg.waitForTimeout(600);
     await pg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
 

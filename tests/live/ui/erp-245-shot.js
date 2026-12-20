@@ -48,7 +48,7 @@ const cid = Number(process.argv[2]);
     const vals = await pg.locator('table.eng-table tbody tr.eng-row td:nth-child(2)').allInnerTexts();
     const nums = vals.filter((v) => v.trim()).map((v) => Number(v.replace(/\./g, '').replace(',', '.').replace(/[()]/g, '')));
     say(nums.length > 0 && nums.every((v, i) => i === 0 || nums[i - 1] >= v), 'sắp xếp giảm dần theo Lãi / SL: ' + vals.join(' | '));
-    say(await pg.locator('[data-testid=rsch-open]').count() === 0 && await pg.getByRole('button', { name: 'Tệp xuất' }).count() === 0
+    say(await pg.locator('[data-testid=rsch-open]').count() === 0 && await pg.getByRole('button', { name: 'Tệp xuất' }).count() === 0 && await pg.getByTestId('report-more').count() === 0
       && await pg.getByRole('button', { name: 'Excel' }).count() === 1, 'không hẹn giờ / tệp xuất nền; có Excel');
     say(flat(await pg.locator('.fs-note').innerText()).includes('Lãi / SL = profit / qty'), 'ghi chú có công thức');
     await pg.screenshot({ path: 'erp/245-report.png' });

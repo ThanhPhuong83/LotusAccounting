@@ -880,7 +880,7 @@ Sổ nhật ký bán hàng (mẫu S03a4-DN): ghi các nghiệp vụ bán chịu 
 
 # Thao tác
 - Nhấp đúp một dòng: chứng từ mua bán thì mở màn chứng từ đó, chứng từ khác thì mở bản in.
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu lưu điều kiện lọc hay dùng.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải). Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - TK phải thu phải bắt đầu bằng 131.
@@ -937,7 +937,7 @@ Sổ chi tiết bán hàng: liệt kê từng dòng hàng của hoá đơn bán 
 # Thao tác
 - Cách xem Chi tiết từng dòng: nhấp đúp một dòng để mở chứng từ.
 - Lưới lọc, sắp xếp theo cột; dòng tổng ở đầu lưới. Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới (hoặc chuột phải).
-- Nút Mẫu lưu điều kiện lọc kèm cách xem đang chọn.
+- Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc kèm cách xem đang chọn.
 
 # Phần mềm tự kiểm tra
 - Từ ngày không sau Đến ngày. Mỗi lần xem tối đa 50.000 dòng hàng.
@@ -972,7 +972,7 @@ Lãi lỗ theo đơn đặt hàng: cộng doanh số, giá vốn, lãi gộp c�
 - Các đơn sắp theo doanh số giảm dần; dòng tổng ở đầu lưới.
 
 # Thao tác
-- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc.
+- Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc.
 - Ở cách xem theo đơn, nhấp đúp không mở chứng từ; chuyển sang Chi tiết từng dòng rồi nhấp đúp để mở hoá đơn.
 
 # Lưu ý
@@ -1209,8 +1209,8 @@ Báo cáo phân tích doanh số: số lượng, doanh thu thuần, thuế GTGT,
 # Thao tác
 - Kiểm tra: rà chứng từ chưa ghi sổ trong kỳ, giá xuất kho cần tính lại, doanh thu báo cáo lệch sổ cái 511 − 521, tháng chưa khoá sổ; nút Xử lý mở màn khắc phục.
 - Cột: chọn, ẩn, sắp xếp cột hiển thị (áp dụng cả khi xuất).
-- Excel, PDF, CSV: xuất báo cáo; trước khi xuất phần mềm kiểm tra dữ liệu và hỏi nếu có cảnh báo (bấm Vẫn xuất để tiếp). Bảng lớn được xuất nền, xem ở Tệp xuất.
-- Hẹn giờ gửi: tự gửi báo cáo qua email hằng ngày / tuần / tháng.
+- Excel, PDF, CSV: xuất báo cáo; trước khi xuất phần mềm kiểm tra dữ liệu và hỏi nếu có cảnh báo (bấm Vẫn xuất để tiếp). Bảng lớn được xuất nền, xem ở Tệp xuất (trong nút ⋯).
+- Hẹn giờ gửi (trong nút ⋯): tự gửi báo cáo qua email hằng ngày / tuần / tháng.
 - Nút Mẫu: lưu điều kiện lọc kèm lựa chọn cột.
 
 # Lưu ý
@@ -1240,7 +1240,7 @@ Báo cáo phân tích dòng đơn đặt hàng bán hoặc đơn mua hàng: số
 
 # Thao tác
 - Cột: chọn, ẩn, sắp xếp cột hiển thị.
-- Excel, PDF, CSV; bảng lớn được xuất nền (Tệp xuất). Hẹn giờ gửi: tự gửi báo cáo qua email theo lịch.
+- Excel, PDF, CSV; bảng lớn được xuất nền (Tệp xuất, trong nút ⋯). Hẹn giờ gửi (trong nút ⋯): tự gửi báo cáo qua email theo lịch.
 - Nút Mẫu: lưu điều kiện lọc kèm lựa chọn cột.
 
 # Lưu ý

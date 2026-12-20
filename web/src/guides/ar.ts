@@ -122,7 +122,7 @@ Tổng hợp công nợ phải thu theo từng khách hàng trong kỳ: dư đ�
 # Thao tác
 - Nhấp đúp một khách (hoặc chuột phải, Xem sổ chi tiết công nợ) để mở [[ar/ledger]] đúng khách, tài khoản, kỳ đang xem.
 - Chuột phải, In biên bản đối chiếu công nợ: tệp PDF của khách theo kỳ đang chọn.
-- Lưới lọc, sắp xếp theo cột; Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
+- Lưới lọc, sắp xếp theo cột; Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Phải có tài khoản; Từ ngày không sau Đến ngày; khoảng ngày tối đa 10 năm.
@@ -158,7 +158,7 @@ Sổ chi tiết công nợ phải thu: liệt kê từng hoá đơn, phiếu thu
 # Thao tác
 - Nhấp đúp một dòng (hoặc chuột phải, In chứng từ …): chứng từ mua bán thì mở màn chứng từ đó, chứng từ khác thì mở bản in.
 - Mở từ [[ar/balances]] hoặc [[ar/confirmations]] bằng nhấp đúp thì khách, tài khoản, kỳ đã chọn sẵn.
-- Lưới phân trang; Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
+- Lưới phân trang; Xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Phải chọn tài khoản; Từ ngày không sau Đến ngày; khoảng ngày tối đa 10 năm.
@@ -193,7 +193,7 @@ Sổ chi tiết thanh toán với người mua bằng ngoại tệ (mẫu S32-DN
 
 # Thao tác
 - Nhấp đúp một dòng ở bảng dưới để mở chứng từ (chứng từ mua bán) hoặc bản in (chứng từ khác).
-- Mỗi bảng xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu lưu điều kiện lọc hay dùng.
+- Mỗi bảng xuất Excel (.xlsx), Xuất PDF, Kết xuất CSV ở chân lưới. Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc hay dùng.
 
 # Phần mềm tự kiểm tra
 - Khoảng ngày tối đa 10 năm.
@@ -674,8 +674,8 @@ Phát sinh công nợ phân tích: cộng phát sinh Nợ, Có và chênh lệch
 # Thao tác
 - Kiểm tra: liệt kê chứng từ chưa ghi sổ, tỷ giá ghi sổ cần tính lại, dòng hạch toán công nợ thiếu đối tượng, tháng chưa khoá sổ trong kỳ; có nút Xử lý mở màn tương ứng.
 - Cột: ẩn, sắp xếp cột hiển thị (áp dụng cả khi xuất).
-- Excel, PDF; CSV, Tệp xuất khi máy chủ bật xuất nền; Hẹn giờ gửi báo cáo qua email.
-- Nút Mẫu lưu điều kiện lọc kèm lựa chọn cột.
+- Excel, PDF; CSV, Tệp xuất khi máy chủ bật xuất nền; Hẹn giờ gửi báo cáo qua email (Tệp xuất, Hẹn giờ gửi nằm trong nút ⋯).
+- Nút Mẫu (biểu tượng dấu trang cuối thanh công cụ) lưu điều kiện lọc kèm lựa chọn cột.
 
 # Lưu ý
 ! Báo cáo chỉ có phát sinh trong kỳ, không có số dư đầu, cuối kỳ. Xem số dư ở [[ar/balances]], [[ap/balances]].

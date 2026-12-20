@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlarmClock, AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Columns3, Download, ExternalLink, FileText, FolderDown, Info, ShieldCheck } from 'lucide-react';
+import { AlarmClock, AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Columns3, Download, ExternalLink, FileText, FolderDown, Info, MoreHorizontal, ShieldCheck } from 'lucide-react';
 import { Combo, DateInput, type ComboOption } from '../../components/inputs';
 import { Dialog, toast } from '../../components/ui';
 import { del, download, errorText, exportPdf, exportXlsx, get, put, EXPORT_MAX_ROWS, type XlsxColumn } from '../../lib/api';
@@ -286,6 +286,15 @@ export function ReportEngineScreen({ code, custom }: { code: string; custom?: Cu
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
   const csvRef = useRef<HTMLDivElement>(null);
+  // Nút "⋯": việc ít dùng (Tệp xuất, Hẹn giờ gửi) — thanh công cụ không xuống dòng ở màn 1366 px.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const close = (e: MouseEvent) => !moreRef.current?.contains(e.target as Node) && setMoreOpen(false);
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [moreOpen]);
   const csvStyle = useRef<CsvStyleCode>(localStorage.getItem(CSV_STYLE_KEY) === 'excel-vn' ? 'excel-vn' : 'standard');
   useEffect(() => {
     if (!csvOpen) return;
@@ -644,11 +653,16 @@ export function ReportEngineScreen({ code, custom }: { code: string; custom?: Cu
               ))}
             </div>}
           </div>}
-          {!custom && <>
-            <button className="btn" onClick={() => setFilesOpen(true)} title="Tệp Excel xuất nền (bảng lớn) của bạn trong đơn vị này"><FolderDown size={14} /> Tệp xuất</button>
-            <button className="btn" onClick={() => setScheduleOpen(true)} title="Tự gửi báo cáo này qua email theo lịch (hằng ngày / tuần / tháng)" data-testid="rsch-open">
-              <AlarmClock size={14} /> Hẹn giờ gửi</button>
-          </>}
+          {!custom && <div className="top-menu-wrap" ref={moreRef}>
+            <button className="btn btn-icon" onClick={() => setMoreOpen(!moreOpen)} aria-haspopup="menu" aria-expanded={moreOpen}
+              title="Thêm: Tệp xuất, Hẹn giờ gửi" aria-label="Thêm thao tác" data-testid="report-more"><MoreHorizontal size={15} /></button>
+            {moreOpen && <div className="top-menu top-menu-right" role="menu" aria-label="Thêm thao tác">
+              <button role="menuitem" className="top-menu-item" onClick={() => { setMoreOpen(false); setFilesOpen(true); }}
+                title="Tệp Excel xuất nền (bảng lớn) của bạn trong đơn vị này"><FolderDown size={14} /> Tệp xuất</button>
+              <button role="menuitem" className="top-menu-item" onClick={() => { setMoreOpen(false); setScheduleOpen(true); }}
+                title="Tự gửi báo cáo này qua email theo lịch (hằng ngày / tuần / tháng)" data-testid="rsch-open"><AlarmClock size={14} /> Hẹn giờ gửi</button>
+            </div>}
+          </div>}
         </>}
       </>}>
       {check && <CheckDialog items={check.items} onClose={() => setCheck(null)} acked={loadAck(code)}

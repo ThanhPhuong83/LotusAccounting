@@ -1,5 +1,13 @@
 # TASK LOG
 
+## 20/12/2026 — Đ3: thanh công cụ ít xuống dòng ở 1366 px
+- Người dùng: "tiếp, xong hết push và deploy 1 lần" — làm tiếp Đ3–Đ6 rồi push, deploy một lần. Không đổi CSDL.
+- Đo: script mở 388 màn 1366×768 (menu trái mở), đếm số dòng của `.screen .toolbar` theo nút / ô nhập. Trước: 158 màn ≥ 2 dòng, 1 dòng 181; nút rớt một mình phổ biến nhất là Mẫu (50 màn báo cáo) và nút làm tươi.
+- Web: ReportFrame — Mẫu thành `btn btn-icon` (aria-label "Mẫu điều kiện lọc", aria-haspopup / expanded), "Số liệu tại lúc" còn HH:mm + title đủ + chữ `.sr-only`; ReportEngineScreen — Tệp xuất, Hẹn giờ gửi vào menu ⋯ (`report-more`, role menu / menuitem, `rsch-open` giữ trên mục menu); app.css `.btn-icon`, `.sr-only`, `@media (1101–1440 px)` menu trái 256 px (trước 284), `.toolbar .btn` lề 10 px. Hướng dẫn 7 tệp guides: chỗ nói nút Mẫu, Tệp xuất, Hẹn giờ gửi.
+- Tự chốt: không tự thu gọn menu trái dưới 1440 px (đổi thói quen điều hướng); nút làm tươi vốn đã là biểu tượng, chỉ rớt vì thanh dư vài px nên xử lý bằng thu lề. Còn 108 màn ≥ 2 dòng — phần lớn báo cáo nhiều ô lọc, thanh 2 dòng là hợp lý.
+- Kịch bản: ui/erp-243 (Tệp xuất qua ⋯), 244 (Hẹn giờ gửi qua ⋯), 245 (báo cáo tự thiết kế không có ⋯).
+- Kiểm thử: tsc; guides-check 398/398; đo lại 388 màn: 1 dòng 231, ≥ 2 dòng 108, không màn nào nhiều dòng hơn trước; trình duyệt sales/sales-analysis: ⋯ mở, Hẹn giờ gửi mở hộp thoại, Mẫu mở menu mẫu, giờ số liệu 14:11 + title đủ; không lỗi console.
+
 ## 20/12/2026 — Đ1: web chính trên điện thoại (menu ngăn kéo ☰)
 - Người dùng chọn làm Đ1 trước, theo hướng (a) đã đề xuất. Không đổi CSDL.
 - Web: Shell.tsx — state `navOpen`, nút `.top-burger` (data-testid nav-burger, aria-expanded / aria-controls side-menu) đầu thanh trên, lớp `.app.nav-open`, nền mờ `.nav-backdrop`; menu trái hiện khi `!collapsed || navOpen`; bấm liên kết trong menu, đổi màn, Esc, nới rộng quá 900 px đều đóng; nút ‹ ở đầu menu đóng ngăn kéo thay vì thu gọn; nút chọn phân hệ lặp lại trong menu (`.nav-suites`); chip đơn vị / tài khoản / đề xuất AI có `.top-chip-text` và aria-label. app.css: khối `@media (max-width: 900px)`.

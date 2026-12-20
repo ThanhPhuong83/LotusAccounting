@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 20/12/2026 — Thanh công cụ gọn hơn ở màn 1366 px
+- Báo cáo: nút Mẫu chỉ còn biểu tượng dấu trang (rê chuột thấy tên); "Số liệu tại lúc …" rút còn giờ (rê chuột thấy đủ). Báo cáo phân tích: Tệp xuất, Hẹn giờ gửi gộp vào nút ⋯.
+- Màn rộng 1101–1440 px: menu trái hẹp hơn một chút, nút trên thanh công cụ gọn hơn. Thanh công cụ một dòng ở 231 / 339 màn (trước 181).
+
 ## 20/12/2026 — Web chính dùng được trên điện thoại, máy tính bảng
 - Màn rộng tới 900 px: menu chức năng ẩn, mở bằng nút ☰ ở góc trái trên; chọn chức năng thì menu tự đóng, chạm ra ngoài hoặc bấm ‹ để đóng. Nút chọn phân hệ (Tất cả, Kế toán, DMS, WMS, MES) chuyển vào đầu menu.
 - Thanh trên gọn còn biểu tượng (tìm, chuông, đơn vị, tài khoản), menu đơn vị / tài khoản mở rộng hết bề ngang; hộp thoại chứng từ vừa màn, hàng nút cuối tự xuống dòng; thanh trạng thái chỉ còn trạng thái kết nối.

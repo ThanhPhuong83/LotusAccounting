@@ -22,14 +22,14 @@ const cid = Number(process.argv[2]);
     await pg.goto(E + '/#/sales/sales-analysis'); await pg.reload(); await pg.waitForTimeout(1500);
 
     // Chưa Xem: mở hộp, nút thêm mờ.
-    await pg.click('[data-testid=rsch-open]'); await pg.waitForTimeout(800);
+    await pg.getByTestId('report-more').click(); await pg.click('[data-testid=rsch-open]'); await pg.waitForTimeout(800);
     say(await pg.locator('[data-testid=rsch-add]').isDisabled(), 'chưa Xem báo cáo → chưa thêm lịch được');
     say(flat(await pg.locator('[data-testid=rsch-dialog]').innerText()).includes('Chưa có lịch gửi nào'), 'chưa có lịch');
     await pg.locator('.dlg-foot').getByRole('button', { name: 'Đóng' }).click();
 
     await pg.selectOption('select[aria-label="Cộng nhóm cấp 1"]', 'item');
     await pg.getByRole('button', { name: 'Xem' }).click(); await pg.waitForTimeout(1500);
-    await pg.click('[data-testid=rsch-open]'); await pg.waitForTimeout(800);
+    await pg.getByTestId('report-more').click(); await pg.click('[data-testid=rsch-open]'); await pg.waitForTimeout(800);
     await pg.click('[data-testid=rsch-add]'); await pg.waitForTimeout(300);
     await pg.fill('[data-testid=rsch-name]', 'Doanh so tuan');
     await pg.selectOption('[data-testid=rsch-frequency]', 'weekly');
