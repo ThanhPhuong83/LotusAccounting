@@ -1,5 +1,15 @@
 # TASK LOG
 
+## 20/12/2026 — App điện thoại ERP (3/3): đóng gói Web ESS vào bản phát hành
+- deploy/build.ps1: dựng Web ESS (`mobile/`, `--base-href /ess/ --no-web-resources-cdn`) chép vào gói `web/ess`; tìm `flutter` trong PATH hoặc `C:/src/flutter`;
+  không có Flutter thì cảnh báo và đóng gói không có /ess/, `-RequireEss` thì dừng. Tệp thêm BOM UTF-8 — Windows PowerShell 5.1 đọc tệp không BOM theo bảng mã
+  ANSI nên trước nay `powershell -File deploy/build.ps1` lỗi cú pháp ở chuỗi tiếng Việt.
+- deploy/nginx-erp.conf: khối `location /ess/` (header bảo vệ, no-cache, X-Robots-Tag, về `/ess/index.html`), `.wasm` trả `application/wasm`.
+  deploy/README.md mục 4: bước thêm tay khối này cho máy chủ đã cài (certbot đã sửa cấu hình nên bản cập nhật không ghi đè).
+- TODO_AI: đánh dấu xong việc thêm header bảo vệ nginx trên máy chủ (đã làm khi phát hành 3828e931); thêm việc thêm khối /ess/ khi phát hành bản có Web ESS.
+- Kiểm thử: `powershell -ExecutionPolicy Bypass -File deploy/build.ps1 -SkipTests -RequireEss -Out C:/temp/erp-pkgtest` đạt, gói có `web/ess` (59 tệp) và
+  nginx-erp.conf mới. Không có nginx trên máy dev để chạy `nginx -t` — kiểm trên máy chủ khi cập nhật.
+
 ## 20/12/2026 — App điện thoại ERP (2/3): app Flutter Android / iOS / Web ESS (mobile/)
 - Không đổi CSDL. Thư mục `mobile/` (Flutter, gói `vn.canhbuomdo.erp`): Riverpod 3, go_router, Dio; đăng nhập tài khoản ERP đủ bước (mật khẩu, 2 lớp: ứng dụng
   xác thực / email / mã khôi phục, đăng ký 2 lớp bắt buộc, đổi mật khẩu bắt buộc, tin cậy máy), phiên giữ ở bộ nhớ an toàn, mã máy cố định (`X-Erp-Device`),

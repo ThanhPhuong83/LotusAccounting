@@ -72,6 +72,20 @@ curl -sI https://erp.congty.vn/ | grep -iE "strict-transport|x-frame|content-sec
 
 Không thêm dòng `include` vào `location /api/` — ứng dụng tự gửi header cho API.
 
+### Web ESS — app điện thoại bản web (từ bản có thư mục `web/ess`)
+
+Gói có `web/ess` (dựng từ `mobile/`) thì Web ESS mở ở `https://<tên miền>/ess/`. Khối `location /` cũ đã phục vụ được; máy chủ cài từ trước
+thêm tay một lần khối `location /ess/` (chép nguyên từ `deploy/nginx-erp.conf`, đặt **trước** `location /`) để tệp `.wasm` đúng kiểu và không bị lưu đệm cũ:
+
+```bash
+sudo cp /etc/nginx/sites-available/scarletsails-erp ~/scarletsails-erp.nginx.bak
+sudo nano /etc/nginx/sites-available/scarletsails-erp      # dán khối location /ess/ { ... } vào CẢ khối server 443 (certbot thêm) lẫn khối 80 nếu khối 80 còn phục vụ trang
+sudo nginx -t && sudo systemctl reload nginx
+curl -sI https://erp.congty.vn/ess/canvaskit/canvaskit.wasm | grep -i content-type    # application/wasm
+```
+
+App điện thoại Android / iOS không cần gì ở nginx (gọi `/api/` như web). Thông báo đẩy: xem `mobile/README.md` mục "Bật thông báo đẩy".
+
 ## 5. Sao lưu, khôi phục
 
 - Tự động 01:30 hằng đêm (`/etc/cron.d/scarletsails-erp-backup`), giữ 14 ngày ở `/var/backups/scarletsails-erp`,

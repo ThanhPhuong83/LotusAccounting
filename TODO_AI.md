@@ -31,13 +31,14 @@
 
 - [ ] Người dùng cung cấp: dự án Firebase riêng của ERP (app Android + iOS `vn.canhbuomdo.erp`, khoá APNs), khoá tài khoản dịch vụ đặt trên máy chủ (`Push__FcmServiceAccountFile`).
 - [ ] Khoá ký Android (`android/key.properties`, giữ ngoài repo) → dựng `appbundle` nộp CH Play; tài khoản Apple Developer + dịch vụ dựng Mac (codemagic.yaml) → TestFlight. Phát hành App Store: `aps-environment` = production.
+- [ ] Máy chủ đang chạy: khi phát hành bản có Web ESS, thêm khối `location /ess/` vào nginx một lần (deploy/README.md mục 4 › Web ESS).
 - [ ] Logo vuông 1024 px rồi chạy `tool/make_icons.py` (logo hiện 128 px).
 - [ ] Thử trên máy thật Android / iPhone: chụp ảnh, vân tay / Face ID, nhận + bấm thông báo đẩy (chưa thử được — chưa có Firebase, máy Windows).
 - [ ] Chức năng đợt sau của app: chỉ làm khi người dùng chọn (đợt 1 = duyệt, tổng quan / việc cần làm, đề nghị + chụp chứng từ, tra cứu).
 
 ## Sau rà soát toàn hệ thống (20/12/2026 — [docs/RA_SOAT_20261220.md](docs/RA_SOAT_20261220.md))
 
-- [ ] Máy chủ đang chạy: thêm header bảo vệ vào nginx bằng tay một lần (deploy/README.md mục 4) sau khi cập nhật bản có R4.
+- [x] Máy chủ đang chạy: thêm header bảo vệ vào nginx bằng tay một lần (deploy/README.md mục 4) sau khi cập nhật bản có R4. (Xong khi phát hành 3828e931 lên erp.canhbuomdo.com, 20/12/2026.)
 - [ ] Bỏ nốt chỗ giữ hai kết nối CSDL: `FinancialEndpoints.BuildFinancial` gọi từ báo cáo hợp nhất / thuế TNDN, `MgmtReportEndpoints` từ mẫu, `ImportHistoryEndpoints` hoàn tác, `EInvoiceMonitorEndpoints` làm mới hoá đơn chờ, `PeriodEndService` từ khoá sổ / kiểm tra báo cáo, `AssistantEndpoints.ChatAsync` và `AiCliEndpoints` (giữ kết nối trong lúc chờ AI trả lời). Kiểm bằng `Maximum Pool Size=1`.
 - [ ] Cảnh báo khi mua mặt hàng kho mà sửa tài khoản dòng thành 211 / 213 (thẻ kho có hàng, sổ cái không ở 15x). Tra cách làm chuẩn rồi đề xuất.
 - [ ] Kịch bản t008, t014 (giá thành), t015 viết theo dữ liệu cũ của đơn vị 01: chuyển sang đơn vị thử riêng.
