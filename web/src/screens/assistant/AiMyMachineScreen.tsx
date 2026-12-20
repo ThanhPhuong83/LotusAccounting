@@ -130,7 +130,7 @@ export function AiMyMachineScreen() {
           <li>{s.engine === 'codex' ? <>Cài Codex, đăng nhập bằng tài khoản ChatGPT (lệnh <code>codex login</code>).</> : <>Cài Claude Code, mở cửa sổ lệnh gõ <code>claude</code> và đăng nhập tài khoản của bạn.</>}</li>
           <li>Bấm Tải chương trình, lưu vào thư mục Tải về (Downloads).</li>
           <li>{token ? 'Mở PowerShell, dán lệnh dưới đây rồi Enter:' : 'Lần đầu: bấm Ghép máy này để lấy lệnh có mã kết nối. Các lần sau mở PowerShell, chạy:'}
-            <div className="ai-mine-cmd"><textarea className="inp" readOnly rows={token ? 3 : 2} value={token ? first : RUN} onFocus={(e) => e.currentTarget.select()} data-testid="ai-mine-cmd" />
+            <div className="ai-mine-cmd"><textarea className="inp" readOnly aria-label="Lệnh chạy trên máy của bạn" rows={token ? 3 : 2} value={token ? first : RUN} onFocus={(e) => e.currentTarget.select()} data-testid="ai-mine-cmd" />
               <button className="btn btn-sm" onClick={() => void copy(token ? first : RUN)}><Copy size={13} /> Chép</button></div></li>
           <li>Để cửa sổ đó mở trong lúc dùng trợ lý. Đóng cửa sổ là ngừng dùng tài khoản của bạn.</li>
         </ol>

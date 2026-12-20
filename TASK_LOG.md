@@ -1,5 +1,9 @@
 # TASK LOG
 
+## 20/12/2026 — Đ5: nhãn ô nhập trong bảng, vùng cuộn nhận Tab
+- Không đổi CSDL. Web: inputs.tsx — `MoneyInput`, `Combo` thêm `ariaLabel`; nhãn ở CashCountScreen, PeriodEndScreens (CostingScreen), CostingExtraScreens (MaterialPlan), CrmPipelineScreens (theo tiêu đề cột: Thứ tự, Tên giai đoạn, Xác suất %, Màu, Cảnh báo đứng yên (ngày)), AiMyMachineScreen; `tabIndex={0} role="region" aria-label` cho `.page-pad fs-page` (PeriodEndScreens ×3, CombinedFinancialScreen), CitAnnualScreen, ErrorLogScreen, `.cf-table-wrap`, `.kanban`.
+- Kiểm thử: tsc; axe-core 4 (WCAG 2.0 A/AA + 2.1 AA, trừ tương phản đã đo riêng) trên 388 màn 1366×768: trước 16 màn (10 scrollable-region-focusable, 5 label, 1 textarea), sau 0.
+
 ## 20/12/2026 — Đ4: chữ tối thiểu 12 px
 - Không đổi CSDL. Web: app.css — 19 lớp 10–11,5 px lên 12 px (.rail-btn, .side-group-title, .app-footer, .top-menu-sec, .top-menu-who span, .badge, .tag, .suite-tag, .combo-sub, .acc-hint, .kpi-unit, .palette-count, .palette-foot, .progress b, .att-size, .rc-item .badge, .hc-drag small, .hc-src, .hc-tools), `.side-text small` 12 px, `small { font-size: max(12px, 0.83em) }`, .side-count và .cf-bar small 11 px; nút phân hệ lề 3 px ("Tổng quan" một dòng); plan.css .sb-load, .sb-op-sub 12 px, .sb-ot 11 px.
 - Tự chốt: không thêm tuỳ chọn "Cỡ chữ lớn" — thanh Cỡ hiển thị (80–150%) đã làm việc này; giữ cỡ nhỏ cho số trong vòng tròn, phím tắt (kbd), chữ cái ảnh đại diện, núm thanh cuộn, nhãn trục biểu đồ, lịch xưởng dạng thanh.

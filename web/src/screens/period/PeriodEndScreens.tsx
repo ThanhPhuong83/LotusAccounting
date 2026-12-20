@@ -775,7 +775,7 @@ export function CostingScreen() {
                     {byJob ? (
                       <span className="row-inline">
                         {steps ? `Bước ${i + 1}` : 'Vụ việc'}
-                        <span className="w-220"><Combo value={pool.job_id} options={jobOpts} onChange={(v) => setPool(i, { job_id: v })} disabled={off} placeholder="Chọn vụ việc" /></span>
+                        <span className="w-220"><Combo value={pool.job_id} options={jobOpts} onChange={(v) => setPool(i, { job_id: v })} disabled={off} placeholder="Chọn vụ việc" ariaLabel={steps ? `Vụ việc bước ${i + 1}` : 'Vụ việc'} /></span>
                         {!off && pools.length > 1 && <button className="icon-btn" title="Bỏ vụ việc" onClick={() => setPools(pools.filter((_, k) => k !== i))}><Trash2 size={13} /></button>}
                       </span>
                     ) : 'Sản phẩm hoàn thành nhập kho'}
@@ -824,7 +824,7 @@ export function CostingScreen() {
                         const r = k >= 0 ? pp?.products[k] : undefined;
                         return (
                           <tr key={j}>
-                            <td className="w-220"><Combo value={p.item_id} options={itemOpts} disabled={off || !!p.receipt_no} placeholder="Chọn thành phẩm"
+                            <td className="w-220"><Combo value={p.item_id} options={itemOpts} disabled={off || !!p.receipt_no} placeholder="Chọn thành phẩm" ariaLabel={`Thành phẩm dòng ${j + 1}`}
                               onChange={(v) => { const b = bs.suggest(v ? Number(v) : null, whOfRow(p), true); setProd(i, j, { item_id: v, bin_id: b ? String(b) : null, completion_id: null, lot_no: null, expiry_date: null, receipt_no: null, provisional_cost: null }); }} />
                               {p.receipt_no && (
                                 <div className="acc-hint" style={{ whiteSpace: 'normal' }} data-testid="costing-receipt" title="Đã nhập kho khi báo hoàn thành — tính giá thành chỉ thay đơn giá tạm tính bằng giá thực tế">
@@ -836,18 +836,18 @@ export function CostingScreen() {
                                   Lô {p.lot_no ?? 'tự sinh'}{p.expiry_date ? ` · HSD ${fmtDate(p.expiry_date)}` : ''}{p.completion_id ? ' · theo lần báo hoàn thành' : ''}
                                 </div>
                               )}</td>
-                            <td style={{ minWidth: 110 }}><Combo value={p.warehouse_id} options={whOpts} disabled={off || !!p.receipt_no} placeholder="Kho chính" showValue allowClear
+                            <td style={{ minWidth: 110 }}><Combo value={p.warehouse_id} options={whOpts} disabled={off || !!p.receipt_no} placeholder="Kho chính" showValue allowClear ariaLabel={`Kho nhập dòng ${j + 1}`}
                               onChange={(v) => { const b = bs.suggest(p.item_id ? Number(p.item_id) : null, v ? Number(v) : bs.defaultWh, true); setProd(i, j, { warehouse_id: v, bin_id: b ? String(b) : null }); }} /></td>
                             {bs.hasBins && <td style={{ minWidth: 100 }}>{!p.receipt_no && bs.whHasBins(whOfRow(p))
                               ? <Combo value={p.bin_id ?? null} options={bs.options(whOfRow(p), p.item_id ? Number(p.item_id) : null, p.bin_id ? Number(p.bin_id) : null)} disabled={off}
-                                  placeholder="Chưa xếp vị trí" showValue allowClear dropdownWidth={300} onChange={(v) => setProd(i, j, { bin_id: v })} />
+                                  placeholder="Chưa xếp vị trí" showValue allowClear dropdownWidth={300} onChange={(v) => setProd(i, j, { bin_id: v })} ariaLabel={`Vị trí kho dòng ${j + 1}`} />
                               : <span className="muted small">—</span>}</td>}
-                            <td className="r"><MoneyInput value={p.quantity} decimals={3} onChange={(v) => setProd(i, j, { quantity: v })} disabled={off || !!p.receipt_no} /></td>
+                            <td className="r"><MoneyInput value={p.quantity} decimals={3} onChange={(v) => setProd(i, j, { quantity: v })} disabled={off || !!p.receipt_no} ariaLabel={`Số lượng hoàn thành dòng ${j + 1}`} /></td>
                             <td className="r">
                               {allocMethod === 'norm'
-                                ? <MoneyInput value={p.norm_cost} decimals={2} onChange={(v) => setRate(i, j, { norm_cost: v })} disabled={off}
+                                ? <MoneyInput value={p.norm_cost} decimals={2} onChange={(v) => setRate(i, j, { norm_cost: v })} disabled={off} ariaLabel={`Giá định mức dòng ${j + 1}`}
                                     placeholder={r?.norm_cost ? `${fmtMoney(r.norm_cost, 2)} (danh mục)` : 'Theo danh mục'} />
-                                : <MoneyInput value={p.coefficient} decimals={2} onChange={(v) => setRate(i, j, { coefficient: v })} disabled={off} />}
+                                : <MoneyInput value={p.coefficient} decimals={2} onChange={(v) => setRate(i, j, { coefficient: v })} disabled={off} ariaLabel={`Hệ số dòng ${j + 1}`} />}
                             </td>
                             {pool.products.some((x) => isSerial(x.item_id)) && <td>{isSerial(p.item_id) && !p.receipt_no
                               ? <button type="button" className={'link-btn small ' + ((p.serials ?? []).length === Number(p.quantity ?? 0) ? 'link' : 'text-err')}
@@ -1016,7 +1016,7 @@ export function FinancialStatementScreen({ code }: { code: 'B01' | 'B02' | 'B03'
         <button className="btn" disabled={!data} onClick={pdf}><Printer size={14} /> In (PDF)</button></ExportOnly>
       </>}
     >
-      <div className="page-pad fs-page">
+      <div className="page-pad fs-page" tabIndex={0} role="region" aria-label="Nội dung báo cáo">
         <div className="report-head">
           <h2>{data?.title.toUpperCase() ?? ''}</h2>
           <div className="muted">{code === 'B01' ? `Tại ngày ${fmtDate(params.to)}` : `Từ ngày ${fmtDate(params.from)} đến ngày ${fmtDate(params.to)}`} · Mẫu {FS_FORM[code]}</div>
@@ -1094,7 +1094,7 @@ export function FinancialNotesScreen() {
           <button className="btn" disabled={!data} onClick={() => file('pdf')}><Printer size={14} /> PDF</button></ExportOnly>
         </>
       }>
-      <div className="page-pad fs-page">
+      <div className="page-pad fs-page" tabIndex={0} role="region" aria-label="Nội dung báo cáo">
         <div className="report-head">
           <h2>THUYẾT MINH BÁO CÁO TÀI CHÍNH</h2>
           <div className="muted">Từ ngày {fmtDate(params.from)} đến ngày {fmtDate(params.to)} · Mẫu B09-DN</div>
@@ -1321,7 +1321,7 @@ export function VatReturnScreen() {
         </button></ExportOnly>
       </>}
     >
-      <div className="page-pad fs-page">
+      <div className="page-pad fs-page" tabIndex={0} role="region" aria-label="Nội dung báo cáo">
         <div className="report-head">
           <h2>TỜ KHAI THUẾ GIÁ TRỊ GIA TĂNG (mẫu 01/GTGT — bản nháp)</h2>
           <div className="muted">Kỳ tính thuế từ {fmtDate(params.from)} đến {fmtDate(params.to)} · phương pháp khấu trừ

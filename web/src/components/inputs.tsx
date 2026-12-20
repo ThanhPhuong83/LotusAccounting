@@ -122,6 +122,8 @@ export function MoneyInput(props: {
   className?: string;
   placeholder?: string;
   autoFocus?: boolean;
+  /** Tên cho trình đọc màn hình khi ô không nằm trong <label> (vd ô trong bảng sửa trực tiếp). */
+  ariaLabel?: string;
 }) {
   const [focus, setFocus] = useState(false);
   const [text, setText] = useState('');
@@ -133,6 +135,7 @@ export function MoneyInput(props: {
       disabled={props.disabled}
       placeholder={props.placeholder}
       autoFocus={props.autoFocus}
+      aria-label={props.ariaLabel}
       inputMode="decimal"
       onFocus={(e) => {
         setFocus(true);
@@ -165,6 +168,8 @@ export function Combo(props: {
   autoFocus?: boolean;
   dropdownWidth?: number;
   id?: string;
+  /** Tên cho trình đọc màn hình khi ô không nằm trong <label>. */
+  ariaLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -266,6 +271,7 @@ export function Combo(props: {
       <input
         id={props.id}
         ref={inputRef}
+        aria-label={props.ariaLabel}
         className="inp"
         value={open ? q : display}
         placeholder={open ? display || props.placeholder : props.placeholder}

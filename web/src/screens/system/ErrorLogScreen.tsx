@@ -92,7 +92,7 @@ export function ErrorLogScreen() {
         <button className="btn" onClick={() => setShowSettings((v) => !v)} data-testid="el-settings-toggle"><Mail size={15} /> Cấu hình</button>
       </div>
       <div className="split-fill" style={{ overflow: 'auto' }}>
-        <div className="page-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 1300 }}>
+        <div className="page-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 1300 }} tabIndex={0} role="region" aria-label="Chi tiết lỗi">
           {st && (
             <div className="el-stats" data-testid="el-stats">
               <span className="el-stat el-new">Mới <b>{st.new}</b></span>

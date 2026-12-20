@@ -57,13 +57,13 @@ export function PipelinesScreen() {
             const end = r.kind !== 'open';
             return (
               <tr key={r.id} data-testid={`stage-${r.code}`}>
-                <td><input className="inp num" style={{ width: 60 }} type="number" value={r.sort} onChange={(e) => patch(r.id, { sort: Number(e.target.value) })} /></td>
+                <td><input className="inp num" style={{ width: 60 }} type="number" aria-label={`Thứ tự — ${r.name}`} value={r.sort} onChange={(e) => patch(r.id, { sort: Number(e.target.value) })} /></td>
                 <td><code>{r.code}</code></td>
-                <td><input className="inp" value={r.name} data-testid={`stage-name-${r.code}`} onChange={(e) => patch(r.id, { name: e.target.value })} /></td>
+                <td><input className="inp" aria-label={`Tên giai đoạn ${r.code}`} value={r.name} data-testid={`stage-name-${r.code}`} onChange={(e) => patch(r.id, { name: e.target.value })} /></td>
                 <td className="small">{KIND_LABEL[r.kind]}</td>
-                <td><input className="inp num" style={{ width: 70 }} type="number" value={r.probability} disabled={end} data-testid={`stage-prob-${r.code}`} onChange={(e) => patch(r.id, { probability: Number(e.target.value) })} /></td>
-                <td><input type="color" value={r.color ?? '#8a948c'} onChange={(e) => patch(r.id, { color: e.target.value })} /></td>
-                <td><input className="inp num" style={{ width: 70 }} type="number" value={r.stale_days ?? ''} disabled={end} placeholder="—" data-testid={`stage-stale-${r.code}`}
+                <td><input className="inp num" style={{ width: 70 }} type="number" aria-label={`Xác suất % — ${r.name}`} value={r.probability} disabled={end} data-testid={`stage-prob-${r.code}`} onChange={(e) => patch(r.id, { probability: Number(e.target.value) })} /></td>
+                <td><input type="color" aria-label={`Màu — ${r.name}`} value={r.color ?? '#8a948c'} onChange={(e) => patch(r.id, { color: e.target.value })} /></td>
+                <td><input className="inp num" style={{ width: 70 }} type="number" aria-label={`Cảnh báo đứng yên (ngày) — ${r.name}`} value={r.stale_days ?? ''} disabled={end} placeholder="—" data-testid={`stage-stale-${r.code}`}
                   onChange={(e) => patch(r.id, { stale_days: e.target.value ? Number(e.target.value) : null })} /></td>
                 <td><input type="checkbox" aria-label="Đang dùng" checked={r.is_active} disabled={end} onChange={(e) => patch(r.id, { is_active: e.target.checked })} /></td>
                 <td className="num">{r.opportunities}</td>
@@ -78,12 +78,12 @@ export function PipelinesScreen() {
           })}
           {pipe && (
             <tr>
-              <td /><td><input className="inp" style={{ width: 100 }} placeholder="ma_moi" value={neu.code} data-testid="stage-new-code" onChange={(e) => setNeu({ ...neu, code: e.target.value })} /></td>
-              <td><input className="inp" placeholder="Tên giai đoạn mới" value={neu.name} data-testid="stage-new-name" onChange={(e) => setNeu({ ...neu, name: e.target.value })} /></td>
+              <td /><td><input className="inp" style={{ width: 100 }} placeholder="ma_moi" aria-label="Mã giai đoạn mới" value={neu.code} data-testid="stage-new-code" onChange={(e) => setNeu({ ...neu, code: e.target.value })} /></td>
+              <td><input className="inp" placeholder="Tên giai đoạn mới" aria-label="Tên giai đoạn mới" value={neu.name} data-testid="stage-new-name" onChange={(e) => setNeu({ ...neu, name: e.target.value })} /></td>
               <td className="small">Đang mở</td>
-              <td><input className="inp num" style={{ width: 70 }} type="number" value={neu.probability} onChange={(e) => setNeu({ ...neu, probability: Number(e.target.value) })} /></td>
+              <td><input className="inp num" style={{ width: 70 }} type="number" aria-label="Xác suất % — giai đoạn mới" value={neu.probability} onChange={(e) => setNeu({ ...neu, probability: Number(e.target.value) })} /></td>
               <td />
-              <td><input className="inp num" style={{ width: 70 }} type="number" value={neu.stale_days} placeholder="—" onChange={(e) => setNeu({ ...neu, stale_days: e.target.value })} /></td>
+              <td><input className="inp num" style={{ width: 70 }} type="number" aria-label="Cảnh báo đứng yên (ngày) — giai đoạn mới" value={neu.stale_days} placeholder="—" onChange={(e) => setNeu({ ...neu, stale_days: e.target.value })} /></td>
               <td colSpan={3}>
                 <button className="btn btn-sm" disabled={!neu.code.trim() || !neu.name.trim()} data-testid="stage-add"
                   onClick={() => run(async () => {

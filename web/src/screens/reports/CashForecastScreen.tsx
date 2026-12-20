@@ -124,7 +124,7 @@ export function CashForecastScreen() {
                 </button>
               ))}
             </div>
-            <div className="cf-table-wrap">
+            <div className="cf-table-wrap" tabIndex={0} role="region" aria-label="Bảng dự báo dòng tiền">
               <table className="plain-table cf-table">
                 <thead><tr><th>Khoản mục</th>{data.periods.map((x) => (
                   <th key={x.index} className={'num' + (period === x.index ? ' is-on' : '')} onClick={() => setPeriod(period === x.index ? null : x.index)}>{x.label}</th>

@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 20/12/2026 — Dùng bằng bàn phím, trình đọc màn hình
+- Ô nhập trong bảng sửa trực tiếp có tên cho trình đọc màn hình: Kiểm kê quỹ (số tờ từng mệnh giá, thành viên, lý do, kết luận), Tính giá thành (thành phẩm, kho, vị trí, số lượng, giá định mức / hệ số), Kế hoạch vật tư, Giai đoạn cơ hội, Máy của tôi.
+- Vùng cuộn nhận phím Tab (cuộn bằng phím mũi tên): báo cáo tài chính B01–B09, hợp nhất, tờ khai thuế GTGT, quyết toán TNDN, dự báo dòng tiền, bảng cơ hội, nhật ký lỗi.
+
 ## 20/12/2026 — Chữ dễ đọc hơn: tối thiểu 12 px
 - Nhãn thanh phân hệ, tên nhóm menu, chữ phụ trong menu ("· Tổng quan"), thanh trạng thái, menu tài khoản, nhãn trạng thái, thẻ, gợi ý tài khoản, chữ phụ trong ô chọn và hộp chat hướng dẫn nâng lên 12 px. Số đếm nhỏ trong vòng tròn lên 11 px.
 - Cần to hơn nữa: dùng Cỡ hiển thị trong menu tài khoản (tới 150%).

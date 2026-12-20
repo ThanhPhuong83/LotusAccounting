@@ -145,7 +145,7 @@ export function PipelineScreen() {
           <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading} onOpen={(r) => setOpen(r.id)}
             storageKey="crm-opps" exportName="Co hoi ban hang" emptyText="Chưa có cơ hội" />
         ) : (
-          <div className="kanban">
+          <div className="kanban" tabIndex={0} role="region" aria-label="Bảng cơ hội theo giai đoạn">
             {stages.map((s) => {
               const list = rows.filter((r) => r.stage === s.code);
               return (

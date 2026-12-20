@@ -238,7 +238,7 @@ export function CashCountScreen() {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '100px 150px 36px 80px 64px minmax(170px, 1fr)', gap: '8px 10px', alignItems: 'center', marginBottom: 10 }}>
             <label>Ngày kiểm kê</label><DateInput value={form.count_date} disabled={locked} onChange={(v) => setForm({ ...form, count_date: v ?? isoToday() })} />
-            <label>Giờ</label><input className="inp" value={form.count_time} disabled={locked} placeholder="08:30" onChange={(e) => setForm({ ...form, count_time: e.target.value })} />
+            <label>Giờ</label><input className="inp" aria-label="Giờ kiểm kê" value={form.count_time} disabled={locked} placeholder="08:30" onChange={(e) => setForm({ ...form, count_time: e.target.value })} />
             <label>TK quỹ</label>
             <select aria-label="Tài khoản quỹ" className="inp" value={form.account} disabled={locked || !!form.id} onChange={(e) => pickAccount(e.target.value)}>
               {(cashAccounts.length ? cashAccounts : [{ code: '1111', name: 'Tiền Việt Nam' }]).map((a) => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}
@@ -270,7 +270,8 @@ export function CashCountScreen() {
                   {form.denominations.map((d, i) => (
                     <tr key={d.value}>
                       <td>{gold ? `${fmtMoney(d.value, form.decimals)} ${unit} / cái` : form.foreign ? `${fmtMoney(d.value, form.decimals)} ${cur}` : `${fmtMoney(d.value)} đ`}</td>
-                      <td><MoneyInput value={d.count} decimals={0} disabled={locked} onChange={(v) => setDenom(i, v)} /></td>
+                      <td><MoneyInput value={d.count} decimals={0} disabled={locked} onChange={(v) => setDenom(i, v)}
+                        ariaLabel={`${gold ? 'Số cái loại' : 'Số tờ mệnh giá'} ${fmtMoney(d.value, form.decimals)}`} /></td>
                       <td className="r">{d.count ? fmtMoney(form.foreign ? round2(d.value * d.count) : d.value * d.count, form.decimals) : ''}</td>
                     </tr>
                   ))}
@@ -282,7 +283,7 @@ export function CashCountScreen() {
                     <tr>
                       <td colSpan={2}>
                         <span className="row-inline" style={{ gap: 6 }}>
-                          <span style={{ width: 110 }}><MoneyInput value={newValue} decimals={form.foreign ? Math.min(form.decimals, 2) : 0} placeholder={gold ? 'Khối lượng khác' : 'Mệnh giá khác'} onChange={setNewValue} /></span>
+                          <span style={{ width: 110 }}><MoneyInput value={newValue} decimals={form.foreign ? Math.min(form.decimals, 2) : 0} placeholder={gold ? 'Khối lượng khác' : 'Mệnh giá khác'} ariaLabel={gold ? 'Khối lượng khác' : 'Mệnh giá khác'} onChange={setNewValue} /></span>
                           <button className="btn btn-sm" disabled={!newValue || newValue <= 0 || form.denominations.some((d) => d.value === newValue)}
                             onClick={() => { setForm({ ...form, denominations: [...form.denominations, { value: newValue!, count: null }].sort((a, b) => b.value - a.value) }); setNewValue(null); }}>
                             <Plus size={12} /> Thêm</button>
@@ -321,7 +322,8 @@ export function CashCountScreen() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
                   <label title={`${gold ? 'Giá vàng' : 'Tỷ giá'} đổi phần chênh lệch ra VNĐ — cũng là ${rateWord} của phiếu xử lý chênh lệch`}>
                     {gold ? `Giá quy đổi chênh lệch (đ/${unit})` : 'Tỷ giá quy đổi chênh lệch'}</label>
-                  <span style={{ width: 120 }}><MoneyInput value={form.rate} decimals={4} disabled={locked} onChange={(v) => setForm({ ...form, rate: v, rate_touched: true })} /></span>
+                  <span style={{ width: 120 }}><MoneyInput value={form.rate} decimals={4} disabled={locked} onChange={(v) => setForm({ ...form, rate: v, rate_touched: true })}
+                    ariaLabel={gold ? `Giá quy đổi chênh lệch (đ/${unit})` : 'Tỷ giá quy đổi chênh lệch'} /></span>
                   <span className="muted small">
                     {form.book_rate != null && <>ghi sổ bình quân{' '}
                       <button type="button" className="link-btn" disabled={locked} onClick={() => setForm({ ...form, rate: form.book_rate, rate_touched: true })}>{fmtMoney(form.book_rate, 4)}</button></>}
@@ -337,9 +339,9 @@ export function CashCountScreen() {
                 <tbody>
                   {form.members.map((m, i) => (
                     <tr key={i}>
-                      <td><input className="inp" value={m.name} disabled={locked} onChange={(e) => setMember(i, { name: e.target.value })} /></td>
-                      <td><input className="inp" value={m.position} disabled={locked} onChange={(e) => setMember(i, { position: e.target.value })} /></td>
-                      <td><input className="inp" value={m.represent} disabled={locked} onChange={(e) => setMember(i, { represent: e.target.value })} /></td>
+                      <td><input className="inp" aria-label={`Họ tên thành viên ${i + 1}`} value={m.name} disabled={locked} onChange={(e) => setMember(i, { name: e.target.value })} /></td>
+                      <td><input className="inp" aria-label={`Chức vụ thành viên ${i + 1}`} value={m.position} disabled={locked} onChange={(e) => setMember(i, { position: e.target.value })} /></td>
+                      <td><input className="inp" aria-label={`Đại diện (bên) thành viên ${i + 1}`} value={m.represent} disabled={locked} onChange={(e) => setMember(i, { represent: e.target.value })} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -349,9 +351,9 @@ export function CashCountScreen() {
                   <Plus size={12} /> Thêm người</button>
               )}
               <div className="section-title" style={{ marginTop: 10 }}>Lý do thừa / thiếu</div>
-              <textarea className="inp" rows={2} style={{ width: '100%' }} value={form.reason} disabled={locked} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
+              <textarea className="inp" rows={2} style={{ width: '100%' }} aria-label="Lý do thừa / thiếu" value={form.reason} disabled={locked} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
               <div className="section-title" style={{ marginTop: 6 }}>Kết luận sau khi kiểm kê</div>
-              <textarea className="inp" rows={2} style={{ width: '100%' }} value={form.conclusion} disabled={locked} onChange={(e) => setForm({ ...form, conclusion: e.target.value })} />
+              <textarea className="inp" rows={2} style={{ width: '100%' }} aria-label="Kết luận sau khi kiểm kê" value={form.conclusion} disabled={locked} onChange={(e) => setForm({ ...form, conclusion: e.target.value })} />
               <div className="muted small" style={{ marginTop: 6 }}>
                 {gold
                   ? <>Quỹ vàng tiền tệ: mỗi bảng kiểm kê một loại vàng (khai ở Danh mục › Tiền tệ và tỷ giá, kèm giá vàng theo ngày). Đếm số miếng / nhẫn theo

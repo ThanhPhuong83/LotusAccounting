@@ -86,8 +86,8 @@ export function MaterialPlanScreen() {
             <tbody>
               {plan.map((p, i) => (
                 <tr key={i}>
-                  <td><Combo value={p.item_id ? String(p.item_id) : null} options={itemOpts} dropdownWidth={400} onChange={(v) => setPlan((ps) => ps.map((x, k) => (k === i ? { ...x, item_id: v ? Number(v) : null } : x)))} /></td>
-                  <td><MoneyInput value={p.quantity} decimals={3} onChange={(v) => setPlan((ps) => ps.map((x, k) => (k === i ? { ...x, quantity: v } : x)))} /></td>
+                  <td><Combo value={p.item_id ? String(p.item_id) : null} options={itemOpts} dropdownWidth={400} ariaLabel={`Thành phẩm dòng ${i + 1}`} onChange={(v) => setPlan((ps) => ps.map((x, k) => (k === i ? { ...x, item_id: v ? Number(v) : null } : x)))} /></td>
+                  <td><MoneyInput value={p.quantity} decimals={3} ariaLabel={`Số lượng kế hoạch dòng ${i + 1}`} onChange={(v) => setPlan((ps) => ps.map((x, k) => (k === i ? { ...x, quantity: v } : x)))} /></td>
                   <td><button className="icon-btn" title="Xoá dòng" disabled={plan.length === 1} onClick={() => setPlan((ps) => ps.filter((_, k) => k !== i))}><Trash2 size={15} /></button></td>
                 </tr>
               ))}

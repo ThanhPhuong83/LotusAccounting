@@ -136,7 +136,7 @@ export function CitAnnualScreen() {
           <FilePlus2 size={14} /> Lập bút toán chênh lệch</button>
         <button className="btn" onClick={() => drillTo('tax/cit', {})} title="Điều chỉnh thu nhập chịu thuế, lỗ được chuyển, bút toán 8211"><Percent size={14} /> Điều chỉnh</button>
       </div>
-      <div className="split-fill fs-page page-pad">
+      <div className="split-fill fs-page page-pad" tabIndex={0} role="region" aria-label="Nội dung tờ khai">
         <div className="report-head">
           <h2>{TITLES[view]}</h2>
           {data && <div className="muted">{subtitle} · thuế suất {fmtMoney(data.rate, 2)}%</div>}

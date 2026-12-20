@@ -106,7 +106,7 @@ export function CombinedFinancialScreen() {
           <input type="checkbox" checked={params.eliminate} onChange={(e) => setParams({ ...params, eliminate: e.target.checked })} /> Loại trừ giao dịch nội bộ</label>
       </>}
       actions={<button className="btn" disabled={!data} onClick={excel}><Download size={14} /> Excel</button>}>
-      <div className="page-pad fs-page">
+      <div className="page-pad fs-page" tabIndex={0} role="region" aria-label="Nội dung báo cáo">
         {data && (
           <>
             <div className="report-head">
