@@ -183,7 +183,7 @@ export default function HelpChatBox({ screens, route, onNavigate }: { screens: H
       <div ref={root} className={'help-chat' + (dragging ? ' is-dragging' : '')} style={style}>
         <button type="button" className="hc-launcher" data-testid="help-chat-launcher" aria-label="Hỏi hướng dẫn" title="Hỏi hướng dẫn · kéo để di chuyển (Alt + phím mũi tên)"
           {...move} onClick={() => { if (!consumeDragClick()) setOpen(true); }}>
-          <MessageCircleQuestion size={24} />
+          <MessageCircleQuestion size={20} />
           {recentError && <span className="hc-badge" data-testid="help-chat-badge" aria-label="Có lỗi vừa gặp — mở để xem giải thích" />}
         </button>
       </div>

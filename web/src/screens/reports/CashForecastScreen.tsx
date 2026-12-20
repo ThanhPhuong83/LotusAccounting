@@ -115,7 +115,7 @@ export function CashForecastScreen() {
               </div>
             </div>
             {data.warnings?.map((w) => <div key={w} className="check-strip warn"><AlertTriangle size={14} /> {w}</div>)}
-            <div className="cf-bars" aria-hidden="true">
+            <div className="cf-bars" role="group" aria-label="Tồn quỹ cuối từng kỳ — bấm cột để xem chi tiết kỳ">
               {data.periods.map((x) => (
                 <button key={x.index} type="button" className={'cf-bar' + (period === x.index ? ' is-on' : '')} onClick={() => setPeriod(period === x.index ? null : x.index)}
                   title={`${x.label}: tồn cuối ${fmtMoney(x.closing)}`}>

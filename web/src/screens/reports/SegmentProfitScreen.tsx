@@ -64,8 +64,8 @@ export function SegmentProfitScreen() {
   return (
     <div className="split">
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
         <select className="inp tb-select" value={level} onChange={(e) => setLevel(e.target.value)} aria-label="Cấp mã thống kê">
           <option value="leaf">Từng mã thống kê</option>
           <option value="top">Gộp theo mã cấp 1</option>

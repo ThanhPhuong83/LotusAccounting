@@ -8,6 +8,8 @@
   --primary-light: #f1f4e9;
   --primary-soft: #dfe6cc;
   --primary-on-dark: #9bb366;
+  /* Màu CHỮ nhấn (liên kết, nút đang chọn): nền sáng = màu nhấn; nền tối = bản sáng (--primary-dark) cho đủ tương phản 4.5:1. */
+  --primary-text: var(--primary);
 
   --bg: #ffffff;
   --panel: #ffffff;
@@ -22,7 +24,7 @@
   --row-hover: #eef2e4;
   --row-sel: #e1e9cc;
 
-  --ok: #2f7d32;
+  --ok: #2a7a2e;
   --ok-bg: #e8f3e8;
   --warn: #a15c00;
   --warn-bg: #fff4e0;
@@ -51,12 +53,13 @@
   --top-nav: #12170d;
   --top-nav-2: #182011;
   --brand: #6b7f3a;
-  --primary: #6f8a3c;
+  --primary: #607436;
   --primary-dark: #b9cf86;
   --primary-light: #263019;
   --primary-soft: #34421f;
   --primary-on-dark: #a9c46f;
-  --primary-hover: #7f9c48;
+  --primary-text: var(--primary-dark);
+  --primary-hover: #6a7f3f;
 
   --bg: #12161b;
   --panel: #1a1f26;

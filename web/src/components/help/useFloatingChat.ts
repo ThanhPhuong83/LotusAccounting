@@ -23,8 +23,8 @@ export function useFloatingChat(open: boolean) {
   function clamp(next: Position): Position {
     const box = root.current?.getBoundingClientRect();
     return {
-      right: Math.max(8, Math.min(next.right, innerWidth - (box?.width ?? 52) - 8)),
-      bottom: Math.max(8, Math.min(next.bottom, innerHeight - (box?.height ?? 52) - 8)),
+      right: Math.max(4, Math.min(next.right, innerWidth - (box?.width ?? 52) - 8)),
+      bottom: Math.max(4, Math.min(next.bottom, innerHeight - (box?.height ?? 52) - 8)),
     };
   }
   function commit(next: Position, persist = false) {

@@ -62,8 +62,8 @@ export function AiAdminScreen() {
       </div>
       {dated && (
         <div className="toolbar">
-          <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-          <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+          <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+            <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
         </div>
       )}
       <div className="grow" style={{ minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'auto' }}>

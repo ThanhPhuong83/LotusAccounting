@@ -175,8 +175,8 @@ export function BankReconScreen() {
           <Link2 size={14} /> Khớp 2 dòng đã chọn</button>
         <button className="btn" disabled={!unmatched.length || !can('voucher.post')} onClick={() => setCreate(selLine && !selLine.voucher_id ? [selLine] : unmatched)}>
           <FilePlus2 size={14} /> Lập chứng từ cho dòng chưa có</button>
-        <button className="btn" disabled={!d || !canEdit} onClick={removeStmt}><Trash2 size={14} /></button>
-        <button className="btn" disabled={!d} onClick={() => load()}><RefreshCw size={14} /></button>
+        <button className="btn" title="Xoá sao kê này" aria-label="Xoá sao kê này" disabled={!d || !canEdit} onClick={removeStmt}><Trash2 size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" disabled={!d} onClick={() => load()}><RefreshCw size={14} /></button>
       </div>
       <div className="split-fill page-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8, overflow: 'auto' }}>
         {!banks.length && <div className="muted pad">Chưa có tài khoản ngân hàng — khai ở Tiền › Tài khoản ngân hàng.</div>}

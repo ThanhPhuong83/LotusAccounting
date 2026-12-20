@@ -56,7 +56,7 @@ export function CustomsNormScreen() {
   return (
     <div className="split">
       <div className="toolbar">
-        <select className="inp" style={{ width: 'auto' }} value={id ?? ''} onChange={(e) => open(Number(e.target.value))} data-testid="cn-pick" disabled={!list.length}>
+        <select aria-label="Bảng định mức" className="inp" style={{ width: 'auto' }} value={id ?? ''} onChange={(e) => open(Number(e.target.value))} data-testid="cn-pick" disabled={!list.length}>
           {!list.length && <option value="">Chưa có bảng nào</option>}
           {list.map((r) => <option key={r.id} value={r.id}>Kỳ {span(r)}{r.status === 'final' ? ' · đã chốt' : ' · nháp'}</option>)}
         </select>

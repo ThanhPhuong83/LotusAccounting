@@ -418,11 +418,11 @@ export function CashRequestScreen() {
         <button className="btn" disabled={!sel || !can('voucher.post') || !(s === 'approved' || (s === 'done' && !sel.voucher_id))} onClick={() => sel && setMk(sel)}><FilePlus2 size={14} /> Lập phiếu</button>
         <button className="btn" disabled={!sel || !canEdit || s === 'done' || s === 'cancelled'} onClick={() => sel && act(sel, 'cancel')}><Ban size={14} /> Huỷ</button>
         <button className="btn" disabled={!sel || !canEdit || (s !== 'draft' && s !== 'cancelled')} onClick={() => sel && remove(sel)}><Trash2 size={14} /> Xoá</button>
-        <select className="inp tb-select" value={status} onChange={(e) => setStatus(e.target.value)}>
+        <select aria-label="Trạng thái" className="inp tb-select" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Mọi trạng thái</option>
           {(Object.keys(REQ_STATUS) as Req['status'][]).map((k) => <option key={k} value={k}>{REQ_STATUS[k]}</option>)}
         </select>
-        <button className="btn" onClick={load}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={load}><RefreshCw size={14} /></button>
       </div>
       <div className="split-fill">
         <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading} selectedKey={sel?.id ?? null} onSelect={setSel}

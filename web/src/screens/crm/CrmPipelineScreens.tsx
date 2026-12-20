@@ -65,7 +65,7 @@ export function PipelinesScreen() {
                 <td><input type="color" value={r.color ?? '#8a948c'} onChange={(e) => patch(r.id, { color: e.target.value })} /></td>
                 <td><input className="inp num" style={{ width: 70 }} type="number" value={r.stale_days ?? ''} disabled={end} placeholder="—" data-testid={`stage-stale-${r.code}`}
                   onChange={(e) => patch(r.id, { stale_days: e.target.value ? Number(e.target.value) : null })} /></td>
-                <td><input type="checkbox" checked={r.is_active} disabled={end} onChange={(e) => patch(r.id, { is_active: e.target.checked })} /></td>
+                <td><input type="checkbox" aria-label="Đang dùng" checked={r.is_active} disabled={end} onChange={(e) => patch(r.id, { is_active: e.target.checked })} /></td>
                 <td className="num">{r.opportunities}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   <button className="icon-btn" disabled={!r.dirty} title="Lưu" onClick={() => saveRow(r)} data-testid={`stage-save-${r.code}`}><Save size={14} /></button>

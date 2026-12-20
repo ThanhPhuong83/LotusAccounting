@@ -161,7 +161,7 @@ function LinksTab({ meta }: { meta: Meta }) {
         <Combo value={rel} options={relOpts} onChange={(v) => setRel(v)} placeholder="Mọi đơn vị nội bộ" allowClear dropdownWidth={380} />
         <span className="muted">Từ</span><DateInput value={from} onChange={setFrom} />
         <span className="muted">đến</span><DateInput value={to} onChange={setTo} />
-        <select value={state} onChange={(e) => setState(e.target.value)} data-testid="intra-state">
+        <select aria-label="Tình trạng đối chiếu" value={state} onChange={(e) => setState(e.target.value)} data-testid="intra-state">
           <option value="open">Cần xử lý</option>
           <option value="">Tất cả</option>
           {meta.states.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}

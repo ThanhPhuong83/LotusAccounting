@@ -52,18 +52,19 @@ export function FxLedgerScreen({ screenKey, defaultAccount, title, form }: { scr
   const curOpts = useMemo<ComboOption[]>(() => currencies.filter((c) => c.code.trim() !== 'VND')
     .map((c) => ({ value: c.code.trim(), code: c.code.trim(), label: c.name + (used.includes(c.code.trim()) ? '' : ' (chưa có phát sinh)') })), [currencies, used]);
   const cur = data?.currency ?? params.currency ?? '';
+  const curLabel = cur || 'ngoại tệ';   // chưa chọn loại tiền: tiêu đề cột không để "()" trống
   const fcDec = 2;
 
   const sumCols = useMemo<Column<PartnerSum>[]>(() => [
     { key: 'partner_code', title: 'Mã đối tượng', width: 100 },
     { key: 'partner_name', title: 'Tên đối tượng', width: 220 },
-    { key: 'open_fc', title: `Đầu kỳ (${cur})`, type: 'money', decimals: fcDec, width: 120, total: true },
+    { key: 'open_fc', title: `Đầu kỳ (${curLabel})`, type: 'money', decimals: fcDec, width: 120, total: true },
     { key: 'open_vnd', title: 'Đầu kỳ (VNĐ)', type: 'money', width: 128, total: true },
-    { key: 'debit_fc', title: `PS Nợ (${cur})`, type: 'money', decimals: fcDec, width: 120, total: true },
+    { key: 'debit_fc', title: `PS Nợ (${curLabel})`, type: 'money', decimals: fcDec, width: 120, total: true },
     { key: 'debit', title: 'PS Nợ (VNĐ)', type: 'money', width: 128, total: true },
-    { key: 'credit_fc', title: `PS Có (${cur})`, type: 'money', decimals: fcDec, width: 120, total: true },
+    { key: 'credit_fc', title: `PS Có (${curLabel})`, type: 'money', decimals: fcDec, width: 120, total: true },
     { key: 'credit', title: 'PS Có (VNĐ)', type: 'money', width: 128, total: true },
-    { key: 'close_fc', title: `Cuối kỳ (${cur})`, type: 'money', decimals: fcDec, width: 120, total: true },
+    { key: 'close_fc', title: `Cuối kỳ (${curLabel})`, type: 'money', decimals: fcDec, width: 120, total: true },
     { key: 'close_vnd', title: 'Cuối kỳ (VNĐ)', type: 'money', width: 128, total: true },
   ], [cur]);
   const rowCols = useMemo<Column<Row>[]>(() => [
@@ -74,11 +75,11 @@ export function FxLedgerScreen({ screenKey, defaultAccount, title, form }: { scr
     ...(partner ? [] : [{ key: 'partner_name', title: 'Đối tượng', width: 160 } as Column<Row>]),
     { key: 'contra_account', title: 'TK đối ứng', width: 80, align: 'center' },
     { key: 'rate', title: 'Tỷ giá', type: 'money', decimals: 2, width: 96 },
-    { key: 'debit_fc', title: `Nợ (${cur})`, type: 'money', decimals: fcDec, width: 110, total: true },
+    { key: 'debit_fc', title: `Nợ (${curLabel})`, type: 'money', decimals: fcDec, width: 110, total: true },
     { key: 'debit', title: 'Nợ (VNĐ)', type: 'money', width: 124, total: true },
-    { key: 'credit_fc', title: `Có (${cur})`, type: 'money', decimals: fcDec, width: 110, total: true },
+    { key: 'credit_fc', title: `Có (${curLabel})`, type: 'money', decimals: fcDec, width: 110, total: true },
     { key: 'credit', title: 'Có (VNĐ)', type: 'money', width: 124, total: true },
-    { key: 'balance_fc', title: `Số dư (${cur})`, type: 'money', decimals: fcDec, width: 116 },
+    { key: 'balance_fc', title: `Số dư (${curLabel})`, type: 'money', decimals: fcDec, width: 116 },
     { key: 'balance_vnd', title: 'Số dư (VNĐ)', type: 'money', width: 128 },
   ], [cur, partner]);
 

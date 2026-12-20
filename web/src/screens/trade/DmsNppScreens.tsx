@@ -70,7 +70,7 @@ function DistTab() {
         {canEdit && <button className="btn btn-primary" onClick={() => setEditing('new')} data-testid="npp-new"><Plus size={14} /> Thêm nhà phân phối</button>}
         {canEdit && <button className="btn" disabled={!sel} onClick={() => sel && setEditing(sel)} data-testid="npp-edit"><Pencil size={14} /> Sửa</button>}
         {canEdit && <button className="btn" disabled={!sel || sel.used} onClick={() => void remove()}><Trash2 size={14} /> Xoá</button>}
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
         <span className="grow" />
         <button className="btn" disabled={!sel} onClick={() => sel && drillTo('sales/dms-npp', { distributor: sel.id })} data-testid="npp-open-portal">Mở cổng nhà phân phối</button>
       </div>
@@ -154,12 +154,12 @@ function NppSettleTab() {
   return (
     <>
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="npp-st-from" /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="npp-st-to" /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="npp-st-from" /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="npp-st-to" /></label></span>
         <label className="tb-field">Nhà phân phối <div style={{ width: 240 }}><Combo value={distId} options={distOpts} allowClear onChange={setDistId} id="npp-st-dist" /></div></label>
         {can('dms.manage') && <button className="btn btn-primary" onClick={() => setCreating(true)} data-testid="npp-st-new"><Plus size={14} /> Lập bảng đối chiếu</button>}
         <button className="btn" disabled={!sel} onClick={() => sel && setOpen(sel)} data-testid="npp-st-open">Mở</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={setOpen}
         storageKey="sales/dms-distributors/settle" exportName="Quyet toan ho tro NPP" emptyText="Chưa có bảng đối chiếu nào" />
@@ -337,10 +337,10 @@ function OrdersTab({ q, act }: TabProps) {
       <div className="toolbar">
         <label className="tb-field">Trạng thái <select className="inp" value={status} onChange={(e) => setStatus(e.target.value)} data-testid="npp-o-status">
           <option value="">Tất cả</option>{Object.entries(OSTATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-        <label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="npp-o-from" /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="npp-o-to" /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="npp-o-from" /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="npp-o-to" /></label></span>
         <button className="btn btn-primary" disabled={!sel} onClick={() => sel && setOpen(sel)} data-testid="npp-o-open">Mở đơn</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={setOpen}
         storageKey="sales/dms-npp/orders" exportName="Don cua diem ban" emptyText="Không có đơn" />
@@ -428,7 +428,7 @@ function ReceiptsTab({ q, act }: TabProps) {
         {act && <label className="tb-field">Ngày nhận <DateInput value={date} onChange={(v) => v && setDate(v)} id="npp-r-date" /></label>}
         {act && <button className="btn btn-primary" disabled={!sel || sel.receipt_id != null} onClick={() => void receive()} data-testid="npp-r-receive">Xác nhận nhận hàng</button>}
         {act && <button className="btn" disabled={!sel?.receipt_id} onClick={() => void unreceive()} data-testid="npp-r-undo">Bỏ xác nhận</button>}
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.voucher_id} loading={!rows} selectedKey={sel?.voucher_id ?? null} onSelect={(r) => setSel(r ?? null)}
         storageKey="sales/dms-npp/receipts" exportName="Nhan hang NPP" emptyText="Không có hoá đơn chờ nhận" />
@@ -457,7 +457,7 @@ function StockTab({ q, act }: TabProps) {
       <div className="toolbar">
         <label className="tb-field">Tồn đến ngày <DateInput value={date} onChange={(v) => v && setDate(v)} id="npp-s-date" /></label>
         {act && <button className="btn btn-primary" onClick={() => setCounting(true)} data-testid="npp-s-count">Kiểm kê</button>}
-        <button className="btn" onClick={() => { void load(); void loadCounts(); }}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => { void load(); void loadCounts(); }}><RefreshCw size={14} /></button>
       </div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.item_id} loading={!rows} storageKey="sales/dms-npp/stock" exportName="Ton NPP" emptyText="Chưa có tồn" />
       <div className="card pad" data-testid="npp-counts">
@@ -535,7 +535,7 @@ function SuggestTab({ q, act }: TabProps) {
         {act && <><label className="tb-field">Ngày giao mong muốn <DateInput value={delivery} onChange={(v) => v && setDelivery(v)} id="npp-g-delivery" /></label>
           <input className="inp" style={{ width: 220 }} value={note} maxLength={300} placeholder="Ghi chú" onChange={(e) => setNote(e.target.value)} />
           <button className="btn btn-primary" disabled={busy || !data} onClick={() => void order()} data-testid="npp-g-order">Đặt hàng đơn vị</button></>}
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <div className="pad">
         <table className="tbl" data-testid="npp-suggest"><thead><tr><th>Mã</th><th>Tên</th><th>ĐVT</th><th className="num">Tồn</th><th className="num">Đã bán</th><th className="num">Bán / ngày</th>
@@ -597,13 +597,13 @@ export function DmsNppReportScreen() {
   return (
     <div className="screen">
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="npp-rp-from" /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="npp-rp-to" /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="npp-rp-from" /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="npp-rp-to" /></label></span>
         <label className="tb-field">Xem theo <select className="inp" value={by} onChange={(e) => setBy(e.target.value as typeof by)} data-testid="npp-rp-by">
           <option value="distributor">Nhà phân phối</option><option value="item">Mặt hàng</option><option value="outlet">Điểm bán</option></select></label>
         <label className="tb-field">Nhà phân phối <div style={{ width: 240 }}><Combo value={distId} allowClear options={(dists ?? []).map((d) => ({ value: String(d.id), code: d.code, label: d.name }))}
           onChange={setDistId} id="npp-rp-dist" /></div></label>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       {by === 'distributor' ? <DataGrid key="d" rows={(rows ?? []) as RDist[]} columns={distCols} rowKey={(r) => r.distributor_id} {...grid('distributor')}
           onOpen={(r) => { setDistId(String(r.distributor_id)); setBy('item'); }} />

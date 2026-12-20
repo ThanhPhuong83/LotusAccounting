@@ -88,8 +88,8 @@ export function PostBatchScreen() {
   return (
     <div className="split">
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={range.from} onChange={(v) => setRange({ ...range, from: v })} /></label>
-        <label className="tb-field">đến <DateInput value={range.to} onChange={(v) => setRange({ ...range, to: v })} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={range.from} onChange={(v) => setRange({ ...range, from: v })} /></label>
+          <label className="tb-field">đến <DateInput value={range.to} onChange={(v) => setRange({ ...range, to: v })} /></label></span>
         <button className="btn" onClick={load} disabled={loading || busy}><Search size={14} /> Tìm chứng từ nháp</button>
         <button className="btn btn-primary" disabled={busy || pick.size === 0 || !can('voucher.post')} onClick={postAll}><BookCheck size={14} /> Ghi sổ {pick.size} chứng từ</button>
         <span className="toolbar-sep" />

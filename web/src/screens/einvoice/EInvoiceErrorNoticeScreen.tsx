@@ -141,8 +141,8 @@ export function EInvoiceErrorNoticeScreen() {
         <button className="btn" disabled={!canEdit || sel?.status !== 'sent'} onClick={() => setStep('reject')}><XCircle size={15} /> Không tiếp nhận</button>
         <button className="btn" disabled={!canEdit || !sel || sel.status === 'draft'} onClick={() => sel && reopen(sel)}><Undo2 size={15} /> Mở lại</button>
         <span className="toolbar-sep" />
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
         <button className="icon-btn" onClick={() => load()} title="Làm tươi"><RefreshCw size={16} /></button>
       </div>
       <div className="split-top">

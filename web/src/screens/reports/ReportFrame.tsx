@@ -121,8 +121,8 @@ export function ReportFrame<P extends Range>(props: {
           <option value="year">Năm nay</option>
           <option value="last-year">Năm trước</option>
         </select>
-        <label className="tb-field">Từ ngày <DateInput value={params.from} onChange={(v) => setParams({ ...params, from: v })} /></label>
-        <label className="tb-field">Đến ngày <DateInput value={params.to} onChange={(v) => setParams({ ...params, to: v })} /></label>
+        <span className="tb-range"><label className="tb-field">Từ ngày <DateInput value={params.from} onChange={(v) => setParams({ ...params, from: v })} /></label>
+          <label className="tb-field">Đến ngày <DateInput value={params.to} onChange={(v) => setParams({ ...params, to: v })} /></label></span>
         {props.extra}
         <button className="btn btn-primary" onClick={props.onRun} disabled={props.loading || !params.from || !params.to}>
           <Play size={14} /> Xem

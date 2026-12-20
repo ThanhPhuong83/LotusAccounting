@@ -88,7 +88,7 @@ function ScheduleTab() {
   const toggle = (id: number) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const editable = can('voucher.edit');
   const cols: Column<SchedRow>[] = [
-    { key: 'pick', title: '', width: 34, value: () => '', render: (r) => <input type="checkbox" disabled={!!r.open_count} checked={picked.has(r.item_id)} onChange={() => toggle(r.item_id)} onClick={(e) => e.stopPropagation()} /> },
+    { key: 'pick', title: '', width: 34, value: () => '', render: (r) => <input type="checkbox" aria-label={`Chọn ${r.item_code ?? ''}`} disabled={!!r.open_count} checked={picked.has(r.item_id)} onChange={() => toggle(r.item_id)} onClick={(e) => e.stopPropagation()} /> },
     { key: 'abc_class', title: 'Nhóm', width: 60, render: (r) => <span className={'badge ' + (r.abc_class === 'A' ? 'badge-err' : r.abc_class === 'B' ? 'badge-warn' : '')} title={r.manual ? 'Gán tay' : ''}>{r.abc_class}{r.manual ? '*' : ''}</span> },
     { key: 'item_code', title: 'Mã hàng', width: 100 },
     { key: 'item_name', title: 'Tên hàng', width: 220 },
@@ -113,7 +113,7 @@ function ScheduleTab() {
         </select>
         <span className="muted">Đến ngày</span><DateInput value={asOf} onChange={setAsOf} />
         <span className="muted">xem trước</span>
-        <select className="inp tb-select" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+        <select aria-label="Chu kỳ đếm" className="inp tb-select" value={days} onChange={(e) => setDays(Number(e.target.value))}>
           {[7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>{d} ngày</option>)}
         </select>
         <button className="btn" onClick={load}><RefreshCw size={14} /> Nạp</button>

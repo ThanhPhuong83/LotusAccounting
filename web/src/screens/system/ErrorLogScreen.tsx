@@ -73,12 +73,12 @@ export function ErrorLogScreen() {
   return (
     <div className="split">
       <div className="toolbar from-inv-bar" style={{ flexWrap: 'wrap' }}>
-        <select className="inp" style={{ width: 150 }} value={status} onChange={(e) => setStatus(e.target.value)} data-testid="el-status">
+        <select aria-label="Trạng thái" className="inp" style={{ width: 150 }} value={status} onChange={(e) => setStatus(e.target.value)} data-testid="el-status">
           <option value="open">Chưa xử lý xong</option>
           <option value="">Mọi trạng thái</option>
           {STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
-        <select className="inp" style={{ width: 150 }} value={kind} onChange={(e) => setKind(e.target.value)} data-testid="el-kind">
+        <select aria-label="Loại lỗi" className="inp" style={{ width: 150 }} value={kind} onChange={(e) => setKind(e.target.value)} data-testid="el-kind">
           <option value="">Mọi loại lỗi</option>
           {KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>

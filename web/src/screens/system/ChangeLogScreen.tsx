@@ -61,17 +61,17 @@ export function ChangeLogScreen() {
   return (
     <div className="split">
       <div className="toolbar from-inv-bar" style={{ flexWrap: 'wrap' }}>
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
-        <select className="inp" style={{ width: 210 }} value={table} onChange={(e) => setTable(e.target.value)} data-testid="cl-table">
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
+        <select aria-label="Bảng dữ liệu" className="inp" style={{ width: 210 }} value={table} onChange={(e) => setTable(e.target.value)} data-testid="cl-table">
           <option value="">Mọi loại dữ liệu</option>
           {data?.tables.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}
         </select>
-        <select className="inp" style={{ width: 190 }} value={userId} onChange={(e) => setUserId(e.target.value)} data-testid="cl-user">
+        <select aria-label="Người thao tác" className="inp" style={{ width: 190 }} value={userId} onChange={(e) => setUserId(e.target.value)} data-testid="cl-user">
           <option value="">Mọi người dùng</option>
           {users.map((u) => <option key={u.id} value={u.id}>{u.username} — {u.full_name}</option>)}
         </select>
-        <select className="inp" style={{ width: 120 }} value={op} onChange={(e) => setOp(e.target.value)} data-testid="cl-op">
+        <select aria-label="Thao tác" className="inp" style={{ width: 120 }} value={op} onChange={(e) => setOp(e.target.value)} data-testid="cl-op">
           <option value="">Mọi thao tác</option><option value="I">Thêm</option><option value="U">Sửa</option><option value="D">Xoá</option>
         </select>
         <input className="inp" style={{ width: 200 }} placeholder="Tìm giá trị / mã bản ghi" value={q} onChange={(e) => setQ(e.target.value)}

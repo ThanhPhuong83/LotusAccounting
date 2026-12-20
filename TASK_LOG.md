@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 20/12/2026 — UAT giao diện, trải nghiệm toàn hệ thống
+- Người dùng: "bạn là Senior Manager, UAT UI/UX giúp mình toàn bộ". Báo cáo, đề xuất Đ1–Đ6: [docs/UAT_UIUX_20261220.md](docs/UAT_UIUX_20261220.md).
+- Cách làm: mở 388 màn sáng + tối 1366×768 và 3 ứng dụng di động 390×844, đo lỗi trang / API, tràn, chữ cắt, mục bấm nhỏ, nút không tên, axe-core WCAG 2.1 AA; xem ảnh từng màn; thử mở phiếu thu, hoá đơn, B01, phê duyệt. CSDL bản sao, không đổi CSDL.
+- Web: styles/theme.css + lib/theme.ts (`--primary-text`, nền nút chính tối), app.css (`.grid-table`, `.tb-range`, chân trang, nút trợ giúp, liên kết trong đoạn), AppFooter, DataGrid (vị trí chữ Tổng cộng), HelpChatBox / useFloatingChat, inputs (ô ngày gốc ẩn), ui (spinner), PeriodEndScreens (B01 ghi chú), FxLedgerScreen, LegalScreens, CashForecastScreen; 30 màn gộp cặp ngày; 9 tệp nút Tải lại; 15 tệp nhãn ô chọn.
+- Kiểm thử: tsc; guides-check 398/398; tương phản 78 màn mẫu sáng / tối 0 lỗi (trước 297 / 134 chỗ); ui/erp-181 đạt. Chạy lại 388 màn × sáng / tối sau sửa: không lỗi trang / API, không tràn, 0 nút không tên, 0 ô chọn thiếu nhãn, tương phản 0 (màn Phân quyền báo cáo tối sửa nốt `.ih-warn`); còn ô nhập trong bảng sửa trực tiếp (5 màn) và 9 vùng cuộn — Đ5.
+
 ## 20/12/2026 — Rà soát toàn hệ thống: luồng, nghiệp vụ, mã nguồn, bảo mật, UAT
 - Người dùng: đưa phần nhà máy thông minh còn thiếu vào TODO (khi nào cần thì làm); rà soát lại toàn bộ luồng, nghiệp vụ, code, bảo mật, UAT. Kết quả, cách làm: docs/RA_SOAT_20261220.md. Không đổi CSDL.
 - Máy chủ: Infrastructure/Security.cs (`CompanyScope` trả kết nối trước khi chạy tiếp; `VerifyDecoy`; báo lỗi ngày sau kiểm quyền), OwnRecord.cs, SecurityHeaders.cs, JsonDates.cs (mới), Errors.cs, SimpleCrud.cs, Program.cs; FinancialCombinedEndpoints (lọc quan hệ hợp nhất), NotificationEndpoints, AssistantEndpoints, SystemEndpoints, PayrollEndpoints, ProductionOrderEndpoints, DataScopeGuard; 13 điểm cuối xoá / sửa kiểm bản ghi của đơn vị trước; Domain (AppModules, Crm, CycleCount, ImportRules).

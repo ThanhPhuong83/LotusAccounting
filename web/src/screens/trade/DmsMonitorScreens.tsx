@@ -141,12 +141,12 @@ function CoachTab() {
   return (
     <>
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="dms-c-from" /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="dms-c-to" /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="dms-c-from" /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="dms-c-to" /></label></span>
         <button className="btn btn-primary" onClick={() => setEditing('new')} data-testid="dms-coach-new"><Plus size={14} /> Phiếu ghé cùng</button>
         <button className="btn" disabled={!sel} onClick={() => sel && setEditing(sel)} data-testid="dms-coach-edit"><Pencil size={14} /> {mine(sel) ? 'Sửa' : 'Xem'}</button>
         <button className="btn" disabled={!mine(sel)} onClick={() => void remove()}><Trash2 size={14} /> Xoá</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <div className="muted small pad">Giám sát đi cùng nhân viên trên tuyến, chấm theo các tiêu chí khai ở Thiết lập › Tiêu chí ghé cùng (mỗi tiêu chí có điểm tối đa). Người phụ trách khu vực chấm nhân viên có tuyến thuộc khu vực mình; chỉ người chấm (hoặc người thiết lập) sửa / xoá phiếu.</div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => setEditing(r)}
@@ -249,10 +249,10 @@ function KpiTab() {
   return (
     <>
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="dms-k-from" /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="dms-k-to" /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="dms-k-from" /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="dms-k-to" /></label></span>
         <div className="seg">{BY.map(([v, l]) => <button key={v} className={by === v ? 'on' : ''} onClick={() => setBy(v)} data-testid={`dms-k-by-${v}`}>Theo {l.toLowerCase()}</button>)}</div>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       {t && <div className="pad small" data-testid="dms-k-total"><b>Cả kỳ:</b> ghé {t.planned_visited}/{t.planned} điểm phải ghé ({pct(t.visit_rate)}), {t.visits} lần ghé ({t.off_route} ngoài tuyến), {t.orders} đơn ({pct(t.success_rate)}),
         doanh số {fmtMoney(t.amount)} đ, độ phủ {t.buyers}/{t.outlets} điểm ({pct(t.coverage)}), {t.new_buyers} điểm mua mới.</div>}
@@ -282,7 +282,7 @@ function TargetsTab() {
         <label className="tb-field">Tháng <select className="inp" value={month} onChange={(e) => setMonth(Number(e.target.value))}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>
         <label className="tb-field">Năm <input className="inp" style={{ width: 80 }} inputMode="numeric" value={year} onChange={(e) => setYear(Number(e.target.value.replace(/\D/g, '')) || now.getFullYear())} /></label>
         {!ro && <button className="btn btn-primary" onClick={() => void save()} data-testid="dms-t-save"><Save size={14} /> Lưu chỉ tiêu</button>}
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
         <span className="grow" />
         <button className="btn" onClick={() => drillTo('crm/targets', {})}>Chỉ tiêu doanh số…</button>
       </div>
@@ -320,10 +320,10 @@ function FocusTab() {
   return (
     <>
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="dms-f-from" /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="dms-f-to" /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="dms-f-from" /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="dms-f-to" /></label></span>
         <label className="tb-field">Khu vực <div style={{ width: 180 }}><Combo value={areaId ? String(areaId) : null} options={opt(areas)} allowClear onChange={(v) => setAreaId(v ? Number(v) : null)} id="dms-f-area" /></div></label>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       {d && <div className="pad small" data-testid="dms-f-total">Tổng {d.total} điểm bán đang bán trong phạm vi.</div>}
       <DataGrid rows={d?.rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!d} storageKey="sales/dms-kpi/focus" exportName="Do phu hang trong diem"
@@ -374,7 +374,7 @@ function FormsTab() {
         <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditing('new')} data-testid="dms-survey-new"><Plus size={14} /> Thêm khảo sát</button>
         <button className="btn" disabled={!sel} onClick={() => sel && setEditing(sel)} data-testid="dms-survey-edit"><Pencil size={14} /> {canEdit ? 'Sửa' : 'Xem'}</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={() => void remove()}><Trash2 size={14} /> Xoá</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <div className="muted small pad">Khảo sát hiện trên điện thoại khi nhân viên ở điểm bán thuộc loại điểm bán / khu vực (và khu vực con) đã chọn, trong thời gian khảo sát. Dùng để hỏi về điểm bán, trưng bày, giá và khuyến mại của hàng đối thủ (câu hỏi loại Giá, Chữ, Ảnh).</div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => setEditing(r)}
@@ -457,9 +457,9 @@ function ResultsTab() {
     <>
       <div className="toolbar">
         <label className="tb-field">Khảo sát <div style={{ width: 260 }}><Combo value={sid ? String(sid) : null} options={opt(surveys)} onChange={(v) => setSid(v ? Number(v) : null)} id="dms-r-survey" /></div></label>
-        <label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="dms-r-from" /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="dms-r-to" /></label>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="dms-r-from" /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="dms-r-to" /></label></span>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       {d && d.summary.length > 0 && (
         <div className="pad small" data-testid="dms-r-summary" style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>

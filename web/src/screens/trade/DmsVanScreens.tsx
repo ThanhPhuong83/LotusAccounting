@@ -84,7 +84,7 @@ function VansTab() {
         {canEdit && <button className="btn btn-primary" onClick={() => setEditing('new')} data-testid="van-new"><Plus size={14} /> Thêm xe</button>}
         {canEdit && <button className="btn" disabled={!sel} onClick={() => sel && setEditing(sel)} data-testid="van-edit"><Pencil size={14} /> Sửa</button>}
         {canEdit && <button className="btn" disabled={!sel || sel.used} onClick={() => void remove()}><Trash2 size={14} /> Xoá</button>}
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => canEdit && setEditing(r)}
         storageKey="sales/dms-vans/vans" exportName="Xe ban hang" emptyText="Chưa có xe bán hàng" />
@@ -211,9 +211,9 @@ function MovesTab() {
     <>
       <div className="toolbar">
         <VanPicker value={vanId} onChange={setVanId} id="van-moves-van" />
-        <label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="van-moves-from" /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="van-moves-to" /></label>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="van-moves-from" /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="van-moves-to" /></label></span>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={vanId != null && !rows} onOpen={(r) => openVoucher(r.voucher_type, r.id)}
         storageKey="sales/dms-vans/moves" exportName="Chung tu xe" emptyText="Không có chứng từ trong khoảng ngày" />
@@ -245,12 +245,12 @@ function SettleTab() {
   return (
     <>
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="van-st-from" /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="van-st-to" /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="van-st-from" /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="van-st-to" /></label></span>
         <label className="tb-field">Trạng thái <select className="inp" value={status} onChange={(e) => setStatus(e.target.value)} data-testid="van-st-status">
           <option value="">Tất cả</option><option value="submitted">Chờ xác nhận</option><option value="done">Đã xác nhận</option></select></label>
         <button className="btn btn-primary" disabled={!sel} onClick={() => sel && setOpen(sel)} data-testid="van-st-open">Mở quyết toán</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={setOpen}
         storageKey="sales/dms-vans/settle" exportName="Quyet toan xe" emptyText="Chưa có quyết toán nào" />

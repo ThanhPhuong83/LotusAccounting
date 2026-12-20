@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 20/12/2026 — UAT giao diện: màu, bố cục, nhãn
+- Giao diện tối: liên kết, số chứng từ, nút đang chọn dễ đọc hơn; nút chính đủ tương phản với cả 4 tông màu. Giao diện sáng: chữ phụ ở "Truy cập gần đây" đậm hơn.
+- Nút trợ giúp nổi dời xuống góc thanh trạng thái, không còn che nút trang cuối của bảng.
+- Thanh trạng thái: tên đơn vị, người dùng dài có "…", rê chuột xem đủ.
+- Dòng "Tổng cộng" không còn bị cắt thành "T…" ở bảng có cột ô chọn đứng đầu.
+- Cặp "Từ … đến …" luôn cùng một dòng trên thanh công cụ.
+- Bảng ở Văn bản pháp luật, Webhook, Nhắc duyệt quá hạn, Báo cáo tự thiết kế, SMS, Bảo vệ dữ liệu cá nhân… có kẻ dòng như các bảng khác; ô lọc Văn bản pháp luật gọn một dòng.
+- B01, B03: ghi chú dài hiện dưới tên chỉ tiêu, dòng không bị kéo cao. Sổ thanh toán ngoại tệ chưa chọn loại tiền: tiêu đề cột ghi "(ngoại tệ)" thay "()".
+- Nút chỉ có biểu tượng (Tải lại, Xoá sao kê) có chú thích khi rê chuột; các ô chọn không nhãn đã có nhãn cho trình đọc màn hình.
+
 ## 20/12/2026 — Rà soát toàn hệ thống: tốc độ khi đông người, bảo mật, ngày không hợp lệ
 - Nhiều người dùng cùng lúc: phần mềm không còn treo khoảng 15 giây rồi báo lỗi.
 - Thiếu ngày hoặc gõ dở năm (ví dụ 0026) thì báo rõ, không lưu thành ngày 01/01/0001. Áp dụng cho mọi màn, nhập Excel và khoá sổ.

@@ -60,6 +60,7 @@ export function DateInput(props: {
         type="date"
         className="date-native"
         tabIndex={-1}
+        aria-hidden="true"
         value={props.value ?? ''}
         onChange={(e) => e.target.value && props.onChange(e.target.value)}
       />

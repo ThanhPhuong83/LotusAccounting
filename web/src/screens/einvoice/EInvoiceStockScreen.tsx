@@ -143,8 +143,8 @@ export function EInvoiceStockScreen() {
         <button className="btn" disabled={!canIssue || busy || !live || !!sel?.pending_replace_id} onClick={() => sel && replace(sel)}><Replace size={14} /> Thay thế</button>
         <button className="btn" disabled={!canIssue || busy || !draft} onClick={() => sel && dropDraft(sel)}><Ban size={14} /> Bỏ nháp</button>
         <span className="toolbar-sep" />
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
         <select className="inp tb-select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Trạng thái phiếu">
           <option value="">Mọi trạng thái</option>
           {['none', 'draft', 'sent', 'issued', 'accepted', 'error', 'replaced'].map((k) => <option key={k} value={k}>{EINV_STATUS[k].label}</option>)}

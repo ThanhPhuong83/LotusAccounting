@@ -1040,9 +1040,11 @@ export function FinancialStatementScreen({ code }: { code: 'B01' | 'B02' | 'B03'
             <tbody>
               {data.lines.map((l, i) => (
                 <tr key={i} className={l.bold ? 'b' : undefined}>
-                  <td style={{ paddingLeft: 8 + l.level * 16 }}>{l.name}</td>
+                  {/* Cột Thuyết minh chỉ giữ số tham chiếu ngắn (V.01…); ghi chú dài hiện dưới tên chỉ tiêu để dòng không bị kéo cao. */}
+                  <td style={{ paddingLeft: 8 + l.level * 16 }}>{l.name}
+                    {l.note && l.note.length > 8 && <div className="muted small" style={{ fontWeight: 400 }}>{l.note}</div>}</td>
                   <td className="c">{l.code}</td>
-                  <td className="c muted">{l.note}</td>
+                  <td className="c muted">{l.note && l.note.length <= 8 ? l.note : ''}</td>
                   {showFormula && <td className="mono small muted">{l.formula}</td>}
                   <td className="r">{money(l.current)}</td>
                   <td className="r">{money(l.previous)}</td>
@@ -1215,7 +1217,7 @@ export function VatListScreen({ side }: { side: 'out' | 'in' }) {
   return (
     <ReportFrame screenKey={'tax/vat-' + side} params={params} setParams={setParams} onRun={run} loading={loading} ranAt={ranAt}
       actions={canMark ? <span className="row-inline" data-testid="vat-mark">
-        <select className="inp tb-select" value={bulk} style={{ width: 230 }} onChange={(e) => setBulk(e.target.value)}>
+        <select aria-label="Đánh dấu hoá đơn đã chọn" className="inp tb-select" value={bulk} style={{ width: 230 }} onChange={(e) => setBulk(e.target.value)}>
           <option value="">Bỏ đánh dấu</option>{VAT_USES[side].map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
         </select>
         <button className="btn" disabled={!data} title="Áp cho mọi dòng đang lọc trên bảng" onClick={() => mark(filtered, bulk || null)}>Đánh dấu dòng đang lọc</button>

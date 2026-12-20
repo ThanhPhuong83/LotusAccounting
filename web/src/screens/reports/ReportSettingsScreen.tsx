@@ -63,7 +63,7 @@ function SettingsTab() {
       </div>
       <div className="toolbar" style={{ padding: 0 }}>
         <input className="inp" placeholder="Tìm báo cáo…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 260 }} data-testid="rs-search" />
-        <select className="inp tb-select" value={mod} onChange={(e) => setMod(e.target.value)} style={{ width: 200 }}>
+        <select aria-label="Phân hệ" className="inp tb-select" value={mod} onChange={(e) => setMod(e.target.value)} style={{ width: 200 }}>
           <option value="">Mọi phân hệ</option>
           {mods.map((m) => <option key={m.key} value={m.key}>{m.title}</option>)}
         </select>

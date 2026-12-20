@@ -367,11 +367,11 @@ function OutletsTab() {
       <div className="toolbar">
         <label className="tb-field">Khu vực <div style={{ width: 180 }}><Combo value={areaId ? String(areaId) : null} options={opt(areas)} allowClear onChange={(v) => setAreaId(v ? Number(v) : null)} id="dms-o-area" /></div></label>
         <label className="tb-field">Tuyến <div style={{ width: 160 }}><Combo value={routeId ? String(routeId) : null} options={opt(routes)} allowClear onChange={(v) => setRouteId(v ? Number(v) : null)} id="dms-o-route" /></div></label>
-        <select className="inp" value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 120 }}><option value="active">Đang bán</option><option value="inactive">Ngừng</option><option value="">Tất cả</option></select>
+        <select aria-label="Tình trạng điểm bán" className="inp" value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 120 }}><option value="active">Đang bán</option><option value="inactive">Ngừng</option><option value="">Tất cả</option></select>
         <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditing('new')} data-testid="dms-outlet-new"><Plus size={14} /> Thêm từ khách hàng</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={() => sel && setEditing(sel)} data-testid="dms-outlet-edit"><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!sel} onClick={() => sel && setParOf(sel)} data-testid="dms-outlet-par">Tồn chuẩn riêng</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => canEdit && setEditing(r)}
         storageKey="sales/dms-outlets/list" exportName="Diem ban" emptyText="Chưa có điểm bán" />
@@ -435,7 +435,7 @@ function RequestsTab() {
       <div className="toolbar">
         <select className="inp" value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 140 }} data-testid="dms-req-status"><option value="pending">Chờ duyệt</option><option value="approved">Đã duyệt</option><option value="rejected">Từ chối</option><option value="">Tất cả</option></select>
         <button className="btn btn-primary" disabled={!sel} onClick={() => sel && setOpen(sel)} data-testid="dms-req-open"><Check size={14} /> Xem, duyệt</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <div className="muted small pad">Nhân viên đề xuất điểm bán mới / đổi vị trí điểm bán trên điện thoại. Người phụ trách khu vực (hoặc người thiết lập) duyệt: điểm mới thành khách hàng, điểm bán và thêm vào tuyến; đổi vị trí thì cập nhật toạ độ. Cột "Có thể trùng": khách hàng cùng số điện thoại / mã số thuế, hoặc điểm bán trong vòng 30 m.</div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={setOpen}
@@ -539,12 +539,12 @@ function VisitsTab() {
   return (
     <>
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="dms-v-from" /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="dms-v-to" /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={(v) => v && setFrom(v)} id="dms-v-from" /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={(v) => v && setTo(v)} id="dms-v-to" /></label></span>
         <label className="tb-field">Nhân viên <div style={{ width: 170 }}><Combo value={userId ? String(userId) : null} options={userOpts(users)} allowClear onChange={(v) => setUserId(v ? Number(v) : null)} id="dms-v-user" /></div></label>
         <label className="tb-field">Tuyến <div style={{ width: 140 }}><Combo value={routeId ? String(routeId) : null} options={opt(routes)} allowClear onChange={(v) => setRouteId(v ? Number(v) : null)} id="dms-v-route" /></div></label>
         <button className="btn" disabled={!sel} onClick={() => sel && setOpen(sel)} data-testid="dms-visit-open">Chi tiết</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       {sum && <div className="muted small pad" data-testid="dms-visit-sum">{sum.visits} lần ghé của {sum.people} nhân viên · {sum.orders} đơn · {fmtMoney(sum.amount)} đ</div>}
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={setOpen}
@@ -608,7 +608,7 @@ function CashTab() {
         <label className="fld-check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Cả khoản đã ghi sổ (30 ngày)</label>
         <button className="btn btn-primary" disabled={!can('voucher.post') || !sel || sel.voucher_status !== 'draft'} onClick={() => void confirm()} data-testid="dms-cash-confirm"><Check size={14} /> Đã nhận tiền — ghi sổ phiếu thu</button>
         <button className="btn" disabled={!sel?.voucher_id} onClick={() => sel && openVoucher('PT', sel.voucher_id)}>Mở phiếu thu</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <div className="muted small pad" data-testid="dms-cash-holding">{byUser.length ? <>Đang giữ: {byUser.map(([u, v]) => `${u} ${fmtMoney(v)} đ`).join(' · ')}</> : 'Không còn tiền thu chờ nộp.'} Tiền nhân viên thu tại điểm bán lập phiếu thu nháp; thủ quỹ nhận tiền thì ghi sổ (theo kỳ khoá sổ, quy trình duyệt phiếu thu như ở màn chứng từ).</div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)}
@@ -641,7 +641,7 @@ function ReturnsTab() {
       <div className="toolbar">
         <select className="inp" value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 140 }} data-testid="dms-ret-status"><option value="pending">Chờ xử lý</option><option value="done">Đã lập phiếu</option><option value="rejected">Từ chối</option><option value="">Tất cả</option></select>
         <button className="btn btn-primary" disabled={!sel} onClick={() => sel && setOpen(sel)} data-testid="dms-ret-open">Xem, xử lý</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <div className="muted small pad">Nhân viên ghi đề nghị trả hàng tại điểm bán (mặt hàng, số lượng, lô, lý do, ảnh). Văn phòng kiểm tra rồi lập phiếu hàng bán bị trả lại ở màn hiện có (chọn hoá đơn gốc, kho nhập) và gắn phiếu vào đề nghị; không nhận thì từ chối kèm lý do — nhân viên thấy kết quả trên điện thoại.</div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={setOpen}

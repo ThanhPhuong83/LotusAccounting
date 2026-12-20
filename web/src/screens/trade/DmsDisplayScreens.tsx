@@ -66,7 +66,7 @@ function ProgramsTab() {
         <button className="btn btn-primary" disabled={!canEdit} onClick={() => setEditing('new')} data-testid="dms-prog-new"><Plus size={14} /> Thêm chương trình</button>
         <button className="btn" disabled={!sel} onClick={() => sel && setEditing(sel)} data-testid="dms-prog-edit"><Pencil size={14} /> {canEdit ? 'Sửa' : 'Xem'}</button>
         <button className="btn" disabled={!canEdit || !sel} onClick={() => void remove()}><Trash2 size={14} /> Xoá</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <div className="muted small pad">Chương trình trưng bày: điểm bán đăng ký một mức (số mặt kệ, vị trí, hàng bắt buộc), nhân viên chụp ảnh khi ghé, người phụ trách khu vực chấm đạt / không đạt; tháng có đủ số lần đạt thì được thưởng — trừ vào hoá đơn bán kế tiếp hoặc tặng hàng. Không trả tiền mặt.</div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={(r) => setEditing(r)}
@@ -181,7 +181,7 @@ function RegsTab() {
         <button className="btn btn-primary" onClick={() => setAdding(true)} data-testid="dms-reg-new"><Plus size={14} /> Đăng ký điểm bán</button>
         <button className="btn" disabled={!sel} onClick={() => sel && setEnding(sel)} data-testid="dms-reg-end">Kết thúc</button>
         <button className="btn" disabled={!sel || sel.used} onClick={() => void remove()}><Trash2 size={14} /> Xoá</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)}
         storageKey="sales/dms-display/regs" exportName="Dang ky trung bay" emptyText="Chưa có điểm bán đăng ký" />
@@ -258,10 +258,10 @@ function ChecksTab() {
     <>
       <div className="toolbar">
         <select className="inp" value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 130 }} data-testid="dms-chk-status"><option value="pending">Chờ chấm</option><option value="pass">Đạt</option><option value="fail">Không đạt</option><option value="">Tất cả</option></select>
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} id="dms-chk-from" /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={setTo} id="dms-chk-to" /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} id="dms-chk-from" /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={setTo} id="dms-chk-to" /></label></span>
         <button className="btn btn-primary" disabled={!sel} onClick={() => sel && setOpen(sel)} data-testid="dms-chk-open">Xem ảnh, chấm</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={setOpen}
         storageKey="sales/dms-display/checks" exportName="Cham trung bay" emptyText="Không có lần chụp trưng bày" />
@@ -350,7 +350,7 @@ function RewardsTab() {
         <label className="tb-field">Chương trình <div style={{ width: 240 }}><Combo value={pid ? String(pid) : null} options={opt(programs)} onChange={(v) => setPid(v ? Number(v) : null)} id="dms-rw-prog" /></div></label>
         <label className="tb-field">Tháng <select className="inp" value={month} onChange={(e) => setMonth(Number(e.target.value))} data-testid="dms-rw-month">{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>
         <label className="tb-field">Năm <input className="inp" style={{ width: 80 }} inputMode="numeric" value={year} onChange={(e) => setYear(Number(e.target.value.replace(/\D/g, '')) || year)} data-testid="dms-rw-year" /></label>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
         <span className="grow" />
         {canSettle && <button className="btn btn-primary" disabled={!Object.values(pick).some(Boolean)} onClick={() => void settle()} data-testid="dms-rw-settle">
           Quyết toán thưởng đã chọn{prog?.reward_kind === 'allowance' && total ? ` (${fmtMoney(total)} đ)` : ''}</button>}

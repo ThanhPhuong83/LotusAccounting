@@ -348,11 +348,15 @@ export function DataGrid<T>(p: Props<T>) {
     setMenu({ x: e.clientX, y: e.clientY, row, col });
   }
 
+  // Chữ "Tổng cộng" đặt ở cột đầu đủ rộng (cột ô chọn / số thứ tự hẹp làm chữ bị cắt còn "T…"), trước cột có tổng đầu tiên.
+  const firstTotal = columns.findIndex((c) => c.total);
+  const wideIdx = columns.findIndex((c, i) => !c.total && (firstTotal < 0 || i < firstTotal) && (c.width ?? 120) >= 70);
+  const totalLabelIdx = wideIdx < 0 ? 0 : wideIdx;
   const totalRow = hasTotals ? (
     <tr className="dg-total">
       {columns.map((c, i) => (
         <td key={c.key} style={{ ...stickyStyle(i), textAlign: alignOf(c) }}>
-          {c.total ? fmtMoney(totals[c.key], c.decimals ?? 0) : i === 0 ? 'Tổng cộng' : ''}
+          {c.total ? fmtMoney(totals[c.key], c.decimals ?? 0) : i === totalLabelIdx ? 'Tổng cộng' : ''}
         </td>
       ))}
     </tr>

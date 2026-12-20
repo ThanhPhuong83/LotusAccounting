@@ -174,7 +174,7 @@ export function ApprovalScreen() {
         )}
         <button className="btn" disabled={!canRecall} onClick={() => sel && recall(sel)}><Undo2 size={14} /> Thu hồi</button>
         <button className="btn" disabled={!sel} onClick={() => sel && openApprovalDoc(sel)}><ExternalLink size={14} /> Mở chứng từ</button>
-        <button className="btn" onClick={load}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={load}><RefreshCw size={14} /></button>
       </div>
       <div className="split-fill">
         <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading} selectedKey={sel?.id ?? null} onSelect={setSel}
@@ -259,7 +259,7 @@ export function ApprovalRuleScreen() {
         <button className="btn" disabled={!admin || !sel} onClick={() => sel && setEdit(sel)}><Pencil size={14} /> Sửa</button>
         <button className="btn" disabled={!admin || !sel} onClick={() => sel && remove(sel)}><Trash2 size={14} /> Xoá</button>
         <button className="btn" disabled={!admin} onClick={() => setSamples(true)}><Wand2 size={14} /> Tạo quy trình mẫu</button>
-        <button className="btn" onClick={load}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={load}><RefreshCw size={14} /></button>
         <span className="muted small">Chứng từ khớp quy trình (loại + số tiền từ ngưỡng) phải duyệt đủ các cấp mới ghi sổ được; nhiều quy trình cùng khớp → lấy quy trình có ngưỡng cao nhất.</span>
       </div>
       <div className="split-fill">
@@ -590,7 +590,7 @@ export function ApprovalDelegationScreen() {
       <div className="toolbar">
         <button className="btn btn-primary" onClick={() => setOpen(true)}><UserCheck size={14} /> Uỷ quyền duyệt</button>
         <button className="btn" disabled={!canRemove} onClick={() => sel && remove(sel)}><Trash2 size={14} /> Huỷ uỷ quyền</button>
-        <button className="btn" onClick={load}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={load}><RefreshCw size={14} /></button>
         <span className="muted small">Trong khoảng ngày uỷ quyền, người duyệt thay duyệt / từ chối được các cấp mà người uỷ quyền được duyệt (kể cả qua vai trò); nhật ký ghi "thay cho".</span>
       </div>
       <div className="split-fill">

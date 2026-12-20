@@ -344,8 +344,8 @@ export function TradeScreen({ type, allowance = false, delivery = false }: { typ
           </button>
         )}
         <span className="toolbar-sep" />
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
         <select className="inp tb-select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Trạng thái">
           <option value="">Mọi trạng thái</option>
           <option value="posted">Đã ghi sổ</option>

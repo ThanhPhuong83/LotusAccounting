@@ -288,8 +288,8 @@ export function EInvoiceScreen() {
           <Ban size={14} /> Bỏ nháp
         </button>
         <span className="toolbar-sep" />
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
         <select className="inp tb-select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Trạng thái hoá đơn điện tử">
           <option value="">Mọi trạng thái</option>
           {Object.entries(EINV_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}

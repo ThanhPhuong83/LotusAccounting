@@ -164,5 +164,5 @@ export function Empty({ text = 'Không có dữ liệu' }: { text?: string }) {
 }
 
 export function Spinner() {
-  return <span className="spinner" aria-label="Đang tải" />;
+  return <span className="spinner" role="status" aria-label="Đang tải" />;
 }

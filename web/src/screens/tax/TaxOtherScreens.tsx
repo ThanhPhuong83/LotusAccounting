@@ -152,7 +152,7 @@ export function ExciseScreen() {
             {data.deduction ? (
               <span>Bút toán khấu trừ tháng {mmyy}:{' '}
                 {data.deduction.voucher_id
-                  ? <button type="button" className="link-btn" style={{ color: 'var(--primary)', fontWeight: 500 }}
+                  ? <button type="button" className="link-btn" style={{ color: 'var(--primary-text)', fontWeight: 500 }}
                       onClick={() => openVoucher('PK', data.deduction!.voucher_id!)}>{data.deduction.voucher_no}</button>
                   : <span className="muted">(phiếu đã bị xoá)</span>}{' '}
                 Nợ 3332 / Có {data.deduction.account} <b>{fmtMoney(data.deduction.amount)}</b></span>

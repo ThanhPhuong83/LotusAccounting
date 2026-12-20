@@ -245,7 +245,7 @@ export function ConfirmationScreen({ account: defAccount }: { account: string })
   }
   const columns = useMemo<Column<BalRow>[]>(() => [
     { key: 'pick', title: '', width: 36, align: 'center', render: (r) => (
-      <input type="checkbox" checked={pick.has(r.partner_id!)} onChange={(e) => { const s = new Set(pick); if (e.target.checked) s.add(r.partner_id!); else s.delete(r.partner_id!); setPick(s); }} />
+      <input type="checkbox" aria-label="Chọn khách hàng" checked={pick.has(r.partner_id!)} onChange={(e) => { const s = new Set(pick); if (e.target.checked) s.add(r.partner_id!); else s.delete(r.partner_id!); setPick(s); }} />
     ) },
     { key: 'partner_code', title: 'Mã đối tượng', width: 110 },
     { key: 'partner_name', title: 'Tên đối tượng', width: 260 },

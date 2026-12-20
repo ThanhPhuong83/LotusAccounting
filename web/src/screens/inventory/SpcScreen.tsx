@@ -165,7 +165,7 @@ export function SpcScreen() {
         <span className="muted small">Kế hoạch kiểm</span>
         <div style={{ width: 280 }}><Combo id="spc-plan" value={planId ? String(planId) : null} options={planOpts} dropdownWidth={380} onChange={(v) => { setCrit(null); setPlanId(v ? Number(v) : null); }} placeholder="Chọn kế hoạch kiểm" /></div>
         <span className="muted small">Chỉ tiêu</span>
-        <select className="inp" style={{ width: 260 }} value={crit ?? ''} data-testid="spc-crit" disabled={!opt} onChange={(e) => { setCrit(e.target.value || null); setTests(null); }}>
+        <select aria-label="Chỉ tiêu" className="inp" style={{ width: 260 }} value={crit ?? ''} data-testid="spc-crit" disabled={!opt} onChange={(e) => { setCrit(e.target.value || null); setTests(null); }}>
           {opt && opt.criteria.length === 0 && !opt.p_available && !opt.c_available && <option value="">Kế hoạch không có chỉ tiêu định lượng</option>}
           {opt?.criteria.map((c) => <option key={c.name} value={c.name}>{c.name}{c.unit ? ` (${c.unit})` : ''} — n = {c.subgroup_size}</option>)}
           {opt?.p_available && <option value={P_KEY}>Tỷ lệ đơn vị không phù hợp của lô (p)</option>}
@@ -179,7 +179,7 @@ export function SpcScreen() {
           </select>
         )}
         <span className="muted small">Từ</span><DateInput value={from} onChange={setFrom} /><span className="muted small">đến</span><DateInput value={to} onChange={setTo} />
-        <select className="inp" style={{ width: 170 }} value={source} onChange={(e) => setSource(e.target.value)} data-testid="spc-source">
+        <select aria-label="Nguồn số liệu" className="inp" style={{ width: 170 }} value={source} onChange={(e) => setSource(e.target.value)} data-testid="spc-source">
           <option value="">Mọi nguồn kiểm</option>{Object.entries(SOURCES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
         </select>
         <button className="btn" onClick={load} title="Tải lại"><RefreshCw size={14} /></button>

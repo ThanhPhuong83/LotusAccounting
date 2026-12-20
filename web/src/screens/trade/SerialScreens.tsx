@@ -258,8 +258,8 @@ export function WarrantyScreen() {
         <button className="btn" disabled={!sel} onClick={() => sel && openPdf(`/warranty-claims/${sel.id}/pdf`, `Phieu_dich_vu_${sel.claim_no}.pdf`)}
           title="In phiếu dịch vụ (khách ký nhận khi giao và khi nhận lại thiết bị)"><Printer size={15} /> In phiếu</button>
         <span className="toolbar-sep" />
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
         <select className="inp tb-select" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Lọc loại">
           <option value="">Mọi loại</option>
           {(Object.keys(CLAIM_KIND) as ClaimKind[]).map((k) => <option key={k} value={k}>{CLAIM_KIND[k]}</option>)}

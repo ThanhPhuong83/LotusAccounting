@@ -34,7 +34,7 @@ export function PriceRequestsTab() {
         <select className="inp" value={status} onChange={(e) => setStatus(e.target.value)} style={{ width: 150 }} data-testid="dms-price-status">
           {Object.entries(STATUS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}<option value="">Tất cả</option></select>
         <button className="btn btn-primary" disabled={!sel} onClick={() => sel && setOpen(sel)} data-testid="dms-price-open"><Check size={14} /> Xem, duyệt</button>
-        <button className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
+        <button title="Tải lại" aria-label="Tải lại" className="btn" onClick={() => void load()}><RefreshCw size={14} /></button>
       </div>
       <div className="muted small pad">Nhân viên đề nghị giá khác giá quy định khi đặt hàng tại điểm bán; lệch quá ngưỡng của đơn vị (Thiết lập › Tuỳ chọn) thì đơn để nháp chờ duyệt. Duyệt: đơn mở theo giá đề nghị, rồi qua hạn mức nợ và quy trình phê duyệt như đơn thường. Từ chối: đơn bị huỷ, nhân viên thấy lý do trên điện thoại.</div>
       <DataGrid rows={rows ?? []} columns={cols} rowKey={(r) => r.id} loading={!rows} selectedKey={sel?.id ?? null} onSelect={(r) => setSel(r ?? null)} onOpen={setOpen}

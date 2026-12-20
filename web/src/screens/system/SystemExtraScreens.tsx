@@ -424,8 +424,8 @@ export function AuditLogScreen() {
   return (
     <div className="split">
       <div className="toolbar from-inv-bar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
         <select className="inp tb-select" aria-label="Thao tác" value={action} onChange={(e) => setAction(e.target.value)}>
           <option value="">Mọi thao tác</option>
           {Object.entries(ACTION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

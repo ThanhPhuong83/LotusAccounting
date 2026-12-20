@@ -206,7 +206,7 @@ export function BankConfirmScreen() {
           <div style={{ display: 'grid', gridTemplateColumns: '104px 140px 96px minmax(0, 1fr)', gap: '8px 10px', alignItems: 'center', marginBottom: 10 }}>
             <label>Ngày xác nhận</label><DateInput value={form.confirm_date} disabled={locked} onChange={(v) => setForm({ ...form, confirm_date: v ?? isoToday() })} />
             <label>Tài khoản NH</label>
-            <select className="inp" style={{ minWidth: 0, width: '100%' }} value={form.bank_account_id ?? ''} disabled={locked || !!form.id}
+            <select aria-label="Tài khoản ngân hàng" className="inp" style={{ minWidth: 0, width: '100%' }} value={form.bank_account_id ?? ''} disabled={locked || !!form.id}
               onChange={(e) => setForm({ ...form, bank_account_id: Number(e.target.value) || null, bank: null, rate: null, rate_touched: false, confirmed: null })}>
               {activeBanks.length === 0 && <option value="">(chưa khai báo tài khoản ngân hàng)</option>}
               {activeBanks.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.account_no} · TK {x.gl_account} · {x.currency}</option>)}
@@ -254,9 +254,9 @@ export function BankConfirmScreen() {
             </div>
           )}
           <div className="section-title" style={{ marginTop: 12 }}>Lý do chênh lệch</div>
-          <textarea className="inp" rows={2} style={{ width: '100%' }} value={form.reason} disabled={locked} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
+          <textarea aria-label="Lý do chênh lệch" className="inp" rows={2} style={{ width: '100%' }} value={form.reason} disabled={locked} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
           <div className="section-title" style={{ marginTop: 6 }}>Kết luận</div>
-          <textarea className="inp" rows={2} style={{ width: '100%' }} value={form.conclusion} disabled={locked} onChange={(e) => setForm({ ...form, conclusion: e.target.value })} />
+          <textarea aria-label="Kết luận" className="inp" rows={2} style={{ width: '100%' }} value={form.conclusion} disabled={locked} onChange={(e) => setForm({ ...form, conclusion: e.target.value })} />
           <div className="muted small" style={{ marginTop: 6 }}>
             Đối chiếu số dư sổ với thư xác nhận / sao kê của ngân hàng (cuối tháng, cuối năm, khi kiểm toán). Chênh lệch chưa rõ nguyên nhân ghi theo số của ngân
             hàng: sổ lớn hơn lập giấy báo nợ ghi Nợ 1388, sổ nhỏ hơn lập giấy báo có ghi Có 3388; tìm ra nguyên nhân thì hạch toán tiếp từ 1388 / 3388.

@@ -160,8 +160,8 @@ export function LoginSessionsScreen() {
       {tab !== 'policy' && tab !== 'mfa' && tab !== 'password' && tab !== 'ip' && tab !== 'ldap' && tab !== 'sso' && tab !== 'passkey' && tab !== 'scrape' && (
         <div className="toolbar">
           {dated && <>
-            <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-            <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+            <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+              <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
           </>}
           {(tab === 'active' || tab === 'history') && <>
             <button className="btn" data-testid="ls-revoke" disabled={!sel?.active} onClick={() => sel && revoke(sel)}><LogOut size={15} /> Kết thúc phiên</button>

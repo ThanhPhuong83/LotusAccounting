@@ -37,8 +37,8 @@ export function PromotionSalesScreen() {
   return (
     <div className="split">
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={(v) => setFrom(v ?? isoMonthStart())} /></label>
-        <label className="tb-field">đến <DateInput value={to} onChange={(v) => setTo(v ?? isoToday())} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={(v) => setFrom(v ?? isoMonthStart())} /></label>
+          <label className="tb-field">đến <DateInput value={to} onChange={(v) => setTo(v ?? isoToday())} /></label></span>
         <button className="btn" onClick={load}><RefreshCw size={14} /> Xem</button>
       </div>
       <div className="split-fill">

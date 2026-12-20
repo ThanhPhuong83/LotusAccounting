@@ -18,6 +18,15 @@
 - [ ] Hỏi người dùng (G1, docs/CHAY_THONG_QUY_TRINH_20261218.md): mốc tính tiền chậm nộp ước tính khi khai bổ sung giảm số GTGT được khấu trừ đã chuyển kỳ sau.
 - [ ] Soát hoá đơn đã nhập từ XML trước bản 256 có đơn vị tính khác đơn vị kho (số lượng nhập kho có thể sai) — kiểm 16/12: dữ liệu máy thử không có hoá đơn nào nhập từ XML; chỉ cần soát ở máy chủ đã dùng thật.
 
+## Sau UAT giao diện (20/12/2026 — [docs/UAT_UIUX_20261220.md](docs/UAT_UIUX_20261220.md), chờ người dùng chọn)
+
+- [ ] Đ1 Web chính trên điện thoại: menu tự ẩn dưới 760 px, hoặc ứng dụng di động "Duyệt" riêng (Việc cần làm, Phê duyệt, Tổng quan).
+- [ ] Đ2 Ô chọn tháng kiểu Việt dùng chung thay `input type=month` (6 màn); sửa kèm ui/erp-088, 136, 210, 304, 343, 361.
+- [ ] Đ3 Thanh công cụ 1366 px xuống 2 dòng: gộp nút ít dùng vào "⋯" hoặc tự thu gọn menu trái dưới 1440 px.
+- [ ] Đ4 Chữ 10–11 px ở thanh phân hệ, chú thích menu: nâng 12 px hoặc tuỳ chọn cỡ chữ lớn.
+- [ ] Đ5 Nhãn cho ô nhập trong bảng sửa trực tiếp; vùng cuộn nhận phím Tab (9 chỗ).
+- [ ] Đ6 Điều hành xưởng: 11 thẻ gộp thành 3 nhóm.
+
 ## Sau rà soát toàn hệ thống (20/12/2026 — [docs/RA_SOAT_20261220.md](docs/RA_SOAT_20261220.md))
 
 - [ ] Máy chủ đang chạy: thêm header bảo vệ vào nginx bằng tay một lần (deploy/README.md mục 4) sau khi cập nhật bản có R4.

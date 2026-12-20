@@ -292,8 +292,8 @@ export function MaintenanceScheduleScreen() {
   return (
     <div className="split">
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
         <button className="icon-btn" onClick={load} title="Làm tươi"><RefreshCw size={16} /></button>
         <span className="toolbar-sep" />
         <span className="muted small">{pending ? `${pending} kỳ quá hạn / sắp đến hạn chưa lập phiếu.` : 'Không có kỳ quá hạn.'} Bấm chuột phải vào kỳ để lập phiếu bảo trì.</span>

@@ -694,8 +694,8 @@ function SummaryTab() {
   return (
     <>
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={setTo} /></label></span>
         <span className="grow" />
         <button className="icon-btn" onClick={load} title="Làm tươi"><RefreshCw size={16} /></button>
       </div>

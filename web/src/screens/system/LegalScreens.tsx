@@ -43,9 +43,9 @@ export function LegalDocumentsScreen() {
         <h2 style={{ margin: 0 }}>Văn bản pháp luật</h2>
         <input className="inp" placeholder="Tìm số hiệu, trích yếu, tóm tắt…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void load()}
           aria-label="Tìm văn bản" style={{ width: 260 }} />
-        <select className="inp" aria-label="Trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}>
+        <select className="inp" style={{ width: 'auto' }} aria-label="Trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">(Mọi trạng thái)</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        <select className="inp" aria-label="Lĩnh vực" value={area} onChange={(e) => setArea(e.target.value)}>
+        <select className="inp" style={{ width: 'auto' }} aria-label="Lĩnh vực" value={area} onChange={(e) => setArea(e.target.value)}>
           <option value="">(Mọi lĩnh vực)</option>{data?.areas.map((a) => <option key={a.code} value={a.code}>{a.label}</option>)}</select>
         <button className="btn" onClick={() => void load()}>Tìm</button>
         {admin && <button className="btn btn-primary" style={{ marginLeft: 'auto' }} data-testid="lg-new"

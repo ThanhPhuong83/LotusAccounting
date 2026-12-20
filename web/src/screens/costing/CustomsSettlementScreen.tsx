@@ -59,7 +59,7 @@ export function CustomsSettlementScreen() {
   return (
     <div className="split">
       <div className="toolbar">
-        <select className="inp" style={{ width: 'auto' }} value={id ?? ''} onChange={(e) => open(Number(e.target.value))} data-testid="cs-pick" disabled={!list.length}>
+        <select aria-label="Báo cáo quyết toán" className="inp" style={{ width: 'auto' }} value={id ?? ''} onChange={(e) => open(Number(e.target.value))} data-testid="cs-pick" disabled={!list.length}>
           {!list.length && <option value="">Chưa có báo cáo nào</option>}
           {list.map((r) => <option key={r.id} value={r.id}>{r.kind_name} · kỳ {span(r)}{r.status === 'final' ? ' · đã chốt' : ' · nháp'}</option>)}
         </select>

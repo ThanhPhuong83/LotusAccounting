@@ -48,7 +48,7 @@ export function ImportHistoryScreen() {
   return (
     <div className="split">
       <div className="toolbar ih-filters">
-        <select className="inp" value={source} onChange={(e) => setSource(e.target.value)} style={{ width: 260 }} data-testid="ih-source">
+        <select aria-label="Loại nhập" className="inp" value={source} onChange={(e) => setSource(e.target.value)} style={{ width: 260 }} data-testid="ih-source">
           <option value="">Mọi loại nhập</option>
           <optgroup label="Chứng từ / hoá đơn / sao kê">{docs.map((s) => <option key={s.code} value={s.code}>{s.label}</option>)}</optgroup>
           <optgroup label="Danh mục / số dư đầu kỳ">
@@ -56,7 +56,7 @@ export function ImportHistoryScreen() {
             {catalog.map((s) => <option key={s.code} value={s.code}>{s.label.replace('Nhập danh mục: ', '')}</option>)}
           </optgroup>
         </select>
-        <select className="inp" value={user} onChange={(e) => setUser(e.target.value)} style={{ width: 180 }}>
+        <select aria-label="Người nhập" className="inp" value={user} onChange={(e) => setUser(e.target.value)} style={{ width: 180 }}>
           <option value="">Mọi người dùng</option>
           {users.map((u) => <option key={u.id} value={u.id}>{u.full_name || u.username}</option>)}
         </select>
@@ -65,7 +65,7 @@ export function ImportHistoryScreen() {
             <button key={v} className={status === v ? 'on' : ''} onClick={() => setStatus(v)}>{l}</button>
           ))}
         </div>
-        <select className="inp" value={mode} onChange={(e) => setMode(e.target.value)} style={{ width: 150 }}>
+        <select aria-label="Lần ghi / kiểm tra thử" className="inp" value={mode} onChange={(e) => setMode(e.target.value)} style={{ width: 150 }}>
           <option value="">Ghi + kiểm tra thử</option><option value="apply">Chỉ lần ghi</option><option value="preview">Chỉ kiểm tra thử</option>
         </select>
         <input className="inp" type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ width: 140 }} title="Từ ngày" />

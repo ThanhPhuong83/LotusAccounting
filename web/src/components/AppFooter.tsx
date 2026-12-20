@@ -95,8 +95,8 @@ export function AppFooter({ companyVer }: { companyVer: number }) {
   return (
     <footer className="app-footer" data-testid="app-footer">
       {company && (
-        <span className="foot-item" title="Đơn vị đang làm việc">
-          <Building size={12} /> <b>{company.code}</b> – {company.name}{company.tax_code ? ` · MST ${company.tax_code}` : ''}
+        <span className="foot-item" title={`Đơn vị đang làm việc: ${company.code} – ${company.name}${company.tax_code ? ` · MST ${company.tax_code}` : ''}`}>
+          <Building size={12} /> <span className="foot-txt"><b>{company.code}</b> – {company.name}{company.tax_code ? ` · MST ${company.tax_code}` : ''}</span>
         </span>
       )}
       {company && (
@@ -106,12 +106,12 @@ export function AppFooter({ companyVer }: { companyVer: number }) {
       )}
       {lockedTo !== undefined && (
         <a className="foot-item foot-wide foot-link" href="#/gl/periods" title="Tháng đã khoá sổ không thêm / sửa chứng từ được — bấm để mở Khoá sổ kỳ kế toán">
-          <Lock size={12} /> {lockedTo ? `Đã khoá sổ đến tháng ${String(lockedTo).padStart(2, '0')}/${year}` : `Chưa khoá sổ tháng nào năm ${year}`}
+          <Lock size={12} /> <span className="foot-txt">{lockedTo ? `Đã khoá sổ đến tháng ${String(lockedTo).padStart(2, '0')}/${year}` : `Chưa khoá sổ tháng nào năm ${year}`}</span>
         </a>
       )}
       {s && (
-        <span className="foot-item foot-wide" title="Người đăng nhập">
-          <User size={12} /> {s.user.full_name}{s.user.is_admin ? ' (quản trị)' : ''}
+        <span className="foot-item foot-wide" title={`Người đăng nhập: ${s.user.full_name}${s.user.is_admin ? ' (quản trị)' : ''}`}>
+          <User size={12} /> <span className="foot-txt">{s.user.full_name}{s.user.is_admin ? ' (quản trị)' : ''}</span>
         </span>
       )}
       <span className="grow" />

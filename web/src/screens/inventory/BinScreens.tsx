@@ -86,8 +86,8 @@ export function BinMoveScreen() {
   return (
     <div className="split">
       <div className="toolbar">
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={setTo} /></label></span>
         <button className="btn" onClick={() => load()}><RefreshCw size={14} /> Xem</button>
         <span className="toolbar-sep" />
         {canEdit && <button className="btn btn-primary" onClick={() => setEdit('new')}><Plus size={14} /> Lập phiếu</button>}
@@ -315,8 +315,8 @@ function BinLedgerDialog({ row, to: initialTo, onClose }: { row: BinStockRow; to
     <Dialog title={`Sổ chi tiết vị trí — ${row.item_code} ${row.item_name} · kho ${row.warehouse_code} · ${row.bin_code ?? 'chưa xếp vị trí'}`} onClose={onClose} width={900}
       footer={<button className="btn" onClick={onClose}>Đóng</button>}>
       <div className="toolbar" style={{ padding: 0, marginBottom: 8 }}>
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">Đến <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">Đến <DateInput value={to} onChange={setTo} /></label></span>
       </div>
       {data && (
         <table className="lines-table" style={{ width: '100%', minWidth: 0, tableLayout: 'fixed' }}>

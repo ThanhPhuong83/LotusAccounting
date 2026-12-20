@@ -454,8 +454,8 @@ function CapacityTab() {
   return (
     <>
       <div className="toolbar">
-        <label className="tb-field">Từ ngày <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">Đến ngày <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ ngày <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">Đến ngày <DateInput value={to} onChange={setTo} /></label></span>
         <div className="seg" data-testid="cap-bucket">
           <button className={bucket === 'day' ? 'on' : ''} onClick={() => setBucket('day')}>Theo ngày</button>
           <button className={bucket === 'week' ? 'on' : ''} onClick={() => setBucket('week')}>Theo tuần</button>

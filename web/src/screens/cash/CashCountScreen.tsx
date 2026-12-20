@@ -240,12 +240,12 @@ export function CashCountScreen() {
             <label>Ngày kiểm kê</label><DateInput value={form.count_date} disabled={locked} onChange={(v) => setForm({ ...form, count_date: v ?? isoToday() })} />
             <label>Giờ</label><input className="inp" value={form.count_time} disabled={locked} placeholder="08:30" onChange={(e) => setForm({ ...form, count_time: e.target.value })} />
             <label>TK quỹ</label>
-            <select className="inp" value={form.account} disabled={locked || !!form.id} onChange={(e) => pickAccount(e.target.value)}>
+            <select aria-label="Tài khoản quỹ" className="inp" value={form.account} disabled={locked || !!form.id} onChange={(e) => pickAccount(e.target.value)}>
               {(cashAccounts.length ? cashAccounts : [{ code: '1111', name: 'Tiền Việt Nam' }]).map((a) => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}
             </select>
             {form.foreign && <>
               <label>{gold ? 'Loại vàng' : 'Loại tiền'}</label>
-              <select className="inp" style={{ gridColumn: 'span 3' }} value={form.currency} disabled={locked || !!form.id} onChange={(e) => pickCurrency(e.target.value)}>
+              <select aria-label="Loại tiền" className="inp" style={{ gridColumn: 'span 3' }} value={form.currency} disabled={locked || !!form.id} onChange={(e) => pickCurrency(e.target.value)}>
                 {!form.currency && <option value="">…</option>}
                 {choices.map((c) => {
                   const b = fundBalance(c.code);

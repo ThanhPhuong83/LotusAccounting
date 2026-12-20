@@ -204,8 +204,8 @@ export function ScrapeGuardPanel() {
       <div className="card">
         <div className="card-title">Nhật ký sự kiện</div>
         <div className="toolbar" style={{ padding: 0, marginBottom: 6 }}>
-          <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-          <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+          <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+            <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
           <select className="inp" style={{ width: 260 }} data-testid="sg-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="">Mọi loại</option>
             {Object.entries(d.kinds).map(([k, label]) => <option key={k} value={k}>{label}</option>)}

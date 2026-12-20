@@ -40,8 +40,8 @@ export function skinVars(s: Skin, dark: boolean): Record<string, string> {
         '--top-nav': `color-mix(in srgb, ${s.topNav} 70%, #000000)`,
         '--top-nav-2': `color-mix(in srgb, ${s.topNav2} 70%, #000000)`,
         '--brand': s.brand,
-        '--primary': `color-mix(in srgb, ${s.primary} 70%, ${s.primaryOnDark})`,
-        '--primary-hover': `color-mix(in srgb, ${s.primary} 45%, ${s.primaryOnDark})`,
+        '--primary': `color-mix(in srgb, ${s.primary} 85%, ${s.primaryOnDark})`, // nền nút chính: chữ trắng đủ 4.5:1 với cả 4 tông
+        '--primary-hover': `color-mix(in srgb, ${s.primary} 70%, ${s.primaryOnDark})`,
         '--primary-dark': `color-mix(in srgb, ${s.primaryOnDark} 75%, #ffffff)`,
         '--primary-light': `color-mix(in srgb, ${s.primaryOnDark} 16%, ${panel})`,
         '--primary-soft': `color-mix(in srgb, ${s.primaryOnDark} 28%, ${panel})`,

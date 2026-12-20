@@ -141,8 +141,8 @@ export function EInvoiceErrorListScreen() {
           onClick={() => sel && download(`/einvoice/error-lists/${sel.id}/xlsx`, `01_BK_DCTT_${sel.list_no}.xlsx`).catch((e) => toast(errorText(e), 'error'))}>
           <FileSpreadsheet size={15} /> Tải mẫu 01/BK-ĐCTT (Excel)</button>
         <span className="toolbar-sep" />
-        <label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
-        <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label>
+        <span className="tb-range"><label className="tb-field">Từ <DateInput value={from} onChange={setFrom} /></label>
+          <label className="tb-field">đến <DateInput value={to} onChange={setTo} /></label></span>
         <button className="icon-btn" onClick={() => load()} title="Làm tươi"><RefreshCw size={16} /></button>
       </div>
       <div className="split-top">
