@@ -213,7 +213,7 @@ function ReceiptDialog({ pending, init, onClose, onDone }: {
   }
 
   return (
-    <Dialog title="Nhận hoá đơn mua hàng" onClose={onClose} width="min(980px, 97vw)"
+    <Dialog title="Nhận hoá đơn mua hàng" onClose={onClose} width="min(980px, calc(97vw / var(--z, 1)))"
       footer={<>{err && <div className="form-error grow">{err}</div>}<button className="btn" onClick={onClose}>Đóng</button>
         <button className="btn btn-primary" disabled={busy} onClick={save}><FileCheck2 size={14} /> Nhận hoá đơn</button></>}>
       <div className="form-grid">
@@ -294,7 +294,7 @@ function RequestDialog({ partnerId, partnerName, onClose }: { partnerId: number;
     }
   }
   return (
-    <Dialog title={`Thư đề nghị gửi hoá đơn — ${partnerName}`} onClose={onClose} width="min(820px, 96vw)"
+    <Dialog title={`Thư đề nghị gửi hoá đơn — ${partnerName}`} onClose={onClose} width="min(820px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{pv ? `${pv.count} lần nhận hàng, tiền hàng ${fmtMoney(pv.total)}` : ''}</span>}
         <button className="btn" onClick={onClose}>Đóng</button>
         <button className="btn btn-primary" disabled={busy || !pv || !pv.count} onClick={send}><Send size={14} /> Gửi thư</button></>}>

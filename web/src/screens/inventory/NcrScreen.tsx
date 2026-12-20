@@ -149,7 +149,7 @@ function EditDialog({ row, prefill, onClose, onDone }: { row: Ncr | null; prefil
     try { const r = row ? await put<{ id: number }>(`/qc/ncrs/${row.id}`, body) : await post<{ id: number }>('/qc/ncrs', body); toast('Đã lưu phiếu.'); onDone(r.id); } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   }
   return (
-    <Dialog title={row ? `Phiếu không phù hợp ${row.ncr_no}` : 'Thêm phiếu không phù hợp'} onClose={onClose} width="min(920px, 96vw)"
+    <Dialog title={row ? `Phiếu không phù hợp ${row.ncr_no}` : 'Thêm phiếu không phù hợp'} onClose={onClose} width="min(920px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="nc-err">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={() => void save()} data-testid="nc-save">Lưu</button></>}>
       <div className="form-grid">
         <label className="fld span3"><span>Nội dung lỗi<i className="req">*</i></span><input className="inp" value={f.title} maxLength={250} onChange={(e) => set({ title: e.target.value })} data-testid="nc-title" /></label>
@@ -181,7 +181,7 @@ function ActionDialog({ ncrId, row, onClose, onDone }: { ncrId: number; row: Act
     try { if (row) await put(`/qc/ncrs/${ncrId}/actions/${row.id}`, body); else await post(`/qc/ncrs/${ncrId}/actions`, body); toast('Đã lưu việc.'); onDone(); } catch (e) { setErr(errorText(e)); }
   }
   return (
-    <Dialog title={row ? 'Việc khắc phục' : 'Thêm việc khắc phục'} onClose={onClose} width="min(680px, 96vw)"
+    <Dialog title={row ? 'Việc khắc phục' : 'Thêm việc khắc phục'} onClose={onClose} width="min(680px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="na-err">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={() => void save()} data-testid="na-save">Lưu</button></>}>
       <div className="form-grid">
         <label className="fld"><span>Loại</span><select className="inp" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{Object.entries(ACTION).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
@@ -203,7 +203,7 @@ function VerifyDialog({ ncrId, onClose, onDone }: { ncrId: number; onClose: () =
     try { await post(`/qc/ncrs/${ncrId}/verify`, { date: f.date, effective: f.effective === '1', note: f.note }); toast('Đã ghi kết quả kiểm lại.'); onDone(); } catch (e) { setErr(errorText(e)); }
   }
   return (
-    <Dialog title="Kiểm lại hiệu lực" onClose={onClose} width="min(620px, 96vw)"
+    <Dialog title="Kiểm lại hiệu lực" onClose={onClose} width="min(620px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="nv-err">{err}</div> : <span className="muted small grow">Chưa hiệu lực thì phải thêm việc mới rồi kiểm lại.</span>}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={() => void save()} data-testid="nv-save">Lưu</button></>}>
       <div className="form-grid">
         <label className="fld"><span>Ngày<i className="req">*</i></span><DateInput value={f.date} onChange={(v) => setF({ ...f, date: v })} /></label>

@@ -209,9 +209,9 @@ function RunsView() {
           onSelect={setSel} emptyText="Chưa lập dự phòng giảm giá hàng tồn kho" />
       </div>
       {detail && (
-        <Dialog title={`Bảng tổng hợp dự phòng giảm giá hàng tồn kho ngày ${fmtDate(detail.run.provision_date)}`} onClose={() => setDetail(null)} width="min(1200px, 96vw)"
+        <Dialog title={`Bảng tổng hợp dự phòng giảm giá hàng tồn kho ngày ${fmtDate(detail.run.provision_date)}`} onClose={() => setDetail(null)} width="min(1200px, calc(96vw / var(--z, 1)))"
           footer={<button className="btn" onClick={() => setDetail(null)}>Đóng</button>}>
-          <div style={{ height: '60vh' }}>
+          <div style={{ height: 'calc(60vh / var(--z, 1))' }}>
             <DataGrid rows={detail.lines} columns={lineCols} rowKey={(r) => r.item_id} totalsOnTop storageKey="inv-provision-lines"
               exportName={`Bang tong hop du phong HTK ${detail.run.provision_date.slice(0, 10)}`} emptyText="Không có mặt hàng" />
           </div>

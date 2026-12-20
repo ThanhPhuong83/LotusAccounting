@@ -188,7 +188,7 @@ function PriceListEditor({ side, id, onClose, onSaved }: { side: Side; id: numbe
     <Dialog
       title={`${id === null ? 'Thêm' : 'Sửa'} ${sale ? 'bảng giá bán' : 'bảng giá mua'}`}
       onClose={onClose}
-      width="min(980px, 96vw)"
+      width="min(980px, calc(96vw / var(--z, 1)))"
       bodyClass="voucher-body"
       footer={
         <>

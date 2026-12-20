@@ -72,7 +72,7 @@ export function ReworkReportDialog({ op, onClose, onDone }: { op: Op; onClose: (
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   }
   return (
-    <Dialog title={`Báo cáo làm lại, công đoạn ${op.seq} ${op.name} — lệnh ${op.order_code}`} onClose={onClose} width="min(780px, 96vw)"
+    <Dialog title={`Báo cáo làm lại, công đoạn ${op.seq} ${op.name} — lệnh ${op.order_code}`} onClose={onClose} width="min(780px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="rw-err">{err}</div> : <span className="muted small grow">{op.qc_required ? 'Công đoạn này phải kiểm: số làm lại đạt sẽ vào phiếu chờ kiểm.' : 'Giờ làm lại được tách riêng để biết tốn bao nhiêu.'}</span>}
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={() => void save()} data-testid="rw-save">Lưu</button></>}>
       <div className="check-strip" style={{ marginBottom: 8 }}>Đang chờ làm lại {q3(op.pending_rework)} {op.unit}.</div>
@@ -145,7 +145,7 @@ export function ReworkOrderDialog({ orderId, orderCode, items, ncrId, quantity, 
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   }
   return (
-    <Dialog title={orderCode ? `Lệnh làm lại hàng của lệnh ${orderCode}` : 'Lệnh làm lại'} onClose={onClose} width="min(760px, 96vw)"
+    <Dialog title={orderCode ? `Lệnh làm lại hàng của lệnh ${orderCode}` : 'Lệnh làm lại'} onClose={onClose} width="min(760px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="ro-err">{err}</div> : <span className="muted small grow">Vật tư của lệnh là chính hàng lỗi, một đổi một, cộng vật tư thêm. Chi phí làm lại theo dõi riêng ở lệnh này.</span>}
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={() => void save()} data-testid="ro-save">Lập lệnh</button></>}>
       <div className="form-grid">

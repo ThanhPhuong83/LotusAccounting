@@ -503,7 +503,7 @@ function MapsDialog({ rel, onClose }: { rel: Relation; onClose: () => void }) {
       footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow" />}
         <button className="btn" onClick={() => void reset()}><RotateCcw size={14} /> Nạp mặc định</button>
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={() => void save()} data-testid="intra-maps-save">Lưu</button></>}>
-      <div style={{ maxHeight: '64vh', overflow: 'auto' }}>
+      <div style={{ maxHeight: 'calc(64vh / var(--z, 1))', overflow: 'auto' }}>
         <div className="card-title">TK nội bộ <span className="muted small">— dòng có đối tượng đại diện bên kia trên TK này là chứng từ nội bộ; vế này đổi sang TK bên kia và đảo Nợ / Có</span></div>
         {table(acc, setAcc, false, 'intra-map-accounts')}
         <button className="btn" onClick={() => setAcc([...acc, { side: 'a', prefix: '', target: '' }])}><Plus size={14} /> Thêm dòng</button>

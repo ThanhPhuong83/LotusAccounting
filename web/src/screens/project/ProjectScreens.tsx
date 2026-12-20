@@ -307,8 +307,8 @@ function BudgetOverridesDialog({ onClose }: { onClose: () => void }) {
     { key: 'details', title: 'Dòng ngân sách vượt', width: 520 },
   ], []);
   return (
-    <Dialog title="Nhật ký vượt ngân sách" onClose={onClose} width="min(1300px, 96vw)" footer={<button className="btn" onClick={onClose}>Đóng</button>}>
-      <div style={{ height: '60vh' }}>
+    <Dialog title="Nhật ký vượt ngân sách" onClose={onClose} width="min(1300px, calc(96vw / var(--z, 1)))" footer={<button className="btn" onClick={onClose}>Đóng</button>}>
+      <div style={{ height: 'calc(60vh / var(--z, 1))' }}>
         <DataGrid rows={rows} columns={columns} rowKey={(r) => r.id} loading={loading} storageKey="budget-overrides" exportName="Nhat ky vuot ngan sach"
           emptyText="Chưa có lần vượt ngân sách nào" />
       </div>
@@ -384,7 +384,7 @@ function BudgetEditor({ id, onClose, onSaved }: { id: number | null; onClose: ()
 
   const colTotal = (m: number) => lines.reduce((s, l) => s + (l.months[m] ?? 0) * (l.account && /^[57]/.test(l.account) ? 0 : 1), 0);
   return (
-    <Dialog title={id === null ? 'Lập ngân sách' : 'Sửa ngân sách'} onClose={onClose} width="96vw"
+    <Dialog title={id === null ? 'Lập ngân sách' : 'Sửa ngân sách'} onClose={onClose} width="calc(96vw / var(--z, 1))"
       footer={<>
         {err ? <div className="form-error grow">{err}</div> : <span className="grow" />}
         <button className="btn" onClick={onClose}>Đóng</button>
@@ -533,9 +533,9 @@ function CommitmentsDialog({ row, fromMonth, toMonth, onClose }: { row: CompareR
   ], []);
   const open = (r: CommitRow) => drillTo(r.doc_kind === 'PR' ? 'purchase/requests' : r.doc_kind === 'PO' ? 'purchase/orders' : 'cash/requests', { open: r.doc_id });
   return (
-    <Dialog title={`Cam kết còn mở — TK ${row.account}${row.label ? ` ${row.label}` : ''} (T${fromMonth}–${toMonth})`} onClose={onClose} width="min(980px, 96vw)"
+    <Dialog title={`Cam kết còn mở — TK ${row.account}${row.label ? ` ${row.label}` : ''} (T${fromMonth}–${toMonth})`} onClose={onClose} width="min(980px, calc(96vw / var(--z, 1)))"
       footer={<button className="btn" onClick={onClose}>Đóng</button>}>
-      <div style={{ height: '50vh' }}>
+      <div style={{ height: 'calc(50vh / var(--z, 1))' }}>
         <DataGrid rows={rows} columns={columns} rowKey={(r) => `${r.doc_kind}-${r.doc_id}-${r.month}-${r.account}-${r.job_code}-${r.expense_item_code}-${r.stat_code}`}
           loading={loading} onOpen={open} storageKey="budget-commitments" exportName="Cam ket ngan sach" emptyText="Không có cam kết còn mở" />
       </div>

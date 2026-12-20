@@ -88,7 +88,7 @@ export function QuoteRequestDialog({ requestId, requestNo, canEdit, onClose, onC
   const suggested = (d?.suggested ?? []).filter((s) => !to.some((x) => x.id === s.partner_id));
   const canSend = canEdit && !!d && !d.problem;
   return (
-    <Dialog title={`Hỏi giá nhà cung cấp — đề nghị ${requestNo}`} onClose={onClose} width="min(1080px, 96vw)"
+    <Dialog title={`Hỏi giá nhà cung cấp — đề nghị ${requestNo}`} onClose={onClose} width="min(1080px, calc(96vw / var(--z, 1)))"
       footer={<>
         {err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">Mỗi nhà cung cấp nhận một thư riêng kèm PDF, không thấy giá dự kiến và tên nơi khác.</span>}
         <button className="btn" onClick={() => setTpl(true)}>Mẫu thư…</button>

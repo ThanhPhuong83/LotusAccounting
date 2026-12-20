@@ -152,7 +152,7 @@ export function PeggingDialog({ kind, doc, title, runId, onClose }: { kind: stri
   }, [kind, doc, runId]);
   const lateSales = v?.sales.filter((s) => s.late_days > 0) ?? [];
   return (
-    <Dialog title={`Phục vụ nhu cầu nào: ${title}`} onClose={onClose} width="min(1040px, 96vw)" footer={<button className="btn" onClick={onClose}>Đóng</button>}>
+    <Dialog title={`Phục vụ nhu cầu nào: ${title}`} onClose={onClose} width="min(1040px, calc(96vw / var(--z, 1)))" footer={<button className="btn" onClick={onClose}>Đóng</button>}>
       <div className="mrp-peg" data-testid="peg-dialog">
         {err && <div className="form-error">{err}</div>}
         {!v && !err && <div className="muted pad">Đang tính…</div>}

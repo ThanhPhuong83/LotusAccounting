@@ -320,7 +320,7 @@ export function StocktakeEditor({ id, onClose, onChanged }: { id: number; onClos
   const h = d?.header;
   return (
     <Dialog title={h ? `${h.cycle ? 'Kiểm kê luân phiên' : 'Kiểm kê'} ${h.stocktake_no} — kho ${h.warehouse_code}${byBin ? ' theo vị trí' : ''}${h.blind ? ' · đếm mù' : ''} · ${fmtDate(h.stocktake_date)}${done ? (h.unposted ? ' (đã lập phiếu, chờ ghi sổ)' : ' (đã xử lý)') : ''}` : 'Kiểm kê kho'} onClose={onClose}
-      width="min(1180px, 96vw)" bodyClass="voucher-body"
+      width="min(1180px, calc(96vw / var(--z, 1)))" bodyClass="voucher-body"
       footer={<>
         {err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{hidden ? 'Đếm mù — số sổ sách hiện khi đã nhập đủ số thực tế và lưu' : <>Thừa {fmtMoney(surplus)} · thiếu {fmtMoney(shortage)}{todo > 0 ? ` · còn ${todo} dòng chưa đếm` : ''}{byBin ? ' · theo từng vị trí (cộng các vị trí mới là chênh lệch thật)' : ''}</>}{h?.cycle ? ' · dòng vượt dung sai của nhóm phải ghi nguyên nhân / kết quả đếm lại' : ''}</span>}
         <button className="btn" onClick={onClose}>Đóng</button>

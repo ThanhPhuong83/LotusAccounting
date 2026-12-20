@@ -255,7 +255,7 @@ function DesignDialog({ id, copyOf, onClose, onSaved }: { id: number | null; cop
       {errors && (errors.length === 0
         ? <div className="check-strip ok" style={{ margin: '8px 0' }}><CheckCircle2 size={14} /> Công thức hợp lệ.</div>
         : <div className="check-strip err" style={{ margin: '8px 0', display: 'block' }}>{errors.map((e) => <div key={e}><AlertTriangle size={13} /> {e}</div>)}</div>)}
-      <div style={{ maxHeight: '52vh', overflow: 'auto', marginTop: 8 }}>
+      <div style={{ maxHeight: 'calc(52vh / var(--z, 1))', overflow: 'auto', marginTop: 8 }}>
         <table className="lines-table">
           <thead>
             <tr>
@@ -337,7 +337,7 @@ function JobPicker({ selected, onClose, onPick }: { selected: number[]; onClose:
       footer={<><span className="grow muted small">Không chọn = mọi vụ việc có phát sinh trong kỳ (tối đa 40 cột)</span>
         <button className="btn" onClick={() => setIds([])}>Bỏ chọn</button>
         <button className="btn btn-primary" onClick={() => onPick(ids)}>Dùng {ids.length ? `${ids.length} vụ việc` : 'mọi vụ việc'}</button></>}>
-      <div style={{ maxHeight: '50vh', overflow: 'auto' }}>
+      <div style={{ maxHeight: 'calc(50vh / var(--z, 1))', overflow: 'auto' }}>
         {active.map((j) => (
           <label key={j.id} className="fld fld-check" style={{ padding: '3px 0' }}>
             <input type="checkbox" checked={ids.includes(j.id)} onChange={(e) => setIds((s) => (e.target.checked ? [...s, j.id] : s.filter((x) => x !== j.id)))} />

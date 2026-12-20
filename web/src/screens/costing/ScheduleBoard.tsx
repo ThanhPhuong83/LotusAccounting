@@ -257,7 +257,7 @@ export function ScheduleDialog({ plant, onClose, onSaved }: { plant: number | nu
   const notes = (l: PlanLine) => [l.failed && 'Không xếp được trong ba năm: kiểm giờ làm của trung tâm', l.overlap && 'Chồng công đoạn đã dời tay', l.operations.some((o) => o.running) && 'Có công đoạn đang làm',
     l.operations.some((o) => o.manual && o.fixed && !o.running) && 'Có công đoạn dời tay'].filter(Boolean).join('. ');
   return (
-    <Dialog title="Xếp lịch theo giờ máy còn trống" onClose={onClose} width="min(1240px, 96vw)"
+    <Dialog title="Xếp lịch theo giờ máy còn trống" onClose={onClose} width="min(1240px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="sp-err">{err}</div> : <span className="muted small grow">Chưa lưu gì. Bấm Lưu lịch thì các công đoạn đổi ngày như bảng trên.</span>}
         <button className="btn" onClick={onClose}>Huỷ</button>
         {can('voucher.edit') && <button className="btn btn-primary" disabled={busy || !p || (changed.length === 0 && chosen.length === 0)} onClick={() => void save()} data-testid="sp-save">Lưu lịch</button>}</>}>

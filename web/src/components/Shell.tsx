@@ -16,6 +16,7 @@ import { MySessionsDialog } from '../screens/system/LoginSessionsScreen';
 import { MyMfaDialog } from '../screens/system/MfaScreens';
 import { MyPasskeysDialog } from '../screens/system/PasskeyScreens';
 import { SKINS, setSkinPref, setThemePref, skinPref, themePref, type ThemePref } from '../lib/theme';
+import { ZoomSlider } from './ZoomSlider';
 import { screenIcon } from '../lib/screenIcons';
 import { ThinScroll } from './ThinScroll';
 import { ScreenHelp } from './ScreenHelp';
@@ -605,6 +606,8 @@ function TopBar({ route, canOpen, onSearch, onCompanyChanged, suites, suite, onS
                   <button key={k} className={theme === k ? 'on' : ''} onClick={() => { setThemePref(k); setTheme(k); }}>{label}</button>
                 ))}
               </div>
+              <div className="top-menu-sec">Cỡ hiển thị</div>
+              <ZoomSlider />
               <button className="top-menu-item top-menu-danger" onClick={() => void logout()}>
                 <LogOut size={15} /> Đăng xuất
               </button>

@@ -292,7 +292,7 @@ export function AttachmentViewer(props: { files: Attachment[]; index: number; on
     <Dialog
       title={<><TypeIcon name={f.file_name} size={17} /> <span className="att-view-title">{f.file_name}</span></>}
       onClose={props.onClose}
-      width="min(1100px, 96vw)"
+      width="min(1100px, calc(96vw / var(--z, 1)))"
       bodyClass="att-view"
       footer={
         <>

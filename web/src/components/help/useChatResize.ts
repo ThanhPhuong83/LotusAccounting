@@ -1,3 +1,4 @@
+import { pageRect, pageZoom, viewH, viewW } from '../../lib/theme';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 type Size = { w: number; h: number };
@@ -35,15 +36,15 @@ export function useChatResize() {
   const drag = useRef<{ id: number; x: number; y: number; start: Size } | null>(null);
 
   function limits(): Size {
-    const box = panel.current?.getBoundingClientRect();
-    return { w: Math.max(CHAT_MIN.w, (box?.right ?? innerWidth) - 8), h: Math.max(CHAT_MIN.h, (box?.bottom ?? innerHeight) - TOP_GAP) };
+    const box = panel.current ? pageRect(panel.current) : null;
+    return { w: Math.max(CHAT_MIN.w, (box?.right ?? viewW()) - 8), h: Math.max(CHAT_MIN.h, (box?.bottom ?? viewH()) - TOP_GAP) };
   }
   function clamp(next: Size): Size {
     const max = limits();
     return { w: Math.round(Math.max(CHAT_MIN.w, Math.min(next.w, max.w))), h: Math.round(Math.max(CHAT_MIN.h, Math.min(next.h, max.h))) };
   }
   function currentSize(): Size {
-    const box = panel.current?.getBoundingClientRect();
+    const box = panel.current ? pageRect(panel.current) : null;
     return { w: box?.width ?? 390, h: box?.height ?? 590 };
   }
   function commit(next: Size | null, persist = false) {
@@ -64,7 +65,7 @@ export function useChatResize() {
   function onPointerMove(event: PointerEvent<HTMLElement>) {
     const active = drag.current;
     if (!active || active.id !== event.pointerId) return;
-    commit({ w: active.start.w - (event.clientX - active.x), h: active.start.h - (event.clientY - active.y) });
+    commit({ w: active.start.w - (event.clientX - active.x) / pageZoom(), h: active.start.h - (event.clientY - active.y) / pageZoom() });
   }
   function finish(event: PointerEvent<HTMLElement>) {
     const active = drag.current;

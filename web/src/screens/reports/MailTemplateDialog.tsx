@@ -123,7 +123,7 @@ export function MailTemplateDialog({ onClose, partnerId, kind: fixedKind, initia
   }
 
   return (
-    <Dialog title={fixedKind ? `Mẫu ${data?.title.charAt(0).toLowerCase() ?? ''}${data?.title.slice(1) ?? ''}` : 'Mẫu thư nhắc'} onClose={onClose} width="min(1180px, 96vw)"
+    <Dialog title={fixedKind ? `Mẫu ${data?.title.charAt(0).toLowerCase() ?? ''}${data?.title.slice(1) ?? ''}` : 'Mẫu thư nhắc'} onClose={onClose} width="min(1180px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{data?.is_default ? 'Đang dùng mẫu mặc định của phần mềm.' : `${data?.templates.length ?? 0} mức đã lưu.`}</span>}
         {canEdit && <button className="btn" disabled={busy} onClick={() => save(true)}><RotateCcw size={14} /> Dùng mẫu mặc định</button>}
         <button className="btn" onClick={onClose}>Đóng</button>

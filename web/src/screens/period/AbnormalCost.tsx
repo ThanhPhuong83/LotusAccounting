@@ -100,7 +100,7 @@ export function CapacityDialog({ onClose, onDone }: { onClose: () => void; onDon
     } catch (e) { setErr(errorText(e)); }
   }
   return (
-    <Dialog title="Chi phí chung cố định, công suất bình thường" onClose={onClose} width="min(1080px, 96vw)"
+    <Dialog title="Chi phí chung cố định, công suất bình thường" onClose={onClose} width="min(1080px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="cap-err">{err}</div> : <span className="muted small grow">Chỉ áp cho các tháng tính giá thành từ nay. Không khai công suất thì giá thành tính như trước.</span>}
         <button className="btn" onClick={onClose}>{canEdit ? 'Huỷ' : 'Đóng'}</button>{canEdit && <button className="btn btn-primary" onClick={() => void save()} data-testid="cap-save">Lưu</button>}</>}>
       <div className="fld"><span>TK 627 là chi phí sản xuất chung cố định (khấu hao, thuê xưởng…); TK 623 là chi phí máy thi công cố định. Chọn TK cha thì gồm mọi TK con.</span>

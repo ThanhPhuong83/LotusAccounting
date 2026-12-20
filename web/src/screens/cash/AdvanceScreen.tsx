@@ -354,7 +354,7 @@ function SettleDialog({ row, mode, date: initDate, onClose, onDone }: { row: Row
 
   return (
     <Dialog title={<>{mode === 'expense' ? 'Giấy thanh toán tạm ứng' : 'Thu hồi / trừ lương tạm ứng'} — {row.partner_code} · {row.partner_name}</>} onClose={onClose}
-      width="min(1100px, 96vw)"
+      width="min(1100px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">Lập và ghi sổ ngay; đối trừ đích danh với các khoản tạm ứng đã chọn (hạn sớm trước).</span>}
         <button className="btn" onClick={onClose}>Huỷ</button>
         <button className="btn btn-primary" disabled={busy || !date || docs === null} onClick={save}><HandCoins size={14} /> Lập và ghi sổ</button></>}>

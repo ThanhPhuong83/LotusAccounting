@@ -722,7 +722,7 @@ export function TradeEditor(props: {
         </>
       }
       onClose={props.onClose}
-      width="min(1320px, 97vw)"
+      width="min(1320px, calc(97vw / var(--z, 1)))"
       bodyClass="voucher-body"
       footer={
         <>

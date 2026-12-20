@@ -1,3 +1,4 @@
+import { pageRect, pageZoom, viewH, viewW } from '../../lib/theme';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 type Position = { right: number; bottom: number };
@@ -21,10 +22,10 @@ export function useFloatingChat(open: boolean) {
   const [dragging, setDragging] = useState(false);
 
   function clamp(next: Position): Position {
-    const box = root.current?.getBoundingClientRect();
+    const box = root.current ? pageRect(root.current) : null;
     return {
-      right: Math.max(4, Math.min(next.right, innerWidth - (box?.width ?? 52) - 8)),
-      bottom: Math.max(4, Math.min(next.bottom, innerHeight - (box?.height ?? 52) - 8)),
+      right: Math.max(4, Math.min(next.right, viewW() - (box?.width ?? 52) - 8)),
+      bottom: Math.max(4, Math.min(next.bottom, viewH() - (box?.height ?? 52) - 8)),
     };
   }
   function commit(next: Position, persist = false) {
@@ -36,8 +37,8 @@ export function useFloatingChat(open: boolean) {
     }
   }
   function origin(): Position {
-    const box = root.current!.getBoundingClientRect();
-    return { right: innerWidth - box.right, bottom: innerHeight - box.bottom };
+    const box = pageRect(root.current!);
+    return { right: viewW() - box.right, bottom: viewH() - box.bottom };
   }
   useLayoutEffect(() => {
     const fit = () => { if (current.current) commit(current.current, true); };
@@ -57,7 +58,7 @@ export function useFloatingChat(open: boolean) {
   function onPointerMove(event: PointerEvent<HTMLButtonElement>) {
     const active = drag.current;
     if (!active || active.id !== event.pointerId) return;
-    const dx = event.clientX - active.x, dy = event.clientY - active.y;
+    const dx = (event.clientX - active.x) / pageZoom(), dy = (event.clientY - active.y) / pageZoom();
     if (!active.moved && Math.hypot(dx, dy) < 6) return;
     active.moved = true;
     suppressClick.current = true;

@@ -321,7 +321,7 @@ function BankScheduleDialog({ loanId, onClose, onSaved }: { loanId: number; onCl
     }
   }
   return (
-    <Dialog title={`Lịch trả nợ theo ngân hàng — khế ước ${d?.loan.code ?? ''}`} onClose={onClose} width="min(900px, 96vw)"
+    <Dialog title={`Lịch trả nợ theo ngân hàng — khế ước ${d?.loan.code ?? ''}`} onClose={onClose} width="min(900px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow">{err}</div> : (
         <span className={'grow small ' + (d && totalP !== Number(d.loan.amount) ? 'text-err' : 'muted')}>
           {rows.length} kỳ · tổng gốc {fmtMoney(totalP)}{d ? ` / số vay ${fmtMoney(Number(d.loan.amount))}` : ''} · tổng lãi {fmtMoney(totalI)}</span>)}
@@ -348,7 +348,7 @@ function BankScheduleDialog({ loanId, onClose, onSaved }: { loanId: number; onCl
           }}>Nhận {paste ? parseBankPaste(paste).length : 0} dòng</button>
         </div>
       )}
-      <div style={{ maxHeight: '55vh', overflow: 'auto' }}>
+      <div style={{ maxHeight: 'calc(55vh / var(--z, 1))', overflow: 'auto' }}>
         <table className="plain-table">
           <thead><tr><th style={{ width: 40 }}>Kỳ</th><th style={{ width: 150 }}>Ngày trả</th><th className="num" style={{ width: 160 }}>Gốc</th>
             <th className="num" style={{ width: 150 }}>Lãi</th><th className="num" style={{ width: 140 }}>Tổng</th><th>Ghi chú</th><th style={{ width: 36 }} /></tr></thead>

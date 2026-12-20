@@ -1,5 +1,11 @@
 # TASK LOG
 
+## 20/12/2026 — Thanh trượt cỡ hiển thị (phóng trang) trong menu người dùng
+- Người dùng: thêm thanh trượt zoom trong menu người dùng (ảnh), mặc định 100%, để phóng trang. Không đổi CSDL.
+- Web: lib/theme.ts (`zoomPref`, `applyZoom`, `setZoomPref`, `pageZoom`, `pageRect`, `viewW`, `viewH`), public/theme-init.js (áp trước khi tải), components/ZoomSlider.tsx (mới), Shell (mục Cỡ hiển thị), app.css; CSS `zoom` trên <html>, biến `--z`. 86 chỗ vw / vh đổi thành `calc(N / var(--z, 1))` (37 tệp) để hộp thoại, vùng cuộn không tràn khi phóng; toạ độ chuột / khung phần tử chia hệ số phóng ở ô xổ (inputs), menu chuột phải + kéo cột (DataGrid), hộp chat (useFloatingChat, useChatResize), bảng xếp ca (ShiftBoard), bản đồ (TileMap). Hướng dẫn overview: mục Lưu ý.
+- Tự chốt: 80–150%, bước 10; áp khi thả thanh trượt (áp lúc đang kéo thì chính thanh trượt phóng theo, con trỏ lệch); lưu theo máy (localStorage) như giao diện sáng / tối; ứng dụng xưởng / kho / bán hàng không áp.
+- Kiểm thử: tsc; guides-check 398/398; trình duyệt 80% và 130%: ô xổ sát ô nhập, hộp thoại trong khung, menu chuột phải trong khung, kéo hộp chat -300/-200 đúng -300/-200, kéo cột +100 đúng +100, tải lại giữ cỡ, /#/ban không áp.
+
 ## 20/12/2026 — UAT giao diện, trải nghiệm toàn hệ thống
 - Người dùng: "bạn là Senior Manager, UAT UI/UX giúp mình toàn bộ". Báo cáo, đề xuất Đ1–Đ6: [docs/UAT_UIUX_20261220.md](docs/UAT_UIUX_20261220.md).
 - Cách làm: mở 388 màn sáng + tối 1366×768 và 3 ứng dụng di động 390×844, đo lỗi trang / API, tràn, chữ cắt, mục bấm nhỏ, nút không tên, axe-core WCAG 2.1 AA; xem ảnh từng màn; thử mở phiếu thu, hoá đơn, B01, phê duyệt. CSDL bản sao, không đổi CSDL.

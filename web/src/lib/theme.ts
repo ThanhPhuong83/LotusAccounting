@@ -91,8 +91,56 @@ export function setSkinPref(key: string) {
   applyTheme();
 }
 
+/*
+ * Cỡ hiển thị (phóng to / thu nhỏ cả trang, lưu trên máy): CSS `zoom` trên <html>, mặc định 100% (không đặt gì).
+ * Khi phóng: đơn vị vw / vh trong CSS viết `calc(Nvw / var(--z, 1))` để không tràn khung; toạ độ chuột và getBoundingClientRect là toạ độ
+ * đã phóng — chia cho `pageZoom()` trước khi đặt top / left / width. Ứng dụng xưởng, kho, bán hàng (màn hình cảm ứng) không áp.
+ */
+const ZOOM_KEY = 'erp-zoom';
+export const ZOOM_MIN = 80;
+export const ZOOM_MAX = 150;
+export const ZOOM_STEP = 10;
+const mobileApp = () => /^#\/(xuong|kho|ban)(\b|$)/.test(window.location.hash);
+
+export function zoomPref(): number {
+  const v = Number(localStorage.getItem(ZOOM_KEY));
+  return Number.isFinite(v) && v >= ZOOM_MIN && v <= ZOOM_MAX ? Math.round(v / ZOOM_STEP) * ZOOM_STEP : 100;
+}
+
+export function applyZoom(pct: number = zoomPref()) {
+  const root = document.documentElement;
+  if (pct === 100 || mobileApp()) {
+    root.style.removeProperty('zoom');
+    root.style.removeProperty('--z');
+  } else {
+    root.style.setProperty('zoom', String(pct / 100));
+    root.style.setProperty('--z', String(pct / 100));
+  }
+}
+
+export function setZoomPref(pct: number) {
+  if (pct === 100) localStorage.removeItem(ZOOM_KEY); else localStorage.setItem(ZOOM_KEY, String(pct));
+  applyZoom(pct);
+}
+
+/** Hệ số phóng đang áp (1 = 100%). */
+export function pageZoom(): number {
+  return Number(document.documentElement.style.getPropertyValue('--z')) || 1;
+}
+
+/** Khung phần tử theo px của trang (đã chia hệ số phóng) — dùng để đặt top / left / width cho phần tử nổi. */
+export function pageRect(el: Element) {
+  const r = el.getBoundingClientRect(), z = pageZoom();
+  return { left: r.left / z, top: r.top / z, right: r.right / z, bottom: r.bottom / z, width: r.width / z, height: r.height / z };
+}
+
+/** Bề rộng / cao khung nhìn theo px của trang. */
+export const viewW = () => window.innerWidth / pageZoom();
+export const viewH = () => window.innerHeight / pageZoom();
+
 /** Gọi một lần lúc khởi động: áp giao diện và theo dõi hệ thống đổi sáng/tối. */
 export function initTheme() {
   applyTheme();
+  applyZoom();
   media().addEventListener('change', () => themePref() === 'system' && applyTheme());
 }

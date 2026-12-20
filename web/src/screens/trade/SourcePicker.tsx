@@ -83,7 +83,7 @@ export function SourcePicker(props: {
     <Dialog
       title={`Lấy dòng từ ${def.sourceFrom}`}
       onClose={props.onClose}
-      width="min(1100px, 96vw)"
+      width="min(1100px, calc(96vw / var(--z, 1)))"
       footer={
         <>
           {err ? <div className="form-error grow">{err}</div> : <span className="muted small grow">

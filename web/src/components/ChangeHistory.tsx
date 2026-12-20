@@ -90,7 +90,7 @@ export function ChangeHistoryDialog({ table, id, title, onClose, onRestored }: {
     get<{ groups: ChangeGroup[]; truncated: boolean }>('/change-log/record', { table, id: String(id) }).then(setData, (e) => setErr(errorText(e)));
   }, [table, id, tick]);
   return (
-    <Dialog title={<><History size={18} /> Lịch sử thay đổi{title ? ` — ${title}` : ''}</>} onClose={onClose} width="min(980px, 96vw)"
+    <Dialog title={<><History size={18} /> Lịch sử thay đổi{title ? ` — ${title}` : ''}</>} onClose={onClose} width="min(980px, calc(96vw / var(--z, 1)))"
       footer={<button className="btn" onClick={onClose}>Đóng</button>}>
       <div data-testid="cl-dialog">
         {err && <div className="form-error">{err}</div>}
@@ -126,7 +126,7 @@ function RestoreDialog({ group, onClose, onDone }: { group: ChangeGroup; onClose
   }
   const toggle = (f: string) => setPick((p) => { const n = new Set(p); if (n.has(f)) n.delete(f); else n.add(f); return n; });
   return (
-    <Dialog title={<><RotateCcw size={17} /> Khôi phục giá trị cũ — lần sửa {fmtDateTime(group.at)}</>} onClose={onClose} width="min(900px, 94vw)"
+    <Dialog title={<><RotateCcw size={17} /> Khôi phục giá trị cũ — lần sửa {fmtDateTime(group.at)}</>} onClose={onClose} width="min(900px, calc(94vw / var(--z, 1)))"
       footer={<><span className="grow" /><button className="btn" onClick={onClose}>Huỷ</button>
         <button className="btn btn-primary" disabled={busy || pick.size === 0} onClick={save} data-testid="clr-save"><RotateCcw size={14} /> Khôi phục {pick.size} trường</button></>}>
       <div data-testid="clr-dialog">

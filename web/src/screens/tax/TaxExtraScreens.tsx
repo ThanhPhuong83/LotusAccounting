@@ -289,7 +289,7 @@ export function CitScreen() {
         </Dialog>
       )}
       {suggest && (
-        <Dialog title={`Gợi ý điều chỉnh từ sổ sách — quý ${quarter}/${year}`} onClose={() => setSuggest(null)} width="min(1000px, 96vw)"
+        <Dialog title={`Gợi ý điều chỉnh từ sổ sách — quý ${quarter}/${year}`} onClose={() => setSuggest(null)} width="min(1000px, calc(96vw / var(--z, 1)))"
           footer={<><span className="grow muted small">Gợi ý để kiểm tra — chỉ nhận khoản đúng thực tế. Mỗi gợi ý nhận một lần.</span><button className="btn" onClick={() => setSuggest(null)}>Đóng</button></>}>
           {suggest.length === 0 && <div className="muted pad">Không có gợi ý mới trong quý.</div>}
           {suggest.length > 0 && (

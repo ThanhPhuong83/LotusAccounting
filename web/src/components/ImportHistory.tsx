@@ -93,7 +93,7 @@ export function ImportHistoryDialog({ source, title, onClose }: { source: string
         {data && <span className="muted small">Tệp gốc giữ {data.file_retention_days} ngày · đơn vị đang làm việc</span>}
       </div>
       {!data ? <div className="muted">Đang tải…</div> : data.rows.length === 0 ? <Empty text="Chưa có lần nhập nào." /> : (
-        <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
+        <div style={{ maxHeight: 'calc(60vh / var(--z, 1))', overflow: 'auto' }}>
           <table className="mini-table el-table" data-testid="ih-list">
             <thead><tr><th style={{ width: 130 }}>Lúc</th><th style={{ width: 200 }}>Kết quả</th><th style={{ width: 250 }}>Tệp</th><th style={{ width: 190 }}>Số liệu</th><th>Ghi chú</th></tr></thead>
             <tbody>

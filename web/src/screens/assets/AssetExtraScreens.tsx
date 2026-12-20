@@ -504,7 +504,7 @@ function AssetCountEditor({ id, onClose, onChanged }: { id: number; onClose: () 
   const count = (s: Status) => lines.filter((l) => l.status === s).length;
   return (
     <Dialog title={head ? `Kiểm kê ${head.count_no} — ${fmtDate(head.count_date)}${done ? ' (đã chốt)' : ''}` : 'Kiểm kê tài sản'} onClose={onClose}
-      width="min(1180px, 96vw)" bodyClass="voucher-body"
+      width="min(1180px, calc(96vw / var(--z, 1)))" bodyClass="voucher-body"
       footer={<>
         {err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{(Object.keys(STATUS) as Status[]).map((s) => `${STATUS[s]} ${count(s)}`).join(' · ')}{todo ? ` · chưa kiểm ${todo}` : ''}</span>}
         <button className="btn" onClick={onClose}>Đóng</button>

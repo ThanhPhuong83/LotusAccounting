@@ -768,7 +768,7 @@ function OrderEditor({ kind, id, prefill, onClose, onSaved }: { kind: Kind; id: 
     <Dialog
       title={`${id === null ? 'Thêm' : 'Sửa'} ${M.full}${prefill?.source_order_no ? ` — từ báo giá ${prefill.source_order_no}` : ''}${head.request_no ? ` — theo đề nghị ${head.request_no}` : ''}`}
       onClose={onClose}
-      width={extraCols >= 2 ? 'min(1420px, 97vw)' : extraCols === 1 ? 'min(1240px, 96vw)' : 'min(1100px, 96vw)'}
+      width={extraCols >= 2 ? 'min(1420px, calc(97vw / var(--z, 1)))' : extraCols === 1 ? 'min(1240px, calc(96vw / var(--z, 1)))' : 'min(1100px, calc(96vw / var(--z, 1)))'}
       bodyClass="voucher-body"
       footer={
         <>

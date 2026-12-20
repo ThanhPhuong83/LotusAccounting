@@ -1,3 +1,4 @@
+import { pageRect, viewH } from '../lib/theme';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarDays, ChevronDown } from 'lucide-react';
@@ -126,7 +127,7 @@ export function Combo(props: {
   const [hi, setHi] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [rect, setRect] = useState<ReturnType<typeof pageRect> | null>(null);
   const listId = useId();
 
   const selected = props.options.find((o) => o.value === props.value);
@@ -145,7 +146,7 @@ export function Combo(props: {
 
   useEffect(() => {
     if (!open) return;
-    const place = () => inputRef.current && setRect(inputRef.current.getBoundingClientRect());
+    const place = () => inputRef.current && setRect(pageRect(inputRef.current));
     place();
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
@@ -255,7 +256,7 @@ export function Combo(props: {
             role="listbox"
             style={{
               left: rect.left,
-              top: rect.bottom + 2 + 320 > window.innerHeight && rect.top > 340 ? rect.top - 322 : rect.bottom + 2,
+              top: rect.bottom + 2 + 320 > viewH() && rect.top > 340 ? rect.top - 322 : rect.bottom + 2,
               minWidth: Math.max(rect.width, props.dropdownWidth ?? 300),
             }}
           >

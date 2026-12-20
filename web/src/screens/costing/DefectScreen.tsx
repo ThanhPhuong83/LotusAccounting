@@ -102,7 +102,7 @@ function ReasonDialog({ row, onClose, onDone }: { row: DefectReason | null; onCl
   const [err, setErr] = useState('');
   async function save() { try { if (row) await put(`/production-ops/defects/reasons/${row.id}`, f); else await post('/production-ops/defects/reasons', f); toast('Đã lưu lý do.'); onDone(); } catch (e) { setErr(errorText(e)); } }
   return (
-    <Dialog title={row ? `Lý do ${row.code}` : 'Thêm lý do hỏng'} onClose={onClose} width="min(620px, 96vw)"
+    <Dialog title={row ? `Lý do ${row.code}` : 'Thêm lý do hỏng'} onClose={onClose} width="min(620px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="dd-err">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={() => void save()} data-testid="dd-save">Lưu</button></>}>
       <div className="form-grid">
         <label className="fld"><span>Mã<i className="req">*</i></span><input className="inp" value={f.code} maxLength={30} onChange={(e) => setF({ ...f, code: e.target.value })} data-testid="dd-code" /></label>

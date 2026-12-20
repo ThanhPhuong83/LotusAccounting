@@ -382,7 +382,7 @@ function SampleRulesDialog({ existing, onClose, onDone }: { existing: string[]; 
   }
 
   return (
-    <Dialog title="Tạo quy trình phê duyệt mẫu" onClose={onClose} width="min(860px, 96vw)"
+    <Dialog title="Tạo quy trình phê duyệt mẫu" onClose={onClose} width="min(860px, calc(96vw / var(--z, 1)))"
       footer={<>{err && <div className="form-error grow">{err}</div>}<button className="btn" onClick={onClose}>Đóng</button>
         <button className="btn btn-primary" disabled={busy || !roles} onClick={create}><Wand2 size={14} /> Tạo {picked.length} quy trình</button></>}>
       <div className="form-grid">
@@ -465,7 +465,7 @@ function RuleForm({ init, onClose, onSaved }: { init: Rule | null; onClose: () =
   }
 
   return (
-    <Dialog title={init ? 'Sửa quy trình phê duyệt' : 'Thêm quy trình phê duyệt'} onClose={onClose} width="min(760px, 96vw)"
+    <Dialog title={init ? 'Sửa quy trình phê duyệt' : 'Thêm quy trình phê duyệt'} onClose={onClose} width="min(760px, calc(96vw / var(--z, 1)))"
       footer={<>{err && <div className="form-error grow">{err}</div>}<button className="btn" onClick={onClose}>Đóng</button><button className="btn btn-primary" onClick={save}>Lưu</button></>}>
       <div className="form-grid">
         <label className="fld span2"><span>Tên quy trình</span><input className="inp" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus /></label>
@@ -623,7 +623,7 @@ function DelegationForm({ admin, meId, onClose, onSaved }: { admin: boolean; meI
     }
   }
   return (
-    <Dialog title="Uỷ quyền phê duyệt" onClose={onClose} width="min(560px, 96vw)"
+    <Dialog title="Uỷ quyền phê duyệt" onClose={onClose} width="min(560px, calc(96vw / var(--z, 1)))"
       footer={<>{err && <div className="form-error grow">{err}</div>}<button className="btn" onClick={onClose}>Đóng</button><button className="btn btn-primary" onClick={save}>Lưu</button></>}>
       <div className="form-grid">
         <label className="fld span2"><span>Người uỷ quyền (vắng)</span>

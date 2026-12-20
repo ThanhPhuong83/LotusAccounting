@@ -1,6 +1,6 @@
 .login {
-  --login-gutter: clamp(28px, 5vw, 96px);
-  --login-card-width: clamp(360px, 28.5vw, 440px);
+  --login-gutter: clamp(28px, calc(5vw / var(--z, 1)), 96px);
+  --login-card-width: clamp(360px, calc(28.5vw / var(--z, 1)), 440px);
   --login-ink: #172738;
   --login-muted: #526477;
   --login-line: #d8e1e8;
@@ -32,7 +32,7 @@
 
 .login .login-card {
   grid-area: 3 / 2; z-index: 2; width: 100%;
-  gap: 16px; padding: clamp(25px, 2.75vw, 41px); border: 1px solid var(--border);
+  gap: 16px; padding: clamp(25px, calc(2.75vw / var(--z, 1)), 41px); border: 1px solid var(--border);
   border-radius: 24px; color: var(--text); background: var(--panel);
   box-shadow: 0 24px 54px #314d651a, 0 5px 15px #314d650b;
   --primary: var(--login-accent);
@@ -40,7 +40,7 @@
   --primary-dark: var(--login-accent);
 }
 .login .login-card h2 { margin: 0 0 3px; }
-.login .login-account-card h2 { margin: 15px 0 6px; font-size: clamp(27px, 2.1vw, 35px); line-height: 1.13; }
+.login .login-account-card h2 { margin: 15px 0 6px; font-size: clamp(27px, calc(2.1vw / var(--z, 1)), 35px); line-height: 1.13; }
 .login-card-heading { margin-bottom: 8px; }
 .login-card-heading p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .login-card-icon {
@@ -65,7 +65,7 @@
 .login .login-card .btn-block { min-height: 42px; border-radius: 9px; }
 .login .login-account-card > .btn-primary { height: 47px; --primary: #16734d; --primary-hover: #0e593b; }
 .login .login-card .btn-primary:disabled { opacity: 0.76; }
-.login-recovery { width: min(420px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border); }
+.login-recovery { width: min(420px, calc(calc(100vw / var(--z, 1)) - 32px)); padding: 0; border: 1px solid var(--border); }
 .login-recovery:not([open]) { display: none; }
 .login-recovery::backdrop { background: #17273880; }
 .login-recovery .dlg-title { margin: 0; }
@@ -77,11 +77,11 @@
 .login-factory { display: contents; }
 .login-factory-heading { grid-area: 2 / 1; align-self: start; z-index: 1; pointer-events: none; }
 .login-factory-heading h1 {
-  margin: 0 0 7px; font-family: 'Be Vietnam Pro', var(--font); font-size: clamp(28px, 2.85vw, 51px);
+  margin: 0 0 7px; font-family: 'Be Vietnam Pro', var(--font); font-size: clamp(28px, calc(2.85vw / var(--z, 1)), 51px);
   font-weight: 800; line-height: 1.18; letter-spacing: -0.048em;
 }
 .login-factory-heading p, .login-factory-detail p { margin: 0; color: var(--login-muted); line-height: 1.45; }
-.login-factory-heading p { font-size: clamp(13px, 1.2vw, 16px); }
+.login-factory-heading p { font-size: clamp(13px, calc(1.2vw / var(--z, 1)), 16px); }
 .login-factory-stage {
   grid-area: 2 / 1 / 6 / -1; min-height: 0; position: relative; margin-inline: calc(-1 * var(--login-gutter));
   perspective: 1200px; perspective-origin: 36% 51%; mix-blend-mode: multiply;
@@ -114,7 +114,7 @@
 }
 .login-factory-point {
   position: absolute; display: grid; place-items: center; translate: -50% -50%; pointer-events: auto;
-  width: clamp(28px, 2.3vw, 37px); aspect-ratio: 1; padding: 0;
+  width: clamp(28px, calc(2.3vw / var(--z, 1)), 37px); aspect-ratio: 1; padding: 0;
   border: 2px solid #fff; border-radius: 50%; color: #fff; font-weight: 700;
   box-shadow: 0 2px 7px #17253e55; cursor: pointer; user-select: none;
 }
@@ -156,12 +156,12 @@
 :root[data-theme='dark'] .login-card:not(.login-account-card) .btn-primary { --primary: #b12638; }
 
 @media (max-width: 900px) {
-  .login { --login-gutter: clamp(18px, 5vw, 38px); grid-template-columns: minmax(0, 1fr); grid-template-rows: none; align-content: start; }
+  .login { --login-gutter: clamp(18px, calc(5vw / var(--z, 1)), 38px); grid-template-columns: minmax(0, 1fr); grid-template-rows: none; align-content: start; }
   .login::before { grid-area: auto; position: absolute; inset: 0; margin: 0; }
   .login .login-brand { grid-area: auto; order: -2; margin-block: 22px 0; }
   .login .login-card { grid-area: auto; order: -1; max-width: 460px; margin: 25px 0 34px; }
   .login-factory-heading { grid-area: auto; }
-  .login-factory-stage { grid-area: auto; height: clamp(260px, 69vw, 500px); margin-top: 10px; perspective-origin: center; }
+  .login-factory-stage { grid-area: auto; height: clamp(260px, calc(69vw / var(--z, 1)), 500px); margin-top: 10px; perspective-origin: center; }
   .login-factory-surface { width: min(95%, 690px); left: 50%; }
   .login-factory-panel { grid-area: auto; margin: 10px 0 17px; }
   .login-foot { grid-area: auto; }

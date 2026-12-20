@@ -1,3 +1,4 @@
+import { pageZoom } from '../../lib/theme';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, Clock, Pin, RefreshCw } from 'lucide-react';
 import { DateInput } from '../../components/inputs';
@@ -181,7 +182,7 @@ export function ShiftBoard({ plant }: { plant: number | null }) {
                       tabIndex={0} role="button" onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(s); } }}
                       onPointerDown={(e) => onDown(e, s)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => setDrag(null)}
                       style={{ left: `${pct(t(s.start))}%`, width: `${Math.max(0.3, pct(t(s.end)) - pct(t(s.start)))}%`, top: lane * 30 + 3, height: span * 30 - 4,
-                        transform: dragging && drag ? `translate(${drag.dx}px, ${drag.dy}px)` : undefined }}
+                        transform: dragging && drag ? `translate(${drag.dx / pageZoom()}px, ${drag.dy / pageZoom()}px)` : undefined }}
                       title={`${s.order_code} · ${s.item_code} · CĐ ${s.seq} ${s.operation_name}\n${s.shift_code === 'Làm thêm' ? 'Làm thêm giờ' : `Ca ${s.shift_code}`}: ${hm(s.start)}–${hm(s.end)}${s.lanes > 1 ? ` · ${s.lanes} máy` : ''}\nCả công đoạn: ${s.planned_start ? fmtDateTime(s.planned_start) : ''} – ${s.planned_end ? fmtDateTime(s.planned_end) : ''}${setupText(s) ? `\n${setupText(s)}` : ''}${s.spill ? '\nKhông vừa ca của ngày đã định' : ''}${s.pin_at ? `\nĐã ghim giờ bắt đầu ${fmtDateTime(s.pin_at)}${s.pin_overlap ? ' (cho chồng)' : ''}` : ''}${s.running ? '\nĐang chạy ở trạm (không kéo được)' : canEdit ? '\nKéo để dời giờ / sang trung tâm làm thay, bấm để ghim giờ' : ''}`}>
                       {s.running && <span className="shb-run-dot" aria-label="Đang chạy" />}{s.pin_at && <Pin size={10} className="shb-pin-ico" aria-label="Đã ghim" />}<b>{s.item_code}</b> {s.order_code} · {s.seq}{s.setup_group && <span className="shb-sg" data-testid={`shb-sg-${s.order_code}-${s.seq}`}> · {s.setup_group}</span>}
                     </div>); })}

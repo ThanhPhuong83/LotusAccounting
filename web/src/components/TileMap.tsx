@@ -1,3 +1,4 @@
+import { pageZoom } from '../lib/theme';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Maximize2, Minus, Plus } from 'lucide-react';
 import '../styles/tilemap.css';
@@ -69,7 +70,7 @@ export function TileMap({ points, lines = [], tiles, attribution, height = 460, 
   return (
     <div className={`tm ${tiles ? '' : 'tm-grid'}`} ref={box} style={{ height }} data-testid="tile-map"
       onPointerDown={(e) => { if ((e.target as HTMLElement).closest('.tm-ctl, .tm-pin')) return; drag.current = { x: e.clientX, y: e.clientY, c, moved: false }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }}
-      onPointerMove={(e) => { const d = drag.current; if (!d) return; const dx = e.clientX - d.x; const dy = e.clientY - d.y; if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true; setView((v) => ({ z: v.z, c: [d.c[0] - dx, d.c[1] - dy] })); }}
+      onPointerMove={(e) => { const d = drag.current; if (!d) return; const dx = (e.clientX - d.x) / pageZoom(); const dy = (e.clientY - d.y) / pageZoom(); if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true; setView((v) => ({ z: v.z, c: [d.c[0] - dx, d.c[1] - dy] })); }}
       onPointerUp={() => { drag.current = null; }}
       onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('.tm-ctl, .tm-pin')) zoom(1); }}>
       {tileEls}

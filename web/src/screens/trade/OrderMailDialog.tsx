@@ -36,7 +36,7 @@ export function OrderMailDialog({ id, no, onClose, onSent }: { id: number; no: s
   }
   if (tpl) return <MailTemplateDialog kind="order" onClose={() => setTpl(false)} />;
   return (
-    <Dialog title={`Gửi thư ${no}`} onClose={onClose} width="min(860px, 96vw)"
+    <Dialog title={`Gửi thư ${no}`} onClose={onClose} width="min(860px, calc(96vw / var(--z, 1)))"
       footer={<>
         {err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{d?.emailed_at ? `Đã gửi lần gần nhất ${fmtDateTime(d.emailed_at)} tới ${d.emailed_to}.` : ''}</span>}
         <button className="btn" onClick={() => setTpl(true)}>Mẫu thư…</button>

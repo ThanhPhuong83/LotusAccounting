@@ -98,7 +98,7 @@ export function QuoteCompareDialog({ requestId, requestNo, canEdit, onClose, onD
   const quotes = data?.quotes ?? [];
   const approved = data?.request.approved ?? true;
   return (
-    <Dialog title={`So sánh báo giá nhà cung cấp — đề nghị ${requestNo}`} onClose={onClose} width="min(1280px, 96vw)"
+    <Dialog title={`So sánh báo giá nhà cung cấp — đề nghị ${requestNo}`} onClose={onClose} width="min(1280px, calc(96vw / var(--z, 1)))"
       footer={<>
         <span className="muted small grow">
           {bySupplier.length > 0

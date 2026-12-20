@@ -103,7 +103,7 @@ function CheckDialog({ id, onClose, onChanged }: { id: number; onClose: () => vo
   async function undecide() { if (await confirmDialog('Huỷ kết luận của phiếu này? Số đã chuyển sang hỏng, làm lại trở về như trước.', { okText: 'Huỷ kết luận', danger: true })) await run(() => post(`/qc/checks/${id}/undecide`, {}), 'Đã huỷ kết luận.'); }
   async function remove() { try { await del(`/qc/checks/${id}`); onChanged(); onClose(); } catch (e) { setErr(errorText(e)); } }
   return (
-    <Dialog title={c ? `Phiếu kiểm ${c.check_no} — ${c.item_code} ${c.item_name}` : 'Phiếu kiểm'} onClose={onClose} width="min(1000px, 96vw)"
+    <Dialog title={c ? `Phiếu kiểm ${c.check_no} — ${c.item_code} ${c.item_name}` : 'Phiếu kiểm'} onClose={onClose} width="min(1000px, calc(96vw / var(--z, 1)))"
       footer={c && <>
         {!pending && Number(c.rejected_qty) > 0 && can('qc.edit') && <button className="btn" onClick={() => drillTo('inventory/ncr', { prefill: { checkId: id } })} data-testid="qk-ncr"><FileWarning size={14} /> Lập phiếu không phù hợp</button>}
         {err ? <div className="form-error grow" data-testid="qk-err">{err}</div> : <span className="grow" />}

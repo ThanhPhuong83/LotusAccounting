@@ -289,7 +289,7 @@ export function VoucherEditor(props: {
         </>
       }
       onClose={props.onClose}
-      width="min(1180px, 96vw)"
+      width="min(1180px, calc(96vw / var(--z, 1)))"
       bodyClass="voucher-body"
       footer={
         <>

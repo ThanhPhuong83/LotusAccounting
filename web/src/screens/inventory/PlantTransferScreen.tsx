@@ -141,7 +141,7 @@ function EditDialog({ row, onClose, onDone }: { row: Detail | null; onClose: () 
     try { const r = row ? await put<{ id: number }>(`/plant-transfers/${row.id}`, body) : await post<{ id: number }>('/plant-transfers', body); toast('Đã lưu lệnh điều chuyển.'); onDone(r.id); } catch (e) { setErr(errorText(e)); }
   }
   return (
-    <Dialog title={row ? `Lệnh điều chuyển ${row.transfer_no}` : 'Thêm lệnh điều chuyển'} onClose={onClose} width="min(820px, 96vw)"
+    <Dialog title={row ? `Lệnh điều chuyển ${row.transfer_no}` : 'Thêm lệnh điều chuyển'} onClose={onClose} width="min(820px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="pt-err">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" onClick={() => void save()} data-testid="pt-save">Lưu</button></>}>
       <div className="form-grid">
         <label className="fld"><span>Ngày lệnh<i className="req">*</i></span><DateInput value={f.order_date} onChange={(v) => setF({ ...f, order_date: v })} /></label>
@@ -187,7 +187,7 @@ function MoveDialog({ kind, d, onClose, onDone }: { kind: Kind; d: Detail; onClo
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   }
   return (
-    <Dialog title={`${title} — ${d.transfer_no}`} onClose={onClose} width="min(720px, 96vw)"
+    <Dialog title={`${title} — ${d.transfer_no}`} onClose={onClose} width="min(720px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="ptm-err">{err}</div> : <span className="muted small grow">{kind === 'loss' ? 'Lập phiếu xuất kho ghi giá trị hao hụt vào tài khoản đã chọn.' : 'Lập phiếu chuyển kho và ghi sổ ngay. Không phát sinh doanh thu.'}</span>}
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={() => void save()} data-testid="ptm-save"><ArrowRightLeft size={14} /> Ghi</button></>}>
       <div className="form-grid">

@@ -268,10 +268,10 @@ function CreateDialog({ statementId, bank, lines, onClose, onDone }: { statement
     }
   }
   return (
-    <Dialog title="Lập giấy báo có / báo nợ từ sao kê" onClose={onClose} width="min(1100px, 96vw)"
+    <Dialog title="Lập giấy báo có / báo nợ từ sao kê" onClose={onClose} width="min(1100px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow">{err}</div> : <span className="grow muted small">{chosen.length} chứng từ · tiền vào → giấy báo có, tiền ra → giấy báo nợ, ghi sổ ngay</span>}
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={go}>Lập và ghi sổ</button></>}>
-      <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
+      <div style={{ maxHeight: 'calc(60vh / var(--z, 1))', overflow: 'auto' }}>
         <table className="plain-table">
           <thead><tr><th style={{ width: 30 }} /><th style={{ width: 90 }}>Ngày</th><th className="num" style={{ width: 120 }}>{gold ? 'Khối lượng' : 'Số tiền'}{foreign ? ` (${unit})` : ''}</th>
             {foreign && <th className="num" style={{ width: 130 }}>{gold ? `Giá vàng (đ/${unit})` : 'Tỷ giá'}</th>}

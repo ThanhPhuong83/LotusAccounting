@@ -1,3 +1,4 @@
+import { pageRect, pageZoom, viewH, viewW } from '../lib/theme';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as RMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Columns3, Copy, Download, FileSpreadsheet, FileText, Filter, Lock, Unlock } from 'lucide-react';
@@ -270,7 +271,7 @@ export function DataGrid<T>(p: Props<T>) {
     const move = (ev: MouseEvent) => {
       const d = drag.current;
       if (!d) return;
-      const w = Math.max(48, d.startW + ev.clientX - d.startX);
+      const w = Math.max(48, d.startW + (ev.clientX - d.startX) / pageZoom());
       setPrefs((pr) => ({ ...pr, widths: { ...pr.widths, [d.key]: w } }));
     };
     const up = () => {
@@ -345,7 +346,7 @@ export function DataGrid<T>(p: Props<T>) {
   function onContext(e: RMouseEvent, row: T, col: Column<T>) {
     e.preventDefault();
     p.onSelect?.(row);
-    setMenu({ x: e.clientX, y: e.clientY, row, col });
+    setMenu({ x: e.clientX / pageZoom(), y: e.clientY / pageZoom(), row, col });
   }
 
   // Chữ "Tổng cộng" đặt ở cột đầu đủ rộng (cột ô chọn / số thứ tự hẹp làm chữ bị cắt còn "T…"), trước cột có tổng đầu tiên.
@@ -553,10 +554,10 @@ export function ContextMenu(props: { x: number; y: number; items: MenuItem[]; on
   useEffect(() => {
     const el = ref.current;
     if (el) {
-      const r = el.getBoundingClientRect();
+      const r = pageRect(el);
       setPos({
-        x: Math.min(props.x, window.innerWidth - r.width - 8),
-        y: Math.min(props.y, window.innerHeight - r.height - 8),
+        x: Math.min(props.x, viewW() - r.width - 8),
+        y: Math.min(props.y, viewH() - r.height - 8),
       });
     }
     const close = (e: Event) => {

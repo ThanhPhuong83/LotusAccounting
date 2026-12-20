@@ -108,7 +108,7 @@ function PlantDialog({ row, costing, onClose, onDone }: { row: Plant | null; cos
       {all.length === 0 && <span className="muted small">Chưa khai.</span>}
     </fieldset>);
   return (
-    <Dialog title={row ? `Nhà máy ${row.code}` : 'Thêm nhà máy'} onClose={onClose} width="min(860px, 96vw)"
+    <Dialog title={row ? `Nhà máy ${row.code}` : 'Thêm nhà máy'} onClose={onClose} width="min(860px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="pl-err">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button>
         <button className="btn btn-primary" onClick={() => void save()} data-testid="pl-save">Lưu</button></>}>
       <div className="form-grid">
@@ -178,7 +178,7 @@ function ItemDialog({ itemId, item, rows, plants, canEdit, onClose, onDone }: { 
     } catch (e) { setErr(errorText(e)); }
   }
   return (
-    <Dialog title={`Nơi làm — ${item ? `${item.code} ${item.name}` : itemId}`} onClose={onClose} width="min(820px, 96vw)"
+    <Dialog title={`Nơi làm — ${item ? `${item.code} ${item.name}` : itemId}`} onClose={onClose} width="min(820px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="pli-err">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>{canEdit ? 'Huỷ' : 'Đóng'}</button>
         {canEdit && <button className="btn btn-primary" onClick={() => void save()} data-testid="pli-save">Lưu</button>}</>}>
       <table className="lines-table">

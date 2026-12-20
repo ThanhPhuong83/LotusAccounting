@@ -21,6 +21,9 @@ Trang đầu khi đăng nhập: các việc cần làm, số dư tiền và côn
 - Doanh thu: phát sinh Có TK 511, 515, 711. Chi phí: phát sinh Nợ TK 632, 635, 641, 642, 811, 821. Cả hai không tính bút toán kết chuyển sang 911.
 - Chứng từ mới lập: 8 chứng từ lập gần nhất, gồm cả nháp.
 
+# Lưu ý
+- Chữ nhỏ quá hoặc to quá: bấm tên mình ở góc phải trên › Cỡ hiển thị, kéo thanh trượt (80–150%, mặc định 100%) hoặc bấm −/+; bấm ô số phần trăm để về 100%. Cỡ lưu trên máy đang dùng, áp cho mọi màn.
+
 # Liên quan
 - [[overview/flow]], [[overview/approvals]].`;
 

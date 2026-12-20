@@ -274,7 +274,7 @@ function EditDialog({ row, onClose, onDone }: { row: Detail | null; onClose: () 
     try { const r = row ? await put<{ id: number }>(`/toll-orders/${row.id}`, body) : await post<{ id: number }>('/toll-orders', body); toast('Đã lưu đơn nhận gia công.'); onDone(r.id); } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   }
   return (
-    <Dialog title={row ? `Đơn nhận gia công ${row.order_no}` : 'Thêm đơn nhận gia công'} onClose={onClose} width="min(1080px, 96vw)"
+    <Dialog title={row ? `Đơn nhận gia công ${row.order_no}` : 'Thêm đơn nhận gia công'} onClose={onClose} width="min(1080px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="tl-err">{err}</div> : <span className="muted small grow">Phần mềm lập một vụ việc cho đơn để tập hợp chi phí. Đổi định mức không ảnh hưởng lệnh sản xuất đã lập.</span>}
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={() => void save()} data-testid="tl-save">Lưu</button></>}>
       <div className="form-grid">
@@ -374,7 +374,7 @@ function DocDialog({ kind, d, onClose, onDone }: { kind: Kind; d: Detail; onClos
   }
   const foot = kind === 'keep' ? 'Nhập kho của đơn vị theo đơn giá dưới đây và ghi sổ ngay.' : kind === 'carry_out' ? 'Đơn nhận tự có phiếu nhận.' : 'Chỉ ghi số lượng hàng của khách, không phát sinh bút toán.';
   return (
-    <Dialog title={`${KIND[kind]} — đơn ${d.order_no}`} onClose={onClose} width="min(900px, 96vw)"
+    <Dialog title={`${KIND[kind]} — đơn ${d.order_no}`} onClose={onClose} width="min(900px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="tld-err">{err}</div> : <span className="muted small grow">{foot}</span>}<button className="btn" onClick={onClose}>Huỷ</button>
         <button className="btn btn-primary" disabled={busy} onClick={() => void save()} data-testid="tld-save"><PackageCheck size={14} /> Ghi</button></>}>
       <div className="form-grid">
@@ -425,7 +425,7 @@ function QtyDialog({ mode, d, onClose, onDone }: { mode: 'produce' | 'invoice'; 
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   }
   return (
-    <Dialog title={inv ? `Hoá đơn tiền công — đơn ${d.order_no}` : `Lập lệnh sản xuất — đơn ${d.order_no}`} onClose={onClose} width="min(720px, 96vw)"
+    <Dialog title={inv ? `Hoá đơn tiền công — đơn ${d.order_no}` : `Lập lệnh sản xuất — đơn ${d.order_no}`} onClose={onClose} width="min(720px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="tlq-err">{err}</div> : <span className="muted small grow">{inv ? 'Hoá đơn ở trạng thái chưa ghi sổ. Kiểm tra rồi ghi sổ, phát hành ở màn Hoá đơn bán hàng.' : 'Sản phẩm làm xong là hàng của khách, không nhập kho của đơn vị.'}</span>}
         <button className="btn" onClick={onClose}>Huỷ</button><button className="btn btn-primary" disabled={busy} onClick={() => void save()} data-testid="tlq-save">{inv ? 'Lập hoá đơn' : 'Lập lệnh'}</button></>}>
       <div className="form-grid">
@@ -471,7 +471,7 @@ function SettleDialog({ d, onClose, onDone }: { d: Detail; onClose: () => void; 
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   }
   return (
-    <Dialog title={`Quyết toán vật tư — đơn ${d.order_no}`} onClose={onClose} width="min(1000px, 96vw)"
+    <Dialog title={`Quyết toán vật tư — đơn ${d.order_no}`} onClose={onClose} width="min(1000px, calc(96vw / var(--z, 1)))"
       footer={<>{err ? <div className="form-error grow" data-testid="tls-err">{err}</div> : <span className="grow" />}<button className="btn" onClick={onClose}>Huỷ</button>
         <button className="btn btn-primary" disabled={busy || todo.length > 0} onClick={() => void save()} data-testid="tls-save"><Scale size={14} /> Quyết toán</button></>}>
       {todo.length > 0 && <div className="check-strip warn" data-testid="tls-todo">Chưa quyết toán được: {todo.join('; ')}.</div>}
