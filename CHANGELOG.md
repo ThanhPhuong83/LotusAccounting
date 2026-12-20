@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 20/12/2026 — Chữ dễ đọc hơn: tối thiểu 12 px
+- Nhãn thanh phân hệ, tên nhóm menu, chữ phụ trong menu ("· Tổng quan"), thanh trạng thái, menu tài khoản, nhãn trạng thái, thẻ, gợi ý tài khoản, chữ phụ trong ô chọn và hộp chat hướng dẫn nâng lên 12 px. Số đếm nhỏ trong vòng tròn lên 11 px.
+- Cần to hơn nữa: dùng Cỡ hiển thị trong menu tài khoản (tới 150%).
+
 ## 20/12/2026 — Thanh công cụ gọn hơn ở màn 1366 px
 - Báo cáo: nút Mẫu chỉ còn biểu tượng dấu trang (rê chuột thấy tên); "Số liệu tại lúc …" rút còn giờ (rê chuột thấy đủ). Báo cáo phân tích: Tệp xuất, Hẹn giờ gửi gộp vào nút ⋯.
 - Màn rộng 1101–1440 px: menu trái hẹp hơn một chút, nút trên thanh công cụ gọn hơn. Thanh công cụ một dòng ở 231 / 339 màn (trước 181).

@@ -1,5 +1,10 @@
 # TASK LOG
 
+## 20/12/2026 — Đ4: chữ tối thiểu 12 px
+- Không đổi CSDL. Web: app.css — 19 lớp 10–11,5 px lên 12 px (.rail-btn, .side-group-title, .app-footer, .top-menu-sec, .top-menu-who span, .badge, .tag, .suite-tag, .combo-sub, .acc-hint, .kpi-unit, .palette-count, .palette-foot, .progress b, .att-size, .rc-item .badge, .hc-drag small, .hc-src, .hc-tools), `.side-text small` 12 px, `small { font-size: max(12px, 0.83em) }`, .side-count và .cf-bar small 11 px; nút phân hệ lề 3 px ("Tổng quan" một dòng); plan.css .sb-load, .sb-op-sub 12 px, .sb-ot 11 px.
+- Tự chốt: không thêm tuỳ chọn "Cỡ chữ lớn" — thanh Cỡ hiển thị (80–150%) đã làm việc này; giữ cỡ nhỏ cho số trong vòng tròn, phím tắt (kbd), chữ cái ảnh đại diện, núm thanh cuộn, nhãn trục biểu đồ, lịch xưởng dạng thanh.
+- Kiểm thử: đo 388 màn 1366×768 — chữ dưới 12 px trung bình 8,8 chỗ / màn, chỉ còn số đếm, kbd, chữ cái ảnh đại diện, núm cuộn (trước: small 10,8 px ở 250 chỗ, nhãn menu 11 px); thanh công cụ một dòng vẫn 231 màn, không màn nào nhiều dòng hơn; thanh phân hệ chỉ "Khách hàng (CRM)", "Phân tích tài chính" hai dòng như cũ.
+
 ## 20/12/2026 — Đ3: thanh công cụ ít xuống dòng ở 1366 px
 - Người dùng: "tiếp, xong hết push và deploy 1 lần" — làm tiếp Đ3–Đ6 rồi push, deploy một lần. Không đổi CSDL.
 - Đo: script mở 388 màn 1366×768 (menu trái mở), đếm số dòng của `.screen .toolbar` theo nút / ô nhập. Trước: 158 màn ≥ 2 dòng, 1 dòng 181; nút rớt một mình phổ biến nhất là Mẫu (50 màn báo cáo) và nút làm tươi.
