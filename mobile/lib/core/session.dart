@@ -91,6 +91,7 @@ class Perm {
   static const voucherEdit = 'voucher.edit';
   static const reportView = 'report.view';
   static const catView = 'cat.view';
+  static const einvoiceIssue = 'einvoice.issue';
 }
 
 const _storage = FlutterSecureStorage();

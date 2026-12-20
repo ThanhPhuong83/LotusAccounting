@@ -1017,7 +1017,7 @@ public static class EInvoiceEndpoints
         var inv = api.MapGroup("/einvoices").RequireAuthorization().CompanyScope();
 
         // Danh sách hoá đơn bán hàng trong kỳ kèm trạng thái HĐĐT còn hiệu lực (hoặc bản huỷ gần nhất).
-        inv.MapGet("", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? status) =>
+        inv.MapGet("", async (HttpContext ctx, Db db, DateTime from, DateTime to, string? status, int? partnerId) =>
         {
             await using var conn = await db.OpenAsync();
             return Results.Ok(await conn.QueryAsync("""
@@ -1056,9 +1056,10 @@ public static class EInvoiceEndpoints
                 left join einvoices r on r.id = e.related_id
                 left join einvoice_error_lists el on el.id = e.error_list_id
                 where v.company_id = @companyId and v.voucher_type in ('HD', 'TL') and v.voucher_date between @from and @to
+                  and (@partnerId::int is null or v.partner_id = @partnerId)
                   and (@status::text is null or (case when e.id is null and v.invoice_external then 'external' else coalesce(e.status, 'none') end) = @status)
                 order by v.voucher_date, v.voucher_no
-                """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date, status = Blank(status) }));
+                """, new { companyId = ctx.CompanyId(), from = from.Date, to = to.Date, status = Blank(status), partnerId }));
         }).RequirePerm(Perm.VoucherView);
 
         inv.MapGet("/{id:long}", async (HttpContext ctx, Db db, long id) =>

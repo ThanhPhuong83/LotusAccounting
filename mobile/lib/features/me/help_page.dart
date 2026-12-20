@@ -23,6 +23,14 @@ class HelpPage extends StatelessWidget {
       'Thẻ "Tôi đã gửi": theo dõi chứng từ bạn gửi duyệt; nút ⋮ ở màn chi tiết để rút lại khi còn chờ duyệt.',
       'Đi vắng: mục Tôi › Uỷ quyền duyệt khi vắng — chọn người duyệt thay và khoảng ngày.',
     ]),
+    (Icons.shopping_bag_outlined, 'Bán hàng', [
+      'Chức năng › Lập báo giá / Lập đơn bán: chọn khách hàng, thêm mặt hàng (tìm mã, tên, mã vạch), số lượng. Đơn giá lấy theo bảng giá bán đang hiệu lực của khách (theo số lượng, kênh / khu vực của khách), không có bảng giá thì lấy giá danh mục; chiết khấu, thuế suất GTGT theo danh mục, sửa được.',
+      'Báo giá nhập được ngày hiệu lực, đơn bán nhập được ngày giao hàng (không bắt buộc). "Lưu nháp" để sửa tiếp trên web; "Lưu" chuyển sang Đang thực hiện. Máy chủ tính lại tiền và kiểm hạn mức nợ của khách như trên web — vượt hạn mức thì báo lỗi, người có quyền duyệt vượt xử lý trên web.',
+      'Lưu xong app mở màn chi tiết: đơn thuộc quy trình duyệt thì bấm Gửi duyệt; đính kèm ảnh được.',
+      'Chức năng › Báo giá / Đơn bán hàng: danh sách 30 / 90 ngày / 1 năm, lọc trạng thái, tìm theo số / khách; đơn bán có thanh tiến độ đã giao hàng và đã lập hoá đơn (theo chứng từ đã ghi sổ).',
+      'Chức năng › Khách hàng: tìm khách (mã, tên, MST, điện thoại), chạm để mở hồ sơ — Gọi, Nhắn tin, Chỉ đường (bản đồ), Email; phải thu, quá hạn, doanh thu 12 tháng (cần quyền xem báo cáo); báo giá, đơn bán, hoá đơn 12 tháng; lập báo giá / đơn bán cho khách.',
+      'Chức năng › Hoá đơn điện tử: hoá đơn bán theo tháng kèm trạng thái hoá đơn điện tử, lọc "Cần xử lý" (chưa lập / lỗi). Chạm hoá đơn: xem bản PDF; người có quyền phát hành hoá đơn điện tử bấm "Gửi lại cho khách" (để trống email thì gửi tới email người mua). Lập / phát hành / huỷ hoá đơn làm trên web.',
+    ]),
     (Icons.insights_outlined, 'Báo cáo nhanh', [
       'Thẻ Báo cáo (cần quyền xem báo cáo): chọn kỳ Ngày / Tuần / Tháng / Quý / Năm, bấm ‹ › để lùi / tới kỳ, chạm nhãn kỳ để chọn ngày. Kỳ đang diễn ra tính tới hôm nay.',
       'Ô số liệu: doanh thu bán hàng (hoá đơn bán trừ trả lại / giảm giá, chưa thuế), lãi gộp và biên lãi gộp, tiền hiện có, phải thu quá hạn — chạm ô để xem chi tiết.',
@@ -39,7 +47,7 @@ class HelpPage extends StatelessWidget {
       'Chức năng › Đề nghị thu chi: danh sách "Của tôi" hiện trạng thái và đang chờ ai duyệt; "Cả đơn vị" xem đề nghị trong phạm vi dữ liệu của bạn.',
     ]),
     (Icons.search, 'Tra cứu', [
-      'Chức năng › Công nợ: gõ mã, tên, mã số thuế hoặc số điện thoại — xem phải thu (TK 131), phải trả (TK 331) tới hôm nay và hạn mức nợ.',
+      'Chức năng › Khách hàng: gõ mã, tên, mã số thuế hoặc số điện thoại — xem phải thu (TK 131), phải trả (TK 331) tới hôm nay và hạn mức nợ; chạm để mở hồ sơ.',
       'Chức năng › Tồn kho, giá: gõ mã, tên hoặc mã vạch — xem tồn theo từng kho, giá bán danh mục; bấm "Xem giá theo bảng giá" để xem giá bảng giá bán đang hiệu lực cho số lượng 1 (chưa theo khách cụ thể).',
     ]),
     (Icons.notifications_active_outlined, 'Thông báo, bảo mật', [

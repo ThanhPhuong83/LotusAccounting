@@ -1,5 +1,20 @@
 # TASK LOG
 
+## 20/12/2026 — App điện thoại đợt 2 (2/4): Bán hàng
+- Chức năng › nhóm **Bán hàng**: Lập báo giá, Lập đơn bán (features/sales/order_form_page.dart — dùng chung cho đề nghị mua ở phần sau), Báo giá, Đơn bán hàng
+  (orders_page.dart: 30 / 90 ngày / 1 năm, lọc trạng thái, tìm; đơn bán có tiến độ đã giao / đã lập hoá đơn), Hoá đơn điện tử (einvoices_page.dart: theo tháng,
+  "Cần xử lý", xem PDF, gửi lại email — quyền einvoice.issue), Khách hàng (màn tra cứu đối tượng, chạm thẻ → customer_page.dart: gọi / nhắn tin / chỉ đường /
+  email qua url_launcher; phải thu, quá hạn, doanh thu 12 tháng; báo giá, đơn bán, hoá đơn 12 tháng; lập báo giá / đơn cho khách).
+- Form đơn: giá hỏi /prices/lookup (bảng giá bán theo khách, số lượng, ngày — như form web), không có thì giá danh mục; sửa tay giá thì không hỏi lại;
+  chiết khấu %, thuế suất theo danh mục; lưu POST /orders (nháp / đang thực hiện) — máy chủ tính lại tiền, kiểm hạn mức nợ, ngân sách khuyến mại.
+  Lưu xong mở /doc/order/id (gửi duyệt nếu có quy trình). Không đặt sẵn hạn hiệu lực báo giá (web cũng không).
+- Màn chi tiết đơn: trạng thái tiếng Việt (Nháp / Đang thực hiện / Hoàn thành / Đã huỷ), ngày giao, hiệu lực, lập từ / đã lên đơn, đã giao / đã lập HĐ từng dòng.
+- API: GET /orders và GET /einvoices thêm lọc `partnerId`; mới /mobile/pick-items (chọn hàng khi lập đơn: giá bán, giá mua, thuế suất, tồn — quyền lập chứng từ
+  hoặc xem danh mục), /mobile/partners/{id} (hồ sơ; công nợ, quá hạn theo tuổi nợ, doanh thu thuần 12 tháng khi có quyền xem báo cáo).
+- Kiểm thử: flutter analyze sạch; flutter test 8/8 (thêm tính tiền dòng hàng, trạng thái, liên kết gọi / bản đồ); dotnet test lọc Order / EInvoice / Mobile /
+  Dashboard 219/219; Web ESS: lập báo giá cho KH001 trên giao diện (chọn khách, tìm TP-BO, lưu) → QT26120001 trong CSDL dev, danh sách báo giá, hồ sơ khách,
+  hoá đơn điện tử + bảng chi tiết, không lỗi console. CSDL dev không có hoá đơn đã phát hành nên chưa thử thật xem PDF / gửi lại email.
+
 ## 20/12/2026 — App điện thoại đợt 2 (1/4): thẻ Báo cáo nhanh cho lãnh đạo
 - Thẻ mới **Báo cáo** (chỉ hiện khi có quyền report.view; shell.dart ánh xạ thẻ hiện ra ↔ nhánh router): chọn kỳ Ngày / Tuần / Tháng / Quý / Năm, lùi / tới,
   chọn ngày (features/reports/period.dart, period_bar.dart; kỳ chứa hôm nay tính tới hôm nay). Dùng lại API báo cáo có sẵn, không thêm logic số liệu mới:

@@ -121,6 +121,65 @@ public static class MobileEndpoints
                 warehouses = System.Text.Json.JsonDocument.Parse((string)r.warehouses).RootElement,
             }));
         }).RequirePerm(Perm.ReportView);
+
+        // Chọn mặt hàng khi lập báo giá / đơn bán / đề nghị mua trên điện thoại: giá bán, thuế suất GTGT danh mục và tồn tới hôm nay (tổng các kho).
+        // Giá theo bảng giá của khách app hỏi thêm qua /prices/lookup.
+        g.MapGet("/pick-items", async (HttpContext ctx, Db db, string? q) =>
+        {
+            var term = Like(q);
+            if (term is null) return Results.Ok(Array.Empty<object>());
+            await using var conn = await db.OpenAsync();
+            return Results.Ok(await conn.QueryAsync("""
+                with i as (
+                    select id, code, name, unit, item_type, sale_price, purchase_price, vat_rate, barcode from items
+                    where company_id = @companyId and is_active and (code ilike @term or name ilike @term or barcode = @exact)
+                    order by code limit @max
+                )
+                select i.id, i.code, i.name, i.unit, i.item_type, i.sale_price, i.purchase_price, i.vat_rate, i.barcode,
+                       coalesce((select sum(o.quantity) from item_openings o where o.company_id = @companyId and o.item_id = i.id), 0)
+                     + coalesce((select sum(s.qty_in - s.qty_out) from stock_entries s where s.company_id = @companyId and s.item_id = i.id and s.posting_date <= current_date), 0) as quantity
+                from i order by i.code
+                """, new { companyId = ctx.CompanyId(), term, exact = q!.Trim(), max = MaxRows }));
+        }).RequireAnyPerm(Perm.VoucherEdit, Perm.CatView);
+
+        // Hồ sơ khách hàng / nhà cung cấp: liên hệ (gọi, chỉ đường, email); người có quyền xem báo cáo thấy thêm công nợ tới hôm nay, nợ quá hạn
+        // (tuổi nợ như báo cáo Tuổi nợ), doanh thu thuần 12 tháng gần nhất (như biểu đồ bán hàng) và lần mua gần nhất.
+        g.MapGet("/partners/{id:int}", async (HttpContext ctx, Db db, int id) =>
+        {
+            var companyId = ctx.CompanyId();
+            await using var conn = await db.OpenAsync();
+            var p = await conn.QuerySingleOrDefaultAsync("""
+                select p.id, p.code, p.name, p.tax_code, p.phone, p.email, p.address, p.contact_person, p.is_customer, p.is_supplier,
+                       p.payment_terms_days, p.credit_limit, g.name as group_name
+                from partners p left join partner_groups g on g.id = p.group_id
+                where p.id = @id and p.company_id = @companyId
+                """, new { id, companyId }) ?? throw new ErpException("Không tìm thấy đối tượng.", 404);
+            if (!ctx.User.HasPerm(Perm.ReportView))
+                return Results.Ok(new { partner = p, balances = (object?)null });
+            var today = DateTime.Today;
+            var ar = await DebtEndpoints.AgingAsync(conn, companyId, "131", today, id);
+            var ap = await DebtEndpoints.AgingAsync(conn, companyId, "331", today, id);
+            var sales = await conn.QuerySingleAsync<(decimal Net, int Invoices, DateTime? Last)>("""
+                select coalesce(sum((t.net_vnd - t.excise_tax - t.export_tax) * case when v.voucher_type = 'TL' then -1 else 1 end), 0),
+                       count(distinct v.id) filter (where v.voucher_type = 'HD')::int,
+                       max(v.posting_date) filter (where v.voucher_type = 'HD')::timestamp
+                from vouchers v join trade_lines t on t.voucher_id = v.id
+                where v.company_id = @companyId and v.partner_id = @id and v.status = 'posted' and v.voucher_type in ('HD', 'TL')
+                  and v.posting_date > @from::date and v.posting_date <= @today::date
+                """, new { companyId, id, from = today.AddYears(-1), today });
+            decimal Sum(DebtEndpoints.AgingReport r, Func<DebtEndpoints.AgingPartner, decimal> f) => r.Partners.Sum(f);
+            return Results.Ok(new
+            {
+                partner = p,
+                balances = new
+                {
+                    receivable = Sum(ar, x => x.Balance), receivable_overdue = Sum(ar, x => x.ByBucket.Skip(1).Sum()),
+                    receivable_max_days = ar.Partners.Select(x => x.MaxDaysOverdue).DefaultIfEmpty(0).Max(),
+                    payable = Sum(ap, x => x.Balance), payable_overdue = Sum(ap, x => x.ByBucket.Skip(1).Sum()),
+                    sales_12m = sales.Net, invoices_12m = sales.Invoices, last_invoice = sales.Last,
+                },
+            });
+        }).RequireAnyPerm(Perm.CatView, Perm.ReportView, Perm.VoucherView);
     }
 
     /// <summary>Chuỗi tìm (ít nhất 2 ký tự) → mẫu ILIKE, thoát ký tự đại diện.</summary>

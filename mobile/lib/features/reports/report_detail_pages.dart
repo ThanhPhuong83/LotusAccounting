@@ -456,6 +456,7 @@ class _DebtReportPageState extends ConsumerState<DebtReportPage> {
     final day = isoDate(parseDate(asOf) ?? DateTime.now());
     showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => DraggableScrollableSheet(

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 20/12/2026 — App điện thoại: Bán hàng
+- Lập báo giá, đơn bán ngay trên điện thoại: chọn khách, mặt hàng, giá tự lấy theo bảng giá của khách; theo dõi báo giá, đơn bán và tiến độ giao hàng / lập hoá đơn.
+- Hồ sơ khách hàng: gọi, nhắn tin, chỉ đường, email; công nợ, nợ quá hạn, doanh thu 12 tháng, lịch sử báo giá / đơn / hoá đơn.
+- Tra cứu hoá đơn điện tử theo tháng, xem bản PDF, gửi lại hoá đơn cho khách qua email.
+
 ## 20/12/2026 — App điện thoại: Báo cáo nhanh
 - Thẻ mới **Báo cáo** cho người có quyền xem báo cáo: chọn ngày / tuần / tháng / quý / năm để xem doanh thu, lãi gộp, tiền hiện có, nợ quá hạn; biểu đồ doanh thu
   theo ngày, tuần, tháng; kết quả kinh doanh so cùng kỳ năm trước; tồn quỹ từng tài khoản và từng ngày; tuổi nợ phải thu / phải trả, khách nợ quá hạn và

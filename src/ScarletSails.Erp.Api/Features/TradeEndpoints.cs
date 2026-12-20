@@ -716,7 +716,7 @@ public static class TradeEndpoints
 
     private static void MapOrders(RouteGroupBuilder g)
     {
-        g.MapGet("", async (HttpContext ctx, Db db, string kind, DateTime? from, DateTime? to, string? status) =>
+        g.MapGet("", async (HttpContext ctx, Db db, string kind, DateTime? from, DateTime? to, string? status, int? partnerId) =>
         {
             var (fromDate, toDate) = Range(from, to);
             await using var conn = await db.OpenAsync();
@@ -757,9 +757,9 @@ public static class TradeEndpoints
                     from order_lines ol where ol.order_id = o.id
                 ) q on true
                 where o.company_id = @companyId and o.kind = @kind and o.order_date between @fromDate::date and @toDate::date
-                  and (@status::text is null or o.status = @status){DataScopeGuard.OrderFilter}
+                  and (@status::text is null or o.status = @status) and (@partnerId::int is null or o.partner_id = @partnerId){DataScopeGuard.OrderFilter}
                 order by o.order_date desc, o.order_no desc
-                """, new { companyId = ctx.CompanyId(), kind = kind.ToUpperInvariant(), fromDate, toDate, status, scoped = ctx.Scoped(), scopeUser = ctx.UserId() }));
+                """, new { companyId = ctx.CompanyId(), kind = kind.ToUpperInvariant(), fromDate, toDate, status, partnerId, scoped = ctx.Scoped(), scopeUser = ctx.UserId() }));
         }).RequirePerm(Perm.VoucherView).ScopeAware();
 
         g.MapGet("/{id:int}", async (HttpContext ctx, Db db, int id) =>

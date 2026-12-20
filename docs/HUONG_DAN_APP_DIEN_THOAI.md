@@ -21,7 +21,7 @@ Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`m
 
 ## Trang chủ
 
-- Thanh dưới có các thẻ **Trang chủ, Duyệt, Báo cáo** (khi có quyền xem báo cáo), **Chức năng, Tôi**. Thẻ Chức năng gom mọi chức năng theo nhóm (Báo cáo, Thu chi, Tra cứu…); trang chủ có lối tắt cho việc hay dùng.
+- Thanh dưới có các thẻ **Trang chủ, Duyệt, Báo cáo** (khi có quyền xem báo cáo), **Chức năng, Tôi**. Thẻ Chức năng gom mọi chức năng theo nhóm (Bán hàng, Báo cáo, Thu chi, Tra cứu…); trang chủ có lối tắt cho việc hay dùng.
 - Số dư tiền mặt, tiền gửi, phải thu, phải trả tới hôm nay và doanh thu / chi phí 6 tháng (cần quyền xem báo cáo).
 - Việc cần làm của đơn vị: chứng từ chờ duyệt, nợ quá hạn, hạn nộp thuế… Kéo xuống để tải lại.
 - Chuông góc trên: thông báo của bạn (chờ bạn duyệt, kết quả duyệt…) và của đơn vị. Mở chuông là đánh dấu đã đọc.
@@ -33,6 +33,15 @@ Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`m
 - Duyệt nhiều chứng từ: giữ lâu một dòng để chọn, chọn thêm dòng khác rồi bấm Duyệt / Từ chối ở dưới.
 - Thẻ **Tôi đã gửi**: theo dõi chứng từ bạn gửi duyệt; nút ⋮ ở màn chi tiết để rút lại khi còn chờ duyệt.
 - Đi vắng: **Tôi › Uỷ quyền duyệt khi vắng** — chọn người duyệt thay và khoảng ngày.
+
+## Bán hàng
+
+- Chức năng › Lập báo giá / Lập đơn bán: chọn khách hàng, thêm mặt hàng (tìm mã, tên, mã vạch), số lượng. Đơn giá lấy theo bảng giá bán đang hiệu lực của khách (theo số lượng, kênh / khu vực của khách), không có bảng giá thì lấy giá danh mục; chiết khấu, thuế suất GTGT theo danh mục, sửa được.
+- Báo giá nhập được ngày hiệu lực, đơn bán nhập được ngày giao hàng (không bắt buộc). "Lưu nháp" để sửa tiếp trên web; "Lưu" chuyển sang Đang thực hiện. Máy chủ tính lại tiền và kiểm hạn mức nợ của khách như trên web — vượt hạn mức thì báo lỗi, người có quyền duyệt vượt xử lý trên web.
+- Lưu xong app mở màn chi tiết: đơn thuộc quy trình duyệt thì bấm Gửi duyệt; đính kèm ảnh được.
+- Chức năng › Báo giá / Đơn bán hàng: danh sách 30 / 90 ngày / 1 năm, lọc trạng thái, tìm theo số / khách; đơn bán có thanh tiến độ đã giao hàng và đã lập hoá đơn (theo chứng từ đã ghi sổ).
+- Chức năng › Khách hàng: tìm khách (mã, tên, MST, điện thoại), chạm để mở hồ sơ — Gọi, Nhắn tin, Chỉ đường (bản đồ), Email; phải thu, quá hạn, doanh thu 12 tháng (cần quyền xem báo cáo); báo giá, đơn bán, hoá đơn 12 tháng; lập báo giá / đơn bán cho khách.
+- Chức năng › Hoá đơn điện tử: hoá đơn bán theo tháng kèm trạng thái hoá đơn điện tử, lọc "Cần xử lý" (chưa lập / lỗi). Chạm hoá đơn: xem bản PDF; người có quyền phát hành hoá đơn điện tử bấm "Gửi lại cho khách" (để trống email thì gửi tới email người mua). Lập / phát hành / huỷ hoá đơn làm trên web.
 
 ## Báo cáo nhanh
 
@@ -54,7 +63,7 @@ Nội dung này cũng có trong app: **Tôi › Hướng dẫn sử dụng** (`m
 
 ## Tra cứu
 
-- **Chức năng › Công nợ:** gõ mã, tên, mã số thuế hoặc số điện thoại (từ 2 ký tự) — xem phải thu (TK 131), phải trả (TK 331) tới hôm nay và hạn mức nợ.
+- **Chức năng › Khách hàng:** gõ mã, tên, mã số thuế hoặc số điện thoại (từ 2 ký tự) — xem phải thu (TK 131), phải trả (TK 331) tới hôm nay và hạn mức nợ; chạm để mở hồ sơ khách hàng.
 - **Chức năng › Tồn kho, giá:** gõ mã, tên hoặc mã vạch — xem tồn theo từng kho, giá bán danh mục; bấm "Xem giá theo bảng giá" để xem giá bảng giá bán đang hiệu lực cho số lượng 1 (chưa theo khách cụ thể).
 - Số dư công nợ và tồn kho cần quyền xem báo cáo.
 

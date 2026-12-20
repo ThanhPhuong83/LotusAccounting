@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/format.dart';
 import '../../core/session.dart';
@@ -47,7 +48,7 @@ class _LookupPageState extends ConsumerState<LookupPage> {
     final s = ref.watch(sessionProvider);
     // Vừa đăng xuất: màn còn vẽ một nhịp trước khi chuyển về đăng nhập.
     if (s == null) return const SizedBox.shrink();
-    final title = _what == 'partners' ? 'Công nợ đối tượng' : 'Tồn kho, giá';
+    final title = _what == 'partners' ? 'Khách hàng, nhà cung cấp' : 'Tồn kho, giá';
     final allowed = _what == 'partners' ? s.can(Perm.reportView) || s.can(Perm.catView) : s.can(Perm.reportView);
     if (!allowed) {
       return Scaffold(
@@ -97,7 +98,7 @@ class _LookupPageState extends ConsumerState<LookupPage> {
           Expanded(
             child: _q.trim().length < 2
                 ? EmptyView(
-                    text: _what == 'partners' ? 'Gõ mã, tên, mã số thuế hoặc số điện thoại (từ 2 ký tự) để xem công nợ.' : 'Gõ mã, tên hoặc mã vạch (từ 2 ký tự) để xem tồn kho và giá.',
+                    text: _what == 'partners' ? 'Gõ mã, tên, mã số thuế hoặc số điện thoại (từ 2 ký tự). Chạm kết quả để mở hồ sơ: gọi, chỉ đường, đơn hàng, hoá đơn.' : 'Gõ mã, tên hoặc mã vạch (từ 2 ký tự) để xem tồn kho và giá.',
                     icon: _what == 'partners' ? Icons.account_balance_wallet_outlined : Icons.inventory_2_outlined)
                 : AsyncBody(
                     value: v,
@@ -128,6 +129,8 @@ class _PartnerCard extends StatelessWidget {
     final over = p['credit_limit'] != null && (p['receivable'] as num? ?? 0) > (p['credit_limit'] as num);
     final sub = [if (p['tax_code'] != null) 'MST ${p['tax_code']}', if (p['phone'] != null) '${p['phone']}'].join(' · ');
     return Panel(
+      // Chạm thẻ: hồ sơ đối tượng (gọi, chỉ đường, đơn hàng, hoá đơn).
+      onTap: () => context.push('/apps/customer/${p['id']}'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const IconDot(Icons.business_outlined, color: Brand.blue),

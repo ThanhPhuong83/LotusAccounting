@@ -6,6 +6,8 @@ import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../requests/request_form_page.dart';
 import '../requests/requests_page.dart';
+import '../sales/order_form_page.dart';
+import '../sales/sales_data.dart';
 
 /// Một chức năng của app: hiện ở lưới Chức năng (theo nhóm) và có thể làm lối tắt ở trang chủ.
 class AppFeature {
@@ -31,7 +33,7 @@ class AppFeature {
 }
 
 /// Thứ tự nhóm trên lưới Chức năng.
-const featureGroups = ['Báo cáo', 'Thu chi', 'Tra cứu'];
+const featureGroups = ['Bán hàng', 'Báo cáo', 'Thu chi', 'Tra cứu'];
 
 /// Danh mục chức năng — thêm chức năng mới: thêm một dòng ở đây (và đường dẫn ở router.dart).
 final List<AppFeature> appFeatures = [
@@ -76,11 +78,53 @@ final List<AppFeature> appFeatures = [
     visible: (s) => s.can(Perm.voucherView),
     open: (context, ref) => context.go('/apps/requests'),
   ),
+  for (final k in const [
+    ('quote-new', 'QT', 'Lập báo giá', Icons.request_page_outlined, Brand.teal),
+    ('order-new', 'SO', 'Lập đơn bán', Icons.add_shopping_cart, Brand.blue),
+  ])
+    AppFeature(
+      id: k.$1,
+      group: 'Bán hàng',
+      title: k.$3,
+      hint: 'Chọn khách, mặt hàng; giá theo bảng giá của khách',
+      icon: k.$4,
+      color: k.$5,
+      visible: (s) => s.can(Perm.voucherEdit) && (s.can(Perm.catView) || s.can(Perm.reportView)),
+      open: (context, ref) async {
+        final id = await openOrderForm(context, kind: k.$2);
+        ref.invalidate(ordersProvider);
+        if (id != null && context.mounted) context.push('/doc/order/$id');
+      },
+    ),
+  for (final k in const [
+    ('quotes', 'QT', 'Báo giá', Icons.description_outlined, Brand.teal),
+    ('sales-orders', 'SO', 'Đơn bán hàng', Icons.shopping_bag_outlined, Brand.blue),
+  ])
+    AppFeature(
+      id: k.$1,
+      group: 'Bán hàng',
+      title: k.$3,
+      hint: 'Trạng thái, tiến độ giao hàng, lập hoá đơn',
+      icon: k.$4,
+      color: k.$5,
+      visible: (s) => s.can(Perm.voucherView),
+      open: (context, ref) => context.go('/apps/orders/${k.$2}'),
+    ),
+  AppFeature(
+    id: 'einvoices',
+    group: 'Bán hàng',
+    title: 'Hoá đơn điện tử',
+    hint: 'Tra cứu, xem PDF, gửi lại cho khách',
+    icon: Icons.receipt_long_outlined,
+    color: Brand.indigo,
+    visible: (s) => s.can(Perm.voucherView),
+    open: (context, ref) => context.go('/apps/einvoices'),
+  ),
   AppFeature(
     id: 'partners',
-    group: 'Tra cứu',
-    title: 'Công nợ',
-    hint: 'Phải thu, phải trả, hạn mức nợ',
+    group: 'Bán hàng',
+    title: 'Khách hàng',
+    hint: 'Hồ sơ, gọi, chỉ đường, công nợ, lịch sử mua',
     icon: Icons.account_balance_wallet_outlined,
     color: Brand.blue,
     visible: (s) => s.can(Perm.reportView) || s.can(Perm.catView),

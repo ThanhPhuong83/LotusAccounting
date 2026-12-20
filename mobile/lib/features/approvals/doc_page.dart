@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../../core/widgets.dart';
+import '../sales/sales_data.dart' show orderStatus;
 import '../requests/request_form_page.dart';
 import '../requests/requests_page.dart';
 import 'approvals_page.dart';
@@ -215,6 +216,12 @@ class _Detail extends StatelessWidget {
     } else {
       info = [
         InfoRow('Ngày', date(h['voucher_date'] ?? h['order_date'])),
+        if (kind == 'order') ...[
+          InfoRow(h['kind'] == 'PR' ? 'Ngày cần hàng' : 'Ngày giao hàng', date(h['delivery_date'])),
+          InfoRow('Hiệu lực đến', date(h['valid_until'])),
+          InfoRow('Lập từ', h['source_order_no'] as String?),
+          InfoRow('Đã lên đơn', h['converted_order_no'] as String?),
+        ],
         InfoRow('Diễn giải', h['description'] as String?),
         if (h['currency'] != null && h['currency'] != 'VND') InfoRow('Loại tiền', '${h['currency']} (tỷ giá ${money(h['exchange_rate'])})'),
         // Ngoại tệ chưa quy đổi: số ở thẻ tóm tắt là nguyên tệ.
@@ -241,7 +248,9 @@ class _Detail extends StatelessWidget {
                 Text('${h['request_no'] ?? h['voucher_no'] ?? h['order_no'] ?? ''}', style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               ]),
             ),
-            StatusChip(h['status'] as String?),
+            kind == 'order'
+                ? StatusChip(orderStatus(h['status'] as String?).$2, label: orderStatus(h['status'] as String?).$1)
+                : StatusChip(h['status'] as String?),
           ]),
           const SizedBox(height: 14),
           FittedBox(
@@ -267,6 +276,8 @@ class _Detail extends StatelessWidget {
                     : '${l['description'] ?? h['description'] ?? ''}'),
                 subtitle: Text(trade
                     ? '${qty(l['quantity'])} ${l['unit'] ?? l['uom'] ?? ''} × ${money(l['unit_price'])}'
+                        // Đơn bán: tiến độ giao hàng / lập hoá đơn từng dòng (chứng từ đã ghi sổ).
+                        '${kind == 'order' && h['kind'] == 'SO' && h['status'] != 'draft' ? '\nĐã giao ${qty(l['delivered_qty'])} · đã lập HĐ ${qty(l['invoiced_qty'])}' : ''}'
                     : 'Nợ ${l['debit_account'] ?? ''} / Có ${l['credit_account'] ?? ''}${l['partner_name'] != null ? ' · ${l['partner_name']}' : ''}'),
                 trailing: Text(money(trade ? l['amount'] : (l['amount_vnd'] ?? l['amount'])), style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
               ),

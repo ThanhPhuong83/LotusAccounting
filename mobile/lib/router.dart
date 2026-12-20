@@ -17,6 +17,9 @@ import 'features/me/me_page.dart';
 import 'features/reports/report_detail_pages.dart';
 import 'features/reports/reports_page.dart';
 import 'features/requests/requests_page.dart';
+import 'features/sales/customer_page.dart';
+import 'features/sales/einvoices_page.dart';
+import 'features/sales/orders_page.dart';
 import 'shell.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -87,6 +90,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'items',
                     builder: (_, _) => const LookupPage(what: 'items'),
                   ),
+                  GoRoute(
+                    path: 'orders/:kind',
+                    builder: (_, st) =>
+                        OrdersPage(kind: const ['SO', 'QT', 'PR', 'PO'].contains(st.pathParameters['kind']) ? st.pathParameters['kind']! : 'SO'),
+                  ),
+                  GoRoute(
+                    path: 'customer/:id',
+                    builder: (_, st) => CustomerPage(id: int.tryParse(st.pathParameters['id']!) ?? 0),
+                  ),
+                  GoRoute(path: 'einvoices', builder: (_, _) => const EInvoicesPage()),
                 ],
               ),
             ],
