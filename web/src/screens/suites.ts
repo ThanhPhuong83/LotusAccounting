@@ -39,7 +39,7 @@ export const SHARED: Record<Exclude<SuiteKey, 'acc'>, string[]> = {
     'sales/customers', 'sales/items', 'ar/credit'],
   wms: ['inventory/flow', 'inventory/receipts', 'inventory/issues', 'inventory/transfers', 'inventory/plant-transfers', 'inventory/receipt-scans', 'inventory/excel-import', 'inventory/stocktakes', 'inventory/cycle-count',
     'inventory/assembly', 'inventory/recalls', 'inventory/lot-trace', 'inventory/lot-expiry', 'inventory/serials', 'inventory/charts', 'inventory/stock-summary', 'inventory/item-ledger', 'inventory/by-warehouse',
-    'inventory/slow-moving', 'inventory/items', 'inventory/item-groups', 'inventory/warehouses', 'purchase/orders', 'purchase/order-progress', 'sales/orders', 'sales/deliveries'],
+    'inventory/slow-moving', 'inventory/items', 'inventory/item-groups', 'inventory/warehouses', 'purchase/orders', 'purchase/order-progress', 'purchase/order-journey', 'sales/orders', 'sales/deliveries'],
   mes: ['costing/flow', 'costing/production-orders', 'inventory/production-orders', 'costing/boms', 'costing/issues', 'costing/receipts', 'costing/material-plan', 'costing/material-usage', 'costing/toll-orders', 'costing/plants',
     'inventory/subcontract', 'inventory/plant-transfers', 'inventory/lot-trace', 'inventory/recalls', 'inventory/by-warehouse', 'inventory/items', 'purchase/mrp', 'assets/maintenance'],
 };

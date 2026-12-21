@@ -12,7 +12,7 @@ Sơ đồ quy trình của phân hệ Mua hàng: lên nhu cầu → hợp đồn
 5. Trả tiền: [[ap/payment-proposal]], [[cash/payment-from-invoices]].
 
 # Báo cáo, sổ sách
-- [[purchase/charts]], [[purchase/register]], [[purchase/journal]], [[purchase/order-progress]], [[purchase/prices]].
+- [[purchase/charts]], [[purchase/register]], [[purchase/journal]], [[purchase/order-progress]], [[purchase/order-journey]], [[purchase/prices]].
 - Công nợ: [[ap/balances]], [[ap/invoice-payments]].
 
 # Danh mục, khai báo
@@ -210,6 +210,7 @@ Lập, theo dõi đơn mua hàng gửi nhà cung cấp: mặt hàng, số lượ
 - Kho nhận giúp biết hàng sắp về kho nào: tính vào tồn tối thiểu theo kho, hoạch định nhu cầu theo kho. Đơn không ghi kho chỉ tính chung cả đơn vị.
 ! Hoá đơn lập từ đơn phải cùng loại tiền với đơn.
 - Đơn vị bật đối chiếu ở [[sys/settings]]: hoá đơn mua có đơn giá hoặc số lượng luỹ kế vượt đơn quá dung sai bị chặn thanh toán.
+- Đơn đã tới bước nào (duyệt, nhận hàng, kiểm tra chất lượng, hoá đơn, trả tiền): nút Hành trình — [[purchase/order-journey]].
 - Tiến độ chi tiết: [[purchase/order-progress]].
 
 # Liên quan
@@ -904,6 +905,44 @@ Hoạch định nhu cầu vật tư (MRP): so nhu cầu (đơn bán còn phải 
 # Liên quan
 - [[purchase/requests]], [[purchase/orders]], [[costing/production-orders]], [[costing/mrp-forecasts]], [[costing/boms]], [[purchase/reorder]].`;
 
+g['purchase/order-journey'] = `# Màn này dùng để làm gì
+Xem một đơn mua hàng đã tới bước nào, từ đề nghị mua đến lúc trả tiền nhà cung cấp: đề nghị mua, báo giá nhà cung cấp, phê duyệt, nhận hàng, kiểm tra chất lượng, hoá đơn, trả tiền. Mỗi bước có trạng thái Xong / Đang làm / Chưa làm / Có vướng / Không áp dụng, phần trăm đã làm và lý do vướng; dưới là số lượng từng dòng hàng và dòng thời gian các chứng từ. Người mua hàng, thủ kho, kế toán dùng để biết đơn đang dừng ở đâu và nhắc nhà cung cấp. Màn chỉ xem, không ghi sổ.
+
+# Trước khi bắt đầu
+- Đơn mua lập ở [[purchase/orders]].
+- Quyền: xem chứng từ. Người bị giới hạn phạm vi dữ liệu chỉ tìm và xem được đơn trong phạm vi của mình.
+
+# Các bước thực hiện
+1. Gõ số đơn, mã hoặc tên nhà cung cấp vào ô tìm bên trái. Danh sách hiện 50 đơn mới nhất khớp ô tìm.
+2. Bấm một đơn để xem hành trình. Từ [[purchase/orders]] chọn đơn rồi bấm Hành trình (hoặc chuột phải › Hành trình đơn hàng) để mở thẳng đơn đó.
+3. Đọc dòng "Đơn đang ở bước …": bước đầu tiên chưa xong, kèm lý do nếu có vướng.
+4. Bấm tên chứng từ, phiếu trên Dòng thời gian để mở; bấm Mở đơn để mở đơn ở [[purchase/orders]]. Bấm Làm tươi sau khi lập thêm chứng từ.
+
+# Các bước của đơn
+- Đề nghị mua: đơn lập theo đề nghị nào ([[purchase/requests]]); đơn lập thẳng thì Không áp dụng.
+- Báo giá NCC: đơn lập từ báo giá nhà cung cấp nào ([[purchase/supplier-quotes]]).
+- Đơn hàng: Nháp là đơn chưa chuyển Đang thực hiện; Huỷ là có vướng.
+- Phê duyệt: chỉ khi đơn thuộc quy trình duyệt. Chưa gửi duyệt, đang chờ, bị từ chối, hoặc đã duyệt nhưng sau đó sửa tăng tiền (phải duyệt lại).
+- Nhận hàng: hoá đơn mua, phiếu nhập kho theo đơn đã ghi sổ, trừ hàng trả lại. Có vướng khi quá ngày hàng về mà chưa nhận đủ. Phiếu nhận đang làm trên máy cầm tay kho ([[inventory/wms-work]]) được ghi kèm.
+- Kiểm tra chất lượng: chỉ khi có hàng phải kiểm khi nhập ([[inventory/quality]]). Đang làm khi còn phiếu chờ kết luận; có vướng khi còn hàng không đạt chưa xử lý.
+- Hoá đơn: phần đã nhận hoá đơn của nhà cung cấp. Hoá đơn mua "hàng về trước, hoá đơn về sau" chưa nhận hoá đơn ([[purchase/invoice-receipts]]) chưa tính, hiện ở cột Chờ hoá đơn.
+- Trả tiền: tiền đã trả cho các hoá đơn mua của đơn và tiền thuế của lần nhận hoá đơn; có vướng khi quá hạn trả.
+
+# Các ô / cột chính
+- Thanh màu dưới tên bước: phần đã làm tính theo giá trị dòng hàng.
+- Số lượng từng dòng: SL đặt, Đã nhận, Nhập trên CT nháp, Đã nhận HĐ, Chờ hoá đơn, Trên HĐ nháp, Còn phải nhận.
+- Trả tiền: Hoá đơn mua đã ghi sổ, Đã trả, Còn phải trả, Quá hạn (VND, gồm thuế).
+- Dòng thời gian: đề nghị mua, báo giá, lập đơn, gửi / duyệt, phiếu nhận trên máy kho, hoá đơn mua, nhận hoá đơn, phiếu kiểm, trả lại hàng, chứng từ trả tiền đối trừ đích danh.
+
+# Lưu ý
+- Chứng từ nháp chưa tính là đã nhận / đã nhận hoá đơn (hiện ở cột nháp riêng).
+- Đã trả tính như [[ap/invoice-payments]]: tiền đối trừ đích danh với hoá đơn trước; phần ghi giảm nợ nhà cung cấp chưa đối trừ (trả chung, trả lại hàng, giảm giá) tự trừ theo hạn sớm nhất (dòng thời gian ghi "Đã trả (tự trừ theo hạn)").
+- Hàng không đạt trả nhà cung cấp từ phiếu kiểm hiện trên dòng thời gian nhưng không trừ vào cột Đã nhận (như [[purchase/orders]]); muốn nhà cung cấp giao bù thì theo dõi ở cột Còn phải nhận của đơn mới hoặc ghi trả lại hàng theo đơn ([[purchase/returns]]).
+- Xem nhiều đơn một lúc (còn lại, trễ hạn): [[purchase/order-progress]].
+
+# Liên quan
+- [[purchase/orders]], [[purchase/invoices]], [[purchase/invoice-receipts]], [[inventory/quality]], [[purchase/requests]], [[purchase/supplier-evaluation]].`;
+
 g['purchase/order-progress'] = `# Màn này dùng để làm gì
 Theo dõi từng dòng đơn mua hàng: số lượng đặt, đã nhận hoá đơn, còn lại, giá trị tương ứng và các đơn đã quá ngày giao mà nhà cung cấp chưa giao đủ. Số liệu lấy từ đơn mua hàng và các dòng chứng từ mua lập theo dòng đơn. Nhân viên mua hàng, kế toán dùng để đôn đốc nhà cung cấp và biết đơn nào còn phải nhận.
 
@@ -942,6 +981,7 @@ Theo dõi từng dòng đơn mua hàng: số lượng đặt, đã nhận hoá �
 - Giá trị là tiền Việt trước thuế; đơn ngoại tệ quy đổi theo tỷ giá ghi trên đơn.
 - Cộng nhóm theo nhà cung cấp, mặt hàng, tháng: [[sales/order-analysis]] (chọn Loại đơn là Đơn mua hàng).
 - Đánh giá nhà cung cấp giao đúng hạn, đủ số lượng: [[purchase/supplier-evaluation]].
+- Một đơn đang dừng ở bước nào: [[purchase/order-journey]].
 
 # Liên quan
 - [[purchase/orders]], [[purchase/invoices]], [[purchase/requests]], [[purchase/supplier-evaluation]].`;

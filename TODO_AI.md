@@ -38,7 +38,8 @@
 
 ## Hành trình đơn hàng (21/12/2026 — màn sales/order-journey, chỉ làm thêm khi người dùng chọn)
 
-- [ ] Hành trình cho đơn mua hàng (đề nghị mua → đơn mua → nhận hàng → hoá đơn → trả tiền) và trên app điện thoại: chưa làm, chờ người dùng chọn.
+- [x] Hành trình cho đơn mua hàng (21/12, purchase/order-journey).
+- [ ] Hành trình đơn trên app điện thoại: chưa làm, chờ người dùng chọn.
 
 ## Sau rà soát toàn hệ thống (20/12/2026 — [docs/RA_SOAT_20261220.md](docs/RA_SOAT_20261220.md))
 

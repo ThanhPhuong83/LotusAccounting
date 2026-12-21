@@ -5,7 +5,7 @@ namespace ScarletSails.Erp.Api.Domain;
 /// <param name="ProduceNeed">Số đã đưa vào lệnh sản xuất (theo vụ việc của đơn, chia cho các dòng cùng mặt hàng theo thứ tự dòng); null = không sản xuất.</param>
 /// <param name="PickNeed">Số cần soạn trên các phiếu soạn kho chưa huỷ; 0 = không soạn qua kho theo việc.</param>
 public sealed record JourneyLine(decimal Qty, decimal Value, decimal? ProduceNeed, decimal? Produced, decimal PickNeed, decimal Picked, decimal Short,
-    decimal Delivered, decimal DraftDelivered, decimal DmsShipped, decimal DmsReceived, decimal Invoiced, decimal DraftInvoiced);
+    decimal Delivered, decimal DraftDelivered, decimal DmsShipped, decimal DmsReceived, decimal Invoiced, decimal DraftInvoiced, decimal AwaitInvoice = 0);
 
 /// <summary>Số liệu chung của đơn cho từng bước.</summary>
 /// <param name="Approval">none: không theo quy trình duyệt; required: phải duyệt mà chưa gửi; pending; approved; rejected;
@@ -14,6 +14,14 @@ public sealed record JourneyLine(decimal Qty, decimal Value, decimal? ProduceNee
 public sealed record JourneyHead(string Status, DateTime? DeliveryDate, DateTime Today, string? QuoteNo, string Approval,
     int ProductionOrders, int ProductionLate, int Picks, int DmsDeliveries, int DmsPending,
     int Invoices, int EInvoiceUsed, int EInvoiceIssued, int EInvoiceErrors,
+    decimal InvoiceAmount, decimal Paid, decimal Overdue, int MaxDaysOverdue);
+
+/// <summary>Số liệu chung của đơn mua cho từng bước.</summary>
+/// <param name="WmsOpen">Phiếu nhận hàng trên máy cầm tay kho đang làm.</param>
+/// <param name="QcRejectedOpen">Số lượng không đạt chưa xử lý (trả nhà cung cấp / nhận có điều kiện / huỷ / chuyển kho lỗi).</param>
+/// <param name="AwaitInvoiceDocs">Hoá đơn mua "hàng về trước, hoá đơn về sau" chưa nhận hoá đơn.</param>
+public sealed record PurchaseJourneyHead(string Status, DateTime? DeliveryDate, DateTime Today, string? RequestNo, string? QuoteNo, string Approval,
+    int WmsOpen, int QcInspections, int QcPending, decimal QcRejectedOpen, int AwaitInvoiceDocs,
     decimal InvoiceAmount, decimal Paid, decimal Overdue, int MaxDaysOverdue);
 
 /// <param name="State">skip: không áp dụng; todo: chưa làm; doing: đang làm; done: xong; problem: có vướng (xem Issue).</param>
@@ -80,26 +88,9 @@ public static class OrderJourneyRules
             ? new("quote", "Báo giá", Skip, "Đơn lập thẳng, không qua báo giá", null, null)
             : new("quote", "Báo giá", Done, $"Lập từ báo giá {h.QuoteNo}", null, null));
 
-        // 2. Đơn hàng
-        stages.Add(h.Status switch
-        {
-            "draft" => new("order", "Đơn hàng", Doing, "Đơn nháp — chưa chuyển Đang thực hiện", null, null),
-            "cancelled" => new("order", "Đơn hàng", Problem, "Đơn đã huỷ", "Đơn đã huỷ: không giao, không lập hoá đơn tiếp.", null),
-            "done" => new("order", "Đơn hàng", Done, "Đơn đã hoàn thành", null, null),
-            _ => new("order", "Đơn hàng", Done, "Đơn đang thực hiện", null, null),
-        });
-
-        // 3. Phê duyệt
-        stages.Add(h.Approval switch
-        {
-            "required" => new("approval", "Phê duyệt", cancelled ? Skip : Todo, "Đơn thuộc quy trình duyệt nhưng chưa gửi duyệt", null, null),
-            "pending" => new("approval", "Phê duyệt", Doing, "Đang chờ duyệt", null, null),
-            "approved" => new("approval", "Phê duyệt", Done, "Đã duyệt", null, null),
-            "rejected" => new("approval", "Phê duyệt", Problem, "Bị từ chối", "Đơn bị từ chối duyệt: sửa đơn rồi gửi duyệt lại.", null),
-            "stale" => new("approval", "Phê duyệt", Problem, "Đã duyệt số tiền nhỏ hơn tổng tiền hiện tại",
-                "Đơn đã sửa tăng tiền sau khi duyệt: gửi duyệt lại trước khi giao, lập hoá đơn.", null),
-            _ => new("approval", "Phê duyệt", Skip, "Không thuộc quy trình duyệt", null, null),
-        });
+        // 2. Đơn hàng, 3. Phê duyệt
+        stages.Add(OrderStage(h.Status, "giao, không lập hoá đơn"));
+        stages.Add(ApprovalStage(h.Approval, cancelled, "giao, lập hoá đơn"));
 
         // 4. Sản xuất (lệnh theo vụ việc của đơn)
         var prodLines = lines.Where(l => l.ProduceNeed is > 0).ToList();
@@ -158,23 +149,106 @@ public static class OrderJourneyRules
         }
 
         // 8. Thu tiền (theo công nợ của các hoá đơn lập từ đơn)
-        if (h.InvoiceAmount <= 0)
-            stages.Add(new("payment", "Thu tiền", cancelled ? Skip : Todo, "Chưa có hoá đơn ghi sổ để thu", null, null));
-        else
-        {
-            var paid = Math.Clamp(h.Paid, 0, h.InvoiceAmount);
-            var pct = Math.Round(paid * 100 / h.InvoiceAmount, 1);
-            var invoicedAll = stages[^1].State == Done;
-            var state = paid >= h.InvoiceAmount ? (invoicedAll ? Done : Doing) : paid > 0 ? Doing : Todo;
-            var text = $"Đã thu {Money(paid)}/{Money(h.InvoiceAmount)} đ của hoá đơn đã lập";
-            if (paid >= h.InvoiceAmount && !invoicedAll) text += " — còn phần chưa lập hoá đơn";
-            string? issue = h.Overdue > 0 ? $"Quá hạn thanh toán {Money(h.Overdue)} đ, lâu nhất {h.MaxDaysOverdue} ngày." : null;
-            stages.Add(new("payment", "Thu tiền", issue is not null ? Problem : state, text, issue, pct));
-        }
+        stages.Add(PaymentStage("Thu tiền", "thu", stages[^1].State == Done, h.InvoiceAmount, h.Paid, h.Overdue, h.MaxDaysOverdue, cancelled));
         return stages;
 
-        static string Day(DateTime? d) => d is { } x ? x.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture) : "";
     }
+
+    private static string Day(DateTime? d) => d is { } x ? x.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture) : "";
+
+    private static JourneyStage OrderStage(string status, string stops) => status switch
+    {
+        "draft" => new("order", "Đơn hàng", Doing, "Đơn nháp — chưa chuyển Đang thực hiện", null, null),
+        "cancelled" => new("order", "Đơn hàng", Problem, "Đơn đã huỷ", $"Đơn đã huỷ: không {stops} tiếp.", null),
+        "done" => new("order", "Đơn hàng", Done, "Đơn đã hoàn thành", null, null),
+        _ => new("order", "Đơn hàng", Done, "Đơn đang thực hiện", null, null),
+    };
+
+    private static JourneyStage ApprovalStage(string approval, bool cancelled, string before) => approval switch
+    {
+        "required" => new("approval", "Phê duyệt", cancelled ? Skip : Todo, "Đơn thuộc quy trình duyệt nhưng chưa gửi duyệt", null, null),
+        "pending" => new("approval", "Phê duyệt", Doing, "Đang chờ duyệt", null, null),
+        "approved" => new("approval", "Phê duyệt", Done, "Đã duyệt", null, null),
+        "rejected" => new("approval", "Phê duyệt", Problem, "Bị từ chối", "Đơn bị từ chối duyệt: sửa đơn rồi gửi duyệt lại.", null),
+        "stale" => new("approval", "Phê duyệt", Problem, "Đã duyệt số tiền nhỏ hơn tổng tiền hiện tại",
+            $"Đơn đã sửa tăng tiền sau khi duyệt: gửi duyệt lại trước khi {before}.", null),
+        _ => new("approval", "Phê duyệt", Skip, "Không thuộc quy trình duyệt", null, null),
+    };
+
+    /// <param name="verb">thu (đơn bán) / trả (đơn mua).</param>
+    private static JourneyStage PaymentStage(string label, string verb, bool invoicedAll, decimal amount, decimal paidRaw, decimal overdue, int maxDays,
+        bool cancelled)
+    {
+        if (amount <= 0)
+            return new("payment", label, cancelled ? Skip : Todo, $"Chưa có hoá đơn ghi sổ để {verb}", null, null);
+        var paid = Math.Clamp(paidRaw, 0, amount);
+        var pct = Math.Round(paid * 100 / amount, 1);
+        var state = paid >= amount ? (invoicedAll ? Done : Doing) : paid > 0 ? Doing : Todo;
+        var text = $"Đã {verb} {Money(paid)}/{Money(amount)} đ của hoá đơn đã {(verb == "thu" ? "lập" : "nhận")}";
+        if (paid >= amount && !invoicedAll) text += $" — còn phần chưa {(verb == "thu" ? "lập" : "nhận")} hoá đơn";
+        string? issue = overdue > 0
+            ? (verb == "thu" ? $"Quá hạn thanh toán {Money(overdue)} đ, lâu nhất {maxDays} ngày." : $"Quá hạn trả nhà cung cấp {Money(overdue)} đ, lâu nhất {maxDays} ngày.")
+            : null;
+        return new("payment", label, issue is not null ? Problem : state, text, issue, pct);
+    }
+
+    /// <summary>
+    /// Hành trình đơn mua hàng: đề nghị mua → báo giá nhà cung cấp → đơn → duyệt → nhận hàng → kiểm tra chất lượng → hoá đơn → trả tiền.
+    /// Dòng: Delivered = đã nhận (chứng từ nhập theo dòng đơn đã ghi sổ, trừ trả lại), Invoiced = đã ghi sổ hoá đơn mua, AwaitInvoice = phần trên
+    /// hoá đơn mua "hàng về trước, hoá đơn về sau" chưa nhận hoá đơn (chưa tính là đã có hoá đơn).
+    /// </summary>
+    public static List<JourneyStage> PurchaseStages(PurchaseJourneyHead h, IReadOnlyList<JourneyLine> lines)
+    {
+        var open = h.Status == "open";
+        var cancelled = h.Status == "cancelled";
+        var stages = new List<JourneyStage>
+        {
+            h.RequestNo is null
+                ? new("request", "Đề nghị mua", Skip, "Đơn lập thẳng, không theo đề nghị mua", null, null)
+                : new("request", "Đề nghị mua", Done, $"Lập theo đề nghị {h.RequestNo}", null, null),
+            h.QuoteNo is null
+                ? new("quote", "Báo giá NCC", Skip, "Không qua báo giá nhà cung cấp", null, null)
+                : new("quote", "Báo giá NCC", Done, $"Lập từ báo giá {h.QuoteNo}", null, null),
+            OrderStage(h.Status, "nhận hàng, nhận hoá đơn"),
+            ApprovalStage(h.Approval, cancelled, "nhận hàng, nhận hoá đơn"),
+        };
+
+        // Nhận hàng
+        {
+            var p = Progress(lines.Select(l => (l.Qty, l.Delivered, l.Value)));
+            var lateDays = open && !p.All && h.DeliveryDate is { } dd && dd.Date < h.Today.Date ? (h.Today.Date - dd.Date).Days : 0;
+            var text = Lines(p, "nhận");
+            if (lines.Sum(l => l.DraftDelivered) > 0) text += " — có chứng từ nhập còn nháp (chưa tính)";
+            if (h.WmsOpen > 0) text += $" — {h.WmsOpen} phiếu nhận trên máy kho đang làm";
+            stages.Add(new("receive", "Nhận hàng", lateDays > 0 ? Problem : StateOf(p), text,
+                lateDays > 0 ? $"Nhà cung cấp giao trễ {lateDays} ngày (hẹn {Day(h.DeliveryDate)})." : null, p.Percent));
+        }
+
+        // Kiểm tra chất lượng (mặt hàng phải kiểm khi nhập)
+        if (h.QcInspections == 0)
+            stages.Add(new("qc", "Kiểm tra chất lượng", Skip, "Không có hàng phải kiểm", null, null));
+        else
+        {
+            var text = h.QcPending > 0 ? $"{h.QcPending}/{h.QcInspections} phiếu kiểm chờ kết luận" : $"Đã kiểm xong {h.QcInspections} phiếu";
+            stages.Add(h.QcRejectedOpen > 0
+                ? new("qc", "Kiểm tra chất lượng", Problem, text, $"Còn {Qty(h.QcRejectedOpen)} hàng không đạt chưa xử lý (trả nhà cung cấp, nhận có điều kiện, huỷ…).", null)
+                : new("qc", "Kiểm tra chất lượng", h.QcPending > 0 ? Doing : Done, text, null, null));
+        }
+
+        // Hoá đơn (đã nhận hoá đơn của nhà cung cấp)
+        {
+            var p = Progress(lines.Select(l => (l.Qty, l.Invoiced - l.AwaitInvoice, l.Value)));
+            var text = Lines(p, "nhận hoá đơn");
+            if (lines.Sum(l => l.DraftInvoiced) > 0) text += " — có hoá đơn mua nháp (chưa tính)";
+            if (h.AwaitInvoiceDocs > 0) text += $" — {h.AwaitInvoiceDocs} chứng từ hàng về trước chờ hoá đơn";
+            stages.Add(new("invoice", "Hoá đơn", StateOf(p), text, null, p.Percent));
+        }
+
+        stages.Add(PaymentStage("Trả tiền", "trả", stages[^1].State == Done, h.InvoiceAmount, h.Paid, h.Overdue, h.MaxDaysOverdue, cancelled));
+        return stages;
+    }
+
+    private static string Qty(decimal v) => v.ToString("#,##0.###", Vn);
 
     /// <summary>Bước đơn đang dừng: bước đầu tiên chưa xong (bỏ bước không áp dụng); mọi bước xong thì null.</summary>
     public static JourneyStage? Current(IReadOnlyList<JourneyStage> stages) =>

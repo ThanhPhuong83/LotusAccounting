@@ -1142,3 +1142,6 @@ Các điểm cần đối chiếu giữa XML, chứng từ, sổ cái, công n�
   số liệu ở `OrderJourneyEndpoints` dùng đúng công thức đã giao / đã lập HĐ của danh sách đơn (`trade_order_qty`, `delivery_line_id`, chứng từ nháp riêng).
   Lệnh sản xuất gắn đơn qua vụ việc của đơn (`production_orders.job_id = orders.job_id`, không có cột đơn bán trên lệnh); thu tiền qua `DebtEndpoints.AgingAsync`
   (đối trừ đích danh + tự trừ theo hạn), không có liên kết phiếu thu → đơn.
+- Hành trình đơn mua (21/12, purchase/order-journey): cùng endpoint `/orders/{id}/journey` (đơn PO → `PurchaseAsync`, bước ở `OrderJourneyRules.PurchaseStages`).
+  Hoá đơn mua `invoice_later` chưa có `invoice_receipt_id` = đã nhận hàng, chưa nhận hoá đơn; trả tiền gồm cả chứng từ NH của lần nhận hoá đơn (thuế).
+  Phiếu kiểm / xử lý hàng không đạt gắn chứng từ nhập (`qc_inspections.voucher_id`), không gắn đơn — chứng từ trả NCC từ phiếu kiểm không trừ đã nhận của đơn.

@@ -159,6 +159,7 @@ Lưu ý:
 - t320 (quản lý định mức 263 — đơn vị T320; chạy `python`; `run ui` đợi Enter rồi dừng) → ui/erp-330-shot.js <cid T320>
 - t391 (hành trình đơn hàng — đơn vị T391, người duyệt t391gd / T391@pass1x; không đổi CSDL; `ui` để lại dữ liệu, in `UI cid=… so=…`)
   → ui/erp-391-shot.js <cid> <so> trước clean.
+- t392 (hành trình đơn mua — đơn vị T392, người duyệt t392gd / T392@pass1x; `ui` để lại dữ liệu, in `UI cid=… po=…` cho ui/erp-392-shot.js)
 - t389 (đánh dấu chức năng thuộc phân hệ lớn 319 — đơn vị T389, người dùng t389kho) → ui/erp-389-shot.js <cid T389> trước clean.
 - t319 (phân hệ sử dụng 262 — đơn vị T319, T319B; chạy `python`; `run ui` đợi Enter) → ui/erp-329-shot.js <cid T319>
 - t318 (in, gửi thư đơn hàng 259, yêu cầu báo giá 260 — đơn vị T318; chạy `python`, cần pypdf; tự mở smtp_sink cổng 2618; `run ui` đợi Enter) → ui/erp-326-shot.js, ui/erp-327-shot.js <cid T318>

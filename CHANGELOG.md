@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 21/12/2026 — Hành trình đơn mua hàng
+- Màn mới **Mua hàng › Hành trình đơn mua hàng**: chọn một đơn mua để xem đã tới bước nào — đề nghị mua, báo giá nhà cung cấp, phê duyệt, nhận hàng,
+  kiểm tra chất lượng, hoá đơn, trả tiền; bước nào vướng (nhà cung cấp giao trễ, hàng không đạt chưa xử lý, hàng về chưa có hoá đơn, quá hạn trả);
+  số lượng từng mặt hàng và dòng thời gian các chứng từ, bấm để mở.
+- Màn Đơn mua hàng có nút **Hành trình** mở thẳng hành trình của đơn đang chọn.
+
 ## 21/12/2026 — Hành trình đơn hàng
 - Màn mới **Bán hàng › Hành trình đơn hàng**: chọn một đơn đặt hàng để xem đơn đã tới bước nào — báo giá, phê duyệt, sản xuất, soạn kho, giao hàng,
   hoá đơn, thu tiền; bước nào xong, đang làm, bị vướng (trễ hạn giao, lệnh sản xuất trễ, soạn thiếu, khách nhận thiếu, hoá đơn điện tử lỗi, quá hạn

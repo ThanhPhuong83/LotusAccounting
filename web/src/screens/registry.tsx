@@ -224,7 +224,7 @@ export const SCOPED_SCREENS = new Set([
   'report/center', 'sys/issues',
   'overview/approvals', 'gl/journal-vouchers', 'cash/receipts', 'cash/payments', 'cash/bank-credit', 'cash/bank-debit', 'cash/requests',
   'sales/quotes', 'sales/orders', 'sales/order-journey', 'sales/deliveries', 'sales/invoices', 'sales/returns', 'sales/allowances',
-  'purchase/requests', 'purchase/supplier-quotes', 'purchase/orders', 'purchase/invoices', 'purchase/costs', 'purchase/allowances', 'purchase/returns',
+  'purchase/requests', 'purchase/supplier-quotes', 'purchase/orders', 'purchase/order-journey', 'purchase/invoices', 'purchase/costs', 'purchase/allowances', 'purchase/returns',
   'inventory/receipts', 'inventory/issues', 'inventory/transfers', 'inventory/stock-summary', 'inventory/item-ledger',
   'costing/issues', 'costing/receipts',
 ]);
@@ -435,6 +435,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'purchase/reorder', title: 'Gợi ý đặt hàng theo tồn kho', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'ton toi thieu toi da dat hang bo sung lap don mua', render: () => <ReorderScreen /> },
   { key: 'purchase/mrp', title: 'Hoạch định nhu cầu vật tư (MRP)', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'mrp hoach dinh nhu cau vat tu mua nvl thieu hang lap don mua de nghi mua', render: () => <MrpScreen /> },
   { key: 'purchase/order-progress', title: 'Tình hình thực hiện đơn mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'don mua da nhan con lai tre han', render: () => <OrderProgressScreen kind="PO" /> },
+  { key: 'purchase/order-journey', title: 'Hành trình đơn mua hàng', module: 'purchase', group: 'Báo cáo', perm: 'voucher.view', keywords: 'theo doi don mua tien do buoc trang thai de nghi mua nhan hang kiem tra chat luong hoa don tra tien', render: () => <OrderJourneyScreen kind="PO" /> },
   { key: 'purchase/prices', title: 'Phân tích giá mua', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'so sanh gia nha cung cap lich su gia mua re nhat', render: () => <PurchasePriceScreen /> },
   { key: 'purchase/rebates', title: 'Chiết khấu thương mại được hưởng theo doanh số', module: 'purchase', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'chiet khau thuong mai nha cung cap doanh so mua bac thang thuong doanh so quyet toan giam gia hang mua bang ke', render: () => <RebateScreen side="purchase" /> },
   { key: 'purchase/supplier-evaluation', title: 'Đánh giá nhà cung cấp', module: 'purchase', group: 'Báo cáo', perm: 'report.view', keywords: 'xep hang cham diem nha cung cap giao dung han du so luong chat luong tra lai gia', render: () => <SupplierEvaluationScreen /> },

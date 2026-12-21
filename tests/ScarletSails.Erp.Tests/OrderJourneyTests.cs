@@ -140,4 +140,65 @@ public class OrderJourneyTests
         Assert.Equal([0m, 0m], OrderJourneyRules.Allocate([10m, 5m], 0m));
         Assert.Equal([4m], OrderJourneyRules.Allocate([10m], 4m));
     }
+
+    private static PurchaseJourneyHead PHead(string status = "open", DateTime? delivery = null, string? request = null, string? quote = null,
+        string approval = "none", int wmsOpen = 0, int qc = 0, int qcPending = 0, decimal qcRejected = 0, int await_ = 0,
+        decimal invAmount = 0, decimal paid = 0, decimal overdue = 0, int maxDays = 0) =>
+        new(status, delivery, Today, request, quote, approval, wmsOpen, qc, qcPending, qcRejected, await_, invAmount, paid, overdue, maxDays);
+
+    private static JourneyLine PLine(decimal qty, decimal value = 100, decimal received = 0, decimal draftReceived = 0, decimal invoiced = 0,
+        decimal draftInvoiced = 0, decimal awaitInvoice = 0) =>
+        new(qty, value, null, null, 0, 0, 0, received, draftReceived, 0, 0, invoiced, draftInvoiced, awaitInvoice);
+
+    [Fact]
+    public void Purchase_order_steps_and_current()
+    {
+        var s = OrderJourneyRules.PurchaseStages(PHead(request: "DN01", quote: "BG01"), [PLine(10)]);
+        Assert.Equal(["request", "quote", "order", "approval", "receive", "qc", "invoice", "payment"], s.Select(x => x.Key));
+        Assert.Equal(OrderJourneyRules.Done, S(s, "request").State);
+        Assert.Equal(OrderJourneyRules.Done, S(s, "quote").State);
+        Assert.Equal(OrderJourneyRules.Skip, S(s, "qc").State);
+        Assert.Equal("receive", OrderJourneyRules.Current(s)!.Key);
+        Assert.Equal("Chưa nhận", S(s, "receive").Text);
+        Assert.Equal("Trả tiền", S(s, "payment").Label);
+    }
+
+    [Fact]
+    public void Late_supplier_and_goods_before_invoice()
+    {
+        var late = OrderJourneyRules.PurchaseStages(PHead(delivery: Today.AddDays(-4)), [PLine(10, received: 6)]);
+        Assert.Equal(OrderJourneyRules.Problem, S(late, "receive").State);
+        Assert.Contains("giao trễ 4 ngày", S(late, "receive").Issue);
+
+        // Hàng về đủ trên hoá đơn mua "hàng về trước": chưa tính là đã nhận hoá đơn.
+        var s = OrderJourneyRules.PurchaseStages(PHead(await_: 1, invAmount: 1000), [PLine(10, received: 10, invoiced: 10, awaitInvoice: 10)]);
+        Assert.Equal(OrderJourneyRules.Done, S(s, "receive").State);
+        Assert.Equal(OrderJourneyRules.Todo, S(s, "invoice").State);
+        Assert.Contains("chờ hoá đơn", S(s, "invoice").Text);
+        Assert.Equal("invoice", OrderJourneyRules.Current(s)!.Key);
+    }
+
+    [Fact]
+    public void Quality_check_states()
+    {
+        Assert.Equal(OrderJourneyRules.Doing, S(OrderJourneyRules.PurchaseStages(PHead(qc: 2, qcPending: 1), [PLine(10, received: 10)]), "qc").State);
+        Assert.Equal(OrderJourneyRules.Done, S(OrderJourneyRules.PurchaseStages(PHead(qc: 2), [PLine(10, received: 10)]), "qc").State);
+        var bad = S(OrderJourneyRules.PurchaseStages(PHead(qc: 1, qcRejected: 3), [PLine(10, received: 10)]), "qc");
+        Assert.Equal(OrderJourneyRules.Problem, bad.State);
+        Assert.Contains("3 hàng không đạt", bad.Issue);
+    }
+
+    [Fact]
+    public void Supplier_payment_wording_and_overdue()
+    {
+        var s = OrderJourneyRules.PurchaseStages(PHead(invAmount: 1_000_000, paid: 400_000, overdue: 600_000, maxDays: 5),
+            [PLine(10, received: 10, invoiced: 10)]);
+        var p = S(s, "payment");
+        Assert.Equal(OrderJourneyRules.Problem, p.State);
+        Assert.Equal("Đã trả 400.000/1.000.000 đ của hoá đơn đã nhận", p.Text);
+        Assert.Contains("Quá hạn trả nhà cung cấp 600.000 đ", p.Issue);
+
+        var done = OrderJourneyRules.PurchaseStages(PHead("done", invAmount: 1000, paid: 1000), [PLine(10, received: 10, invoiced: 10)]);
+        Assert.Null(OrderJourneyRules.Current(done));
+    }
 }

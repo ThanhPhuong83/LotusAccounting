@@ -1,5 +1,23 @@
 # TASK LOG
 
+## 21/12/2026 — Hành trình đơn mua hàng (người dùng: làm tiếp hành trình cho đơn mua hàng)
+- Màn mới Mua hàng › Báo cáo › **Hành trình đơn mua hàng** (purchase/order-journey) — dùng chung màn OrderJourneyScreen (`kind="PO"`): 8 bước
+  đề nghị mua → báo giá NCC → đơn → phê duyệt → nhận hàng → kiểm tra chất lượng → hoá đơn → trả tiền. Vướng: NCC giao trễ (quá ngày hàng về chưa nhận đủ),
+  đơn huỷ, duyệt bị từ chối / phải duyệt lại, còn hàng không đạt chưa xử lý, quá hạn trả NCC. Hoá đơn mua "hàng về trước, hoá đơn sau" chưa nhận hoá đơn:
+  tính đã nhận hàng, chưa tính đã nhận hoá đơn (cột Chờ hoá đơn). Phiếu nhận trên máy kho đang làm ghi kèm ở bước nhận hàng.
+  Số từng dòng: đã nhận, nhập trên CT nháp, đã nhận HĐ, chờ hoá đơn, trên HĐ nháp, còn phải nhận. Dòng thời gian: đề nghị, báo giá NCC, lập đơn, gửi / duyệt,
+  phiếu nhận máy kho, hoá đơn mua / phiếu nhập / trả lại, nhận hoá đơn (NH), phiếu kiểm, xử lý hàng không đạt (trả NCC…), chi tiền đối trừ đích danh.
+  Nút **Hành trình** trên màn Đơn mua hàng (đơn bán / đơn mua theo loại).
+- Máy chủ: `OrderJourneyRules.PurchaseStages` + `PurchaseJourneyHead` (Domain/OrderJourney.cs; tách chung `OrderStage / ApprovalStage / PaymentStage`);
+  `GET /orders/{id}/journey` trả hành trình đơn mua khi đơn là PO (`kind` trong kết quả), `GET /orders/journey/search?kind=PO`. Trả tiền: `AgingAsync` TK 331
+  trên hoá đơn mua đã ghi sổ của đơn + chứng từ NH của lần nhận hoá đơn (tiền thuế). Phiếu kiểm theo chứng từ nhập của đơn; xử lý hàng không đạt lấy qua phiếu kiểm
+  (chứng từ trả NCC không gắn đơn → không trừ Đã nhận, như màn Đơn mua hàng). Không đổi CSDL.
+- Web: OrderJourneyScreen (nhãn / cột / mở chứng từ theo loại đơn; mốc phiếu kiểm mở Kiểm tra chất lượng, nhận hoá đơn, phiếu máy kho), registry + SCOPED_SCREENS,
+  suites (wms dùng chung), screenIcons, ProcessFlow, OrderScreen; hướng dẫn "?" purchase/order-journey, cập nhật mục lục mua hàng, purchase/orders, purchase/order-progress.
+- Kiểm thử: OrderJourneyTests thêm 4 (tổng 2104/2104 đạt); t392 (đơn vị T392: đề nghị mua → báo giá NCC → đơn mua cần duyệt (t392gd), NCC trễ → hàng về trước
+  hoá đơn sau, mặt hàng phải kiểm: chờ kiểm → không đạt 5 → trả NCC → nhận hoá đơn → hoá đơn mua B quá hạn → chi 500.000 đối trừ đích danh → hoá đơn nháp;
+  tìm đơn mua, đề nghị mua / đơn vị khác trả 404) 35/35 đạt; ui/erp-392-shot.js 15/15; tsc -b sạch; guides-check 400/400.
+
 ## 21/12/2026 — Hành trình đơn hàng (người dùng: xem đơn đặt hàng đã tới bước nào)
 - Màn mới Bán hàng › Báo cáo › **Hành trình đơn hàng** (sales/order-journey): tìm đơn (số đơn, mã / tên khách — 50 đơn mới nhất), xem 8 bước
   báo giá → đơn → phê duyệt → sản xuất → soạn kho → giao hàng → hoá đơn → thu tiền; mỗi bước Xong / Đang làm / Chưa làm / Có vướng / Không áp dụng,
