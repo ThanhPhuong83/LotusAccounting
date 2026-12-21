@@ -36,6 +36,10 @@
 - [ ] Thử trên máy thật Android / iPhone: chụp ảnh, vân tay / Face ID, nhận + bấm thông báo đẩy (chưa thử được — chưa có Firebase, máy Windows).
 - [ ] Chức năng đợt sau của app: chỉ làm khi người dùng chọn (đợt 1 = duyệt, tổng quan / việc cần làm, đề nghị + chụp chứng từ, tra cứu).
 
+## Hành trình đơn hàng (21/12/2026 — màn sales/order-journey, chỉ làm thêm khi người dùng chọn)
+
+- [ ] Hành trình cho đơn mua hàng (đề nghị mua → đơn mua → nhận hàng → hoá đơn → trả tiền) và trên app điện thoại: chưa làm, chờ người dùng chọn.
+
 ## Sau rà soát toàn hệ thống (20/12/2026 — [docs/RA_SOAT_20261220.md](docs/RA_SOAT_20261220.md))
 
 - [x] Máy chủ đang chạy: thêm header bảo vệ vào nginx bằng tay một lần (deploy/README.md mục 4) sau khi cập nhật bản có R4. (Xong khi phát hành 3828e931 lên erp.canhbuomdo.com, 20/12/2026.)

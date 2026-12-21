@@ -152,6 +152,7 @@ const BY_KEY: Record<string, (s: number) => ReactNode> = {
   'sales/quotes': (s) => <FileText size={s} />,
   'sales/orders': (s) => <ClipboardList size={s} />,
   'sales/order-progress': (s) => <ListOrdered size={s} />,
+  'sales/order-journey': (s) => <Route size={s} />,
   'sales/sales-analysis': (s) => <PieChart size={s} />,
   'purchase/purchase-analysis': (s) => <PieChart size={s} />,
   'inventory/stock-analysis': (s) => <PieChart size={s} />,

@@ -1,0 +1,53 @@
+/* Hành trình đơn đặt hàng bán (sales/order-journey) */
+.oj { flex: 1; min-height: 0; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 10px; }
+.oj-side { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.oj-search { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border-light); color: var(--muted); }
+.oj-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; }
+.oj-list { flex: 1; min-height: 0; overflow: auto; }
+.oj-item { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border-light); background: none; padding: 8px 10px; cursor: pointer; color: var(--text); }
+.oj-item:hover { background: var(--row-alt); }
+.oj-item.is-on { background: var(--primary-light); box-shadow: inset 3px 0 0 var(--primary); }
+.oj-item-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.oj-item > div + div { margin-top: 2px; }
+
+.oj-main { min-height: 0; overflow: auto; }
+.oj-view { display: flex; flex-direction: column; gap: 10px; }
+.oj-actions { display: inline-flex; align-items: center; gap: 6px; }
+.oj-facts { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted-strong); }
+.oj-current { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--primary-light); color: var(--primary-dark); }
+.oj-current.is-bad { background: var(--err-bg); color: var(--text); }
+.oj-current.is-done { background: var(--ok-bg); color: var(--ok); }
+
+.oj-steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.oj-step { --st: var(--muted); background: var(--panel); border: 1px solid var(--border); border-top: 3px solid var(--st); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.oj-step-head { display: flex; align-items: center; gap: 6px; color: var(--st); }
+.oj-step-head b { color: var(--text); }
+.oj-step-text { margin-top: 4px; color: var(--muted-strong); }
+.oj-step-issue { margin-top: 4px; color: var(--err); font-weight: 500; }
+.oj-step.is-done { --st: var(--ok); }
+.oj-step.is-doing { --st: var(--primary); }
+.oj-step.is-todo { --st: var(--muted); }
+.oj-step.is-problem { --st: var(--err); background: var(--err-bg); }
+.oj-step.is-skip { opacity: .55; border-style: dashed; border-top-style: solid; }
+.oj-step.is-current { box-shadow: 0 0 0 2px var(--st); }
+.oj-bar { height: 5px; margin-top: 6px; border-radius: 3px; background: var(--row-alt); overflow: hidden; }
+.oj-bar span { display: block; height: 100%; background: var(--st); }
+
+.oj-lines { padding-bottom: 0; }
+.oj-lines .dg { max-height: 320px; border: 0; border-top: 1px solid var(--border-light); border-radius: 0 0 10px 10px; margin: 0 -16px; }
+.oj-bottom { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); gap: 10px; align-items: start; }
+.oj-pay td:first-child { color: var(--muted-strong); }
+.oj-timeline { list-style: none; margin: 0; padding: 0; }
+.oj-timeline li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 0 6px 14px; border-left: 2px solid var(--border); position: relative; }
+.oj-timeline li::before { content: ''; position: absolute; left: -5px; top: 11px; width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); }
+.oj-timeline li.is-good::before { background: var(--ok); }
+.oj-timeline li.is-bad::before { background: var(--err); }
+.oj-timeline .oj-time { min-width: 72px; }
+.oj-timeline button.link { border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
+.oj-timeline button.link:hover { text-decoration: underline; }
+
+@media (max-width: 900px) {
+  .oj { grid-template-columns: 1fr; }
+  .oj-side { max-height: 260px; }
+  .oj-bottom { grid-template-columns: 1fr; }
+}

@@ -1,5 +1,24 @@
 # TASK LOG
 
+## 21/12/2026 — Hành trình đơn hàng (người dùng: xem đơn đặt hàng đã tới bước nào)
+- Màn mới Bán hàng › Báo cáo › **Hành trình đơn hàng** (sales/order-journey): tìm đơn (số đơn, mã / tên khách — 50 đơn mới nhất), xem 8 bước
+  báo giá → đơn → phê duyệt → sản xuất → soạn kho → giao hàng → hoá đơn → thu tiền; mỗi bước Xong / Đang làm / Chưa làm / Có vướng / Không áp dụng,
+  phần trăm theo giá trị dòng, lý do vướng; "Đơn đang ở bước …"; số lượng từng dòng (đưa vào SX, đã SX, cần soạn, đã soạn, soạn thiếu, đã giao, giao trên
+  CT nháp, khách đã nhận, đã lập HĐ, trên HĐ nháp, còn phải giao — cột bước không dùng thì ẩn); thu tiền (HĐ đã ghi sổ, đã thu, còn, quá hạn); dòng thời
+  gian (báo giá, lập đơn, gửi / duyệt, lệnh SX + báo hoàn thành, phiếu soạn, phiếu giao, giao cho người giao / khách xác nhận, hoá đơn, HĐĐT, phiếu thu
+  đối trừ đích danh) — bấm để mở chứng từ. Nút **Hành trình** (và chuột phải) trên màn Đơn đặt hàng.
+- Tham khảo: theo dõi đơn bán theo giai đoạn (xử lý đơn → cung ứng → giao → lập hoá đơn → kế toán, tô đỏ khi vướng) của ERP lớn; theo dõi đã giao /
+  đã thu / còn phải thu theo đơn của phần mềm kế toán trong nước.
+- Máy chủ: Domain/OrderJourney.cs (`OrderJourneyRules.Stages / Current / Progress / Allocate`), Features/OrderJourneyEndpoints.cs
+  (`GET /orders/journey/search`, `GET /orders/{id}/journey`, quyền xem chứng từ, theo phạm vi dữ liệu). Sản xuất lấy theo vụ việc của đơn; thu tiền
+  dùng `DebtEndpoints.AgingAsync` (như sổ theo dõi thanh toán hoá đơn). Không đổi CSDL.
+- Web: screens/trade/OrderJourneyScreen.tsx, styles/journey.css, registry / suites (dms dùng chung) / screenIcons / ProcessFlow; hướng dẫn "?" sales/order-journey,
+  cập nhật hướng dẫn sales (mục lục), sales/orders, sales/order-progress.
+- Kiểm thử: OrderJourneyTests 9 (tổng 2100/2100 đạt); t391 (đơn vị T391: báo giá → đơn cần duyệt (người duyệt t391gd) → lệnh SX trễ → giao một phần
+  trễ hạn → HĐ từ phiếu giao quá hạn → thu một phần đối trừ đích danh → HĐ nháp; tìm đơn, đơn vị khác / báo giá trả 404) 31/31 đạt;
+  ui/erp-391-shot.js 14/14 (nút Hành trình, bước, cột ẩn / hiện, dòng thời gian, mở lệnh SX, tìm đơn, hướng dẫn, 400 px không tràn, không lỗi trang);
+  tsc -b sạch; guides-check 399/399.
+
 ## 21/12/2026 — Mỗi yêu cầu chỉ giữ một kết nối CSDL (bỏ nốt mục rà soát 20/12)
 - Thêm overload nhận kết nối đang giữ thay vì tự mở: `FinancialEndpoints.BuildFinancial(IDbConnection…)` (hợp nhất, thuế TNDN lỗ chuyển),
   `PayrollEmployeeEndpoints.Load(conn…)` (tờ khai TNCN), `DataScopeGuard.OrderInputAsync(ctx, conn…)`, `PeriodEndService.StaleMonthsAsync(conn…)`,

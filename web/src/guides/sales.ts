@@ -12,7 +12,7 @@ Sơ đồ quy trình của phân hệ Bán hàng: báo giá → hợp đồng / 
 5. Thu tiền: [[sales/collect]] (thu theo hoá đơn), [[ar/settlements]] (trừ tiền đã thu trước vào hoá đơn).
 
 # Báo cáo, sổ sách
-- [[sales/charts]], [[sales/register]], [[sales/order-profit]], [[sales/journal]], [[sales/order-progress]], [[sales/promotion-sales]].
+- [[sales/charts]], [[sales/register]], [[sales/order-profit]], [[sales/journal]], [[sales/order-progress]], [[sales/order-journey]], [[sales/promotion-sales]].
 - Công nợ: [[ar/balances]], [[ar/invoice-payments]].
 
 # Danh mục, khai báo
@@ -153,6 +153,7 @@ Lập, theo dõi đơn đặt hàng của khách: mặt hàng, số lượng, gi
 ! Hoá đơn lập từ đơn phải cùng loại tiền với đơn.
 - Đơn Đang thực hiện có ghi Kho xuất: phần chưa giao được giữ cho khách ở kho đó. Agent Tồn kho ở [[ai/agents]] không lấy phần này chuyển đi, và báo khi kho không đủ giao.
 - Dải khả năng đáp ứng xét cả đơn vị; dòng có ghi Kho xuất thì xét thêm riêng kho đó. Cả đơn vị đủ mà kho xuất thiếu: lập [[inventory/transfers]] hoặc đổi kho xuất. Bấm vào mặt hàng để xem diễn biến tồn. Đơn đang thực hiện (cả khi đã giao một phần) đổi kho xuất / chia một dòng ra nhiều kho được ở [[sales/availability]], cột Nguồn khác.
+- Đơn đã tới bước nào (duyệt, sản xuất, soạn kho, giao, hoá đơn, thu tiền): nút Hành trình — [[sales/order-journey]].
 - Tiến độ chi tiết: [[sales/order-progress]]; khả năng đáp ứng nhiều đơn: [[sales/availability]]; lãi lỗ theo đơn: [[sales/order-profit]].
 
 # Liên quan
@@ -815,6 +816,44 @@ Tổng hợp kết quả từng chương trình khuyến mại trong khoảng ng
 # Liên quan
 - [[sales/promotions]], [[sales/invoices]], [[sales/register]].`;
 
+g['sales/order-journey'] = `# Màn này dùng để làm gì
+Xem một đơn đặt hàng của khách đã tới bước nào, từ lúc đặt đến lúc thu tiền: báo giá, phê duyệt, sản xuất, soạn kho, giao hàng, hoá đơn, thu tiền. Mỗi bước có trạng thái Xong / Đang làm / Chưa làm / Có vướng / Không áp dụng, phần trăm đã làm và lý do vướng; dưới là số lượng từng dòng hàng ở mỗi bước và dòng thời gian các chứng từ. Nhân viên bán hàng, kế toán, quản lý dùng để trả lời khách và biết đơn đang dừng ở đâu. Màn chỉ xem, không ghi sổ.
+
+# Trước khi bắt đầu
+- Đơn đặt hàng lập ở [[sales/orders]].
+- Quyền: xem chứng từ. Người bị giới hạn phạm vi dữ liệu chỉ tìm và xem được đơn trong phạm vi của mình.
+
+# Các bước thực hiện
+1. Gõ số đơn, mã hoặc tên khách vào ô tìm bên trái. Danh sách hiện 50 đơn mới nhất khớp ô tìm.
+2. Bấm một đơn để xem hành trình. Từ [[sales/orders]] chọn đơn rồi bấm Hành trình (hoặc chuột phải › Hành trình đơn hàng) để mở thẳng đơn đó.
+3. Đọc dòng "Đơn đang ở bước …": bước đầu tiên chưa xong, kèm lý do nếu có vướng.
+4. Bấm tên chứng từ, lệnh trên Dòng thời gian để mở chứng từ đó; bấm Mở đơn để mở đơn ở [[sales/orders]]. Bấm Làm tươi sau khi lập thêm chứng từ.
+
+# Các bước của đơn
+- Báo giá: đơn lập từ báo giá nào; đơn lập thẳng thì Không áp dụng.
+- Đơn hàng: Nháp là đơn chưa chuyển Đang thực hiện; Huỷ là có vướng.
+- Phê duyệt: chỉ khi đơn thuộc quy trình duyệt. Chưa gửi duyệt, đang chờ, bị từ chối, hoặc đã duyệt nhưng sau đó sửa tăng tiền (phải duyệt lại).
+- Sản xuất: lệnh sản xuất theo vụ việc của đơn (lập từ nút Lập lệnh sản xuất trên đơn). Đã sản xuất = số báo hoàn thành trên các lệnh; có vướng khi lệnh quá ngày hoàn thành dự kiến mà chưa xong.
+- Soạn kho: phiếu soạn ở kho quản lý theo việc ([[inventory/wms-pick]]); có vướng khi soạn thiếu.
+- Giao hàng: phiếu giao hàng và hoá đơn xuất thẳng đã ghi sổ. Có vướng khi quá ngày hẹn giao mà chưa giao đủ, hoặc khách nhận thiếu khi giao tại điểm bán ([[sales/dms-deliveries]]).
+- Hoá đơn: hoá đơn bán đã ghi sổ theo đơn; có số hoá đơn điện tử đã phát hành; có vướng khi hoá đơn điện tử bị lỗi.
+- Thu tiền: tiền khách đã trả cho các hoá đơn của đơn; có vướng khi quá hạn thanh toán.
+
+# Các ô / cột chính
+- Thanh màu dưới tên bước: phần đã làm tính theo giá trị dòng hàng (dòng tặng tính như nhau).
+- Số lượng từng dòng: SL đặt, Đưa vào SX, Đã sản xuất, Cần soạn, Đã soạn, Soạn thiếu, Đã giao, Giao trên CT nháp, Khách đã nhận, Đã lập HĐ, Trên HĐ nháp, Còn phải giao. Cột của bước không dùng thì ẩn. Dòng tô đỏ: soạn thiếu hoặc khách nhận thiếu.
+- Thu tiền: Hoá đơn đã ghi sổ, Đã thu, Còn phải thu, Quá hạn (VND, gồm thuế).
+- Dòng thời gian: các mốc theo ngày — báo giá, lập đơn, gửi / duyệt, lệnh sản xuất và lần báo hoàn thành, phiếu soạn, phiếu giao, giao cho người giao và khách xác nhận, hoá đơn, hoá đơn điện tử, phiếu thu đối trừ đích danh.
+
+# Lưu ý
+- Chứng từ nháp chưa tính là đã giao / đã lập hoá đơn (hiện ở cột nháp riêng), như ở [[sales/orders]].
+- Sản xuất tính theo vụ việc của đơn: nhiều đơn dùng chung một vụ việc thì số sản xuất là của cả vụ việc.
+- Đã thu tính như [[ar/invoice-payments]]: tiền đối trừ đích danh với hoá đơn trước, phần khách trả chung tự trừ theo hạn sớm nhất (dòng thời gian ghi "Đã thu (tự trừ theo hạn)", không chỉ ra phiếu thu cụ thể).
+- Xem nhiều đơn một lúc (còn lại, trễ hạn): [[sales/order-progress]], [[sales/order-analysis]].
+
+# Liên quan
+- [[sales/orders]], [[sales/deliveries]], [[sales/invoices]], [[sales/einvoices]], [[costing/production-orders]], [[ar/invoice-payments]].`;
+
 g['sales/order-progress'] = `# Màn này dùng để làm gì
 Theo dõi từng dòng đơn đặt hàng của khách: số lượng đặt, đã lập hoá đơn, còn lại, giá trị tương ứng và các đơn đã quá ngày giao mà chưa xong. Số liệu lấy từ đơn đặt hàng và các dòng chứng từ bán hàng lập theo dòng đơn. Nhân viên bán hàng, kế toán dùng để biết đơn nào còn phải giao, phải xuất hoá đơn.
 
@@ -852,6 +891,7 @@ Theo dõi từng dòng đơn đặt hàng của khách: số lượng đặt, đ
 # Lưu ý
 - Giá trị là tiền Việt trước thuế; đơn ngoại tệ quy đổi theo tỷ giá ghi trên đơn.
 - Đủ hàng để giao hay chưa: xem [[sales/availability]].
+- Một đơn đang dừng ở bước nào (sản xuất, soạn kho, giao, hoá đơn, thu tiền): [[sales/order-journey]].
 - Cần tách riêng số đã giao và số đã xuất hoá đơn, cộng nhóm theo khách, mặt hàng: [[sales/order-analysis]].
 
 # Liên quan

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 21/12/2026 — Hành trình đơn hàng
+- Màn mới **Bán hàng › Hành trình đơn hàng**: chọn một đơn đặt hàng để xem đơn đã tới bước nào — báo giá, phê duyệt, sản xuất, soạn kho, giao hàng,
+  hoá đơn, thu tiền; bước nào xong, đang làm, bị vướng (trễ hạn giao, lệnh sản xuất trễ, soạn thiếu, khách nhận thiếu, hoá đơn điện tử lỗi, quá hạn
+  thanh toán); số lượng từng mặt hàng ở mỗi bước và dòng thời gian các chứng từ, bấm để mở.
+- Màn Đơn đặt hàng có nút **Hành trình** mở thẳng hành trình của đơn đang chọn.
+
 ## 21/12/2026 — Ổn định khi nhiều người dùng cùng lúc
 - Các thao tác báo cáo hợp nhất, thuế TNDN, báo cáo quản trị từ mẫu, hoàn tác nhập Excel, làm mới hoá đơn chờ, trợ lý AI, agent, chạy ngay lịch gửi báo
   cáo… không còn chiếm hai kết nối cơ sở dữ liệu cùng lúc hoặc giữ kết nối trong lúc chờ AI trả lời — nhiều người bấm cùng lúc không còn bị chờ rồi lỗi.

@@ -78,7 +78,7 @@ export const FLOWS: Partial<Record<ModuleKey, Flow>> = {
       { title: 'Trả lại, giảm giá', nodes: ['sales/returns', 'sales/allowances'] },
       { title: 'Thu tiền', nodes: ['sales/collect', 'ar/settlements'] },
     ],
-    reports: ['sales/charts', 'sales/register', 'sales/order-profit', 'sales/journal', 'sales/order-progress', 'sales/promotion-sales', 'ar/balances', 'ar/invoice-payments'],
+    reports: ['sales/charts', 'sales/register', 'sales/order-profit', 'sales/journal', 'sales/order-progress', 'sales/order-journey', 'sales/promotion-sales', 'ar/balances', 'ar/invoice-payments'],
     catalogs: ['sales/customers', 'sales/items', 'sales/price-lists', 'sales/pricing', 'sales/promotions', 'sales/einvoice-settings'],
   },
   purchase: {

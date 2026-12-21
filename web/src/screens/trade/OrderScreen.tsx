@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BadgePercent, ClipboardList, Factory, FileCheck2, FilePlus2, GitBranch, Mail, Paperclip, Pencil, Plus, Printer, RefreshCw, Save, Scale, Target, Trash2, Truck } from 'lucide-react';
+import { BadgePercent, ClipboardList, Factory, FileCheck2, FilePlus2, GitBranch, Mail, Paperclip, Pencil, Plus, Printer, RefreshCw, Route, Save, Scale, Target, Trash2, Truck } from 'lucide-react';
 import { DataGrid, type Column } from '../../components/DataGrid';
 import { Combo, DateInput, MoneyInput, type ComboOption } from '../../components/inputs';
 import { Dialog, confirmDialog, toast } from '../../components/ui';
@@ -501,6 +501,8 @@ export function OrderScreen({ kind }: { kind: Kind }) {
           </>
         )}
         {pegging && <button className="btn" disabled={sel?.status !== 'open'} onClick={() => sel && setPegOf(sel)} data-testid="order-peg" title={so ? 'Hàng giao cho đơn này lấy từ tồn kho, đơn mua, lệnh sản xuất nào' : 'Đơn này về muộn thì ảnh hưởng khách nào'}><GitBranch size={15} /> {so ? 'Hàng từ đâu' : 'Phục vụ ai'}</button>}
+        {so && <button className="btn" disabled={!sel} onClick={() => sel && drillTo('sales/order-journey', { open: sel.id })} data-testid="order-journey"
+          title="Đơn đã tới bước nào: duyệt, sản xuất, soạn kho, giao, hoá đơn, thu tiền"><Route size={15} /> Hành trình</button>}
         <button className="btn" disabled={!sel} onClick={() => sel && print(sel)} title={`In ${M.noun} ra PDF`} hidden={rfq}><Printer size={15} /> In</button>
         {mailable && <button className="btn" disabled={!sel || !canEdit || !sent(sel)} onClick={() => sel && setMailOf(sel)} title={`Gửi ${M.noun} cho ${M.partner.toLowerCase()} qua thư, kèm PDF`}><Mail size={15} /> Gửi thư</button>}
         <select className="inp tb-select" disabled={!sel || !canEdit} value={sel?.status ?? ''} onChange={(e) => sel && changeStatus(sel, e.target.value as Status)} aria-label="Đổi trạng thái đơn">
@@ -537,6 +539,7 @@ export function OrderScreen({ kind }: { kind: Kind }) {
               { label: 'Đối tượng tập hợp chi phí…', icon: <Target size={14} />, onClick: () => setJobOf(r) },
               ...(moduleOn('production') ? [{ label: 'Lập lệnh sản xuất', icon: <Factory size={14} />, onClick: () => makeProduction(r), disabled: !canEdit || r.status === 'cancelled' || r.status === 'done' }] : []),
             ] : []),
+            ...(so ? [{ label: 'Hành trình đơn hàng', icon: <Route size={14} />, onClick: () => drillTo('sales/order-journey', { open: r.id }) }] : []),
             ...(pegging ? [{ label: so ? 'Hàng lấy từ đâu…' : 'Phục vụ đơn bán nào…', icon: <GitBranch size={14} />, onClick: () => setPegOf(r), disabled: r.status !== 'open' }] : []),
             ...(rfq ? [] : [{ label: 'In (PDF)', icon: <Printer size={14} />, onClick: () => print(r) }]),
             ...(mailable ? [{ label: 'Gửi thư…', icon: <Mail size={14} />, onClick: () => setMailOf(r), disabled: !canEdit || !sent(r) }] : []),

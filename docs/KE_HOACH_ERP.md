@@ -27,7 +27,7 @@ Nguyên tắc: mọi phân hệ nghiệp vụ đều **sinh chứng từ hạch 
 | Menu Tổng hợp theo ảnh tham khảo | Ghi sổ hàng loạt, bút toán huỷ (026), in PK tổng hợp, CTGS + sổ đăng ký, lọc tìm số liệu, KQKD theo vụ việc, phân tích BCTC | **Đã xong (08/12/2026)** |
 | Menu Phải thu | Bù trừ công nợ, dự phòng phải thu khó đòi, biên bản đối chiếu hàng loạt (in / email), nhóm đối tượng, nhật ký nhắc nợ | **Đã xong (08/12/2026)** |
 | Menu Phải trả | Đề xuất thanh toán theo hạn + trả tiền hàng loạt (bảng kê chuyển khoản, in chứng từ), bù trừ công nợ, biên bản đối chiếu NCC, nhóm đối tượng | **Đã xong (08/12/2026)** |
-| Menu Bán hàng | Báo giá → đơn đặt hàng (027), NV bán hàng + doanh số theo NV / nhóm hàng / tháng, tình hình thực hiện đơn đặt hàng | **Đã xong (08/12/2026)** |
+| Menu Bán hàng | Báo giá → đơn đặt hàng (027), NV bán hàng + doanh số theo NV / nhóm hàng / tháng, tình hình thực hiện đơn đặt hàng; hành trình một đơn (21/12/2026) | **Đã xong (08/12/2026)** |
 | Menu Mua hàng | Gợi ý đặt hàng theo tồn tối thiểu / tối đa → lập đơn mua theo NCC (028), phân tích giá mua theo NCC, tình hình thực hiện đơn mua | **Đã xong (08/12/2026)** |
 | Menu Kho | Kiểm kê kho → phiếu nhập thừa / xuất thiếu (029), tồn kho theo kho, hàng chậm luân chuyển | **Đã xong (08/12/2026)** |
 | Menu Giá thành | Định mức NVL (030), tính NVL cần xuất theo kế hoạch, so sánh NVL thực tế – định mức, giá thành qua các kỳ | **Đã xong (08/12/2026)** |

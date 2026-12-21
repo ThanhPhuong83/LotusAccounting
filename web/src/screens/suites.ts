@@ -35,7 +35,7 @@ export const OWN: Record<Exclude<SuiteKey, 'acc'>, string[]> = {
 
 /** Thuộc Kế toán và dùng chung với phân hệ ghi ở đây. */
 export const SHARED: Record<Exclude<SuiteKey, 'acc'>, string[]> = {
-  dms: ['sales/flow', 'sales/orders', 'sales/deliveries', 'sales/returns', 'sales/availability', 'sales/order-progress', 'sales/price-lists', 'sales/pricing', 'sales/promotions', 'sales/promotion-sales',
+  dms: ['sales/flow', 'sales/orders', 'sales/deliveries', 'sales/returns', 'sales/availability', 'sales/order-progress', 'sales/order-journey', 'sales/price-lists', 'sales/pricing', 'sales/promotions', 'sales/promotion-sales',
     'sales/customers', 'sales/items', 'ar/credit'],
   wms: ['inventory/flow', 'inventory/receipts', 'inventory/issues', 'inventory/transfers', 'inventory/plant-transfers', 'inventory/receipt-scans', 'inventory/excel-import', 'inventory/stocktakes', 'inventory/cycle-count',
     'inventory/assembly', 'inventory/recalls', 'inventory/lot-trace', 'inventory/lot-expiry', 'inventory/serials', 'inventory/charts', 'inventory/stock-summary', 'inventory/item-ledger', 'inventory/by-warehouse',

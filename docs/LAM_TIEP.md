@@ -157,6 +157,8 @@ Lưu ý:
 - t332 (điều hành xưởng 274: trạm, PIN, gửi bù, dừng máy, andon, OEE, phiếu QR — đơn vị T332; chạy `python`; ngày theo hôm nay; `run ui` in `UI cid=<cid>|<mã trạm may>|<mã TV>` rồi đợi Enter) → ui/erp-342-shot.js "<cả chuỗi sau UI cid=>" <thư mục ảnh>
 - t321 (định mức thực tế nộp hải quan 264 — đơn vị T321; chạy `python`, cần openpyxl; `run ui` đợi Enter rồi dừng) → ui/erp-331-shot.js <cid T321>
 - t320 (quản lý định mức 263 — đơn vị T320; chạy `python`; `run ui` đợi Enter rồi dừng) → ui/erp-330-shot.js <cid T320>
+- t391 (hành trình đơn hàng — đơn vị T391, người duyệt t391gd / T391@pass1x; không đổi CSDL; `ui` để lại dữ liệu, in `UI cid=… so=…`)
+  → ui/erp-391-shot.js <cid> <so> trước clean.
 - t389 (đánh dấu chức năng thuộc phân hệ lớn 319 — đơn vị T389, người dùng t389kho) → ui/erp-389-shot.js <cid T389> trước clean.
 - t319 (phân hệ sử dụng 262 — đơn vị T319, T319B; chạy `python`; `run ui` đợi Enter) → ui/erp-329-shot.js <cid T319>
 - t318 (in, gửi thư đơn hàng 259, yêu cầu báo giá 260 — đơn vị T318; chạy `python`, cần pypdf; tự mở smtp_sink cổng 2618; `run ui` đợi Enter) → ui/erp-326-shot.js, ui/erp-327-shot.js <cid T318>

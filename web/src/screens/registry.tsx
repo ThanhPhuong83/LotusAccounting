@@ -92,6 +92,7 @@ import { SalesXmlScreen } from './trade/SalesXmlScreen';
 import { InventoryDashboard } from './trade/InventoryDashboard';
 import { ReportEngineScreen } from './reports/ReportEngineScreen';
 import { OrderProgressScreen } from './trade/OrderProgressScreen';
+import { OrderJourneyScreen } from './trade/OrderJourneyScreen';
 import { AvailabilityScreen } from './trade/AvailabilityScreen';
 import { PurchasePriceScreen, ReorderScreen } from './purchase/PurchaseScreens';
 import { SupplierEvaluationScreen } from './purchase/SupplierEvaluationScreen';
@@ -222,7 +223,7 @@ export const MODULES: ModuleDef[] = [
 export const SCOPED_SCREENS = new Set([
   'report/center', 'sys/issues',
   'overview/approvals', 'gl/journal-vouchers', 'cash/receipts', 'cash/payments', 'cash/bank-credit', 'cash/bank-debit', 'cash/requests',
-  'sales/quotes', 'sales/orders', 'sales/deliveries', 'sales/invoices', 'sales/returns', 'sales/allowances',
+  'sales/quotes', 'sales/orders', 'sales/order-journey', 'sales/deliveries', 'sales/invoices', 'sales/returns', 'sales/allowances',
   'purchase/requests', 'purchase/supplier-quotes', 'purchase/orders', 'purchase/invoices', 'purchase/costs', 'purchase/allowances', 'purchase/returns',
   'inventory/receipts', 'inventory/issues', 'inventory/transfers', 'inventory/stock-summary', 'inventory/item-ledger',
   'costing/issues', 'costing/receipts',
@@ -387,6 +388,7 @@ export const SCREENS: ScreenDef[] = [
   { key: 'sales/rebates', title: 'Chiết khấu thương mại theo doanh số', module: 'sales', group: 'Nghiệp vụ', perm: 'voucher.view', keywords: 'chiet khau thuong mai doanh so san luong bac thang thuong doanh so quyet toan bang ke hoa don dieu chinh 5211 trich truoc', render: () => <RebateScreen side="sale" /> },
   { key: 'sales/availability', title: 'Khả năng đáp ứng đơn bán', module: 'sales', group: 'Báo cáo', perm: 'voucher.view', keywords: 'du hang thieu hang giao dung han ton kho hang sap ve atp hua giao', render: () => <AvailabilityScreen /> },
   { key: 'sales/order-progress', title: 'Tình hình thực hiện đơn đặt hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'don hang da giao con lai tre han', render: () => <OrderProgressScreen kind="SO" /> },
+  { key: 'sales/order-journey', title: 'Hành trình đơn hàng', module: 'sales', group: 'Báo cáo', perm: 'voucher.view', keywords: 'theo doi don hang tien do buoc trang thai san xuat soan kho giao hang hoa don thu tien', render: () => <OrderJourneyScreen /> },
   { key: 'sales/journal', title: 'Sổ nhật ký bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 's03a4 nhat ky ban hang ban chiu 131', render: () => <TradeJournalScreen kind="sale" /> },
   { key: 'sales/charts', title: 'Biểu đồ bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'bieu do phan tich doanh thu lai gop khach hang mat hang tuoi no phai thu', render: () => <SalesDashboard /> },
   { key: 'sales/register', title: 'Sổ chi tiết bán hàng', module: 'sales', group: 'Báo cáo', perm: 'report.view', keywords: 'doanh so lai gop bang ke hoa don ban ra', render: () => <TradeRegisterScreen side="sale" /> },
