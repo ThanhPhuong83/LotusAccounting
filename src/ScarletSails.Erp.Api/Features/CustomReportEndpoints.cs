@@ -183,11 +183,13 @@ public static class CustomReportEndpoints
         });
         e.MapPost("/{id:int}/xlsx", async (HttpContext ctx, Db db, int id) =>
         {
-            await using var conn = await db.OpenAsync();
-            var x = await LoadAsync(conn, ctx, id);
+            Loaded x;
+            await using (var c0 = await db.OpenAsync()) x = await LoadAsync(c0, ctx, id);
             if (!x.Access.CanExport)
                 return Results.Json(new { message = ReportAccessRules.DeniedMessage(x.Access, true), code = "report_denied" }, statusCode: 403);
+            // Xuất tự mở kết nối: không giữ kết nối trong lúc xuất.
             var result = await ReportEngineEndpoints.XlsxAsync(ctx, db, x.Report, null);
+            await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("""
                 insert into report_usage(company_id, user_id, report_code, action, detail) values (@companyId, @userId, @code, 'export', @detail)
                 """, new { companyId = ctx.CompanyId(), userId = ctx.UserId(), code = x.Source.Code, detail = $"/report-engine/custom/{id}/xlsx · {Cut(x.Row.Name, 200)}" });

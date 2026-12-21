@@ -106,7 +106,7 @@ public static class TaxCitAnnualEndpoints
             """, new { companyId, from = prevQ4Due.AddDays(1), to = q4Due });
         var undated = inWindow - tags.Where(a => InWindow(a.Date) && !(a.Kind == "cit" && a.PeriodType is null or "O")).Sum(a => a.Amount);
         var prepaid = undated + quarters.Sum(a => a.Amount) - lateQuarters;
-        var (losses, usages) = await TaxCitEndpoints.LossDataAsync(db, conn, companyId);
+        var (losses, usages) = await TaxCitEndpoints.LossDataAsync(conn, companyId);
         // Phụ lục 03-2A và chỉ tiêu C3a cùng một số: lỗ thực trừ của năm.
         var schedule = CitRules.LossSchedule(losses, usages.Where(u => u.Year != year).Append((year, plan.LossUsed)).ToList(), year);
 
@@ -261,13 +261,19 @@ public static class TaxCitAnnualEndpoints
             var kind = (format ?? "xlsx").ToLowerInvariant();
             if (kind is not ("xlsx" or "pdf")) throw new ErpException("Định dạng phải là xlsx hoặc pdf.");
             var a = await BuildAsync(ctx, db, year);
-            await using var conn = await db.OpenAsync();
-            var c = await conn.QuerySingleAsync<(string Name, string? TaxCode, string? Address, string? Director)>(
-                "select name, tax_code, address, director from companies where id = @id", new { id = ctx.CompanyId() });
+            (string Name, string? TaxCode, string? Address, string? Director) c;
+            bool hasRpt;
+            // Trả kết nối trước khi lập phụ lục giao dịch liên kết (tự mở kết nối).
+            await using (var conn = await db.OpenAsync())
+            {
+                c = await conn.QuerySingleAsync<(string Name, string? TaxCode, string? Address, string? Director)>(
+                    "select name, tax_code, address, director from companies where id = @id", new { id = ctx.CompanyId() });
+                hasRpt = year >= RelatedParty.FirstYear && await conn.ExecuteScalarAsync<bool>(
+                    "select exists(select 1 from rpt_declarations where company_id = @companyId and year = @year)", new { companyId = ctx.CompanyId(), year });
+            }
             // Phụ lục I giao dịch liên kết (NĐ 255/2026) kèm bộ hồ sơ khi năm đã lập kê khai.
             RelatedPartyPrint.Data? rpt = null;
-            if (year >= RelatedParty.FirstYear && await conn.ExecuteScalarAsync<bool>(
-                    "select exists(select 1 from rpt_declarations where company_id = @companyId and year = @year)", new { companyId = ctx.CompanyId(), year }))
+            if (hasRpt)
                 rpt = await RelatedPartyPrint.DataAsync(ctx, db, await RelatedPartyService.BuildAsync(ctx, db, year));
             var d = new CitAnnualPrint.Dossier(c.Name, c.Address, c.TaxCode, c.Director, a.Year, a.Lines, a.Appendix1A, a.Losses, rpt);
             var name = $"Quyet toan TNDN {a.Year}";

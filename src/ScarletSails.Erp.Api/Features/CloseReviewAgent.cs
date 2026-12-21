@@ -60,9 +60,11 @@ public sealed class CloseReviewAgent(Db db, PeriodEndService periodEnd, AgentAi 
     {
         var to = from.AddMonths(1).AddDays(-1);
         var (tag, label) = ($"{from:yyyy-MM}", $"Tháng {from:MM'/'yyyy}");
-        await using var conn = await db.OpenAsync(c.Ct);
-        if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where company_id = @CompanyId and coalesce(posting_date, voucher_date) between @from::date and @to::date)", new { c.CompanyId, from, to })) return (0, null, null);
+        // Kiểm tra trước khoá tự mở kết nối: chạy khi chưa giữ kết nối nào.
+        await using (var c0 = await db.OpenAsync(c.Ct))
+            if (!await c0.ExecuteScalarAsync<bool>("select exists(select 1 from vouchers where company_id = @CompanyId and coalesce(posting_date, voucher_date) between @from::date and @to::date)", new { c.CompanyId, from, to })) return (0, null, null);
         var r = await PeriodCloseCheckEndpoints.RunAsync(db, periodEnd, c.CompanyId, from.Year, from.Month);
+        await using var conn = await db.OpenAsync(c.Ct);
         if (r.Locked)
         {
             await conn.ExecuteAsync("update agent_items set status = 'done', result = 'Kỳ đã khoá sổ.', decided_at = now(), updated_at = now() where company_id = @CompanyId and agent = @Code and status = 'open' and item_key like @tag || ':%'",

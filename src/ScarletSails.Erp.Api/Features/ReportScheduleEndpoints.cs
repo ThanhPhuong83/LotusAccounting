@@ -84,9 +84,10 @@ public sealed class ReportScheduleService(Db db, IConfiguration cfg, ILogger<Rep
     /// <summary>Gửi ngay một lịch (nút Gửi thử) — không đổi lần gửi kế tiếp.</summary>
     public async Task<RunResult> RunNowAsync(int id, CancellationToken ct)
     {
-        await using var conn = await db.OpenAsync(ct);
-        var row = await conn.QuerySingleOrDefaultAsync<Row>($"select {Cols} from report_schedules where id = @id", new { id })
-            ?? throw new ErpException("Không có lịch gửi này.", 404);
+        Row row;
+        await using (var conn = await db.OpenAsync(ct))   // trả kết nối trước khi chạy lịch (RunAsync tự mở kết nối)
+            row = await conn.QuerySingleOrDefaultAsync<Row>($"select {Cols} from report_schedules where id = @id", new { id })
+                ?? throw new ErpException("Không có lịch gửi này.", 404);
         return await RunAsync(row, true, ct);
     }
 
@@ -99,15 +100,15 @@ public sealed class ReportScheduleService(Db db, IConfiguration cfg, ILogger<Rep
         try
         {
             var def = ReportEngineSources.Find(s.ReportCode) ?? throw new ErpException("Báo cáo không còn trong danh mục.");
+            string? problem;
             await using (var conn = await db.OpenAsync(ct))
             {
-                if (await OwnerProblemAsync(conn, s.CompanyId, s.UserId, s.ReportCode) is { } problem)
-                {
-                    // Người lập không còn quyền: tạm dừng lịch, không gửi.
+                problem = await OwnerProblemAsync(conn, s.CompanyId, s.UserId, s.ReportCode);
+                // Người lập không còn quyền: tạm dừng lịch, không gửi.
+                if (problem is not null)
                     await conn.ExecuteAsync("update report_schedules set active = false, updated_at = now() where id = @Id", new { s.Id });
-                    return await Finish(s, manual, "paused", 0, 0, problem + " — đã tạm dừng lịch.", from, to);
-                }
             }
+            if (problem is not null) return await Finish(s, manual, "paused", 0, 0, problem + " — đã tạm dừng lịch.", from, to);
             var body = Body(s, def, from, to);
             ReportEngineEndpoints.ValidateArgs(def, ReportEngineEndpoints.BodyArgs(body));
             var file = s.Format == "pdf"

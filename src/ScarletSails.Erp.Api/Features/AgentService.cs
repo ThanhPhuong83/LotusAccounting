@@ -216,19 +216,24 @@ public sealed class AgentService(Db db, IEnumerable<IAgent> agents, IHostApplica
         if (!_running.TryAdd((s.CompanyId, s.Agent), cts)) return new(0, 0, 0, 0, "Agent đang chạy.");
         try
         {
-            await using var conn = await db.OpenAsync(ct);
             var info = AgentRules.Get(s.Agent);
-            var (problem, user) = s.RunAs is int r ? await OwnerAsync(conn, s.CompanyId, r, AgentRules.PermsFor(info, s.Mode)) : ("Chưa chọn người chịu quyền", null);
-            var runId = await conn.ExecuteScalarAsync<long>(
-                "insert into agent_runs(company_id, agent, trigger, user_id, run_as) values (@CompanyId, @Agent, @trigger, @userId, @RunAs) returning id",
-                new { s.CompanyId, s.Agent, trigger, userId, s.RunAs });
+            string? problem;
+            ClaimsPrincipal? user;
+            long runId;
+            // Trả kết nối trước khi agent chạy (agent tự mở kết nối, có thể chạy lâu) — không giữ hai kết nối cùng lúc.
+            await using (var conn = await db.OpenAsync(ct))
+            {
+                (problem, user) = s.RunAs is int r ? await OwnerAsync(conn, s.CompanyId, r, AgentRules.PermsFor(info, s.Mode)) : ("Chưa chọn người chịu quyền", null);
+                runId = await conn.ExecuteScalarAsync<long>(
+                    "insert into agent_runs(company_id, agent, trigger, user_id, run_as) values (@CompanyId, @Agent, @trigger, @userId, @RunAs) returning id",
+                    new { s.CompanyId, s.Agent, trigger, userId, s.RunAs });
+                if (problem is not null)
+                    await conn.ExecuteAsync("update agent_settings set enabled = false where company_id = @CompanyId and agent = @Agent", new { s.CompanyId, s.Agent });
+            }
             AgentOutcome o;
             string status;
             if (problem is not null)
-            {
                 (o, status) = (new(0, 0, 0, 1, problem + " — agent đã tự tắt."), "stopped");
-                await conn.ExecuteAsync("update agent_settings set enabled = false where company_id = @CompanyId and agent = @Agent", new { s.CompanyId, s.Agent });
-            }
             else
                 try
                 {

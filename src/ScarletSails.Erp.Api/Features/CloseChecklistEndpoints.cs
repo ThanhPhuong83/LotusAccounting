@@ -349,15 +349,17 @@ public static class CloseChecklistEndpoints
             var userId = ctx.UserId();
             string? severity = null;
             int year, month;
+            (string? Type, string? Key) link;
             await using (var c0 = await db.OpenAsync())
             {
                 (_, year, month) = await TaskHeadAsync(c0, null, companyId, id);
-                var link = await c0.QuerySingleAsync<(string? Type, string? Key)>("select link_type, link_key from close_tasks where id = @id", new { id });
-                if (input.Action == "complete" && link.Type is not null)
-                {
-                    var items = (await PeriodCloseCheckEndpoints.RunAsync(db, pe, companyId, year, month)).Items;
-                    severity = CloseChecklist.LinkSeverity(link.Type, link.Key!, items);
-                }
+                link = await c0.QuerySingleAsync<(string? Type, string? Key)>("select link_type, link_key from close_tasks where id = @id", new { id });
+            }
+            // Kiểm tra trước khoá tự mở kết nối: chạy sau khi đã trả c0 (không giữ hai kết nối cùng lúc).
+            if (input.Action == "complete" && link.Type is not null)
+            {
+                var items = (await PeriodCloseCheckEndpoints.RunAsync(db, pe, companyId, year, month)).Items;
+                severity = CloseChecklist.LinkSeverity(link.Type, link.Key!, items);
             }
             await using var conn = await db.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();

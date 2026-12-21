@@ -53,7 +53,7 @@ public static class TaxCitEndpoints
     /// Năm chưa dùng phần mềm trọn năm thì không đủ số liệu để tính thu nhập: lấy số đã khai.
     /// </summary>
     internal static async Task<(List<(int Year, decimal Amount)> Losses, List<(int Year, decimal Amount)> Usages)> LossDataAsync(
-        Db db, System.Data.IDbConnection conn, int companyId, System.Data.IDbTransaction? tx = null)
+        System.Data.IDbConnection conn, int companyId, System.Data.IDbTransaction? tx = null)
     {
         var losses = (await conn.QueryAsync<(int, decimal)>("select loss_year, amount from cit_losses where company_id = @companyId", new { companyId }, tx)).ToList();
         var declared = (await conn.QueryAsync<(int Year, decimal Amount)>(
@@ -65,7 +65,7 @@ public static class TaxCitEndpoints
             var used = amount;
             if (start <= new DateTime(year, 1, 1))
             {
-                var fs = await FinancialEndpoints.BuildFinancial(db, companyId, "B02", new DateTime(year, 1, 1), new DateTime(year, 12, 31));
+                var fs = await FinancialEndpoints.BuildFinancial(conn, companyId, "B02", new DateTime(year, 1, 1), new DateTime(year, 12, 31));
                 var t = await TotalsAsync(conn, companyId, year, 4, tx);
                 used = CitRules.Compute(fs.Current.GetValueOrDefault("50"), t.Add, t.Less, t.Exempt, amount, CitRules.LossAvailable(losses, usages, year), 20).LossUsed;
             }
@@ -75,9 +75,9 @@ public static class TaxCitEndpoints
     }
 
     /// <summary>Lỗ còn được chuyển vào năm: theo dõi từng năm lỗ, lỗ cũ chuyển trước, trong 5 năm (CitRules.LossAvailable).</summary>
-    internal static async Task<decimal> LossAvailableAsync(Db db, System.Data.IDbConnection conn, int companyId, int year, System.Data.IDbTransaction? tx = null)
+    internal static async Task<decimal> LossAvailableAsync(System.Data.IDbConnection conn, int companyId, int year, System.Data.IDbTransaction? tx = null)
     {
-        var (losses, usages) = await LossDataAsync(db, conn, companyId, tx);
+        var (losses, usages) = await LossDataAsync(conn, companyId, tx);
         return CitRules.LossAvailable(losses, usages, year);
     }
 
@@ -90,9 +90,9 @@ public static class TaxCitEndpoints
         if (i.Amount <= 0 || decimal.Round(i.Amount, 0) != i.Amount) throw new ErpException("Số tiền phải lớn hơn 0, không có số lẻ.");
     }
 
-    private static async Task CheckLossAsync(Db db, System.Data.IDbConnection conn, System.Data.IDbTransaction tx, int companyId, int year, int? exceptId)
+    private static async Task CheckLossAsync(System.Data.IDbConnection conn, System.Data.IDbTransaction tx, int companyId, int year, int? exceptId)
     {
-        var available = await LossAvailableAsync(db, conn, companyId, year, tx);
+        var available = await LossAvailableAsync(conn, companyId, year, tx);
         var usedThisYear = await conn.ExecuteScalarAsync<decimal>(
             "select coalesce(sum(amount), 0) from cit_adjustments where company_id = @companyId and year = @year and kind = 'loss' and id <> coalesce(@exceptId, 0)",
             new { companyId, year, exceptId }, tx);
@@ -131,7 +131,7 @@ public static class TaxCitEndpoints
                 values (@companyId, @Year, @Quarter, @Kind, @desc, @Amount, @account, @source, @u) returning id
                 """, new { companyId, i.Year, i.Quarter, i.Kind, desc = i.Description.Trim(), i.Amount, account = string.IsNullOrWhiteSpace(i.Account) ? null : i.Account.Trim(),
                     source, u = ctx.UserId() }, tx);
-            if (i.Kind == "loss") await CheckLossAsync(db, conn, tx, companyId, i.Year, null);
+            if (i.Kind == "loss") await CheckLossAsync(conn, tx, companyId, i.Year, null);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "create", "cit-adjustment", id, $"Q{i.Quarter}/{i.Year} {Kinds[i.Kind].Name}: {i.Amount:0}");
             await tx.CommitAsync();
             return Results.Ok(new { id });
@@ -149,7 +149,7 @@ public static class TaxCitEndpoints
                 where id = @id and company_id = @companyId
                 """, new { id, companyId, i.Year, i.Quarter, i.Kind, desc = i.Description.Trim(), i.Amount, account = string.IsNullOrWhiteSpace(i.Account) ? null : i.Account.Trim() }, tx);
             if (n == 0) throw new ErpException("Không tìm thấy dòng điều chỉnh.", 404);
-            if (i.Kind == "loss") await CheckLossAsync(db, conn, tx, companyId, i.Year, null);
+            if (i.Kind == "loss") await CheckLossAsync(conn, tx, companyId, i.Year, null);
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "update", "cit-adjustment", id, $"Q{i.Quarter}/{i.Year} {Kinds[i.Kind].Name}: {i.Amount:0}");
             await tx.CommitAsync();
             return Results.Ok();
@@ -231,7 +231,7 @@ public static class TaxCitEndpoints
             await using var conn = await db.OpenAsync();
             var rows = await conn.QueryAsync("select id, loss_year, amount, note from cit_losses where company_id = @companyId order by loss_year", new { companyId });
             var y = year ?? DateTime.Today.Year;
-            var (losses, usages) = await LossDataAsync(db, conn, companyId);
+            var (losses, usages) = await LossDataAsync(conn, companyId);
             return Results.Ok(new { rows, year = y, available = CitRules.LossAvailable(losses, usages, y), schedule = CitRules.LossSchedule(losses, usages, y) });
         }).RequirePerm(Perm.ReportView);
 

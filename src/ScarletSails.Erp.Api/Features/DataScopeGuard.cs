@@ -77,10 +77,17 @@ public static class DataScopeGuard
     public static async Task OrderInputAsync(HttpContext ctx, Db db, int? id, OrderInput input)
     {
         if (!ctx.Scoped()) return;
+        await using var conn = await db.OpenAsync();
+        await OrderInputAsync(ctx, conn, id, input);
+    }
+
+    /// <summary>Như trên, trên kết nối người gọi đang giữ.</summary>
+    public static async Task OrderInputAsync(HttpContext ctx, IDbConnection conn, int? id, OrderInput input)
+    {
+        if (!ctx.Scoped()) return;
         int? job = null;
         if (id is int oid)
         {
-            await using var conn = await db.OpenAsync();
             await OrderAsync(ctx, conn, oid);
             job = await conn.ExecuteScalarAsync<int?>("select job_id from orders where id = @oid", new { oid });
         }

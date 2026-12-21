@@ -212,10 +212,16 @@ public sealed partial class AssistantService(Db db, AssistantOptions opt, AiGate
         if (!await gate.WaitAsync(0, ct)) throw new ErpException("Trợ lý đang xử lý yêu cầu trước — chờ xong rồi thử lại.", 429);
         try
         {
-            await using var conn = await db.OpenAsync(ct);
-            var c = await PrepareAsync(conn, companyId, userId, "insights");
-            var privacy = await AiGateway.PrivacyAsync(conn);
-            var masker = await AiGateway.MaskerAsync(conn, companyId, privacy);
+            AiProviderConfig c;
+            AiPrivacySettings privacy;
+            AiMasker masker;
+            // Trả kết nối trước khi gọi AI (có thể mất cả phút; AI trên máy người dùng cũng mở kết nối).
+            await using (var conn = await db.OpenAsync(ct))
+            {
+                c = await PrepareAsync(conn, companyId, userId, "insights");
+                privacy = await AiGateway.PrivacyAsync(conn);
+                masker = await AiGateway.MaskerAsync(conn, companyId, privacy);
+            }
             var json = masker.MaskJson(JsonSerializer.Serialize(data, AssistantTools.Json));
             var sw = System.Diagnostics.Stopwatch.StartNew();
             AiTurn resp;
@@ -229,10 +235,10 @@ public sealed partial class AssistantService(Db db, AssistantOptions opt, AiGate
             }
             catch (AiCallException e)
             {
-                await AiGateway.LogAsync(conn, companyId, userId, "insights", c, "error", 0, 0, e.Message, sw.ElapsedMilliseconds, masked: masker.Count);
+                await AiGateway.LogAsync(db, companyId, userId, "insights", c, "error", 0, 0, e.Message, sw.ElapsedMilliseconds, masked: masker.Count);
                 throw;
             }
-            await AiGateway.LogAsync(conn, companyId, userId, "insights", c, "ok", resp.InputTokens, resp.OutputTokens, null, sw.ElapsedMilliseconds, masked: masker.Count);
+            await AiGateway.LogAsync(db, companyId, userId, "insights", c, "ok", resp.InputTokens, resp.OutputTokens, null, sw.ElapsedMilliseconds, masked: masker.Count);
             var stop = resp.Stop;
             var text = masker.Unmask(string.Join("\n\n", resp.Blocks.Where(b => Type(b) == "text").Select(b => b.GetProperty("text").GetString()).Where(t => !string.IsNullOrWhiteSpace(t))));
             if (stop == "refusal") text = "Trợ lý không viết được nhận xét cho kỳ này. Thử lại với kỳ khác.";
@@ -296,6 +302,9 @@ public sealed partial class AssistantService(Db db, AssistantOptions opt, AiGate
                     "insert into ai_conversations(company_id, user_id, title) values (@companyId, @userId, @title) returning id",
                     new { companyId, userId, title = title ?? (text.Length > 80 ? text[..80] + "…" : text) });
             }
+            // Trả kết nối trước khi gọi AI (có thể mất cả phút) và chạy công cụ (mỗi công cụ tự mở kết nối): không giữ hai kết nối cùng lúc.
+            // Ghi nhật ký / lưu hội thoại về sau dùng kết nối mới (db.OpenAsync đặt lại biến phiên của nhật ký thay đổi).
+            await conn.DisposeAsync();
             if (sink is not null) await sink.StartAsync(convId);
 
             var messages = history.Select(m => new AiMessage(m.Role, JsonDocument.Parse(m.Content).RootElement.Clone())).ToList();
@@ -335,8 +344,9 @@ public sealed partial class AssistantService(Db db, AssistantOptions opt, AiGate
                 try { resp = await gw.CallAsync(cfg, system, messages, tools, ct, stream: obs); }
                 catch (AiCallException e)
                 {
-                    await AiGateway.LogAsync(conn, companyId, userId, "chat", cfg, "error", inTok, outTok, e.Message, sw.ElapsedMilliseconds,
-                        convId, masker.Count);
+                    await using (var lc = await db.OpenAsync(CancellationToken.None))
+                        await AiGateway.LogAsync(lc, companyId, userId, "chat", cfg, "error", inTok, outTok, e.Message, sw.ElapsedMilliseconds,
+                            convId, masker.Count);
                     throw;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested && sink is not null)
@@ -433,13 +443,14 @@ public sealed partial class AssistantService(Db db, AssistantOptions opt, AiGate
             }
 
             // Lưu bằng CancellationToken.None: người dùng đã dừng / ngắt kết nối thì phần đã trả lời (và đã tính token) vẫn được ghi.
-            await using var tx = await conn.BeginTransactionAsync(CancellationToken.None);
-            var seq = await conn.ExecuteScalarAsync<int>("select coalesce(max(seq), 0) from ai_messages where conversation_id = @convId", new { convId }, tx);
+            await using var save = await db.OpenAsync(CancellationToken.None);
+            await using var tx = await save.BeginTransactionAsync(CancellationToken.None);
+            var seq = await save.ExecuteScalarAsync<int>("select coalesce(max(seq), 0) from ai_messages where conversation_id = @convId", new { convId }, tx);
             var lastAssistant = newRows.FindLastIndex(r => r.Role == "assistant" && r.Display is not null);
             for (var i = 0; i < newRows.Count; i++)
             {
                 var r = newRows[i];
-                await conn.ExecuteAsync("""
+                await save.ExecuteAsync("""
                     insert into ai_messages(conversation_id, seq, role, content, display, tools, input_tokens, output_tokens)
                     values (@convId, @seq, @Role, @content::jsonb, @Display, @tools::jsonb, @inTok, @outTok)
                     """, new
@@ -449,9 +460,9 @@ public sealed partial class AssistantService(Db db, AssistantOptions opt, AiGate
                     inTok = i == lastAssistant ? inTok : (long?)null, outTok = i == lastAssistant ? outTok : (long?)null,
                 }, tx);
             }
-            await conn.ExecuteAsync("update ai_conversations set updated_at = now() where id = @convId", new { convId }, tx);
+            await save.ExecuteAsync("update ai_conversations set updated_at = now() where id = @convId", new { convId }, tx);
             await tx.CommitAsync(CancellationToken.None);
-            await AiGateway.LogAsync(conn, companyId, userId, "chat", cfg, stopped ? "cancelled" : "ok", inTok, outTok, null, sw.ElapsedMilliseconds, convId, masker.Count);
+            await AiGateway.LogAsync(save, companyId, userId, "chat", cfg, stopped ? "cancelled" : "ok", inTok, outTok, null, sw.ElapsedMilliseconds, convId, masker.Count);
             return new ChatResult(convId, answer, traces, stopped, new ChatUsage(inTok, outTok));
         }
         finally

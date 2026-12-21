@@ -593,10 +593,12 @@ public static class DmsEndpoints
         g.MapPost("/collections/{id:int}/confirm", async (HttpContext ctx, Db db, VoucherService vs, int id) =>
         {
             var companyId = ctx.CompanyId();
-            await using var conn = await db.OpenAsync();
-            var c = await conn.QuerySingleOrDefaultAsync<(int Id, long? VoucherId, string? Status)>("""
-                select c.id, c.voucher_id, x.status from dms_collections c left join vouchers x on x.id = c.voucher_id where c.id = @id and c.company_id = @companyId
-                """, new { id, companyId });
+            (int Id, long? VoucherId, string? Status) c;
+            // Đọc xong trả kết nối: ghi sổ tự mở kết nối riêng.
+            await using (var conn = await db.OpenAsync())
+                c = await conn.QuerySingleOrDefaultAsync<(int Id, long? VoucherId, string? Status)>("""
+                    select c.id, c.voucher_id, x.status from dms_collections c left join vouchers x on x.id = c.voucher_id where c.id = @id and c.company_id = @companyId
+                    """, new { id, companyId });
             if (c.Id == 0) throw new ErpException("Không tìm thấy khoản thu.", 404);
             if (c.VoucherId is not long vid) throw new ErpException("Phiếu thu của khoản này đã bị xoá.", 409);
             if (c.Status != "draft") throw new ErpException("Phiếu thu đã ghi sổ.", 409);

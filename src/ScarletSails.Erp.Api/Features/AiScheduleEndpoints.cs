@@ -55,9 +55,10 @@ public sealed class AiScheduleService(Db db, AssistantService ai, IConfiguration
     /// <summary>Chạy ngay (nút Chạy thử của chính người lập) — không đổi lần chạy kế tiếp.</summary>
     public async Task<RunResult> RunNowAsync(int id, int companyId, int userId, CancellationToken ct)
     {
-        await using var conn = await db.OpenAsync(ct);
-        var row = await conn.QuerySingleOrDefaultAsync<Row>($"select {Cols} from ai_schedules where id = @id and company_id = @companyId", new { id, companyId })
-            ?? throw new ErpException("Không có lịch này.", 404);
+        Row row;
+        await using (var conn = await db.OpenAsync(ct))   // trả kết nối trước khi chạy lịch (RunAsync tự mở kết nối)
+            row = await conn.QuerySingleOrDefaultAsync<Row>($"select {Cols} from ai_schedules where id = @id and company_id = @companyId", new { id, companyId })
+                ?? throw new ErpException("Không có lịch này.", 404);
         if (row.UserId != userId) throw new ErpException("Chỉ người lập lịch chạy thử được (lịch chạy bằng quyền của người lập).", 403);
         return await RunAsync(row, ct);
     }
@@ -114,11 +115,19 @@ public sealed class AiScheduleService(Db db, AssistantService ai, IConfiguration
 
     private async Task<RunResult> RunAsync(Row s, CancellationToken ct)
     {
-        await using var conn = await db.OpenAsync(ct);
-        var (problem, user) = await OwnerAsync(conn, s.CompanyId, s.UserId);
+        // Không giữ kết nối trong lúc hỏi trợ lý (có thể mất vài phút, trợ lý tự mở kết nối): mỗi lần đọc / ghi lịch mở kết nối riêng, ngắn.
+        async Task Exec(string sql, object args)
+        {
+            await using var c = await db.OpenAsync(CancellationToken.None);
+            await c.ExecuteAsync(sql, args);
+        }
+        string? problem;
+        ClaimsPrincipal? user;
+        await using (var c0 = await db.OpenAsync(ct))
+            (problem, user) = await OwnerAsync(c0, s.CompanyId, s.UserId);
         if (problem is not null)
         {
-            await conn.ExecuteAsync("""
+            await Exec("""
                 update ai_schedules set active = false, last_run_at = now(), last_status = 'paused', last_error = @problem where id = @Id
                 """, new { problem, s.Id });
             return new("paused", null, 0, problem);
@@ -131,6 +140,7 @@ public sealed class AiScheduleService(Db db, AssistantService ai, IConfiguration
             var can = await ReportGate.CanAsync(ctx, db, AssistantTools.ToolPerms.Values);
             var r = await ai.ChatAsync(s.CompanyId, s.UserId, can, new ChatInput(null, s.Prompt), ct, null,
                 title: "[Lịch] " + (s.Name.Length > 70 ? s.Name[..70] + "…" : s.Name), scheduled: true);
+            await using var conn = await db.OpenAsync(CancellationToken.None);
             var actions = await conn.ExecuteScalarAsync<int>("select count(*) from ai_actions where conversation_id = @cid", new { cid = r.ConversationId });
             var mail = AiScheduleRules.ShouldNotify(s.Notify, actions) ? await NotifyAsync(conn, s, r.Answer, actions, ct) : null;
             await conn.ExecuteAsync("""
@@ -142,7 +152,7 @@ public sealed class AiScheduleService(Db db, AssistantService ai, IConfiguration
         catch (ErpException e) when (e.Status == 429 && e.Message.StartsWith("Trợ lý đang", StringComparison.Ordinal))
         {
             // Người dùng đang hỏi trợ lý (mỗi người một lượt một lúc) → chạy lại sau ít phút.
-            await conn.ExecuteAsync($"""
+            await Exec($"""
                 update ai_schedules set last_status = 'busy', last_error = @msg, next_run_at = least(next_run_at, now() + interval '{AiScheduleRules.BusyRetryMinutes} minutes')
                 where id = @Id
                 """, new { msg = e.Message, s.Id });
@@ -150,13 +160,13 @@ public sealed class AiScheduleService(Db db, AssistantService ai, IConfiguration
         }
         catch (Exception e) when (e is ErpException or AiCallException)
         {
-            await conn.ExecuteAsync("update ai_schedules set last_run_at = now(), last_status = 'error', last_error = @msg where id = @Id", new { msg = e.Message, s.Id });
+            await Exec("update ai_schedules set last_run_at = now(), last_status = 'error', last_error = @msg where id = @Id", new { msg = e.Message, s.Id });
             return new("error", null, 0, e.Message);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             log.LogError(e, "Lịch hỏi trợ lý #{Id} lỗi", s.Id);
-            await conn.ExecuteAsync("update ai_schedules set last_run_at = now(), last_status = 'error', last_error = 'Lỗi máy chủ khi chạy lịch.' where id = @Id", new { s.Id });
+            await Exec("update ai_schedules set last_run_at = now(), last_status = 'error', last_error = 'Lỗi máy chủ khi chạy lịch.' where id = @Id", new { s.Id });
             return new("error", null, 0, "Lỗi máy chủ khi chạy lịch.");
         }
     }

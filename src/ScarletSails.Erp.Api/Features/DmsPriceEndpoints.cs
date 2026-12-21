@@ -69,6 +69,9 @@ public static class DmsPriceEndpoints
                 await conn.ExecuteAsync("update dms_visits set order_hold = @hold where id = @vid", new { hold = DmsStore.Cut(hold, 500), vid }, tx);
             await Audit.WriteAsync(conn, tx, companyId, userId, "approve", "dms_price_requests", id, $"Duyệt giá đề nghị, đơn {h.OrderNo}{(hold is null ? "" : $" — còn chờ: {hold}")}");
             await tx.CommitAsync();
+            // Trả kết nối trước khi gửi thông báo (tự mở kết nối, gửi thư / đẩy có thể chậm) — không giữ hai kết nối cùng lúc.
+            await tx.DisposeAsync();
+            await conn.DisposeAsync();
             if (approvalId is long rid) await ApprovalEndpoints.NotifyAsync(db, companyId, rid, logs.CreateLogger("Approval"));
             return Results.Ok(new { hold });
         }).RequirePerm(Perm.DmsView);

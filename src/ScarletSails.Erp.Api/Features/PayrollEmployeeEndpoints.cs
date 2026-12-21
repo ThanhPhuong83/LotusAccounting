@@ -20,8 +20,14 @@ public static class PayrollEmployeeEndpoints
 
     internal static async Task<(List<EmpRow> Rows, List<int> Missing)> Load(Db db, int companyId, int year, int from, int to)
     {
-        if (year is < 2000 or > 2100 || from is < 1 or > 12 || to is < 1 or > 12 || from > to) throw new ErpException("Kỳ không hợp lệ.");
         await using var conn = await db.OpenAsync();
+        return await Load(conn, companyId, year, from, to);
+    }
+
+    /// <summary>Như trên, trên kết nối người gọi đang giữ (không mở kết nối thứ hai).</summary>
+    internal static async Task<(List<EmpRow> Rows, List<int> Missing)> Load(System.Data.IDbConnection conn, int companyId, int year, int from, int to)
+    {
+        if (year is < 2000 or > 2100 || from is < 1 or > 12 || to is < 1 or > 12 || from > to) throw new ErpException("Kỳ không hợp lệ.");
         var rows = (await conn.QueryAsync<EmpRow>("""
             select b.month as "Month", e.employee_code as "EmployeeCode", e.employee_name as "EmployeeName", e.tax_code as "TaxCode", e.id_card_no as "IdCardNo",
                    e.department as "Department", e.residency as "Residency", e.work_days as "WorkDays", e.base_salary as "BaseSalary", e.gross as "Gross",

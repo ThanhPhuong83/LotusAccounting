@@ -33,6 +33,8 @@ public sealed partial class AssistantService
             var allowed = input.WithData ? usable : usable.Where(n => n == AssistantTools.KnowledgeToolName).ToHashSet();
             var tools = Tools.Where(t => allowed.Contains(t.Name)).ToList();
             var companyName = await conn.ExecuteScalarAsync<string>("select name from companies where id = @companyId", new { companyId }) ?? "";
+            // Trả kết nối trước khi gọi AI và chạy công cụ (mỗi công cụ tự mở kết nối) — không giữ hai kết nối cùng lúc.
+            await conn.DisposeAsync();
 
             var sources = HelpChatRules.Sources(input.Sources);
             var masked = sources.Select(s => s with { Text = masker.MaskText(s.Text ?? "") }).ToList();
@@ -55,7 +57,7 @@ public sealed partial class AssistantService
                 try { resp = await gw.CallAsync(cfg, system, messages, tools.Count > 0 ? tools : null, ct); }
                 catch (AiCallException e)
                 {
-                    await AiGateway.LogAsync(conn, companyId, userId, "help", cfg, "error", inTok, outTok, e.Message, sw.ElapsedMilliseconds, masked: masker.Count);
+                    await AiGateway.LogAsync(db, companyId, userId, "help", cfg, "error", inTok, outTok, e.Message, sw.ElapsedMilliseconds, masked: masker.Count);
                     throw;
                 }
                 inTok += resp.InputTokens;
@@ -91,7 +93,7 @@ public sealed partial class AssistantService
                         outs[k].isError ? outs[k].output : $"{outs[k].output.Length:N0} ký tự số liệu"));
                 messages.Add(new AiMessage("user", Block(uses.Select((u, k) => new { type = "tool_result", tool_use_id = u.ID, content = outs[k].output, is_error = outs[k].isError }).ToList())));
             }
-            await AiGateway.LogAsync(conn, companyId, userId, "help", cfg, "ok", inTok, outTok, null, sw.ElapsedMilliseconds, masked: masker.Count);
+            await AiGateway.LogAsync(db, companyId, userId, "help", cfg, "ok", inTok, outTok, null, sw.ElapsedMilliseconds, masked: masker.Count);
             return new HelpChatResult(answer, traces, traces.Any(t => t.Name != AssistantTools.KnowledgeToolName), new ChatUsage(inTok, outTok));
         }
         finally

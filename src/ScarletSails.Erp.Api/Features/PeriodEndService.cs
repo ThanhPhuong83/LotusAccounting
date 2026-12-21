@@ -137,6 +137,14 @@ public sealed class PeriodEndService(Db db, VoucherService vouchers, TradeServic
         JobOf(job);
         if (job == "costing") return [];
         await using var conn = await db.OpenAsync();
+        return await StaleMonthsAsync(conn, companyId, job, from, to);
+    }
+
+    /// <summary>Như trên, trên kết nối người gọi đang giữ (chưa mở giao dịch) — không mở kết nối thứ hai.</summary>
+    public async Task<List<DateTime>> StaleMonthsAsync(NpgsqlConnection conn, int companyId, string job, DateTime from, DateTime to)
+    {
+        JobOf(job);
+        if (job == "costing") return [];
         await using var tx = await conn.BeginTransactionAsync();
         var runs = await conn.QueryAsync<(int Year, int Month, decimal Amount, string? Sig)>("""
             select year, month, amount, detail->>'sig' from period_jobs

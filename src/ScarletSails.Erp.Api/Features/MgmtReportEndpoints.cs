@@ -67,11 +67,12 @@ public static class MgmtReportEndpoints
         g.MapPost("/from-sample", async (HttpContext ctx, Db db, MgmtSampleInput i) =>
         {
             var s = MgmtReportRules.Samples.FirstOrDefault(x => x.Key == i.Key) ?? throw new ErpException("Không có mẫu này.");
-            await using var conn = await db.OpenAsync();
             var code = s.Code;
-            for (var k = 2; await conn.ExecuteScalarAsync<bool>("select exists(select 1 from mgmt_reports where company_id = @companyId and code = @code)",
-                     new { companyId = ctx.CompanyId(), code }); k++)
-                code = $"{s.Code}-{k}";
+            // Trả kết nối trước khi lưu (SaveAsync mở kết nối riêng) — không giữ hai kết nối cùng lúc.
+            await using (var conn = await db.OpenAsync())
+                for (var k = 2; await conn.ExecuteScalarAsync<bool>("select exists(select 1 from mgmt_reports where company_id = @companyId and code = @code)",
+                         new { companyId = ctx.CompanyId(), code }); k++)
+                    code = $"{s.Code}-{k}";
             var input = new MgmtReportInput(code, s.Name, s.Description,
                 s.Rows.Select(r => new MgmtRowInput(r.Code, r.Name, r.Formula, r.Level, r.Bold, r.Format)).ToList());
             return Results.Ok(new { id = await SaveAsync(ctx, db, null, input), code });

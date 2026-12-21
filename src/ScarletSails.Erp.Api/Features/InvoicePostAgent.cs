@@ -113,6 +113,9 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
 
         int found = 0, drafted = 0, posted = 0, errors = 0, aiCalls = 0;
         string? aiNote = null;
+        // Pha 1 (giữ conn — Lookup tra dần trên kết nối này): xét từng hoá đơn, gom hoá đơn đủ điều kiện lập. Pha 2 (đã trả conn): lập chứng từ —
+        // luồng lập tự mở kết nối, không giữ hai kết nối cùng lúc.
+        var toCreate = new List<(InvoiceRow Row, string Label, InvoicePostRules.Checks Chk, string? Why, int? Wh, List<PurchaseXmlLineMap> Lines)>();
         if (cfg.UseAi && await ai.WhyOffAsync(conn, c.CompanyId) is { } off) (cfg.UseAi, aiNote) = (false, off);
         // Hoá đơn chưa xét lần nào trước, rồi tới việc đang chờ lâu chưa xét lại nhất: nhiều việc chờ không chặn hoá đơn mới.
         foreach (var x in state.Where(x => alive.Contains(Key(x.Id)) && !skip.Contains(Key(x.Id)) && (x.Date is null || x.Date >= since || openItems.ContainsKey(Key(x.Id))))
@@ -184,7 +187,30 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
                     ? InvoicePostRules.WhyNotAuto(cfg, Math.Max(row.Total, InvoicePostRules.BookedTotal(inv)), chk.Warnings.Count, partner is null, partner?.Posted ?? 0, goods, lines.Where(l => !l.Service).All(l => l.OrderLineId is not null),
                         lines.All(l => l.By is not "name"))
                     : "";
-                var r = await CreateAsync(c.CompanyId, c.RunAs, row, why is null, wh, lines.Select(l => new PurchaseXmlLineMap(l.Stt, l.ItemId, null, null, OrderLineId: l.OrderLineId)).ToList());
+                toCreate.Add((row, label, chk, why, wh, lines.Select(l => new PurchaseXmlLineMap(l.Stt, l.ItemId, null, null, OrderLineId: l.OrderLineId)).ToList()));
+            }
+            catch (ErpException e)
+            {
+                errors++;
+                await Blocked(conn, x.Id, x.Series, x.No, e.Message);
+            }
+            catch (PostgresException e)
+            {
+                errors++;
+                log.LogWarning(e, "Agent hạch toán: hoá đơn {Id} lỗi", x.Id);
+                await Blocked(conn, x.Id, x.Series, x.No, e.SqlState == "ER001" ? e.MessageText : "Lỗi khi lưu chứng từ.");
+            }
+
+            Task<bool> Put(AgentItem i) => AgentItems.PutAsync(conn, null, c.CompanyId, Code, c.RunId, i);
+        }
+        await conn.DisposeAsync();
+
+        foreach (var (row, label, chk, why, wh, maps) in toCreate)
+        {
+            c.Ct.ThrowIfCancellationRequested();
+            try
+            {
+                var r = await CreateAsync(c.CompanyId, c.RunAs, row, why is null, wh, maps);
                 await using var after = await db.OpenAsync(c.Ct);
                 await AgentVouchers.RecordAsync(after, null, c.CompanyId, Code, r.Voucher.VoucherId);
                 var notes = string.Join(" ", chk.Warnings.Concat(r.Voucher.Warnings).Distinct());
@@ -204,21 +230,23 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
             {
                 errors++;
                 await using var again = await db.OpenAsync(c.Ct);
-                await AgentItems.PutAsync(again, null, c.CompanyId, Code, c.RunId, new("blocked", Key(x.Id), "warn", $"HĐ {x.Series}-{x.No}: chưa lập được", e.Message, null, "purchase/input-invoices"));
+                await Blocked(again, row.Id, row.Series, row.No, e.Message);
             }
             catch (PostgresException e)
             {
                 errors++;
-                log.LogWarning(e, "Agent hạch toán: hoá đơn {Id} lỗi", x.Id);
+                log.LogWarning(e, "Agent hạch toán: hoá đơn {Id} lỗi", row.Id);
                 await using var again = await db.OpenAsync(c.Ct);
-                await AgentItems.PutAsync(again, null, c.CompanyId, Code, c.RunId, new("blocked", Key(x.Id), "warn", $"HĐ {x.Series}-{x.No}: chưa lập được", e.SqlState == "ER001" ? e.MessageText : "Lỗi khi lưu chứng từ.", null, "purchase/input-invoices"));
+                await Blocked(again, row.Id, row.Series, row.No, e.SqlState == "ER001" ? e.MessageText : "Lỗi khi lưu chứng từ.");
             }
-
-            Task<bool> Put(AgentItem i) => AgentItems.PutAsync(conn, null, c.CompanyId, Code, c.RunId, i);
         }
-        var waiting = await conn.ExecuteScalarAsync<int>("select count(*)::int from agent_items where company_id = @CompanyId and agent = @Code and status = 'open'", new { c.CompanyId, Code });
+        await using var end = await db.OpenAsync(c.Ct);
+        var waiting = await end.ExecuteScalarAsync<int>("select count(*)::int from agent_items where company_id = @CompanyId and agent = @Code and status = 'open'", new { c.CompanyId, Code });
         var msg = found == 0 ? "Không có hoá đơn mới cần hạch toán." : $"Xét {found} hoá đơn: lập nháp {drafted}{(c.Setting.Mode == AgentRules.Auto ? $", tự ghi sổ {posted}" : "")}{(errors > 0 ? $", lỗi {errors}" : "")}.";
         return new(found, drafted + posted, waiting, errors, msg + (aiNote is null ? "" : $" Không dùng được AI: {aiNote}"));
+
+        Task<bool> Blocked(NpgsqlConnection cn, long id, string? series, string? no, string message)
+            => AgentItems.PutAsync(cn, null, c.CompanyId, Code, c.RunId, new("blocked", Key(id), "warn", $"HĐ {series}-{no}: chưa lập được", message, null, "purchase/input-invoices"));
 
         Task Done(NpgsqlConnection cn, string key, string title, string detail, decimal amount, long voucher, string result) => cn.ExecuteAsync("""
             insert into agent_items(company_id, agent, run_id, kind, item_key, level, title, detail, amount, status, result, voucher_id, decided_at)
@@ -398,9 +426,10 @@ public sealed class InvoicePostAgent(Db db, TradeService trade, AttachmentStore 
         if (c.Kind == "review")
         {
             if (!c.User.HasPerm(Perm.VoucherPost)) throw new ErpException("Bạn không có quyền ghi sổ chứng từ.", 403);
-            await using var conn = await db.OpenAsync();
-            var v = await conn.QuerySingleOrDefaultAsync<(long Id, string No, string Status)?>(
-                "select v.id, v.voucher_no, v.status from agent_items i join vouchers v on v.id = i.voucher_id where i.id = @ItemId", new { c.ItemId }) ?? throw new ErpException("Nháp không còn.", 404);
+            (long Id, string No, string Status) v;
+            await using (var conn = await db.OpenAsync())   // trả kết nối trước khi ghi sổ (SetPostedAsync tự mở kết nối)
+                v = await conn.QuerySingleOrDefaultAsync<(long Id, string No, string Status)?>(
+                    "select v.id, v.voucher_no, v.status from agent_items i join vouchers v on v.id = i.voucher_id where i.id = @ItemId", new { c.ItemId }) ?? throw new ErpException("Nháp không còn.", 404);
             if (v.Status != "posted")
                 try { await trade.SetPostedAsync(c.CompanyId, c.UserId, v.Id, true); }
                 catch (PostgresException e) when (e.SqlState == "ER001") { throw new ErpException(e.MessageText); }

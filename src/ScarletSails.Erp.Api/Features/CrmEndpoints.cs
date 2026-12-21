@@ -102,8 +102,8 @@ public static class CrmEndpoints
         // Gửi ngay thư nhắc các việc quá hạn (bình thường máy chủ tự gửi định kỳ).
         g.MapPost("/reminders/run", async (HttpContext ctx, Db db, CrmReminderService svc) =>
         {
-            await using var conn = await db.OpenAsync();
-            Mailer.EnsureReady(await Mailer.LoadAsync(conn, ctx.CompanyId()));
+            await using (var conn = await db.OpenAsync())   // trả kết nối trước khi gửi (dịch vụ tự mở kết nối)
+                Mailer.EnsureReady(await Mailer.LoadAsync(conn, ctx.CompanyId()));
             return Results.Ok(new { sent = await svc.RunAsync(ctx.CompanyId()) });
         }).RequirePerm(Perm.CrmEdit);
 

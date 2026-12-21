@@ -286,6 +286,9 @@ public static class CashRequestLoanEndpoints
                 reqId = await ApprovalEndpoints.SubmitAsync(conn, tx, companyId, ctx.UserId(), d, "Tự gửi duyệt khi lưu", BudgetOverride.Of(ctx, i.BudgetOverrideReason));
             var approved = reqId is long r0 && await conn.ExecuteScalarAsync<string>("select status from approval_requests where id = @r0", new { r0 }, tx) == "approved";
             await tx.CommitAsync();
+            // Trả kết nối trước khi gửi thông báo (tự mở kết nối) — không giữ hai kết nối cùng lúc.
+            await tx.DisposeAsync();
+            await conn.DisposeAsync();
             if (reqId is long rq && !approved) await ApprovalEndpoints.NotifyAsync(db, companyId, rq, logs.CreateLogger("Approval"));
             return Results.Ok(new { id, submitted = reqId is not null, approved });
         }).RequirePerm(Perm.VoucherEdit).ScopeAware();

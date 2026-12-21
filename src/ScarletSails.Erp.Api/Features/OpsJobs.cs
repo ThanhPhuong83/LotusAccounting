@@ -337,14 +337,18 @@ public sealed class JobControl(Db db, ILogger<JobControl> log)
     public bool Paused(string key) => Get(key)?.Paused == true;
     public TimeSpan Interval(JobDef def) => JobControlRules.Effective(def.Interval, Get(def.Key)?.IntervalSeconds);
 
-    public async Task RefreshAsync(bool force, CancellationToken ct = default)
+    public Task RefreshAsync(bool force, CancellationToken ct = default) => RefreshAsync(null, force, ct);
+
+    /// <summary>Nạp lại điều khiển; <paramref name="held"/> là kết nối người gọi đang giữ (không mở thêm kết nối thứ hai).</summary>
+    public async Task RefreshAsync(System.Data.IDbConnection? held, bool force, CancellationToken ct = default)
     {
         if (!force && DateTime.UtcNow - _loadedAt < RefreshEvery) return;
         await _loadGate.WaitAsync(ct);
         try
         {
             if (!force && DateTime.UtcNow - _loadedAt < RefreshEvery) return;
-            await using var conn = await db.OpenAsync(ct);
+            await using var own = held is null ? await db.OpenAsync(ct) : null;
+            var conn = held ?? own!;
             var rows = await conn.QueryAsync<Row>("""
                 select o.job as "Job", o.paused as "Paused", o.interval_seconds as "IntervalSeconds", o.note as "Note", o.updated_at as "UpdatedAt",
                        o.updated_by as "UpdatedBy", u.username as "UpdatedByName"

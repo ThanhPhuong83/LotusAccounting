@@ -65,10 +65,14 @@ public static class EInvoiceMonitorEndpoints
             {
                 try
                 {
-                    await using var conn = await db.OpenAsync();
-                    var before = await conn.ExecuteScalarAsync<string>("select status || coalesce(tax_auth_code, '') from einvoices where id = @id", new { id });
+                    // Không giữ kết nối trong lúc chờ nhà cung cấp trả lời (RefreshAsync tự mở kết nối).
+                    const string State = "select status || coalesce(tax_auth_code, '') from einvoices where id = @id";
+                    string? before, after;
+                    await using (var conn = await db.OpenAsync())
+                        before = await conn.ExecuteScalarAsync<string>(State, new { id });
                     await s.RefreshAsync(ctx.CompanyId(), ctx.UserId(), id, ctx.RequestAborted);
-                    var after = await conn.ExecuteScalarAsync<string>("select status || coalesce(tax_auth_code, '') from einvoices where id = @id", new { id });
+                    await using (var conn = await db.OpenAsync())
+                        after = await conn.ExecuteScalarAsync<string>(State, new { id });
                     if (before != after) changed++;
                 }
                 catch (ErpException)

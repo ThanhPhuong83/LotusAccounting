@@ -228,22 +228,26 @@ public static class AiCliEndpoints
         // Thử đường chạy: một câu rất ngắn qua đúng máy, đúng loại AI đang chọn.
         g.MapPost("/test", async (HttpContext ctx, Db db, AiCliRelay relay) =>
         {
-            await using var conn = await db.OpenAsync();
             var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
-            await AiGateway.GuardAsync(conn, companyId, userId, "test");
-            var c = await AiCliRelay.ResolveAsync(conn, companyId, userId)
-                ?? throw new ErpException(await AiCliRelay.OfflineNoteAsync(conn, companyId, userId) ?? "Chưa bật AI trên máy của bạn.", 409);
+            AiProviderConfig c;
+            // Trả kết nối trước khi chuyển việc sang máy người dùng (relay tự mở kết nối để gửi / chờ kết quả).
+            await using (var conn = await db.OpenAsync())
+            {
+                await AiGateway.GuardAsync(conn, companyId, userId, "test");
+                c = await AiCliRelay.ResolveAsync(conn, companyId, userId)
+                    ?? throw new ErpException(await AiCliRelay.OfflineNoteAsync(conn, companyId, userId) ?? "Chưa bật AI trên máy của bạn.", 409);
+            }
             var sw = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 var r = await relay.CallAsync(c, "Bạn là công cụ kiểm tra kết nối.", [new AiMessage("user", JsonSerializer.SerializeToElement(new[] { new { type = "text", text = "Trả lời đúng một từ: OK" } }))],
                     null, ctx.RequestAborted, null);
-                await AiGateway.LogAsync(conn, companyId, userId, "test", c, "ok", r.InputTokens, r.OutputTokens, null, sw.ElapsedMilliseconds);
+                await AiGateway.LogAsync(db, companyId, userId, "test", c, "ok", r.InputTokens, r.OutputTokens, null, sw.ElapsedMilliseconds);
                 return Results.Ok(new { ok = true, text = Cut(r.Blocks[0].GetProperty("text").GetString(), 200), model = c.Model, ms = sw.ElapsedMilliseconds });
             }
             catch (AiCallException e)
             {
-                await AiGateway.LogAsync(conn, companyId, userId, "test", c, "error", 0, 0, e.Message, sw.ElapsedMilliseconds);
+                await AiGateway.LogAsync(db, companyId, userId, "test", c, "error", 0, 0, e.Message, sw.ElapsedMilliseconds);
                 throw;
             }
         });

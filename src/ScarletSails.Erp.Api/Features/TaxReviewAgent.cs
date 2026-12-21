@@ -79,7 +79,7 @@ public sealed class TaxReviewAgent(Db db) : IAgent
             if (f is null && (year, period) != ended[0] && !filings.Any(x => TaxFilingRules.Range(x.Kind, x.Year, x.Period).To < from)) continue;
             Dictionary<string, decimal> now;
             List<string> warnings;
-            try { (now, warnings) = await TaxFilingEndpoints.Compute(conn, db, c.CompanyId, form, kind, year, period); }
+            try { (now, warnings) = await TaxFilingEndpoints.Compute(conn, c.CompanyId, form, kind, year, period); }
             catch (ErpException e)
             {
                 // TNCN chưa có bảng lương chi tiết: không có gì để khai. GTGT chưa ghi tỷ lệ phân bổ: phải xử lý trước khi lập.
@@ -267,10 +267,10 @@ public sealed class TaxReviewAgent(Db db) : IAgent
         await using var conn = await db.OpenAsync(c.Ct);
         if (c.Kind == "taxrefresh")
         {
-            await TaxFilingEndpoints.RefreshAsync(conn, db, c.CompanyId, p.GetProperty("filing_id").GetInt32());
+            await TaxFilingEndpoints.RefreshAsync(conn, c.CompanyId, p.GetProperty("filing_id").GetInt32());
             return new($"Đã cập nhật số liệu tờ khai {label}. Kiểm tra rồi nộp trên trang của cơ quan thuế.");
         }
-        var (_, version) = await TaxFilingEndpoints.CreateAsync(conn, db, c.CompanyId, c.UserId, form, kind, year, period);
+        var (_, version) = await TaxFilingEndpoints.CreateAsync(conn, c.CompanyId, c.UserId, form, kind, year, period);
         return new($"Đã lập tờ khai {label}, {TaxFilingRules.VersionLabel(version).ToLowerInvariant()}, bản nháp. Kiểm tra rồi nộp trên trang của cơ quan thuế.");
     }
 }

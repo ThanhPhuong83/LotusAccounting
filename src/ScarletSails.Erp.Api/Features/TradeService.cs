@@ -180,6 +180,13 @@ public sealed class TradeService(Db db)
     {
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
+        await DeleteManualInTxAsync(conn, tx, companyId, userId, id);
+        await tx.CommitAsync();
+    }
+
+    /// <summary>Xoá chứng từ hàng hoá như người dùng bấm Xoá (kỳ chưa khoá, HĐĐT, chứng từ cuối kỳ…), trong giao dịch người gọi mở.</summary>
+    internal static async Task DeleteManualInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx, int companyId, int userId, long id)
+    {
         var h = await LoadHeader(conn, tx, companyId, id);
         await EnsureNotPeriodEnd(conn, tx, id);
         await VoucherService.EnsurePeriodOpen(conn, tx, companyId, h.PostingDate);
@@ -195,7 +202,6 @@ public sealed class TradeService(Db db)
         await EnsureLotBalances(conn, tx, companyId, lots);
         await SerialStore.EnsureAsync(conn, tx, companyId, null, serials);
         await Audit.WriteAsync(conn, tx, companyId, userId, "delete", "voucher", id, $"{h.VoucherType} {h.VoucherNo}");
-        await tx.CommitAsync();
     }
 
     public async Task SetPostedAsync(int companyId, int userId, long id, bool post,

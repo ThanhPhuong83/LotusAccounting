@@ -198,6 +198,9 @@ public static class TradeImportParkedEndpoints
                 await Audit.WriteAsync(conn, tx, companyId, userId, "import", "trade-vouchers", null,
                     $"Từ Chờ mã hàng: {string.Join(", ", made.Take(20).Select(x => x.Item.VoucherNo))}{(made.Count > 20 ? $" và {made.Count - 20} chứng từ khác" : "")}{(i.Post ? ", ghi sổ" : "")}");
                 await tx.CommitAsync();
+                // Trả kết nối trước khi gửi thông báo (tự mở kết nối, gửi thư / đẩy có thể chậm) — không giữ hai kết nối cùng lúc.
+                await tx.DisposeAsync();
+                await conn.DisposeAsync();
                 await ApprovalEndpoints.NotifyBatchAsync(db, companyId, batch.Pending, logs.CreateLogger("Approval"));
             }
             else await tx.RollbackAsync();

@@ -194,6 +194,8 @@ public static class TollEndpoints
             var errors = result.Count(x => ((dynamic)x).action == "error");
             if (errors > 0 || good.Count == 0)
                 return Results.Ok(new { applied = false, total = rows.Count, created = 0, updated = 0, errors, rows = result });
+            // Trả kết nối trước khi lập phiếu (AddDocAsync tự mở kết nối) — không giữ hai kết nối cùng lúc.
+            await conn.DisposeAsync();
             var docs = new List<object>();
             foreach (var g2 in good.GroupBy(x => (x.Order, x.No)))
             {

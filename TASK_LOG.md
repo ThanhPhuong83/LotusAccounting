@@ -1,5 +1,21 @@
 # TASK LOG
 
+## 21/12/2026 — Mỗi yêu cầu chỉ giữ một kết nối CSDL (bỏ nốt mục rà soát 20/12)
+- Thêm overload nhận kết nối đang giữ thay vì tự mở: `FinancialEndpoints.BuildFinancial(IDbConnection…)` (hợp nhất, thuế TNDN lỗ chuyển),
+  `PayrollEmployeeEndpoints.Load(conn…)` (tờ khai TNCN), `DataScopeGuard.OrderInputAsync(ctx, conn…)`, `PeriodEndService.StaleMonthsAsync(conn…)`,
+  `TradeService.DeleteManualInTxAsync` (hoàn tác nhập Excel xoá trong giao dịch đang mở), `JobControl.RefreshAsync(held…)`.
+- Trả kết nối trước khi gọi hàm tự mở kết nối: báo cáo quản trị từ mẫu, làm mới hoá đơn chờ, kiểm tra báo cáo từ danh mục khoá sổ, xuất Excel báo cáo tự
+  thiết kế, gửi duyệt sau khi lưu (nhập chi phí, DMS, lệnh SX, quy trình, trạm, nhập Excel mua bán / chứng từ, đề nghị chi), tích hợp lương / chi phí nhân sự,
+  phát hành hoá đơn tự gửi thư, chạy ngay lịch AI / lịch gửi báo cáo, agent (hoá đơn đầu vào hai pha: duyệt trên một kết nối rồi lập chứng từ bằng kết nối
+  ngắn), duyệt việc của trợ lý, nhắc CRM, xác nhận tiền thu DMS, điều khiển tác vụ nền.
+- Không giữ kết nối trong lúc chờ AI / dịch vụ ngoài: trợ lý (chat, nhận định), hỏi hướng dẫn, phân tích lỗi, đọc hoá đơn bằng ảnh, thử AI CLI — ghi
+  `ai_usage` bằng `AiGateway.LogAsync(Db…)` mở kết nối ngắn.
+- Duyệt việc của agent: bỏ khoá advisory theo phiên (buộc giữ kết nối suốt lúc chạy) → bảng thuê `app_leases` (migration 321) qua `Lease.TryAcquireAsync`.
+- Kiểm thử: dựng API với `Maximum Pool Size=1;Timeout=15` trên bản sao CSDL, chạy lại các kịch bản đụng chỗ sửa (t038–t390, ~50 kịch bản) — hết lỗi
+  cạn kết nối (thêm 6 chỗ tìm ra khi chạy: phát hành hoá đơn tự gửi thư, chạy ngay lịch AI, duyệt việc agent, chạy ngay lịch gửi báo cáo, điều khiển tác
+  vụ nền, xác nhận tiền thu DMS). t237 / t273 / t307 BAD do môi trường thử (không có tệp sao lưu, cấu hình quảng cáo / hộp thư của CSDL nhân bản),
+  không do kết nối. dotnet test 2092/2092 đạt.
+
 ## 20/12/2026 — Phát hành 8f6b4344 (erp.canhbuomdo.com)
 - Gói dựng từ bản xuất sạch của commit: API linux-x64, web, Web ESS (web/ess, Flutter --base-href /ess/); 2092/2092 test máy chủ đạt.
 - Máy chủ: sao lưu, chạy thử 320_push_devices trên bản sao CSDL, sao lưu trước khi chuyển, chuyển bản, kiểm web / tài sản / api/ping;

@@ -159,7 +159,7 @@ public static class ReportEngineEndpoints
     }
 
     /// <summary>Số liệu cho kiểm tra trước khi xuất — chỉ đọc những gì báo cáo khai kiểm tra.</summary>
-    public static async Task<EngineCheckFacts> CheckFactsAsync(System.Data.IDbConnection conn, EngineReport r, int companyId, DateTime from, DateTime to, bool draft,
+    public static async Task<EngineCheckFacts> CheckFactsAsync(Npgsql.NpgsqlConnection conn, EngineReport r, int companyId, DateTime from, DateTime to, bool draft,
         PeriodEndService? pe = null, IReadOnlyDictionary<string, object?>? fv = null)
     {
         var p = new { companyId, from, to, types = r.DraftTypes ?? [] };
@@ -245,7 +245,7 @@ public static class ReportEngineEndpoints
         var scopeFrom = r.Checks.HasFlag(EngineCheck.FromStart) && (r.Checks & (EngineCheck.Depreciation | EngineCheck.Allocation)) != 0
             ? await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId }) : from;
         async Task<List<DateTime>?> Stale(EngineCheck flag, string job)
-            => pe is null || !r.Checks.HasFlag(flag) ? null : await pe.StaleMonthsAsync(companyId, job, scopeFrom, to);
+            => pe is null || !r.Checks.HasFlag(flag) ? null : await pe.StaleMonthsAsync(conn, companyId, job, scopeFrom, to);
         var depStale = await Stale(EngineCheck.Depreciation, "depreciation");
         var allocStale = await Stale(EngineCheck.Allocation, "allocation");
         // Đối chiếu sổ cái — cùng truy vấn với kiểm tra khoá sổ.

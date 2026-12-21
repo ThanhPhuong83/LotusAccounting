@@ -654,6 +654,9 @@ public static class RoutingEndpoints
             }
             var (rid, completionId, receipt, mh, lh, signals) = await CreateReportAsync(conn, tx, trade, companyId, ctx.UserId(), opId, i);
             await tx.CommitAsync();
+            // Trả kết nối trước khi gửi thông báo (tự mở kết nối, gửi thư / đẩy có thể chậm) — không giữ hai kết nối cùng lúc.
+            await tx.DisposeAsync();
+            await conn.DisposeAsync();
             if (receipt?.PendingRequestId is long rq) await ApprovalEndpoints.NotifyBatchAsync(db, companyId, [rq], logs.CreateLogger("Approval"));
             return Results.Ok(new { id = rid, completion_id = completionId, receipt_no = receipt?.VoucherNo, receipt_note = receipt?.Note, machine_hours = mh, labor_hours = lh, spc_signals = signals });
         }).RequirePerm(Perm.VoucherEdit);

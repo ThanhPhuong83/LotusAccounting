@@ -36,7 +36,7 @@ public sealed class OpsService(Db db, JobRegistry registry, JobControl control, 
                    consecutive_errors as "ConsecutiveErrors", runs_total as "RunsTotal", running as "Running"
             from job_status
             """)).ToDictionary(r => r.Job);
-        await control.RefreshAsync(false);
+        await control.RefreshAsync(conn, false);
         return registry.All.Select(j =>
         {
             var o = control.Get(j.Key);
@@ -320,6 +320,8 @@ public static class OpsEndpoints
                 $"điều khiển tác vụ nền {def.Label} ({def.Key}): {(i.Paused ? "tạm dừng" : "chạy theo lịch")}, chu kỳ {OpsRules.Interval(interval)}"
                 + (i.IntervalSeconds is null ? " (theo cấu hình máy chủ)" : "") + (note is null ? "" : $" — {note}"));
             await tx.CommitAsync();
+            // Trả kết nối trước khi nạp lại điều khiển (nạp lại mở kết nối riêng).
+            await tx.DisposeAsync(); await conn.DisposeAsync();
             await control.RefreshAsync(true);
             control.Wake(def.Key);
             return Results.Ok();

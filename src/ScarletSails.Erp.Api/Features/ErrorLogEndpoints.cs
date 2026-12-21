@@ -260,6 +260,8 @@ public sealed class ErrorLogService(Db db, AiGateway gw, AssistantOptions opt, I
             ngu_canh = ev.Context, chi_tiet = ErrorRules.Cut(ev.Detail, 8000), goi_y_cuc_bo = new { nguyen_nhan = dx.Cause, cach_xu_ly = dx.Fix },
         }, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true });
         var masked = masker.MaskText(payload);
+        // Trả kết nối trước khi gọi AI (có thể mất cả phút; AI trên máy người dùng cũng mở kết nối).
+        await conn.DisposeAsync();
         var sw = Stopwatch.StartNew();
         AiTurn resp;
         try
@@ -269,16 +271,17 @@ public sealed class ErrorLogService(Db db, AiGateway gw, AssistantOptions opt, I
         }
         catch (AiCallException e)
         {
-            await AiGateway.LogAsync(conn, companyId, userId, "errors", c, "error", 0, 0, e.Message, sw.ElapsedMilliseconds, masked: masker.Count);
+            await AiGateway.LogAsync(db, companyId, userId, "errors", c, "error", 0, 0, e.Message, sw.ElapsedMilliseconds, masked: masker.Count);
             throw;
         }
-        await AiGateway.LogAsync(conn, companyId, userId, "errors", c, "ok", resp.InputTokens, resp.OutputTokens, null, sw.ElapsedMilliseconds, masked: masker.Count);
+        await AiGateway.LogAsync(db, companyId, userId, "errors", c, "ok", resp.InputTokens, resp.OutputTokens, null, sw.ElapsedMilliseconds, masked: masker.Count);
         var text = masker.Unmask(string.Join("\n\n", resp.Blocks
             .Where(b => b.TryGetProperty("type", out var t) && t.GetString() == "text")
             .Select(b => b.GetProperty("text").GetString()).Where(t => !string.IsNullOrWhiteSpace(t))));
         if (resp.Stop == "refusal" || string.IsNullOrWhiteSpace(text)) throw new ErpException("AI không trả phân tích cho lỗi này.", 502);
         if (resp.Stop == "max_tokens") text += "\n\n(Phân tích bị cắt do quá dài.)";
-        await conn.ExecuteAsync("update error_groups set ai_analysis = @text, ai_model = @model, ai_at = now(), ai_by = @userId where id = @groupId",
+        await using var save = await db.OpenAsync(CancellationToken.None);
+        await save.ExecuteAsync("update error_groups set ai_analysis = @text, ai_model = @model, ai_at = now(), ai_by = @userId where id = @groupId",
             new { text, model = ErrorRules.Cut(c.Model, 100), userId, groupId });
         return new { text, model = c.Model, usage = new { input_tokens = resp.InputTokens, output_tokens = resp.OutputTokens } };
     }

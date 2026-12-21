@@ -1197,209 +1197,227 @@ public static class AssistantAgent
     /// </summary>
     public static async Task<object> ApproveAsync(HttpContext ctx, Db db, VoucherService vouchers, TradeService trades, long id)
     {
-        await using var conn = await db.OpenAsync();
-        var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
-        if (!AiAgentRules.KindPerms.Values.Any(ctx.User.HasPerm)) throw new ErpException("Bạn không có quyền lập / sửa chứng từ, danh mục hoặc CRM.", 403);
-        var a = await LoadOwnAsync(conn, ctx, id);
-        if (a.Status == "pending" && a.ExpiresAt <= DateTime.UtcNow)
-        {
-            await conn.ExecuteAsync("update ai_actions set status = 'expired' where id = @id and status = 'pending'", new { id });
-            throw new ErpException("Đề xuất đã hết hạn chờ duyệt — nhờ trợ lý đề xuất lại.", 409);
-        }
-        if (a.Status != "pending") throw new ErpException($"Đề xuất đang ở trạng thái \"{AiAgentRules.StatusLabels[a.Status]}\" — không duyệt được.", 409);
-        var perm = AiAgentRules.KindPerms[a.Kind];
-        if (!ctx.User.HasPerm(perm))
-            throw new ErpException(perm == Perm.CatEdit ? "Bạn không có quyền thêm / sửa danh mục."
-                : perm == Perm.CrmEdit ? "Bạn không có quyền thao tác CRM." : "Bạn không có quyền lập / sửa chứng từ.", 403);
-        var payload = JsonSerializer.Deserialize<Payload>(a.Payload, AssistantTools.Json) ?? throw new ErpException("Đề xuất hỏng.", 500);
-        var type = payload.Input?.VoucherType ?? payload.Trade?.VoucherType ?? payload.Order?.Kind;
-        var s = await SettingsAsync(conn, companyId);
-        if (AiAgentRules.CheckLimits(a.Kind, type, a.Amount ?? 0, s) is { } limit) throw new ErpException(limit, 403);
-        if (payload.Input is { } vi) DataScopeGuard.Input(ctx, vi);
-        if (payload.Trade is { } ti) DataScopeGuard.Input(ctx, ti);
-        if (payload.Order is { } oi) await DataScopeGuard.OrderInputAsync(ctx, db, a.Kind == AiAgentRules.OrderUpdate ? (int?)a.TargetId : null, oi);
-        if (payload.CrmCase?.VoucherId is long cvid) await DataScopeGuard.VoucherAsync(ctx, db, cvid);
-        if (a.Kind == AiAgentRules.OrderUpdate)
-        {
-            var oid = a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500);
-            var cur = await conn.QuerySingleOrDefaultAsync<(string Status, DateTime Stamp)?>(
-                "select status, coalesce(updated_at, created_at) from orders where id = @oid and company_id = @companyId", new { oid, companyId });
-            if (cur is null) throw new ErpException("Đơn cần sửa đã bị xoá.", 409);
-            if (cur.Value.Status != "draft") throw new ErpException("Đơn cần sửa không còn nháp — không sửa theo đề xuất được.", 409);
-            if (cur.Value.Stamp != a.TargetStamp)
-                throw new ErpException("Đơn đã được sửa sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo nội dung mới.", 409);
-        }
-        if (a.Kind == AiAgentRules.CrmOppStage)
-        {
-            var oid = (int)(a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500));
-            var cur = await conn.ExecuteScalarAsync<DateTime?>("select coalesce(updated_at, created_at) from crm_opportunities where id = @oid and company_id = @companyId",
-                new { oid, companyId }) ?? throw new ErpException("Cơ hội đã bị xoá.", 409);
-            if (cur != a.TargetStamp)
-                throw new ErpException("Cơ hội đã được sửa sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo tình trạng mới.", 409);
-        }
-        if (a.Kind == AiAgentRules.CrmLeadConvert)
-        {
-            var lid = (int)(a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500));
-            var cur = await conn.ExecuteScalarAsync<DateTime?>("select coalesce(updated_at, created_at) from crm_leads where id = @lid and company_id = @companyId",
-                new { lid, companyId }) ?? throw new ErpException("Khách tiềm năng đã bị xoá.", 409);
-            if (cur != a.TargetStamp)
-                throw new ErpException("Khách tiềm năng đã được sửa / chuyển sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại.", 409);
-        }
-        if (a.Kind == AiAgentRules.CrmCaseUpdate)
-        {
-            var kid = (int)(a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500));
-            if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from crm_cases where id = @kid and company_id = @companyId)", new { kid, companyId }))
-                throw new ErpException("Phiếu yêu cầu đã bị xoá.", 409);
-            if (await CaseStampAsync(conn, null, kid) != a.TargetStamp)
-                throw new ErpException("Phiếu đã có trao đổi / thay đổi mới sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo diễn biến mới.", 409);
-        }
-        if (a.Kind is AiAgentRules.VoucherUpdate or AiAgentRules.TradeUpdate)
-        {
-            var tid = a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500);
-            await DataScopeGuard.VoucherAsync(ctx, db, tid);
-            var cur = await conn.QuerySingleOrDefaultAsync<(string Status, DateTime Stamp)?>(
-                "select status, coalesce(updated_at, created_at) from vouchers where id = @tid and company_id = @companyId", new { tid, companyId });
-            if (cur is null) throw new ErpException("Chứng từ cần sửa đã bị xoá.", 409);
-            if (cur.Value.Status != "draft") throw new ErpException("Chứng từ cần sửa đã được ghi sổ — không sửa theo đề xuất được.", 409);
-            if (cur.Value.Stamp != a.TargetStamp)
-                throw new ErpException("Chứng từ đã được sửa sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo nội dung mới.", 409);
-        }
-        if (await conn.ExecuteAsync("update ai_actions set status = 'running' where id = @id and status = 'pending'", new { id }) == 0)
-            throw new ErpException("Đề xuất vừa được xử lý ở nơi khác.", 409);
+        // Dịch vụ lưu chứng từ tự mở kết nối: trả kết nối trước khi gọi, lấy lại sau đó (không giữ hai kết nối cùng lúc).
+        var conn = await db.OpenAsync();
         try
         {
-            (long Id, string No, string What) r;
-            switch (a.Kind)
+            var (companyId, userId) = (ctx.CompanyId(), ctx.UserId());
+            if (!AiAgentRules.KindPerms.Values.Any(ctx.User.HasPerm)) throw new ErpException("Bạn không có quyền lập / sửa chứng từ, danh mục hoặc CRM.", 403);
+            var a = await LoadOwnAsync(conn, ctx, id);
+            if (a.Status == "pending" && a.ExpiresAt <= DateTime.UtcNow)
             {
-                case AiAgentRules.VoucherDraft:
-                    {
-                        var vid = await vouchers.CreateAsync(companyId, userId, payload.Input! with { Post = false });
-                        r = (vid, await VoucherNoAsync(conn, vid), "lập nháp " + payload.Input!.VoucherType);
-                        break;
-                    }
-                case AiAgentRules.VoucherUpdate:
-                    {
-                        var vid = a.TargetId!.Value;
-                        await vouchers.UpdateAsync(companyId, userId, vid, payload.Input! with { Post = false });
-                        r = (vid, await VoucherNoAsync(conn, vid), "sửa nháp " + payload.Input!.VoucherType);
-                        break;
-                    }
-                case AiAgentRules.TradeDraft:
-                    {
-                        var vid = await trades.SaveAsync(companyId, userId, null, payload.Trade! with { Post = false }, null, enforceBins: true);
-                        r = (vid, await VoucherNoAsync(conn, vid), "lập nháp " + payload.Trade!.VoucherType);
-                        break;
-                    }
-                case AiAgentRules.TradeUpdate:
-                    {
-                        var vid = a.TargetId!.Value;
-                        await trades.SaveAsync(companyId, userId, vid, payload.Trade! with { Post = false }, null, enforceBins: true);
-                        r = (vid, await VoucherNoAsync(conn, vid), "sửa nháp " + payload.Trade!.VoucherType);
-                        break;
-                    }
-                case AiAgentRules.OrderUpdate:
-                    {
-                        await using var tx = await conn.BeginTransactionAsync();
-                        var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, userId, (int)a.TargetId!.Value, payload.Order! with { Status = "draft" });
-                        await tx.CommitAsync();
-                        r = (oid, await conn.ExecuteScalarAsync<string>("select order_no from orders where id = @oid", new { oid }) ?? "",
-                            "sửa nháp " + payload.Order!.Kind);
-                        break;
-                    }
-                case AiAgentRules.OrderDraft:
-                    {
-                        await using var tx = await conn.BeginTransactionAsync();
-                        var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, userId, null, payload.Order! with { Status = "draft" });
-                        await tx.CommitAsync();
-                        r = (oid, await conn.ExecuteScalarAsync<string>("select order_no from orders where id = @oid", new { oid }) ?? "",
-                            "lập nháp " + payload.Order!.Kind);
-                        break;
-                    }
-                case AiAgentRules.CrmActivityCreate:
-                    {
-                        // Phạm vi CRM, người được giao kiểm lại bằng quyền người duyệt tại lúc duyệt.
-                        await using var tx = await conn.BeginTransactionAsync();
-                        var aid = await CrmEndpoints.SaveActivityAsync(conn, tx, CrmActor.Of(ctx), null, payload.CrmActivity!);
-                        await Audit.WriteAsync(conn, tx, companyId, userId, "create", "crm_activities", aid, "Việc chăm sóc từ đề xuất trợ lý AI: " + payload.CrmActivity!.Subject);
-                        await tx.CommitAsync();
-                        r = (aid, "#" + aid, "tạo việc chăm sóc");
-                        break;
-                    }
-                case AiAgentRules.CrmCaseCreate:
-                    {
-                        await using var tx = await conn.BeginTransactionAsync();
-                        var cid = await CrmCaseEndpoints.SaveInTxAsync(conn, tx, CrmActor.Of(ctx), null, payload.CrmCase!);
-                        await tx.CommitAsync();
-                        r = (cid, await conn.ExecuteScalarAsync<string>("select code from crm_cases where id = @cid", new { cid }) ?? "", "tạo phiếu yêu cầu");
-                        break;
-                    }
-                case AiAgentRules.CrmOppStage:
-                    {
-                        await using var tx = await conn.BeginTransactionAsync();
-                        var oid = (int)a.TargetId!.Value;
-                        var stg = await CrmEndpoints.SetStageAsync(conn, tx, CrmActor.Of(ctx), oid, payload.CrmStage!);
-                        await tx.CommitAsync();
-                        r = (oid, await conn.ExecuteScalarAsync<string>("select code from crm_opportunities where id = @oid", new { oid }) ?? "", "chuyển giai đoạn " + stg.Name);
-                        break;
-                    }
-                case AiAgentRules.CrmCaseUpdate:
-                    {
-                        await using var tx = await conn.BeginTransactionAsync();
-                        var kid = (int)a.TargetId!.Value;
-                        var actor = CrmActor.Of(ctx);
-                        if (payload.CrmComment is { } cm) await CrmCaseEndpoints.CommentInTxAsync(conn, tx, actor, kid, cm);
-                        if (payload.CrmStatus is { } cs) await CrmCaseEndpoints.StatusInTxAsync(conn, tx, actor, kid, cs);
-                        await tx.CommitAsync();
-                        r = (kid, await conn.ExecuteScalarAsync<string>("select code from crm_cases where id = @kid", new { kid }) ?? "", "cập nhật phiếu yêu cầu");
-                        break;
-                    }
-                case AiAgentRules.CrmLeadCreate:
-                    {
-                        await using var tx = await conn.BeginTransactionAsync();
-                        var (lid, _) = await CrmLeadEndpoints.SaveInTxAsync(conn, tx, CrmActor.Of(ctx), null, payload.CrmLead!);
-                        await tx.CommitAsync();
-                        r = (lid, await conn.ExecuteScalarAsync<string>("select code from crm_leads where id = @lid", new { lid }) ?? "", "tạo khách tiềm năng");
-                        break;
-                    }
-                case AiAgentRules.CrmLeadConvert:
-                    {
-                        await using var tx = await conn.BeginTransactionAsync();
-                        var cv = await CrmLeadEndpoints.ConvertInTxAsync(conn, tx, CrmActor.Of(ctx), (int)a.TargetId!.Value, payload.CrmConvert!);
-                        await tx.CommitAsync();
-                        r = (cv.PartnerId, cv.PartnerCode + (cv.OpportunityCode is null ? "" : " / " + cv.OpportunityCode),
-                            cv.NewPartner ? "chuyển khách tiềm năng thành khách mới" : "chuyển khách tiềm năng vào khách có sẵn");
-                        break;
-                    }
-                default:
-                    {
-                        var partner = a.Kind == AiAgentRules.PartnerCreate;
-                        var spec = partner ? CatalogEndpoints.PartnerSpec : TradeEndpoints.ItemSpec;
-                        await using var tx = await conn.BeginTransactionAsync();
-                        var cid = await SimpleCrud.InsertAsync(conn, tx, spec, companyId, userId,
-                            SimpleCrud.Read(spec, partner ? PartnerBody(payload.Partner!) : ItemBody(payload.Item!)));
-                        await tx.CommitAsync();
-                        r = (cid, partner ? payload.Partner!.Code : payload.Item!.Code, "thêm " + spec.Label);
-                        break;
-                    }
+                await conn.ExecuteAsync("update ai_actions set status = 'expired' where id = @id and status = 'pending'", new { id });
+                throw new ErpException("Đề xuất đã hết hạn chờ duyệt — nhờ trợ lý đề xuất lại.", 409);
             }
-            await conn.ExecuteAsync("""
-                update ai_actions set status = 'done', decided_at = now(), decided_by = @userId, result_id = @rid, result_no = @no where id = @id
-                """, new { id, userId, rid = r.Id, no = r.No });
-            await Audit.WriteAsync(conn, null, companyId, userId, "approve", "ai_action", id, $"Duyệt đề xuất của trợ lý AI → {r.What} {r.No}");
-            return new { status = "done", kind = a.Kind, result_id = r.Id, result_no = r.No, voucher_id = r.Id, voucher_no = r.No, voucher_type = type };
-        }
-        catch (Exception e)
-        {
-            var msg = e switch
+            if (a.Status != "pending") throw new ErpException($"Đề xuất đang ở trạng thái \"{AiAgentRules.StatusLabels[a.Status]}\" — không duyệt được.", 409);
+            var perm = AiAgentRules.KindPerms[a.Kind];
+            if (!ctx.User.HasPerm(perm))
+                throw new ErpException(perm == Perm.CatEdit ? "Bạn không có quyền thêm / sửa danh mục."
+                    : perm == Perm.CrmEdit ? "Bạn không có quyền thao tác CRM." : "Bạn không có quyền lập / sửa chứng từ.", 403);
+            var payload = JsonSerializer.Deserialize<Payload>(a.Payload, AssistantTools.Json) ?? throw new ErpException("Đề xuất hỏng.", 500);
+            var type = payload.Input?.VoucherType ?? payload.Trade?.VoucherType ?? payload.Order?.Kind;
+            var s = await SettingsAsync(conn, companyId);
+            if (AiAgentRules.CheckLimits(a.Kind, type, a.Amount ?? 0, s) is { } limit) throw new ErpException(limit, 403);
+            if (payload.Input is { } vi) DataScopeGuard.Input(ctx, vi);
+            if (payload.Trade is { } ti) DataScopeGuard.Input(ctx, ti);
+            if (payload.Order is { } oi) await DataScopeGuard.OrderInputAsync(ctx, conn, a.Kind == AiAgentRules.OrderUpdate ? (int?)a.TargetId : null, oi);
+            if (payload.CrmCase?.VoucherId is long cvid) await DataScopeGuard.VoucherAsync(ctx, conn, cvid);
+            if (a.Kind == AiAgentRules.OrderUpdate)
             {
-                ErpException ee => ee.Message,
-                PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } => "Mã đã có trong danh mục (vừa được thêm ở nơi khác).",
-                _ => "Lỗi máy chủ khi thực hiện đề xuất.",
-            };
-            await conn.ExecuteAsync("update ai_actions set status = 'failed', decided_at = now(), decided_by = @userId, error = @msg where id = @id",
-                new { id, userId, msg });
-            await Audit.WriteAsync(conn, null, companyId, userId, "approve_failed", "ai_action", id, "Duyệt đề xuất của trợ lý AI không thực hiện được: " + msg);
-            throw new ErpException(msg, e is ErpException ex2 ? ex2.Status : e is PostgresException ? 409 : 500);
+                var oid = a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500);
+                var cur = await conn.QuerySingleOrDefaultAsync<(string Status, DateTime Stamp)?>(
+                    "select status, coalesce(updated_at, created_at) from orders where id = @oid and company_id = @companyId", new { oid, companyId });
+                if (cur is null) throw new ErpException("Đơn cần sửa đã bị xoá.", 409);
+                if (cur.Value.Status != "draft") throw new ErpException("Đơn cần sửa không còn nháp — không sửa theo đề xuất được.", 409);
+                if (cur.Value.Stamp != a.TargetStamp)
+                    throw new ErpException("Đơn đã được sửa sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo nội dung mới.", 409);
+            }
+            if (a.Kind == AiAgentRules.CrmOppStage)
+            {
+                var oid = (int)(a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500));
+                var cur = await conn.ExecuteScalarAsync<DateTime?>("select coalesce(updated_at, created_at) from crm_opportunities where id = @oid and company_id = @companyId",
+                    new { oid, companyId }) ?? throw new ErpException("Cơ hội đã bị xoá.", 409);
+                if (cur != a.TargetStamp)
+                    throw new ErpException("Cơ hội đã được sửa sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo tình trạng mới.", 409);
+            }
+            if (a.Kind == AiAgentRules.CrmLeadConvert)
+            {
+                var lid = (int)(a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500));
+                var cur = await conn.ExecuteScalarAsync<DateTime?>("select coalesce(updated_at, created_at) from crm_leads where id = @lid and company_id = @companyId",
+                    new { lid, companyId }) ?? throw new ErpException("Khách tiềm năng đã bị xoá.", 409);
+                if (cur != a.TargetStamp)
+                    throw new ErpException("Khách tiềm năng đã được sửa / chuyển sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại.", 409);
+            }
+            if (a.Kind == AiAgentRules.CrmCaseUpdate)
+            {
+                var kid = (int)(a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500));
+                if (!await conn.ExecuteScalarAsync<bool>("select exists(select 1 from crm_cases where id = @kid and company_id = @companyId)", new { kid, companyId }))
+                    throw new ErpException("Phiếu yêu cầu đã bị xoá.", 409);
+                if (await CaseStampAsync(conn, null, kid) != a.TargetStamp)
+                    throw new ErpException("Phiếu đã có trao đổi / thay đổi mới sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo diễn biến mới.", 409);
+            }
+            if (a.Kind is AiAgentRules.VoucherUpdate or AiAgentRules.TradeUpdate)
+            {
+                var tid = a.TargetId ?? throw new ErpException("Đề xuất hỏng.", 500);
+                await DataScopeGuard.VoucherAsync(ctx, conn, tid);
+                var cur = await conn.QuerySingleOrDefaultAsync<(string Status, DateTime Stamp)?>(
+                    "select status, coalesce(updated_at, created_at) from vouchers where id = @tid and company_id = @companyId", new { tid, companyId });
+                if (cur is null) throw new ErpException("Chứng từ cần sửa đã bị xoá.", 409);
+                if (cur.Value.Status != "draft") throw new ErpException("Chứng từ cần sửa đã được ghi sổ — không sửa theo đề xuất được.", 409);
+                if (cur.Value.Stamp != a.TargetStamp)
+                    throw new ErpException("Chứng từ đã được sửa sau khi trợ lý đề xuất — từ chối đề xuất này và nhờ trợ lý đề xuất lại theo nội dung mới.", 409);
+            }
+            if (await conn.ExecuteAsync("update ai_actions set status = 'running' where id = @id and status = 'pending'", new { id }) == 0)
+                throw new ErpException("Đề xuất vừa được xử lý ở nơi khác.", 409);
+            try
+            {
+                (long Id, string No, string What) r;
+                switch (a.Kind)
+                {
+                    case AiAgentRules.VoucherDraft:
+                        {
+                            await conn.DisposeAsync();
+                            var vid = await vouchers.CreateAsync(companyId, userId, payload.Input! with { Post = false });
+                            conn = await db.OpenAsync();
+                            r = (vid, await VoucherNoAsync(conn, vid), "lập nháp " + payload.Input!.VoucherType);
+                            break;
+                        }
+                    case AiAgentRules.VoucherUpdate:
+                        {
+                            var vid = a.TargetId!.Value;
+                            await conn.DisposeAsync();
+                            await vouchers.UpdateAsync(companyId, userId, vid, payload.Input! with { Post = false });
+                            conn = await db.OpenAsync();
+                            r = (vid, await VoucherNoAsync(conn, vid), "sửa nháp " + payload.Input!.VoucherType);
+                            break;
+                        }
+                    case AiAgentRules.TradeDraft:
+                        {
+                            await conn.DisposeAsync();
+                            var vid = await trades.SaveAsync(companyId, userId, null, payload.Trade! with { Post = false }, null, enforceBins: true);
+                            conn = await db.OpenAsync();
+                            r = (vid, await VoucherNoAsync(conn, vid), "lập nháp " + payload.Trade!.VoucherType);
+                            break;
+                        }
+                    case AiAgentRules.TradeUpdate:
+                        {
+                            var vid = a.TargetId!.Value;
+                            await conn.DisposeAsync();
+                            await trades.SaveAsync(companyId, userId, vid, payload.Trade! with { Post = false }, null, enforceBins: true);
+                            conn = await db.OpenAsync();
+                            r = (vid, await VoucherNoAsync(conn, vid), "sửa nháp " + payload.Trade!.VoucherType);
+                            break;
+                        }
+                    case AiAgentRules.OrderUpdate:
+                        {
+                            await using var tx = await conn.BeginTransactionAsync();
+                            var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, userId, (int)a.TargetId!.Value, payload.Order! with { Status = "draft" });
+                            await tx.CommitAsync();
+                            r = (oid, await conn.ExecuteScalarAsync<string>("select order_no from orders where id = @oid", new { oid }) ?? "",
+                                "sửa nháp " + payload.Order!.Kind);
+                            break;
+                        }
+                    case AiAgentRules.OrderDraft:
+                        {
+                            await using var tx = await conn.BeginTransactionAsync();
+                            var oid = await TradeEndpoints.SaveOrderInTx(conn, tx, companyId, userId, null, payload.Order! with { Status = "draft" });
+                            await tx.CommitAsync();
+                            r = (oid, await conn.ExecuteScalarAsync<string>("select order_no from orders where id = @oid", new { oid }) ?? "",
+                                "lập nháp " + payload.Order!.Kind);
+                            break;
+                        }
+                    case AiAgentRules.CrmActivityCreate:
+                        {
+                            // Phạm vi CRM, người được giao kiểm lại bằng quyền người duyệt tại lúc duyệt.
+                            await using var tx = await conn.BeginTransactionAsync();
+                            var aid = await CrmEndpoints.SaveActivityAsync(conn, tx, CrmActor.Of(ctx), null, payload.CrmActivity!);
+                            await Audit.WriteAsync(conn, tx, companyId, userId, "create", "crm_activities", aid, "Việc chăm sóc từ đề xuất trợ lý AI: " + payload.CrmActivity!.Subject);
+                            await tx.CommitAsync();
+                            r = (aid, "#" + aid, "tạo việc chăm sóc");
+                            break;
+                        }
+                    case AiAgentRules.CrmCaseCreate:
+                        {
+                            await using var tx = await conn.BeginTransactionAsync();
+                            var cid = await CrmCaseEndpoints.SaveInTxAsync(conn, tx, CrmActor.Of(ctx), null, payload.CrmCase!);
+                            await tx.CommitAsync();
+                            r = (cid, await conn.ExecuteScalarAsync<string>("select code from crm_cases where id = @cid", new { cid }) ?? "", "tạo phiếu yêu cầu");
+                            break;
+                        }
+                    case AiAgentRules.CrmOppStage:
+                        {
+                            await using var tx = await conn.BeginTransactionAsync();
+                            var oid = (int)a.TargetId!.Value;
+                            var stg = await CrmEndpoints.SetStageAsync(conn, tx, CrmActor.Of(ctx), oid, payload.CrmStage!);
+                            await tx.CommitAsync();
+                            r = (oid, await conn.ExecuteScalarAsync<string>("select code from crm_opportunities where id = @oid", new { oid }) ?? "", "chuyển giai đoạn " + stg.Name);
+                            break;
+                        }
+                    case AiAgentRules.CrmCaseUpdate:
+                        {
+                            await using var tx = await conn.BeginTransactionAsync();
+                            var kid = (int)a.TargetId!.Value;
+                            var actor = CrmActor.Of(ctx);
+                            if (payload.CrmComment is { } cm) await CrmCaseEndpoints.CommentInTxAsync(conn, tx, actor, kid, cm);
+                            if (payload.CrmStatus is { } cs) await CrmCaseEndpoints.StatusInTxAsync(conn, tx, actor, kid, cs);
+                            await tx.CommitAsync();
+                            r = (kid, await conn.ExecuteScalarAsync<string>("select code from crm_cases where id = @kid", new { kid }) ?? "", "cập nhật phiếu yêu cầu");
+                            break;
+                        }
+                    case AiAgentRules.CrmLeadCreate:
+                        {
+                            await using var tx = await conn.BeginTransactionAsync();
+                            var (lid, _) = await CrmLeadEndpoints.SaveInTxAsync(conn, tx, CrmActor.Of(ctx), null, payload.CrmLead!);
+                            await tx.CommitAsync();
+                            r = (lid, await conn.ExecuteScalarAsync<string>("select code from crm_leads where id = @lid", new { lid }) ?? "", "tạo khách tiềm năng");
+                            break;
+                        }
+                    case AiAgentRules.CrmLeadConvert:
+                        {
+                            await using var tx = await conn.BeginTransactionAsync();
+                            var cv = await CrmLeadEndpoints.ConvertInTxAsync(conn, tx, CrmActor.Of(ctx), (int)a.TargetId!.Value, payload.CrmConvert!);
+                            await tx.CommitAsync();
+                            r = (cv.PartnerId, cv.PartnerCode + (cv.OpportunityCode is null ? "" : " / " + cv.OpportunityCode),
+                                cv.NewPartner ? "chuyển khách tiềm năng thành khách mới" : "chuyển khách tiềm năng vào khách có sẵn");
+                            break;
+                        }
+                    default:
+                        {
+                            var partner = a.Kind == AiAgentRules.PartnerCreate;
+                            var spec = partner ? CatalogEndpoints.PartnerSpec : TradeEndpoints.ItemSpec;
+                            await using var tx = await conn.BeginTransactionAsync();
+                            var cid = await SimpleCrud.InsertAsync(conn, tx, spec, companyId, userId,
+                                SimpleCrud.Read(spec, partner ? PartnerBody(payload.Partner!) : ItemBody(payload.Item!)));
+                            await tx.CommitAsync();
+                            r = (cid, partner ? payload.Partner!.Code : payload.Item!.Code, "thêm " + spec.Label);
+                            break;
+                        }
+                }
+                await conn.ExecuteAsync("""
+                    update ai_actions set status = 'done', decided_at = now(), decided_by = @userId, result_id = @rid, result_no = @no where id = @id
+                    """, new { id, userId, rid = r.Id, no = r.No });
+                await Audit.WriteAsync(conn, null, companyId, userId, "approve", "ai_action", id, $"Duyệt đề xuất của trợ lý AI → {r.What} {r.No}");
+                return new { status = "done", kind = a.Kind, result_id = r.Id, result_no = r.No, voucher_id = r.Id, voucher_no = r.No, voucher_type = type };
+            }
+            catch (Exception e)
+            {
+                var msg = e switch
+                {
+                    ErpException ee => ee.Message,
+                    PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } => "Mã đã có trong danh mục (vừa được thêm ở nơi khác).",
+                    _ => "Lỗi máy chủ khi thực hiện đề xuất.",
+                };
+                // Lỗi trong lúc dịch vụ lưu (kết nối đã trả): lấy kết nối mới để ghi trạng thái.
+                if (conn.State != System.Data.ConnectionState.Open) conn = await db.OpenAsync();
+                await conn.ExecuteAsync("update ai_actions set status = 'failed', decided_at = now(), decided_by = @userId, error = @msg where id = @id",
+                    new { id, userId, msg });
+                await Audit.WriteAsync(conn, null, companyId, userId, "approve_failed", "ai_action", id, "Duyệt đề xuất của trợ lý AI không thực hiện được: " + msg);
+                throw new ErpException(msg, e is ErpException ex2 ? ex2.Status : e is PostgresException ? 409 : 500);
+            }
+        }
+        finally
+        {
+            await conn.DisposeAsync();
         }
     }
 

@@ -367,7 +367,7 @@ public static class ImportUndo
 {
     public sealed record Outcome(int Deleted, int Skipped, int Gone, string Summary);
 
-    public static async Task<Outcome> RunAsync(HttpContext ctx, Db db, VoucherService vouchers, TradeService trade, long runId)
+    public static async Task<Outcome> RunAsync(HttpContext ctx, Db db, long runId)
     {
         var companyId = ctx.CompanyId();
         var userId = ctx.UserId();
@@ -407,7 +407,7 @@ public static class ImportUndo
                 {
                     try
                     {
-                        await DeleteAsync(ctx, conn, vouchers, trade, companyId, userId, d.Kind, d.DocId);
+                        await DeleteAsync(ctx, conn, companyId, userId, d.Kind, d.DocId);
                         status = "deleted";
                         deleted++;
                     }
@@ -434,19 +434,28 @@ public static class ImportUndo
         }
     }
 
-    private static async Task DeleteAsync(HttpContext ctx, NpgsqlConnection conn, VoucherService vouchers, TradeService trade, int companyId, int userId,
+    private static async Task DeleteAsync(HttpContext ctx, NpgsqlConnection conn, int companyId, int userId,
         string kind, long id)
     {
         switch (kind)
         {
+            // Xoá trên chính kết nối đang giữ khoá hoàn tác (cùng kiểm tra như bấm Xoá) — không mở kết nối thứ hai.
             case ImportHistoryRules.KindVoucher:
+            {
                 await DataScopeGuard.VoucherAsync(ctx, conn, id);
-                await vouchers.DeleteAsync(companyId, userId, id);
+                await using var tx = await conn.BeginTransactionAsync();
+                await VoucherService.DeleteInTxAsync(conn, tx, companyId, userId, id);
+                await tx.CommitAsync();
                 break;
+            }
             case ImportHistoryRules.KindTrade:
+            {
                 await DataScopeGuard.VoucherAsync(ctx, conn, id);
-                await trade.DeleteAsync(companyId, userId, id);
+                await using var tx = await conn.BeginTransactionAsync();
+                await TradeService.DeleteManualInTxAsync(conn, tx, companyId, userId, id);
+                await tx.CommitAsync();
                 break;
+            }
             case ImportHistoryRules.KindStatement:
             {
                 await using var tx = await conn.BeginTransactionAsync();
@@ -568,8 +577,8 @@ public static class ImportHistoryEndpoints
             return Results.File(content, type, name);
         });
 
-        g.MapPost("/{id:long}/undo", async (HttpContext ctx, Db db, VoucherService vouchers, TradeService trade, long id) =>
-            Results.Ok(await ImportUndo.RunAsync(ctx, db, vouchers, trade, id))).RequirePerm(Perm.VoucherEdit);
+        g.MapPost("/{id:long}/undo", async (HttpContext ctx, Db db, long id) =>
+            Results.Ok(await ImportUndo.RunAsync(ctx, db, id))).RequirePerm(Perm.VoucherEdit);
 
         var a = api.MapGroup("/admin/import-history").RequireAuthorization().CompanyScope().RequirePerm(Perm.SysAdmin);
 

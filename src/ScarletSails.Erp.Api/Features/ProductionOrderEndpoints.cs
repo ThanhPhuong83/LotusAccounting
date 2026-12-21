@@ -318,6 +318,9 @@ public static class ProductionOrderEndpoints
             await Audit.WriteAsync(conn, tx, companyId, ctx.UserId(), "complete", "production_orders", id,
                 $"{o.Code} {i.Date:dd'/'MM'/'yyyy}{(receipts.Count > 0 ? " — " + string.Join(", ", receipts) : "")}");
             await tx.CommitAsync();
+            // Trả kết nối trước khi gửi thông báo (tự mở kết nối, gửi thư / đẩy có thể chậm) — không giữ hai kết nối cùng lúc.
+            await tx.DisposeAsync();
+            await conn.DisposeAsync();
             if (pending.Count > 0) await ApprovalEndpoints.NotifyBatchAsync(db, companyId, pending, logs.CreateLogger("Approval"));
             return Results.Ok(new { receipts, notes });
         }).RequirePerm(Perm.VoucherEdit);

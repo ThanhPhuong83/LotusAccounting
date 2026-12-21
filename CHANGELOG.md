@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 21/12/2026 — Ổn định khi nhiều người dùng cùng lúc
+- Các thao tác báo cáo hợp nhất, thuế TNDN, báo cáo quản trị từ mẫu, hoàn tác nhập Excel, làm mới hoá đơn chờ, trợ lý AI, agent, chạy ngay lịch gửi báo
+  cáo… không còn chiếm hai kết nối cơ sở dữ liệu cùng lúc hoặc giữ kết nối trong lúc chờ AI trả lời — nhiều người bấm cùng lúc không còn bị chờ rồi lỗi.
+
 ## 20/12/2026 — App điện thoại: Hiện trường
 - Nhóm **Hiện trường** trong app: bán hàng hiện trường (tuyến, ghé điểm bán, đặt hàng, thu tiền, giao hàng), kho cầm tay (nhận, cất, soạn, kiểm kê
   bằng quét mã), trạm sản xuất — mở ngay trong app, dùng chung đăng nhập của app, hiện theo quyền và phân hệ đơn vị đang dùng.

@@ -59,14 +59,19 @@ public sealed class ReceiptScanReader(AiGateway gw, AssistantOptions opt, OcrSer
         - Bỏ dòng ký hiệu cột (A, B, C, D, 1, 2, 3, 4), dòng trống và dòng cộng khỏi lines. Dòng bị gạch bỏ thì không chép.
         """;
 
-    public async Task<ScanDoc> ReadAiAsync(IDbConnection conn, int companyId, int userId, byte[] content, bool pdf, CancellationToken ct)
+    /// <remarks>Tự mở kết nối ngắn trước và sau khi gọi AI — nơi gọi không giữ kết nối trong lúc chờ (AI trên máy người dùng cũng mở kết nối).</remarks>
+    public async Task<ScanDoc> ReadAiAsync(Db db, int companyId, int userId, byte[] content, bool pdf, CancellationToken ct)
     {
-        var st = await AiStateAsync(conn, companyId, userId, true);
-        if (!st.Ready) throw new ErpException(st.Reason!, 403);
-        await AiGateway.GuardAsync(conn, companyId, userId, "scan");
+        AiProviderConfig c;
+        await using (var conn = await db.OpenAsync(ct))
+        {
+            var st = await AiStateAsync(conn, companyId, userId, true);
+            if (!st.Ready) throw new ErpException(st.Reason!, 403);
+            await AiGateway.GuardAsync(conn, companyId, userId, "scan");
+            c = await gw.ResolveAsync(conn, companyId, userId: userId);
+        }
         var images = (pdf ? OcrService.PageImages(content, MaxPages) : [content]).Select(ScanImage.ForAi).Where(x => x is not null).ToList();
         if (images.Count == 0) throw new ErpException("Không mở được ảnh để gửi AI — chụp lại bằng JPG / PNG.");
-        var c = await gw.ResolveAsync(conn, companyId, userId: userId);
         var blocks = images.Select(i => (object)new { type = "image", source = new { type = "base64", media_type = "image/jpeg", data = Convert.ToBase64String(i!) } })
             .Append(new { type = "text", text = "Chép phiếu này thành JSON theo đúng khuôn." }).ToArray();
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -74,12 +79,12 @@ public sealed class ReceiptScanReader(AiGateway gw, AssistantOptions opt, OcrSer
         try { r = await gw.CallAsync(c, Prompt, [new AiMessage("user", JsonSerializer.SerializeToElement(blocks))], null, ct); }
         catch (AiCallException e)
         {
-            await AiGateway.LogAsync(conn, companyId, userId, "scan", c, "error", 0, 0, e.Message, sw.ElapsedMilliseconds);
+            await AiGateway.LogAsync(db, companyId, userId, "scan", c, "error", 0, 0, e.Message, sw.ElapsedMilliseconds);
             throw;
         }
         var text = string.Join("\n", r.Blocks.Where(b => b.TryGetProperty("type", out var t) && t.GetString() == "text").Select(b => b.GetProperty("text").GetString()));
         var doc = ReceiptScanParser.FromAi(text);
-        await AiGateway.LogAsync(conn, companyId, userId, "scan", c, doc is null ? "error" : "ok", r.InputTokens, r.OutputTokens, doc is null ? "không trả đúng khuôn JSON" : null, sw.ElapsedMilliseconds);
+        await AiGateway.LogAsync(db, companyId, userId, "scan", c, doc is null ? "error" : "ok", r.InputTokens, r.OutputTokens, doc is null ? "không trả đúng khuôn JSON" : null, sw.ElapsedMilliseconds);
         if (doc is null)
         {
             log.LogWarning("AI đọc phiếu không trả đúng khuôn (dừng: {Stop})", r.Stop);
@@ -203,13 +208,14 @@ public static class ReceiptScanEndpoints
         return list;
     }
 
-    private static async Task<ScanDoc?> ReadAsync(IDbConnection conn, ReceiptScanReader reader, HttpContext ctx, byte[] content, bool pdf, string mode, Action<string?> by)
+    /// <summary>Đọc phiếu (AI / máy chủ) rồi gợi ý mã. Nơi gọi không giữ kết nối: đọc có thể mất cả phút; hàm tự mở kết nối ngắn khi cần.</summary>
+    private static async Task<ScanDoc?> ReadAsync(Db db, ReceiptScanReader reader, HttpContext ctx, byte[] content, bool pdf, string mode, Action<string?> by)
     {
         ScanDoc? d;
         if (mode == "ai")
         {
             if (!ctx.User.HasPerm(Perm.AiUse)) throw new ErpException("Bạn không có quyền dùng trợ lý AI.", 403);
-            d = await reader.ReadAiAsync(conn, ctx.CompanyId(), ctx.UserId(), content, pdf, ctx.RequestAborted);
+            d = await reader.ReadAiAsync(db, ctx.CompanyId(), ctx.UserId(), content, pdf, ctx.RequestAborted);
             by("ai");
         }
         else
@@ -217,7 +223,11 @@ public static class ReceiptScanEndpoints
             (d, var how) = await Task.Run(() => reader.ReadLocal(content, pdf));
             by(how);
         }
-        if (d is not null) await PrefillAsync(conn, ctx.CompanyId(), d);
+        if (d is not null)
+        {
+            await using var conn = await db.OpenAsync();
+            await PrefillAsync(conn, ctx.CompanyId(), d);
+        }
         return d;
     }
 
@@ -279,18 +289,21 @@ public static class ReceiptScanEndpoints
             var content = ms.ToArray();
             var kind = AttachmentRules.Detect(name, content);
             var sha = AttachmentRules.Sha256(content);
-            await using var conn = await db.OpenAsync();
-            if (await conn.ExecuteScalarAsync<bool>("select exists(select 1 from receipt_scans where company_id = @companyId and sha256 = @sha)", new { companyId, sha }))
-                throw new ErpException($"{name}: ảnh này đang có trong danh sách chờ soát.", 409);
-            if (await conn.ExecuteScalarAsync<string?>("""
-                    select v.voucher_no from attachments a join vouchers v on v.id = a.voucher_id where a.company_id = @companyId and a.sha256 = @sha and v.voucher_type in ('NK', 'MH') limit 1
-                    """, new { companyId, sha }) is { } used) throw new ErpException($"{name}: ảnh này đã nhập — chứng từ {used}.", 409);
-            if (await conn.ExecuteScalarAsync<int>("select count(*)::int from receipt_scans where company_id = @companyId", new { companyId }) >= MaxPending)
-                throw new ErpException($"Đang có {MaxPending} phiếu chờ soát — tạo chứng từ hoặc xoá bớt rồi tải tiếp.");
+            await using (var c0 = await db.OpenAsync())
+            {
+                if (await c0.ExecuteScalarAsync<bool>("select exists(select 1 from receipt_scans where company_id = @companyId and sha256 = @sha)", new { companyId, sha }))
+                    throw new ErpException($"{name}: ảnh này đang có trong danh sách chờ soát.", 409);
+                if (await c0.ExecuteScalarAsync<string?>("""
+                        select v.voucher_no from attachments a join vouchers v on v.id = a.voucher_id where a.company_id = @companyId and a.sha256 = @sha and v.voucher_type in ('NK', 'MH') limit 1
+                        """, new { companyId, sha }) is { } used) throw new ErpException($"{name}: ảnh này đã nhập — chứng từ {used}.", 409);
+                if (await c0.ExecuteScalarAsync<int>("select count(*)::int from receipt_scans where company_id = @companyId", new { companyId }) >= MaxPending)
+                    throw new ErpException($"Đang có {MaxPending} phiếu chờ soát — tạo chứng từ hoặc xoá bớt rồi tải tiếp.");
+            }
             string? by = null, note = null;
             ScanDoc? d = null;
-            try { d = await ReadAsync(conn, reader, ctx, content, kind.ContentType == "application/pdf", mode, b => by = b); }
+            try { d = await ReadAsync(db, reader, ctx, content, kind.ContentType == "application/pdf", mode, b => by = b); }
             catch (ErpException e) when (mode == "ai" && e.Status != 403) { note = e.Message; by = null; }   // AI lỗi: giữ ảnh, đọc lại sau
+            await using var conn = await db.OpenAsync();
             if (d is null) { d = new ScanDoc(); await PrefillAsync(conn, companyId, d); d.Target = "NK"; d.HeaderAccount = "154"; }
             await using var tx = await conn.BeginTransactionAsync();
             var quota = await AttachmentEndpoints.QuotaAsync(conn, tx, companyId);
@@ -309,12 +322,17 @@ public static class ReceiptScanEndpoints
         {
             var companyId = ctx.CompanyId();
             ModeOf(mode);
-            await using var conn = await db.OpenAsync();
-            var row = await LoadAsync(conn, null, companyId, id);
-            var content = await conn.QuerySingleAsync<byte[]>("select content from receipt_scans where id = @id", new { id });
+            ScanRow row;
+            byte[] content;
+            await using (var c0 = await db.OpenAsync())
+            {
+                row = await LoadAsync(c0, null, companyId, id);
+                content = await c0.QuerySingleAsync<byte[]>("select content from receipt_scans where id = @id", new { id });
+            }
             string? by = null;
-            var d = await ReadAsync(conn, reader, ctx, content, row.ContentType == "application/pdf", mode, b => by = b)
+            var d = await ReadAsync(db, reader, ctx, content, row.ContentType == "application/pdf", mode, b => by = b)
                 ?? throw new ErpException(reader.OcrReady ? "Không đọc được chữ trên phiếu này." : "Máy chủ chưa cài bộ nhận dạng chữ — nhờ quản trị cài, hoặc đọc bằng AI.");
+            await using var conn = await db.OpenAsync();
             await conn.ExecuteAsync("update receipt_scans set read_by = @by, data = @data::jsonb, updated_at = now() where id = @id", new { id, by, data = JsonSerializer.Serialize(d, Json) });
             await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "read", "receipt-scan", id, $"{row.FileName} — đọc lại bằng {(mode == "ai" ? "AI" : "máy chủ")}");
             return Results.Ok(new { id, read_by = by, lines = d.Lines.Count });

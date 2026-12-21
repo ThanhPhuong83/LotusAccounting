@@ -194,6 +194,9 @@ public static class CostImportEndpoints
                 await Audit.WriteAsync(conn, tx, companyId, userId, "import", "purchase-costs", null,
                     $"{file.FileName}: {result.Count} chứng từ chi phí mua{(post == true ? ", ghi sổ" : "")}{(pendingApprovals.Count > 0 ? $", {pendingApprovals.Count} chờ duyệt" : "")}");
                 await tx.CommitAsync();
+                // Trả kết nối trước khi gửi thông báo (tự mở kết nối, gửi thư / đẩy có thể chậm) — không giữ hai kết nối cùng lúc.
+                await tx.DisposeAsync();
+                await conn.DisposeAsync();
                 await ApprovalEndpoints.NotifyBatchAsync(db, companyId, pendingApprovals, logs.CreateLogger("Approval"));
             }
             else await tx.RollbackAsync();

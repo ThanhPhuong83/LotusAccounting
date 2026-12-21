@@ -118,6 +118,14 @@ public sealed class AiGateway(AssistantOptions opt, IDataProtectionProvider dp, 
         throw new ErpException(reason, quota ? 429 : 403);
     }
 
+    /// <summary>Ghi nhật ký sau khi gọi AI bằng kết nối mới, ngắn: nơi gọi không giữ kết nối trong lúc chờ AI trả lời (AI trên máy người dùng cũng mở kết nối).</summary>
+    public static async Task LogAsync(Db db, int? companyId, int? userId, string feature, AiProviderConfig? c, string status,
+        long inTok, long outTok, string? error, long durationMs, long? conversationId = null, int masked = 0)
+    {
+        await using var conn = await db.OpenAsync(CancellationToken.None);
+        await LogAsync(conn, companyId, userId, feature, c, status, inTok, outTok, error, durationMs, conversationId, masked);
+    }
+
     public static Task LogAsync(IDbConnection conn, int? companyId, int? userId, string feature, AiProviderConfig? c, string status,
         long inTok, long outTok, string? error, long durationMs, long? conversationId = null, int masked = 0)
         => conn.ExecuteAsync("""

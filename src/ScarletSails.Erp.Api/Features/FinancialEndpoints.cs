@@ -235,8 +235,15 @@ public static class FinancialEndpoints
     internal static async Task<FsResult> BuildFinancial(Db db, int companyId, string code, DateTime from, DateTime to)
     {
         CheckRange(from, to);
-        var lines = FinancialReports.Template(code);
         await using var conn = await db.OpenAsync();
+        return await BuildFinancial(conn, companyId, code, from, to);
+    }
+
+    /// <summary>Như trên, dùng kết nối người gọi đang giữ (không mở kết nối thứ hai — xem docs/RA_SOAT_20261220.md R1).</summary>
+    internal static async Task<FsResult> BuildFinancial(IDbConnection conn, int companyId, string code, DateTime from, DateTime to)
+    {
+        CheckRange(from, to);
+        var lines = FinancialReports.Template(code);
         var startDate = await conn.ExecuteScalarAsync<DateTime>("select start_date::timestamp from companies where id = @companyId", new { companyId });
 
         Dictionary<string, decimal> current, previous;

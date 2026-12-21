@@ -259,6 +259,9 @@ public static partial class StationEndpoints
             await conn.ExecuteAsync("insert into production_report_workers(report_id, worker_id, hours, work_date, shift_code, qty, defect_qty) values (@rid, @w, @h, @day, @shift, @q, @d)",
                 shares.Select(x => new { rid = rep.Id, w = x.Worker, h = decimal.Round((decimal)labor[x.Worker] / 60, 3), day, shift, q = x.Qty, d = x.Defect }).ToList(), tx);
             await tx.CommitAsync();
+            // Trả kết nối trước khi gửi thông báo (tự mở kết nối, gửi thư / đẩy có thể chậm) — không giữ hai kết nối cùng lúc.
+            await tx.DisposeAsync();
+            await conn.DisposeAsync();
             if (rep.Receipt?.PendingRequestId is long rq) await ApprovalEndpoints.NotifyBatchAsync(db, s.CompanyId, [rq], logs.CreateLogger("Approval"));
             return Results.Ok(new { report_id = rep.Id, machine_hours = mh, labor_hours = lh, spc_signals = rep.SpcSignals });
         });

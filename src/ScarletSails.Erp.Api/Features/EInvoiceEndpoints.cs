@@ -696,7 +696,12 @@ public sealed partial class EInvoiceService(Db db)
         await FetchProviderFilesAsync(conn, companyId, userId, id, ct);
         // Thiết lập tự gửi email (133): gửi người mua ngay sau khi phát hành; lỗi gửi không làm hỏng việc phát hành.
         string? emailed = null, emailError = null;
-        if (!stock && await conn.ExecuteScalarAsync<bool>("select coalesce((select auto_email from einvoice_settings where company_id = @companyId), false)", new { companyId }))
+        var autoEmail = !stock && await conn.ExecuteScalarAsync<bool>(
+            "select coalesce((select auto_email from einvoice_settings where company_id = @companyId), false)", new { companyId });
+        // Trả kết nối trước khi gửi thư (EmailAsync tự mở kết nối) — không giữ hai kết nối cùng lúc.
+        await tx.DisposeAsync();
+        await conn.DisposeAsync();
+        if (autoEmail)
         {
             try
             {
@@ -705,7 +710,8 @@ public sealed partial class EInvoiceService(Db db)
             catch (ErpException e)
             {
                 emailError = e.Message;
-                await Event(conn, null, id, "email", "error", e.Message, userId);
+                await using var ec = await db.OpenAsync(CancellationToken.None);
+                await Event(ec, null, id, "email", "error", e.Message, userId);
             }
         }
         return new { id, status = r.Status, invoice_no = no, serial = s.Serial, issue_date = issued, lookup_code = r.LookupCode, message = r.Message,

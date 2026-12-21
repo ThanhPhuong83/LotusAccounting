@@ -244,25 +244,24 @@ public static class AgentEndpoints
         g.MapPost("/items/{id:long}/approve", async (HttpContext ctx, Db db, AgentService svc, long id, AgentDecideInput i) =>
         {
             var companyId = ctx.CompanyId();
-            await using var gate = await db.OpenAsync();
-            // Khoá theo việc: hai người bấm cùng lúc chỉ một người làm được.
-            var key = (int)(id % int.MaxValue);
-            if (!await gate.ExecuteScalarAsync<bool>("select pg_try_advisory_lock(hashtext('agent-item'), @key)", new { key })) throw new ErpException("Người khác đang xử lý việc này.", 409);
-            try
-            {
-                var x = await gate.QuerySingleOrDefaultAsync<ItemView>("""
+            // Khoá theo việc: hai người bấm cùng lúc chỉ một người làm được. Khoá có hạn (321), không giữ kết nối trong lúc duyệt —
+            // việc duyệt (lập chứng từ, ghi sổ…) tự mở kết nối.
+            await using var lease = await Lease.TryAcquireAsync(db, $"agent-item:{id}", TimeSpan.FromMinutes(10))
+                ?? throw new ErpException("Người khác đang xử lý việc này.", 409);
+            ItemView x;
+            await using (var c0 = await db.OpenAsync())
+                x = await c0.QuerySingleOrDefaultAsync<ItemView>("""
                     select agent as "Agent", kind as "Kind", item_key as "Title", payload::text as "Payload" from agent_items where id = @id and company_id = @companyId and status = 'open'
                     """, new { id, companyId }) ?? throw new ErpException("Việc này đã được xử lý hoặc không còn — tải lại danh sách.", 409);
-                var a = AgentRules.Get(x.Agent);
-                EnsureDecide(ctx, a);
-                var r = await svc.Agent(x.Agent).ApproveAsync(new(companyId, ctx.UserId(), ctx.User, id, x.Kind, x.Title, JsonSerializer.Deserialize<JsonElement>(x.Payload), i.Input, ctx.RequestAborted));
-                if (!r.KeepOpen) await gate.ExecuteAsync("""
-                    update agent_items set status = 'done', result = @result, voucher_id = coalesce(@VoucherId, voucher_id), decided_by = @userId, decided_at = now(), updated_at = now() where id = @id
-                    """, new { id, result = AgentRules.Cut(r.Result, 1000), r.VoucherId, userId = ctx.UserId() });
-                await Audit.WriteAsync(gate, null, companyId, ctx.UserId(), "approve", "agent-item", id, $"{a.Name}: {r.Result}");
-                return Results.Ok(new { result = r.Result, voucher_id = r.VoucherId });
-            }
-            finally { await gate.ExecuteAsync("select pg_advisory_unlock(hashtext('agent-item'), @key)", new { key }); }
+            var a = AgentRules.Get(x.Agent);
+            EnsureDecide(ctx, a);
+            var r = await svc.Agent(x.Agent).ApproveAsync(new(companyId, ctx.UserId(), ctx.User, id, x.Kind, x.Title, JsonSerializer.Deserialize<JsonElement>(x.Payload), i.Input, ctx.RequestAborted));
+            await using var conn = await db.OpenAsync(CancellationToken.None);
+            if (!r.KeepOpen) await conn.ExecuteAsync("""
+                update agent_items set status = 'done', result = @result, voucher_id = coalesce(@VoucherId, voucher_id), decided_by = @userId, decided_at = now(), updated_at = now() where id = @id
+                """, new { id, result = AgentRules.Cut(r.Result, 1000), r.VoucherId, userId = ctx.UserId() });
+            await Audit.WriteAsync(conn, null, companyId, ctx.UserId(), "approve", "agent-item", id, $"{a.Name}: {r.Result}");
+            return Results.Ok(new { result = r.Result, voucher_id = r.VoucherId });
         }).RequirePerm(Perm.AiAgent);
 
         g.MapPost("/items/dismiss", async (HttpContext ctx, Db db, AgentDismissInput i) =>

@@ -132,6 +132,9 @@ public static class TradeImportEndpoints
                     + (pendingApprovals.Count > 0 ? $", {pendingApprovals.Count} chờ duyệt" : "")
                     + (waiting > 0 ? $", {waiting} chờ mã hàng" : ""));
                 await tx.CommitAsync();
+                // Trả kết nối trước khi gửi thông báo (tự mở kết nối, gửi thư / đẩy có thể chậm) — không giữ hai kết nối cùng lúc.
+                await tx.DisposeAsync();
+                await conn.DisposeAsync();
                 await ApprovalEndpoints.NotifyBatchAsync(db, companyId, pendingApprovals, logs.CreateLogger("Approval"));
             }
             else await tx.RollbackAsync();

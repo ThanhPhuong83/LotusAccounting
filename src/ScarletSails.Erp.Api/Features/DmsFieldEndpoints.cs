@@ -358,6 +358,9 @@ public static class DmsFieldEndpoints
                 new { r.OrderId, c = i.ClientId, r.Hold, v.Id }, tx);
             await Audit.WriteAsync(conn, tx, companyId, userId, "dms-order", "order", r.OrderId, $"Đơn {r.OrderNo} đặt tại điểm bán {v.PartnerName}");
             await tx.CommitAsync();
+            // Trả kết nối trước khi gửi thông báo (tự mở kết nối, gửi thư / đẩy có thể chậm) — không giữ hai kết nối cùng lúc.
+            await tx.DisposeAsync();
+            await conn.DisposeAsync();
             if (r.ApprovalRequestId is long rid) await ApprovalEndpoints.NotifyAsync(db, companyId, rid, logs.CreateLogger("Approval"));
             return Results.Ok(new { order_id = r.OrderId, order_no = r.OrderNo, total = r.Total, status = r.Status, hold = r.Hold });
         }).RequirePerm(Perm.DmsField);
