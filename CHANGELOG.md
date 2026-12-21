@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 21/12/2026 — Hành trình đơn trên app điện thoại
+- App điện thoại / Web ESS: mở một đơn bán hoặc đơn mua thấy ngay đơn đang ở bước nào và lý do vướng; chạm để xem đủ các bước, số lượng từng
+  mặt hàng, thu / trả tiền và dòng thời gian chứng từ (chạm chứng từ để mở).
+- Sửa: màn chi tiết đơn mua trên app hiện đúng số đơn (trước hiện số đề nghị mua gốc).
+
 ## 21/12/2026 — Hành trình đơn mua hàng
 - Màn mới **Mua hàng › Hành trình đơn mua hàng**: chọn một đơn mua để xem đã tới bước nào — đề nghị mua, báo giá nhà cung cấp, phê duyệt, nhận hàng,
   kiểm tra chất lượng, hoá đơn, trả tiền; bước nào vướng (nhà cung cấp giao trễ, hàng không đạt chưa xử lý, hàng về chưa có hoá đơn, quá hạn trả);

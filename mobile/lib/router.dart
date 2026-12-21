@@ -20,6 +20,7 @@ import 'features/reports/reports_page.dart';
 import 'features/requests/requests_page.dart';
 import 'features/sales/customer_page.dart';
 import 'features/sales/einvoices_page.dart';
+import 'features/sales/order_journey_page.dart';
 import 'features/sales/orders_page.dart';
 import 'shell.dart';
 
@@ -125,6 +126,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/doc/:kind/:id',
         builder: (_, st) => DocPage(kind: st.pathParameters['kind']!, id: int.parse(st.pathParameters['id']!)),
       ),
+      // Hành trình đơn bán / đơn mua (mở từ màn chi tiết đơn).
+      GoRoute(path: '/journey/:id', builder: (_, st) => OrderJourneyPage(id: int.parse(st.pathParameters['id']!))),
     ],
   );
 });

@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/session.dart';
 import '../../core/ui.dart';
 import '../../core/widgets.dart';
+import '../sales/order_journey_page.dart';
 import '../sales/sales_data.dart' show orderStatus;
 import '../requests/request_form_page.dart';
 import '../requests/requests_page.dart';
@@ -13,6 +14,10 @@ import 'approvals_page.dart';
 import 'attachments.dart';
 
 typedef DocKey = ({String kind, int id});
+
+/// Số của chứng từ / đề nghị / đơn. Đơn mua có cả số đề nghị mua gốc (request_no) — lấy số đơn.
+String? _docNo(String kind, Map<String, dynamic>? h) =>
+    h == null ? null : (kind == 'order' ? h['order_no'] : h['request_no'] ?? h['voucher_no'] ?? h['order_no']) as String?;
 
 /// Nội dung chứng từ / đề nghị / đơn hàng để xem trước khi duyệt.
 final docDetailProvider = FutureProvider.family<Map<String, dynamic>, DocKey>((ref, k) async {
@@ -60,6 +65,7 @@ class _DocPageState extends ConsumerState<DocPage> {
     ref.invalidate(docApprovalProvider(_k));
     refreshApprovals(ref);
     ref.invalidate(myRequestsProvider);
+    if (widget.kind == 'order') ref.invalidate(orderJourneyProvider(widget.id));
   }
 
   Future<void> _do(Future<void> Function() f, String done) async {
@@ -104,7 +110,7 @@ class _DocPageState extends ConsumerState<DocPage> {
       appBar: AppBar(
         // Mở thẳng bằng địa chỉ (Web ESS) / từ thông báo khi app vừa mở: không có màn trước để quay lại.
         leading: context.canPop() ? null : IconButton(tooltip: 'Về Tổng quan', icon: const Icon(Icons.home_outlined), onPressed: () => context.go('/home')),
-        title: Text(a?['doc']?['no'] as String? ?? header?['voucher_no'] as String? ?? header?['request_no'] as String? ?? header?['order_no'] as String? ?? 'Chi tiết'),
+        title: Text(a?['doc']?['no'] as String? ?? _docNo(widget.kind, header) ?? 'Chi tiết'),
         actions: [
           if (canEditRequest)
             IconButton(
@@ -140,7 +146,7 @@ class _DocPageState extends ConsumerState<DocPage> {
           AsyncBody(
             value: detail,
             onRetry: () => ref.invalidate(docDetailProvider(_k)),
-            data: (d) => _Detail(kind: widget.kind, d: d),
+            data: (d) => _Detail(kind: widget.kind, id: widget.id, d: d),
           ),
           if (a != null) _Approval(a: a),
           if (appr.hasError) Padding(padding: const EdgeInsets.all(16), child: Text('${appr.error}')),
@@ -191,8 +197,9 @@ class _DocPageState extends ConsumerState<DocPage> {
 }
 
 class _Detail extends StatelessWidget {
-  const _Detail({required this.kind, required this.d});
+  const _Detail({required this.kind, required this.id, required this.d});
   final String kind;
+  final int id;
   final Map<String, dynamic> d;
 
   @override
@@ -245,7 +252,7 @@ class _Detail extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(cr ? (type == 'receipt' ? 'Đề nghị thu' : 'Đề nghị chi') : docTypeName(kind, type.isEmpty ? null : type),
                     style: tt.labelMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                Text('${h['request_no'] ?? h['voucher_no'] ?? h['order_no'] ?? ''}', style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Text(_docNo(kind, h) ?? '', style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               ]),
             ),
             kind == 'order'
@@ -263,6 +270,8 @@ class _Detail extends StatelessWidget {
         ]),
       ),
       Panel(child: Column(children: info)),
+      // Đơn bán / đơn mua: đơn đang ở bước nào (chạm mở hành trình đầy đủ).
+      if (kind == 'order' && (h['kind'] == 'SO' || h['kind'] == 'PO')) OrderJourneyTile(id: id),
       if (lines.isNotEmpty) ...[
         GroupTitle(trade ? 'Hàng hoá (${lines.length} dòng)' : 'Hạch toán (${lines.length} dòng)'),
         Panel(

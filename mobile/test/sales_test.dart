@@ -1,4 +1,5 @@
 import 'package:erp_mobile/features/sales/order_form_page.dart';
+import 'package:erp_mobile/features/sales/order_journey_page.dart';
 import 'package:erp_mobile/features/sales/sales_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,5 +25,27 @@ void main() {
     expect(einvoiceLive('external'), isFalse); // xuất ngoài phần mềm — không gửi lại từ ERP
     expect(telUri('0903 123.456').toString(), 'tel:0903123456');
     expect(mapsUri('12 Nguyễn Huệ, Q.1').queryParameters['query'], '12 Nguyễn Huệ, Q.1');
+  });
+
+  test('hành trình đơn: số từng dòng theo loại đơn, mở mốc trên dòng thời gian, trạng thái bước', () {
+    // Đơn mua: luôn có đã nhận / đã nhận HĐ / còn phải nhận; ô khác chỉ khi có số.
+    final po = journeyLineFacts('PO', {'delivered_qty': 60, 'draft_delivered_qty': 0, 'invoiced_qty': 0, 'await_invoice_qty': 60, 'draft_invoiced_qty': 0, 'remaining_qty': 40});
+    expect(po.map((x) => x.$1), ['Đã nhận', 'Đã nhận HĐ', 'Chờ hoá đơn', 'Còn phải nhận']);
+    expect(po.first.$2, '60');
+    // Đơn bán: cột sản xuất / soạn / khách nhận chỉ khi có; null (không giao hiện trường) thì ẩn.
+    final so = journeyLineFacts('SO', {'production_qty': 5, 'produced_qty': 2, 'pick_qty': 0, 'picked_qty': 0, 'short_qty': 0, 'delivered_qty': 1.5,
+      'draft_delivered_qty': 0, 'received_qty': null, 'invoiced_qty': 0, 'draft_invoiced_qty': 1, 'remaining_qty': 3.5});
+    expect(so.map((x) => x.$1), ['Đưa vào SX', 'Đã SX', 'Đã giao', 'Đã lập HĐ', 'HĐ nháp', 'Còn phải giao']);
+    expect(so[2].$2, '1,5');
+    expect(journeyEventRoute({'open': 'voucher', 'id': 12}, 9), '/doc/voucher/12');
+    expect(journeyEventRoute({'open': 'invoice-receipt', 'id': 30}, 9), '/doc/voucher/30');
+    expect(journeyEventRoute({'open': 'invoice-receipt', 'id': null}, 9), isNull);
+    expect(journeyEventRoute({'open': 'order', 'id': 4}, 9), '/doc/order/4');
+    expect(journeyEventRoute({'open': 'approval', 'id': 77}, 9), '/doc/order/9');
+    expect(journeyEventRoute({'open': 'qc', 'id': 5}, 9), isNull); // phiếu kiểm chỉ xem trên web
+    expect(journeyEventRoute({'open': null, 'id': null}, 9), isNull);
+    expect(journeyState('problem').$1, 'Có vướng');
+    expect(journeyState('skip').$1, 'Không áp dụng');
+    expect(journeyEventStatus('rejected-open'), 'Không đạt, chưa xử lý');
   });
 }

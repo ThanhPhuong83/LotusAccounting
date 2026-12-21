@@ -1,5 +1,18 @@
 # TASK LOG
 
+## 21/12/2026 — Hành trình đơn trên app điện thoại (người dùng: làm tiếp hành trình đơn trên app)
+- App (mobile/): màn chi tiết đơn bán / đơn mua có thẻ **Hành trình đơn hàng** — đơn đang ở bước nào, số bước xong, lý do vướng; chạm mở màn
+  `/journey/:id` (OrderJourneyPage): đầu đơn (đề nghị mua, báo giá, nút Mở đơn), dòng "Đơn đang ở bước …", các bước dạng dọc (trạng thái, thanh phần trăm,
+  diễn giải, lý do vướng), số lượng từng dòng (chỉ ô có ý nghĩa theo loại đơn và có số), thu / trả tiền, dòng thời gian — chạm chứng từ / lần nhận hoá đơn /
+  đơn nguồn / mốc duyệt để mở trong app (lệnh SX, phiếu soạn, phiếu kiểm, giao hàng hiện trường chỉ xem trên web). Dùng API `/orders/{id}/journey` như web,
+  không thêm API.
+- Sửa lỗi có sẵn: màn chi tiết đơn mua hiện số đề nghị mua gốc thay cho số đơn (đơn mua có `request_no`) — đơn lấy `order_no`.
+- Tệp: mobile/lib/features/sales/order_journey_page.dart (mới), approvals/doc_page.dart, router.dart, me/help_page.dart, test/sales_test.dart;
+  docs/HUONG_DAN_APP_DIEN_THOAI.md.
+- Kiểm thử: flutter analyze sạch; flutter test 14/14 (thêm kiểm số từng dòng theo loại đơn, đường mở mốc, chữ trạng thái); Web ESS dựng bản release, phục vụ
+  ở /ess/ + chuyển /api về API dev, Playwright (412 px) trên dữ liệu t391 ui / t392 ui: thẻ Hành trình ở chi tiết đơn bán và đơn mua, màn hành trình đủ
+  bước / dòng / thu trả tiền / dòng thời gian, chạm phiếu giao / hoá đơn mua mở đúng chứng từ, số đơn mua hiện DM392 — xem ảnh, không lỗi API. Dữ liệu đã dọn.
+
 ## 21/12/2026 — Hành trình đơn mua hàng (người dùng: làm tiếp hành trình cho đơn mua hàng)
 - Màn mới Mua hàng › Báo cáo › **Hành trình đơn mua hàng** (purchase/order-journey) — dùng chung màn OrderJourneyScreen (`kind="PO"`): 8 bước
   đề nghị mua → báo giá NCC → đơn → phê duyệt → nhận hàng → kiểm tra chất lượng → hoá đơn → trả tiền. Vướng: NCC giao trễ (quá ngày hàng về chưa nhận đủ),
